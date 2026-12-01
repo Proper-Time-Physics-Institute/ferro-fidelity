@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# Human maintainers (ORG-007, ORG-008, ADR-0005): one GitHub login per line. Only labels (`hold`,
+# `golden-change`) and reviews by these logins count in the hold and ratchet checks, which read
+# this file from the BASE branch. Keep it in step with .github/CODEOWNERS (checked by pytest).
+# An agent that runs under a listed account can satisfy these checks; agents and PR authors
+# therefore need their own accounts (GOVERNANCE.md). Until a separate PR-author account exists,
+# this is an open residual risk.
+temoTxt

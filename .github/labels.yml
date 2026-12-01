@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# Label taxonomy (ORG-006): one entry per label, with `name`, `color` (six hex digits, no `#`)
+# and `description`. tools/tests/test_repo_meta.py checks the format, and that every label named
+# by an issue form, by tools/governance.py or by the consumer-requirement rule is defined here.
+# No Action syncs this file to GitHub: labels are created by hand when the repository is set up.
+
+# Read by the governance checks (tools/governance.py; ORG-007, TST-003, ADR-0005).
+- name: "golden-change"
+  color: "e99695"
+  description: "Changes a golden value or tolerance"
+- name: "hold"
+  color: "b60205"
+  description: "Stops the merge until a maintainer clears it"
+
+# Requirements from consumers, stated in mathematical terms only (ADR-0001, ADR-0004).
+- name: "consumer:ferroastro"
+  color: "1d76db"
+  description: "Requirement filed by FerroAstro"
+- name: "consumer:dss"
+  color: "5319e7"
+  description: "Requirement filed by a consumer organisation (DSS)"
+
+# Taxonomy: type, layer, status.
+- name: "type:adr"
+  color: "0e8a16"
+  description: "Architecture decision record"
+- name: "type:requirement"
+  color: "5319e7"
+  description: "Requirement definition or change"
+- name: "type:chore"
+  color: "cfd3d7"
+  description: "Maintenance, tooling, CI"
+- name: "type:docs"
+  color: "0075ca"
+  description: "Documentation"
+- name: "layer:L0"
+  color: "c5def5"
+  description: "Arithmetic: Real, fixed point, error-free transformations"
+- name: "layer:L1"
+  color: "c5def5"
+  description: "Elementary and special functions"
+- name: "layer:L2"
+  color: "c5def5"
+  description: "Algorithms: roots, quadrature, least squares, FFT, RNG"
+- name: "layer:tooling"
+  color: "c5def5"
+  description: "Vectors, ratchet, oracle, CI"
+- name: "status:blocked"
+  color: "b60205"
+  description: "Blocked"
+- name: "status:ready"
+  color: "0e8a16"
+  description: "Ready to implement"
+
+# GitHub default labels.
+- name: "bug"
+  color: "d73a4a"
+  description: "Something isn't working"
+- name: "question"
+  color: "d876e3"
+  description: "Further information is requested"

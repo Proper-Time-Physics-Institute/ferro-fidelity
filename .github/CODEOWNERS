@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# The meta surface (ORG-008, ADR-0005): the files that define the evidence. Adapted from
+# FerroAstro's CODEOWNERS at commit 2dafac1. Intended ruleset (GOVERNANCE.md): "Require review
+# from Code Owners" on, 0 required approvals otherwise. That ruleset is NOT applied yet: the
+# repository is not published, and Code Owner review is switched on only once a separate
+# PR-author account exists. There is deliberately no `*` default owner.
+#
+# Field-level rules that CODEOWNERS cannot express (requirement `status` and `verified_by_gate`
+# anywhere; `statement`/`acceptance` in NUM.md) are checked by the ratchet (tools/ratchet.py,
+# TST-004) instead.
+#
+# Owners must match .github/governance/maintainers.txt (tools/tests/test_governance.py).
+
+# Evidence: vectors and schema, ratchet configuration
+/tests/vectors/                 @temoTxt
+/ci/                            @temoTxt
+
+# CI definition, rules, this file, the governance registry
+/.github/                       @temoTxt
+
+# Checkers and their configuration
+/tools/trace.py                 @temoTxt
+/tools/lint_*.py                @temoTxt
+/tools/check_layers.py          @temoTxt
+/tools/ratchet.py               @temoTxt
+/tools/governance.py            @temoTxt
+/tools/verify_signatures.py     @temoTxt
+/tools/license_guard.py         @temoTxt
+/tools/pyproject.toml           @temoTxt
+/tools/uv.lock                  @temoTxt
+# pytest configuration files at any depth under tools/ (also a ratchet finding, TST-004)
+/tools/**/pytest.toml @temoTxt
+/tools/**/.pytest.toml @temoTxt
+/tools/**/pytest.ini @temoTxt
+/tools/**/.pytest.ini @temoTxt
+/tools/**/tox.ini @temoTxt
+/tools/**/setup.cfg @temoTxt
+/tools/**/pyproject.toml @temoTxt
+/tools/tests/conftest.py        @temoTxt
+/tools/tests/test_trace.py      @temoTxt
+/tools/tests/test_lints.py      @temoTxt
+/tools/tests/test_check_layers.py @temoTxt
+/tools/tests/test_ratchet.py    @temoTxt
+/tools/tests/test_governance.py @temoTxt
+/tools/tests/test_verify_signatures.py @temoTxt
+/tools/tests/test_repo_meta.py  @temoTxt
+/tools/tests/test_license_guard.py @temoTxt
+/.config/nextest.toml           @temoTxt
+/Cargo.toml                     @temoTxt
+/clippy.toml                    @temoTxt
+/rustfmt.toml                   @temoTxt
+/deny.toml                      @temoTxt
+/rust-toolchain.toml            @temoTxt
+
+# Licensing, contribution terms and governance
+/REUSE.toml                     @temoTxt
+/LICENSE*                       @temoTxt
+/LICENSES/                      @temoTxt
+/NOTICE                         @temoTxt
+/CONTRIBUTING.md                @temoTxt
+/GOVERNANCE.md                  @temoTxt
+/docs/governance/               @temoTxt
+
+# Agent rules and decisions
+AGENTS.md                       @temoTxt
+/CLAUDE.md                      @temoTxt
+/docs/adr/                      @temoTxt

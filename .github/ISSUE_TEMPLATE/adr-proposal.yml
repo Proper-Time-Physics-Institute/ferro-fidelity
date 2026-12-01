@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# Issue form: proposal for an architecture decision record (ORG-006, ORG-011). Copied from
+# FerroAstro's form at commit 2dafac1. A new crate or layer needs an ADR (ADR-0001).
+name: ADR proposal
+description: Propose a significant decision to be recorded in docs/adr/.
+title: "adr: "
+labels: ["type:adr"]
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and problem statement
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Considered options
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed decision
+      description: The option you propose and why.
+    validations:
+      required: true
+  - type: textarea
+    id: confirmation
+    attributes:
+      label: Confirmation
+      description: The CI check or test that would enforce the decision, or "none" with the reason.
+    validations:
+      required: true

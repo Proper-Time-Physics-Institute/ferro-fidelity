@@ -1,0 +1,183 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# PR gates: the AGENTS.md command list, plus MSRV (DEP-004), the wasm32 and no_std + libm builds
+# (DEP-003) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
+# Adapted from FerroAstro's .github/workflows/ci.yml at commit 2dafac1: the real-data, long-run,
+# orbit-viewer, SIMD and JPL-product steps are dropped; action pins are FerroAstro's.
+#
+# Runners: GitHub-hosted only (`ubuntu-24.04`). The organisation's self-hosted runners must never
+# serve this public repository; tools/lint_workflows.py accepts only a literal ubuntu-*, macos-*
+# or windows-* runs-on label and rejects the organisation runner variable (STD-006).
+#
+# Security (STD-006): read-only token, no pull_request_target, every action pinned to a commit
+# SHA (checked by tools/lint_workflows.py), checkout without persisted credentials.
+name: ci
+
+on:
+  pull_request:
+  # Only fires if a maintainer enables the merge queue (ADR-0005); required checks must report there.
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  rust:
+    name: rust (fmt, clippy, nextest, doctest, deny, doc)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148,cargo-deny@0.19.8
+      - name: cargo fmt --all --check
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: cargo nextest + doctests
+        run: cargo nextest run --workspace && cargo test --doc --workspace
+      - name: cargo deny check
+        run: cargo deny check
+      - name: cargo doc
+        run: cargo doc --no-deps --workspace
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
+  msrv:
+    name: msrv (rust-version 1.85)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install MSRV toolchain
+        run: rustup toolchain install 1.85.0 --profile minimal
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Build and test on MSRV
+        run: cargo +1.85.0 nextest run --workspace
+
+  # TODO(ferro-fidelity-real): enable the f128 job in the PR that adds ferro-fidelity-real. The
+  # binary128 backend is nightly-only, and without that crate there is no f128 code to compile, so
+  # a job here would pass with nothing tested. Template, adapted from FerroAstro's `f128` job
+  # (DEP-007 there); `--no-tests=fail` makes it fail if the test is compiled out:
+  #
+  # f128:
+  #   name: f128 backend (pinned nightly, ferro-fidelity-real --features f128)
+  #   runs-on: ubuntu-24.04
+  #   timeout-minutes: 15
+  #   env:
+  #     FF_F128_TOOLCHAIN: nightly-2026-10-15
+  #   steps:
+  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  #       with:
+  #         persist-credentials: false
+  #     - name: Install the pinned nightly toolchain
+  #       run: rustup toolchain install "$FF_F128_TOOLCHAIN" --profile minimal
+  #     - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+  #       with:
+  #         tool: cargo-nextest@0.9.148
+  #     - name: Run the f128 test (fails if it is not compiled in)
+  #       run: >-
+  #         cargo +"$FF_F128_TOOLCHAIN" nextest run -p ferro-fidelity-real --features f128
+  #         --no-tests=fail --success-output immediate -E '<the f128 test filter>'
+
+  wasm32:
+    name: wasm32 (L0 and L1 crates, std and no_std + libm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain (rust-toolchain.toml) and the wasm32 target
+        run: (rustup show active-toolchain || rustup toolchain install) && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
+      # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001).
+      - name: Build for wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-gate --target wasm32-unknown-unknown
+      - name: Build no_std (libm) for wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-gate --no-default-features --features libm --target wasm32-unknown-unknown
+
+  python:
+    name: python (ruff, mypy, pytest, trace, layers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # cargo metadata (check_layers.py, also run by trace.py --check) needs the pinned toolchain.
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: uv sync --locked
+        run: cd tools && uv sync --locked
+      - name: ruff + mypy (AGENTS.md)
+        run: (cd tools && uv run ruff check && uv run ruff format --check && uv run mypy .)
+      # DEP-006: no GPL/LGPL/AGPL distribution in the locked tools/ environment.
+      - name: licence guard (DEP-006)
+        run: (cd tools && uv run python license_guard.py)
+      - name: pytest (STD-004)
+        run: (cd tools && uv run pytest)
+      - name: check_layers.py (DEP-005)
+        run: (cd tools && uv run python check_layers.py)
+      - name: trace.py --check (AGENTS.md)
+        run: (cd tools && uv run python trace.py --check)
+
+  reuse:
+    name: reuse lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: reuse lint
+        run: uv tool install reuse==6.2.0 && reuse lint
+
+  dco:
+    name: dco (Signed-off-by on every commit)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check sign-off trailers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for c in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$c" | grep -q '[^[:space:]]'; then
+              echo "::error::commit $c has no Signed-off-by trailer (DCO, ORG-002)"
+              missing=1
+            fi
+          done
+          exit "$missing"

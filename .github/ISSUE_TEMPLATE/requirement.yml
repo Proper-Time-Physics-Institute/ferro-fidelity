@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# Issue form: new or changed requirement (ORG-003, ORG-006). Adapted from FerroAstro's
+# requirement form at commit 2dafac1, with the consumer field of ADR-0001.
+name: Requirement
+description: Propose a new requirement or a change to an existing one, in mathematical terms only.
+title: "requirement: "
+labels: ["type:requirement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        State the requirement in **mathematical terms only**: formats, domains, rounding modes,
+        error bounds against the oracle. Example: "Q1.15 reciprocal for inputs in [0.5, 1),
+        round-half-even, error at most 1 LSB against the oracle". Do not name a consumer's
+        product, component, customer or performance figure (AGENTS.md rule 11). A maintainer adds the
+        `consumer:*` label. IDs are never renumbered or reused; a new requirement starts as
+        `draft`.
+  - type: dropdown
+    id: consumer
+    attributes:
+      label: Consumer
+      options:
+        - FerroAstro
+        - DSS
+        - none (foundation-internal)
+    validations:
+      required: true
+  - type: input
+    id: requirement-id
+    attributes:
+      label: Requirement ID
+      description: An existing ID (e.g. NUM-001) for a change, or the prefix (e.g. NUM) for a new one.
+    validations:
+      required: true
+  - type: textarea
+    id: statement
+    attributes:
+      label: Statement
+      description: The SHALL text, or the proposed change to it.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: The concrete pass criterion, with numbers and tolerances.
+    validations:
+      required: true
+  - type: dropdown
+    id: verification
+    attributes:
+      label: Verification method
+      options:
+        - test
+        - analysis
+        - inspection
+        - demonstration
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Source
+      description: Papers or permissively licensed references (AGENTS.md rule 7).
+    validations:
+      required: true

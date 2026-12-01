@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+#
+# Issue form: bug report (ORG-006).
+name: Bug
+description: A result outside its stated error bound, a crash, or a gate that misbehaves.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Inputs, the observed output and the expected output with its source.
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The ferro-fidelity commit SHA you used.
+    validations:
+      required: true
