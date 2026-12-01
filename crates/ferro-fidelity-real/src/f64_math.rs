@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! binary64 elementary functions from `std` (feature `std`, the default) or from the pure-Rust
 //! `libm` crate (feature `libm`, for `no_std` builds). With `std` the calls are the inherent
-//! `f64` methods, so the f64 backend compiles to exactly the code the non-generic M0 crates used
-//! (NUM-006 "zero-cost f64").
+//! `f64` methods, so the f64 backend compiles to exactly the code a non-generic `f64`
+//! implementation uses (NUM-006 "zero-cost f64").
 
 #[cfg(not(any(feature = "std", feature = "libm")))]
-compile_error!("ferroastro-real needs the `std` feature (default) or the `libm` feature");
+compile_error!("ferro-fidelity-real needs the `std` feature (default) or the `libm` feature");
 
 macro_rules! unary {
     ($($(#[$m:meta])* $name:ident => $libm:ident;)*) => {$(

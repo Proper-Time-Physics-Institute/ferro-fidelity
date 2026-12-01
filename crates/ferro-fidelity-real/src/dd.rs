@@ -17,7 +17,7 @@
 //! of double-word arithmetic", ACM TOMS 44(2), 15res (HAL hal-01351529v3). Lefèvre, Louvet,
 //! Muller, Picot & Rideau 2023, "Accurate calculation of Euclidean norms using double-word
 //! arithmetic", ACM TOMS 49(1) (HAL hal-03482567v2). The bounds hold barring overflow and
-//! underflow. Elementary functions (`exp`, `ln`, `sin`, …) are FerroAstro's own and carry the
+//! underflow. Elementary functions (`exp`, `ln`, `sin`, …) are this crate's own and carry the
 //! engineering bounds documented in `dd_math` and pre-registered in `tests/vectors`.
 //!
 //! Non-finite values: an overflow or NaN anywhere makes the leading word non-finite, which is

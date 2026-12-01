@@ -7,7 +7,7 @@
 use std::process::Command;
 
 fn main() {
-    println!("cargo::rustc-check-cfg=cfg(fa_nightly)");
+    println!("cargo::rustc-check-cfg=cfg(ff_nightly)");
     println!("cargo::rerun-if-env-changed=RUSTC");
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let nightly = Command::new(rustc)
@@ -21,6 +21,6 @@ fn main() {
                 .is_some_and(|l| l.contains("nightly") || l.contains("-dev"))
         });
     if nightly {
-        println!("cargo::rustc-cfg=fa_nightly");
+        println!("cargo::rustc-cfg=ff_nightly");
     }
 }

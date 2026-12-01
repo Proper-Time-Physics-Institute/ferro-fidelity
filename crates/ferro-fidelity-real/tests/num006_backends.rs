@@ -6,9 +6,9 @@
 //! converge to its own precision: the residual is checked in units of the backend's epsilon, and
 //! the f64 result must agree with the double-double one to f64 precision.
 
-#![cfg_attr(all(feature = "f128", fa_nightly), feature(f128))]
+#![cfg_attr(all(feature = "f128", ff_nightly), feature(f128))]
 
-use ferroastro_real::{DoubleDouble, Real};
+use ferro_fidelity_real::{DoubleDouble, Real};
 
 /// Newton iteration for Kepler's equation, written once for every backend.
 fn eccentric_anomaly<R: Real>(mean_anomaly: R, e: R) -> (R, R) {
@@ -51,10 +51,10 @@ fn generic_kepler_solve_converges_in_each_backend() {
 /// The nightly-only binary128 backend agrees with double-double to double-double precision.
 ///
 /// Compiled out on stable; the `f128` job in `.github/workflows/ci.yml` runs it on a pinned
-/// nightly and fails if it is compiled out there (issue #37).
+/// nightly and fails if it is compiled out there (FerroAstro issue 37).
 ///
 /// Verifies: DEP-007, NUM-006
-#[cfg(all(feature = "f128", fa_nightly))]
+#[cfg(all(feature = "f128", ff_nightly))]
 #[test]
 fn f128_backend_agrees_with_double_double() {
     let two = 2.0; // lint: allow-literal(test argument)
@@ -80,5 +80,5 @@ fn f128_backend_agrees_with_double_double() {
         );
         assert!(Real::to_f64(diff) < 1.0e-30, "{name}"); // lint: allow-literal(double-double precision ~ 1e-32)
     }
-    assert!(ferroastro_real::F128_AVAILABLE);
+    assert!(ferro_fidelity_real::F128_AVAILABLE);
 }

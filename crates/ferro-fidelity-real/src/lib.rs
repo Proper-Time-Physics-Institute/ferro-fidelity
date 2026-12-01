@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The crate-owned scalar trait [`Real`] and its backends (ADR-0002, NUM-006, DEP-007, DEP-012).
 //!
-//! * `f64` (the default type parameter everywhere in FerroAstro): IEEE binary64, every operation
-//!   is the inherent `f64` method, so generic code monomorphised at `f64` is the code the
-//!   non-generic M0 crates ran (NUM-006 "zero-cost f64").
+//! * `f64`: IEEE binary64, every operation is the inherent `f64` method, so generic code
+//!   monomorphised at `f64` is the code a non-generic `f64` implementation runs (NUM-006
+//!   "zero-cost f64").
 //! * [`DoubleDouble`]: an unevaluated sum `hi + lo` of two binary64 numbers (≈ 106-bit
 //!   significand), built on FMA error-free transformations. Addition, multiplication, division and
 //!   square root follow the algorithms whose relative error bounds are proved in Joldes, Muller &
@@ -22,7 +22,7 @@
 //! without it the `libm` feature supplies pure-Rust elementary functions (wasm32 builds either way).
 //!
 //! ```
-//! use ferroastro_real::{DoubleDouble, Real};
+//! use ferro_fidelity_real::{DoubleDouble, Real};
 //!
 //! /// One generic function, two monomorphised backends.
 //! fn third<R: Real>() -> R {
@@ -36,7 +36,7 @@
 //! ```
 
 #![no_std]
-#![cfg_attr(all(feature = "f128", fa_nightly), feature(f128))]
+#![cfg_attr(all(feature = "f128", ff_nightly), feature(f128))]
 
 #[cfg(feature = "std")]
 extern crate std;
@@ -45,7 +45,7 @@ mod compensated;
 mod dd;
 mod dd_math;
 pub mod eft;
-#[cfg(all(feature = "f128", fa_nightly))]
+#[cfg(all(feature = "f128", ff_nightly))]
 mod f128_impl;
 mod f64_impl;
 pub mod f64_math;
@@ -59,7 +59,7 @@ use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAss
 
 /// True when this build contains the nightly-only `f128` backend (feature `f128` on a nightly
 /// compiler).
-pub const F128_AVAILABLE: bool = cfg!(all(feature = "f128", fa_nightly));
+pub const F128_AVAILABLE: bool = cfg!(all(feature = "f128", ff_nightly));
 
 /// A real scalar backend.
 ///

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Minimal reader of `tests/vectors/real-backends.toml` for this crate's tests.
 //!
-//! `ferroastro-vectors` cannot be used here (it depends on `ferroastro-core`, which depends on
-//! `ferroastro-real`: a dev-edge cycle). This reader applies the same ADR-0004 rule — a measured
-//! value `x` passes when `|x − value| ≤ max(abs, rel·|value|)` — always to the committed file
-//! (there is no directory override), and the full schema is still validated by
-//! `ferroastro-vectors` and `tools/trace.py --check`.
+//! This L0 crate does not depend on a vector-harness crate. This reader applies the ADR-0003
+//! rule — a measured value `x` passes when `|x − value| ≤ max(abs, rel·|value|)` — always to the
+//! committed file (there is no directory override), and the full schema is still validated by
+//! `tools/trace.py --check`.
 
 #![allow(
     clippy::unwrap_used,

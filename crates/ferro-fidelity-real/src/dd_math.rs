@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! Double-double elementary functions (FerroAstro's own; no published bound applies).
+//! Double-double elementary functions (this crate's own; no published bound applies).
 //!
 //! Algorithms (all arithmetic in double-double unless noted):
 //!
@@ -187,7 +187,7 @@ pub(crate) fn ln(x: Dd) -> Dd {
 
 /// `ln(1 + x)`. The direct series needs `|x/(2 + x)| ≤ 0.1716` (the range its 22 terms are
 /// sized for), i.e. `x ∈ (−0.29, 0.41)`; outside it `ln(1 + x)` loses nothing, since
-/// `|ln(1 + x)| > 0.34` there. (WP7: a first version used the series up to `|x| < ½`, where
+/// `|ln(1 + x)| > 0.34` there. (A first version used the series up to `|x| < ½`, where
 /// `|z|` reaches ⅓ and the truncated series erred by 274 u²; the DEP-012 test caught it.)
 pub(crate) fn ln_1p(x: Dd) -> Dd {
     if x.hi() > -0.29 && x.hi() < 0.41 {

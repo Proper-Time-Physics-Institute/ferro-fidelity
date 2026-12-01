@@ -20,7 +20,7 @@
 mod common;
 
 use astro_float::{BigFloat, Consts, RoundingMode, Sign};
-use ferroastro_real::{DoubleDouble, Real};
+use ferro_fidelity_real::{DoubleDouble, Real};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, RngAlgorithm, TestCaseError, TestRng, TestRunner};
 use std::cell::{Cell, RefCell};

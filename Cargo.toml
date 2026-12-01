@@ -20,6 +20,13 @@ repository = "https://github.com/Proper-Time-Physics-Institute/ferro-fidelity"
 [workspace.dependencies]
 # Pure-Rust libm (rust-lang, MIT OR Apache-2.0): the no_std math backend of L0 and L1 crates.
 libm = "0.2.16"
+# Dev-dependencies of ferro-fidelity-real, pinned as in FerroAstro's root Cargo.toml at commit
+# 2dafac1 (move plan). astro-float (MIT, pure Rust): the arbitrary-precision reference of the
+# property tests. proptest (MIT OR Apache-2.0): property tests. toml (MIT OR Apache-2.0): the
+# tests read their vector file directly.
+astro-float = { version = "0.9.6", default-features = false, features = ["std"] }
+proptest = { version = "1.6.0", default-features = false, features = ["std"] }
+toml = "0.8.23"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
