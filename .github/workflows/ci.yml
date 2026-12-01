@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # PR gates: the AGENTS.md command list, plus MSRV (DEP-004), the wasm32 and no_std + libm builds
-# (DEP-003) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
+# (DEP-003), the f128 backend on a pinned nightly (DEP-007) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
 # Adapted from FerroAstro's .github/workflows/ci.yml at commit 2dafac1: the real-data, long-run,
 # orbit-viewer, SIMD and JPL-product steps are dropped; action pins are FerroAstro's.
 #
@@ -77,30 +77,29 @@ jobs:
       - name: Build and test on MSRV
         run: cargo +1.85.0 nextest run --workspace
 
-  # TODO(ferro-fidelity-real): enable the f128 job in the PR that adds ferro-fidelity-real. The
-  # binary128 backend is nightly-only, and without that crate there is no f128 code to compile, so
-  # a job here would pass with nothing tested. Template, adapted from FerroAstro's `f128` job
-  # (DEP-007 there); `--no-tests=fail` makes it fail if the test is compiled out:
-  #
-  # f128:
-  #   name: f128 backend (pinned nightly, ferro-fidelity-real --features f128)
-  #   runs-on: ubuntu-24.04
-  #   timeout-minutes: 15
-  #   env:
-  #     FF_F128_TOOLCHAIN: nightly-2026-10-15
-  #   steps:
-  #     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  #       with:
-  #         persist-credentials: false
-  #     - name: Install the pinned nightly toolchain
-  #       run: rustup toolchain install "$FF_F128_TOOLCHAIN" --profile minimal
-  #     - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
-  #       with:
-  #         tool: cargo-nextest@0.9.148
-  #     - name: Run the f128 test (fails if it is not compiled in)
-  #       run: >-
-  #         cargo +"$FF_F128_TOOLCHAIN" nextest run -p ferro-fidelity-real --features f128
-  #         --no-tests=fail --success-output immediate -E '<the f128 test filter>'
+  # DEP-007: the f128 backend is nightly-only (build.rs probes the compiler), so every other job
+  # compiles it out. This job runs its test on a pinned nightly, the same pin as FerroAstro's
+  # `f128` job at commit 2dafac1; `--no-tests=fail` makes it fail if the test is compiled out.
+  f128:
+    name: f128 backend (pinned nightly, ferro-fidelity-real --features f128)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FF_F128_TOOLCHAIN: nightly-2026-10-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned nightly toolchain
+        run: rustup toolchain install "$FF_F128_TOOLCHAIN" --profile minimal && rustc +"$FF_F128_TOOLCHAIN" -vV
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Run the f128 test (fails if it is not compiled in)
+        run: >-
+          cargo +"$FF_F128_TOOLCHAIN" nextest run -p ferro-fidelity-real --features f128
+          --no-tests=fail --success-output immediate
+          -E 'binary(num006_backends) & test(=f128_backend_agrees_with_double_double)'
 
   wasm32:
     name: wasm32 (L0 and L1 crates, std and no_std + libm)

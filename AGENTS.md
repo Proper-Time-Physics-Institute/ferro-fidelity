@@ -36,8 +36,9 @@ cargo build -p ferro-fidelity-real --no-default-features --features libm --targe
 (cd tools && uv run python trace.py --check)
 reuse lint
 ```
-CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85, on GitHub-hosted
-runners only.
+CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85 and the f128 test on
+a pinned nightly (`cargo +nightly-2026-10-15 nextest run -p ferro-fidelity-real --features f128`),
+on GitHub-hosted runners only.
 
 ## Rules
 1. **No bare numeric literals in tests.** Load expected values by `id` from `tests/vectors/*.toml`,
