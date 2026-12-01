@@ -1,0 +1,92 @@
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# AGENTS.md
+
+Canonical instructions for AI coding agents (and humans) working on ferro-fidelity. Crate-level
+`AGENTS.md` files may add local conventions; the nearest file wins. Adapted from FerroAstro's
+AGENTS.md at commit 2dafac1.
+
+## Project in one paragraph
+ferro-fidelity is the shared open numerics foundation of the Proper Time Physics Institute: an
+Apache-2.0 Rust workspace of arithmetic (L0), elementary and special functions with stated, tested
+error bounds (L1) and generic algorithms (L2), plus the tooling that keeps those bounds honest
+(pre-registered test vectors with provenance, a ratchet, a high-precision oracle). Its consumers
+are FerroAstro and a closed downstream; neither owns it. Scope and layering:
+[ADR-0001](docs/adr/0001-charter-scope-and-layering.md).
+
+## Status
+Pre-0.1, skeleton. The only crate is the placeholder `ferro-fidelity-gate`, which exists so the
+gates have something to build; it is removed when `ferro-fidelity-real` arrives
+([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)). Every ADR is `proposed` and every
+requirement `draft`.
+
+## Commands (all must pass before a PR)
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo nextest run --workspace && cargo test --doc --workspace
+cargo deny check
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
+cargo build -p ferro-fidelity-gate --target wasm32-unknown-unknown
+cargo build -p ferro-fidelity-gate --no-default-features --features libm --target wasm32-unknown-unknown
+(cd tools && uv run ruff check && uv run ruff format --check && uv run mypy .)
+(cd tools && uv run pytest)
+(cd tools && uv run python check_layers.py)
+(cd tools && uv run python trace.py --check)
+reuse lint
+```
+CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85, on GitHub-hosted
+runners only.
+
+## Rules
+1. **No bare numeric literals in tests.** Load expected values by `id` from `tests/vectors/*.toml`,
+   each with source, citation, tolerance and rationale (ADR-0003). Vectors are pre-registered:
+   committed before the code they test. Never edit a golden value or tolerance without updating
+   its provenance; such PRs need the `golden-change` label (TST-001, TST-002, TST-003).
+2. **Cite requirements.** Tests carry `/// Verifies: NUM-001` (Rust) or `# Verifies: NUM-001`
+   (Python). Requirement IDs live in [docs/requirements/](docs/requirements/).
+3. **State the error bound.** Every L1 function and L2 algorithm states its error bound (ulps for
+   floating point, LSBs for fixed point) and its domain, and a test checks the bound against an
+   independent oracle. Fixed-point types never implement `Real` (ADR-0007).
+4. **Respect the layers.** L0 depends on nothing in the workspace, L1 on L0, L2 on L0 and L1
+   (`tools/check_layers.py`). A new crate or layer needs an ADR, a requirement and a vector file.
+5. **No `unsafe`**, no `unwrap` in library code, no panics on user input. L0 and L1 crates are
+   `no_std` with a `libm` feature and build for wasm32.
+6. **Dependencies:** run `cargo deny check`. FOSS, permissive licences only. Never add GPL, LGPL
+   or AGPL crates or native numerical libraries (BLAS/LAPACK, GSL, FFTW, GMP/MPFR). Do not vendor
+   and modify MPL files.
+7. **Clean-room:** do not read GPL, LGPL or non-free numerical source when implementing anything
+   here: for example GSL, Numerical Recipes, GPL or LGPL libm, FFT or multiprecision code. Work
+   from papers and permissively licensed references (MIT, BSD, Apache-2.0), and name them in the
+   PR. This widens FerroAstro's rule 7, which covers REBOUND, REBOUNDx, ASSIST and Swiftest
+   (ADR-0004).
+8. **Out of scope:** astrodynamics, Taylor jets and integrators, Kepler solvers, the Park-2017
+   precession estimator stay with their consumers, and consumer-specific kernels and product code stay in the consumer's own repositories (ADR-0001).
+9. **Python** under `tools/` must be ruff-clean (lint + format) and pass mypy strict (STD-004).
+10. **Commits and merges:** Conventional Commits with a DCO `Signed-off-by:` from the responsible
+    person (ORG-002). Commit signing with a registered key is checked in report mode (ORG-005).
+    Never set or clear `hold` or `golden-change` yourself, and never edit a checker to make your
+    own PR pass. How merges are decided: [GOVERNANCE.md](GOVERNANCE.md).
+11. **Contributions from a consumer organisation** (ADR-0004, ORG-009). A contribution from an
+    organisation that consumes this repository (for example DSS) must be **generic mathematics**,
+    **written fresh** for this repository (never copied from a file with product context), and
+    must **name no consumer product, component, customer or performance figure** anywhere: code, tests,
+    docs, commit messages, issues. The contributor runs their organisation's private pre-post
+    checklist before every push or post. Each commit carries a DCO sign-off by a person authorised
+    to contribute for that organisation, and the organisation's one-off signed contribution
+    statement must be on file under `docs/governance/` before its first contribution (template:
+    [CONTRIBUTION-STATEMENT-TEMPLATE.md](docs/governance/CONTRIBUTION-STATEMENT-TEMPLATE.md); no
+    CLA). Such contributions are reviewed like any other.
+
+## Where things are
+| Path | What |
+|---|---|
+| `crates/` | Rust workspace (`ferro-fidelity-*` crates) |
+| `docs/adr/` | Decisions (MADR 4.0.0) |
+| `docs/requirements/` | Requirement catalogue (YAML blocks) and generated TRACE.md |
+| `docs/governance/` | Roadmap, move plan, contribution-statement template |
+| `docs/standards/` | Rust, Python and testing standards |
+| `tests/vectors/` | Golden values with provenance and their schema |
+| `ci/` | Ratchet configuration |
+| `tools/` | Python tooling (uv project): trace, ratchet, governance, layers, lints |

@@ -1,0 +1,54 @@
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Governance
+
+## Roles
+
+- **Founder.** The PTPI founder owns the repository through the Proper-Time-Physics-Institute
+  organisation, sets its scope and can overrule any decision.
+- **Maintainer.** The founder's designated maintainer decides what merges, accepts ADRs (by merging
+  them as `accepted`), moves requirement statuses, applies the `golden-change` label and clears
+  holds. The maintainer is identified by GitHub account, not by a session or terminal name. The
+  maintainer accounts are listed in [.github/governance/maintainers.txt](.github/governance/maintainers.txt)
+  and [.github/CODEOWNERS](.github/CODEOWNERS); today that is `@temoTxt` alone. A pytest check
+  keeps the two files in step (ORG-008).
+- **Contributors**, including consumer organisations (AGENTS.md rule 11) and AI agents operated by
+  a person who signs off their commits.
+
+## How decisions are made
+
+- **Scope.** A new crate, a new layer, or (after 0.1.0) a breaking change needs a MADR ADR in
+  [docs/adr/](docs/adr/) ([ADR-0001](docs/adr/0001-charter-scope-and-layering.md),
+  [ADR-0006](docs/adr/0006-versioning-pinning-and-deprecation-shims.md)). The maintainer
+  decides; the founder can overrule.
+- **Requirements** arrive as issues labelled `consumer:ferroastro` or `consumer:dss`, in
+  mathematical terms only. L1 and L2 grow only on filed requirements, and no crate is added
+  without a requirement and a pre-registered vector file.
+- **Merges** are evidence-gated ([ADR-0005](docs/adr/0005-evidence-gated-merges-and-ratchet.md)):
+  a PR merges when every required check passes. A maintainer's approval is needed when the PR
+  touches the meta surface in `.github/CODEOWNERS` or the `ratchet` check flags it.
+
+## What is enforced today, and what is intended
+
+The repository has not been published yet. Nothing below is enforced by GitHub until the
+maintainer applies the settings after the repository is created.
+
+| Control | In the repository now | Intended setting (not yet applied) |
+|---|---|---|
+| CI checks (`rust`, `msrv`, `wasm32`, `python`, `reuse lint`, `dco`, `pr-title`, `hold`, `ratchet`, `ratchet (test count)`, `signed-commits`) | Workflows exist under `.github/workflows/` | Required status checks on `main`, pinned by a ruleset |
+| Code Owner review | `.github/CODEOWNERS` lists the meta surface, owner `@temoTxt` | **"Require review from Code Owners" ON from day one**, as soon as a separate PR-author account exists; 0 approvals required otherwise; dismiss stale approvals on push |
+| PR authorship | — | PRs are opened by a separate PR-author account (not a maintainer account), so that Code Owner review and the maintainer-only checks mean something; agents never run under a maintainer account |
+| Signed commits | `signed-commits` runs in `report` mode (warnings only); no key registered | Switch `.github/signing/delegations.toml` to `enforce` once contributors' keys are registered |
+| Actions token | Every workflow declares read-only `permissions:` | Default `GITHUB_TOKEN` permission set to read; Actions may not create or approve PRs |
+| Runners | Every job uses `runs-on: ubuntu-24.04`; `tools/lint_workflows.py` accepts only literal `ubuntu-*`/`macos-*`/`windows-*` labels | The organisation's self-hosted runner groups are not made available to this public repository |
+| Labels | `.github/labels.yml` | Created by hand, including `hold`, `golden-change`, `consumer:ferroastro`, `consumer:dss` |
+
+FerroAstro started without the separate author account and Code Owner review, which left gates
+that the author could not satisfy; this repository intends to start with both.
+
+## Residual risk
+
+Every maintainer-only rule identifies people by GitHub login. If an agent runs under the
+maintainer's account, it can approve, label and clear holds as the maintainer, and none of the
+checks bind it. Until the separate PR-author account exists, this risk is open.

@@ -1,0 +1,51 @@
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# ferro-fidelity
+
+The shared open numerics foundation of the Proper Time Physics Institute (PTPI): Rust arithmetic,
+functions and algorithms whose error bounds are stated, tested against independent oracles, and
+kept from getting worse.
+
+**Status: pre-0.1, skeleton.** There is no numerics code yet. The repository holds the governance,
+the CI gates and one placeholder crate (`ferro-fidelity-gate`) that gives the gates something to
+build. The first real crate, `ferro-fidelity-real`, is planned to move here from FerroAstro
+([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
+
+## Layers
+
+| Layer | Contents (planned) | Crates (planned) |
+|---|---|---|
+| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | `ferro-fidelity-real`, `ferro-fidelity-fixed` |
+| **L1 functions** | Elementary and special functions with stated, tested error bounds. | `ferro-fidelity-special` |
+| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
+| **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
+
+L0 depends on nothing in the workspace, L1 on L0, L2 on L0 and L1; `tools/check_layers.py`
+enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the
+Park-2017 precession estimator; consumer-specific kernels and product code stay in the consumer's own repositories
+([ADR-0001](docs/adr/0001-charter-scope-and-layering.md)). The roadmap is in
+[docs/governance/ROADMAP.md](docs/governance/ROADMAP.md).
+
+## Consumers
+
+- **FerroAstro**, PTPI's public Apache-2.0 astrodynamics workspace.
+- **A closed downstream** of a consumer organisation (DSS).
+
+Consumers file requirements as issues labelled `consumer:ferroastro` or `consumer:dss`, in
+mathematical terms only. Until 0.1.0 they pin a git commit; after it, crates are published on
+crates.io under semver, and breaking changes need an ADR
+([ADR-0006](docs/adr/0006-versioning-pinning-and-deprecation-shims.md)).
+
+## Rules in brief
+
+Apache-2.0; DCO sign-off; FOSS-only, permissive dependencies checked by cargo-deny; `unsafe`
+forbidden; edition 2024 with MSRV 1.85 checked in CI; L0 and L1 are `no_std` with `libm` and
+build for wasm32; expected values come from pre-registered test vectors with provenance; tests
+cite requirements; clean-room work from papers and permissive references only. The full list is
+in [AGENTS.md](AGENTS.md); how to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md), and who
+decides is in [GOVERNANCE.md](GOVERNANCE.md).
+
+## Licence
+
+Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
