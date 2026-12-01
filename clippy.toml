@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Library code may not unwrap/expect/panic (API-001); #[test] functions and #[cfg(test)] modules may.
+# Adapted from FerroAstro at commit 2dafac1.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+doc-valid-idents = ["FerroAstro", "IEEE", "ULP", "ULPs", "LSB", "LSBs", ".."]

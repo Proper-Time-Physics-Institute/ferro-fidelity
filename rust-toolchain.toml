@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Development toolchain pin (docs/standards/rust.md). Same channel as FerroAstro (1.99.0 at commit
+# 2dafac1), so both repositories format and lint alike. Bump via PR; MSRV is declared separately
+# in Cargo.toml.
+[toolchain]
+channel = "1.99.0"
+components = ["rustfmt", "clippy", "rust-docs"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

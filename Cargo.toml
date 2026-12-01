@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# ferro-fidelity Cargo workspace (ADR-0001). The lint table is adapted from FerroAstro's root
+# Cargo.toml at commit 2dafac1 (docs/standards/rust.md; API-001, NUM-001).
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+# MSRV (DEP-004, docs/standards/rust.md): bounded below by edition 2024 (Rust 1.85). Checked by the
+# `msrv` CI job. Never more than the pinned toolchain (rust-toolchain.toml) minus two minors.
+rust-version = "1.85"
+license = "Apache-2.0"
+authors = ["Proper-Time Physics Institute"]
+repository = "https://github.com/Proper-Time-Physics-Institute/ferro-fidelity"
+
+[workspace.dependencies]
+# Pure-Rust libm (rust-lang, MIT OR Apache-2.0): the no_std math backend of L0 and L1 crates.
+libm = "0.2.16"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# numerical correctness (NUM-001)
+float_cmp = "deny"
+float_cmp_const = "deny"
+cast_precision_loss = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+lossy_float_literal = "deny"
+excessive_precision = "warn"
+suboptimal_flops = "warn"
+imprecise_flops = "warn"
+# robustness (API-001); tests may unwrap/expect via clippy.toml allow-*-in-tests
+unwrap_used = "deny"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
+# mathematical notation
+many_single_char_names = "allow"
+similar_names = "allow"
+module_name_repetitions = "allow"
+unreadable_literal = "warn"

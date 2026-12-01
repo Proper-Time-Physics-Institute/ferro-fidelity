@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# cargo-nextest profiles (docs/standards/testing.md tiers). Adapted from FerroAstro at commit 2dafac1;
+# FerroAstro's real-data and long-run profiles are not carried over (no such tiers here yet).
+
+[profile.default]
+# PR-fast tier. #[ignore]d tests are skipped.
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 10 }
+
+[profile.ci]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 10 }

@@ -1,0 +1,19 @@
+version = 1
+
+# Files that cannot carry a comment header, or carry the licence text itself.
+[[annotations]]
+path = ["NOTICE", "LICENSE", "LICENSES/**", ".gitignore"]
+SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Generated or comment-less files: lockfiles, JSON schema, version pins.
+[[annotations]]
+path = [
+    "Cargo.lock",
+    "tools/uv.lock",
+    "tools/.python-version",
+    "tests/vectors/schema.json",
+    ".github/signing/keys/*.asc",
+]
+SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
+SPDX-License-Identifier = "Apache-2.0"

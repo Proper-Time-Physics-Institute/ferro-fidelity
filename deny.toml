@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Licence / advisory / source gating (DEP-001) and native-library bans (DEP-002). Adapted from
+# FerroAstro's deny.toml at commit 2dafac1: same allow list and bans, FerroAstro's MPL-2.0
+# exception for hifitime dropped (not a dependency here), and copyleft or native numerical
+# libraries added to the bans (GSL, FFTW, MPFR/GMP wrappers).
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+# FOSS, permissive only. No MPL exception is granted in this repository.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+]
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = [
+    # AGPL / GPL / LGPL, banned by name whatever their declared licence (DEP-001). Carried over
+    # from FerroAstro.
+    { crate = "nyx-space", reason = "AGPL-3.0-or-later" },
+    { crate = "rug", reason = "LGPL; GMP/MPFR; no wasm32" },
+    { crate = "gmp-mpfr-sys", reason = "LGPL native libs" },
+    { crate = "cspice-sys", reason = "LGPL-3.0" },
+    { crate = "librebound-sys", reason = "GPL-3.0" },
+    { crate = "libassist-sys", reason = "GPL-3.0" },
+    { crate = "adam_assist", reason = "GPL-3.0" },
+    { crate = "rebound-rs", reason = "GPL-3.0" },
+    { crate = "thor-rs-assist", reason = "provenance unverified" },
+    { crate = "erfars", reason = "archived" },
+    # Copyleft numerical libraries (DEP-001; AGENTS.md rule 7).
+    { crate = "GSL", reason = "GNU Scientific Library bindings, GPL-3.0 (rule 7)" },
+    { crate = "GSL-sys", reason = "GNU Scientific Library bindings, GPL-3.0 (rule 7)" },
+    { crate = "rgsl", reason = "GNU Scientific Library bindings, GPL-3.0 (rule 7)" },
+    { crate = "fftw", reason = "FFTW bindings, GPL-2.0-or-later (rule 7)" },
+    { crate = "fftw-sys", reason = "FFTW bindings, GPL-2.0-or-later (rule 7)" },
+    { crate = "fftw-src", reason = "FFTW sources, GPL-2.0-or-later (rule 7)" },
+    { crate = "mpfr", reason = "MPFR bindings, LGPL (rule 7)" },
+    { crate = "gmp", reason = "GMP bindings, LGPL (rule 7)" },
+    # Native-library crates behind optional features of permissive crates (DEP-002). Banning the
+    # crate fails the check whichever feature of whichever dependency pulls it in.
+    { crate = "suitesparse_sys", reason = "SuiteSparse native libraries (DEP-002)" },
+    { crate = "sundials-sys", reason = "SUNDIALS native libraries (DEP-002)" },
+    { crate = "lapack-src", reason = "LAPACK native backend (DEP-002)" },
+    { crate = "lapack-sys", reason = "LAPACK native bindings (DEP-002)" },
+    { crate = "blas-src", reason = "BLAS native backend (DEP-002)" },
+    { crate = "blas-sys", reason = "BLAS native bindings (DEP-002)" },
+    { crate = "openblas-src", reason = "OpenBLAS native library (DEP-002)" },
+    { crate = "netlib-src", reason = "Netlib BLAS/LAPACK native library (DEP-002)" },
+    { crate = "intel-mkl-src", reason = "Intel MKL native library (DEP-002)" },
+    { crate = "accelerate-src", reason = "Apple Accelerate native library (DEP-002)" },
+]
+
+# DEP-002 feature audit, by feature name as well (carried over from FerroAstro): the diffsol
+# features that enable its optional suitesparse_sys dependency, and the russell_sparse features
+# that select a native solver or BLAS backend. Neither crate is a dependency; the entries bite if
+# one is added with such a feature.
+[[bans.features]]
+crate = "diffsol"
+deny = ["suitesparse", "sundials"]
+reason = "native SuiteSparse/SUNDIALS (DEP-002)"
+
+[[bans.features]]
+crate = "russell_sparse"
+deny = ["umfpack", "mumps", "intel_mkl", "open_blas"]
+reason = "native UMFPACK/MUMPS/MKL/OpenBLAS (DEP-002)"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
