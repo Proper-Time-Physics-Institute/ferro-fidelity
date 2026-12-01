@@ -22,9 +22,10 @@ compatibility shim "for one release", but neither repository has released anythi
   change.
 * **Deprecation shims.** When code moves (into this repository, or between crates here), the old
   location may keep a shim. A shim is a pure `pub use` re-export with no code of its own. Its life
-  is defined by **a calendar date or a named consumer milestone** (for example "removed when
-  FerroAstro's M3 exits"), written in the shim's documentation and in the ADR that creates it,
-  never by "one release" or another release count.
+  is defined by **a calendar date or a named consumer milestone**, written in the shim's documentation and in the ADR that creates it,
+  never by "one release" or another release count. First application: the `ferroastro-real` shim
+  in FerroAstro is removed when FerroAstro's milestone M3 exits (maintainer decision of
+  2026-11-30; docs/governance/MOVE-PLAN-ferroastro-real.md).
 
 ### Consequences
 * Good: consumers can always reproduce a past build; shim removal has an unambiguous trigger.

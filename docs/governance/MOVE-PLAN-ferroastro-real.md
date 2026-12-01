@@ -54,10 +54,10 @@ None of them is signed (`%G?` = `N`).
    FerroAstro maintainer on the PR head. That approval must come from an account other than the
    PR author's (the separate PR-author account the founder chose on 2026-11-23), or, if the
    maintainer decides otherwise, a recorded per-PR bypass.
-4. **Shim life by date or milestone.** FerroAstro keeps `crates/ferroastro-real` as a shim: a pure
-   `pub use ferro_fidelity_real::*;` with no code of its own (ADR-0006). Its removal trigger is
-   **"removed when FerroAstro's M3 exits"** (design review, revision 2), or a calendar date if the
-   maintainer prefers; never "one release" (FerroAstro is at 0.0.0 and has never released).
+4. **Shim life by milestone (decided).** FerroAstro keeps `crates/ferroastro-real` as a shim: a
+   pure `pub use ferro_fidelity_real::*;` with no code of its own (ADR-0006). It is **removed when
+   FerroAstro's milestone M3 exits** (maintainer decision of 2026-11-30); never "one release" (FerroAstro is at 0.0.0 and has
+   never released).
 5. **History and signatures.** `git filter-repo` keeps authorship, dates and `Signed-off-by`
    trailers but rewrites every SHA, so commit signatures, where any exist, no longer verify. Import
    the filtered history as **one signed merge commit** on top of this repository's `main`, and do
@@ -109,7 +109,7 @@ the five and four commits listed above) before merging.
 
 * **Decision.** `ferroastro-real` is replaced by `ferro-fidelity-real` from
   `Proper-Time-Physics-Institute/ferro-fidelity`. FerroAstro keeps a shim crate (pure `pub use`)
-  until M3 exits (or the agreed date), then removes it and depends on `ferro-fidelity-real`
+  until its milestone M3 exits (maintainer decision of 2026-11-30), then removes it and depends on `ferro-fidelity-real`
   directly.
 * **Pinning rule.** Until ferro-fidelity 0.1.0, FerroAstro depends on a full git commit SHA
   (`git = "https://github.com/Proper-Time-Physics-Institute/ferro-fidelity", rev = "<sha>"`);
