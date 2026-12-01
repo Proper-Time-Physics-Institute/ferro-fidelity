@@ -59,8 +59,8 @@ parent: null
 related: [TST-001, TST-003, ORG-004]
 notes: >-
   Pre-registration and "no crate without a vector file" are checked by
-  review; no tool compares commit order. The placeholder ferro-fidelity-gate
-  has no numerics and so no vector file.
+  review; no tool compares commit order. ferro-fidelity-real's vector file
+  is tests/vectors/real-backends.toml.
 ```
 
 ### TST-003 — Golden changes need a maintainer label and new evidence
@@ -274,14 +274,16 @@ statement: >-
   the nextest job and the `ratchet (test count)` check have a non-empty
   baseline from the first commit.
 acceptance: >-
-  crates/ferro-fidelity-gate/tests/placeholder.rs cites this requirement and
-  runs in the `rust` and `msrv` jobs.
+  crates/ferro-fidelity-real/tests/num006_backends.rs::generic_newton_iteration_converges_in_each_backend
+  cites this requirement and runs in the `rust` and `msrv` jobs.
 source: >-
   Bootstrap decision for this repository (ADR-0001).
 parent: TST-004
 related: []
 notes: >-
-  Retire this requirement, or re-cite it from ferro-fidelity-real's tests,
-  when the placeholder crate is removed; removing its test is a ratchet
-  approval finding.
+  Until ferro-fidelity-real arrived, the placeholder crate ferro-fidelity-gate
+  carried the citing test (placeholder_crate_is_in_layer_zero). That crate
+  was removed when ferro-fidelity-real was imported (ADR-0001) and the
+  requirement was re-cited from ferro-fidelity-real's tests; removing the
+  placeholder test is a ratchet approval finding.
 ```

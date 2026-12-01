@@ -116,9 +116,9 @@ jobs:
       # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
       # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001).
       - name: Build for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-gate --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-gate --no-default-features --features libm --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real --no-default-features --features libm --target wasm32-unknown-unknown
 
   python:
     name: python (ruff, mypy, pytest, trace, layers)

@@ -38,7 +38,6 @@ ROOT = Path(__file__).resolve().parent.parent
 # not have to change when they arrive; listing a name here creates nothing.
 LAYERS: dict[str, int] = {
     # L0 arithmetic
-    "ferro-fidelity-gate": 0,  # PLACEHOLDER: removed when ferro-fidelity-real arrives
     "ferro-fidelity-real": 0,
     "ferro-fidelity-fixed": 0,
     # L1 functions

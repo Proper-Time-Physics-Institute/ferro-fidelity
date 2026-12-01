@@ -30,7 +30,7 @@ fn newton_root<R: Real>(m: R, c: R) -> (R, R) {
 /// for Newton: the derivative `1 − c·cos x` is small near the start) in f64 and in double-double,
 /// and checks that each converges to its own precision and that the two roots agree.
 ///
-/// Verifies: NUM-003, DEP-007
+/// Verifies: NUM-003, DEP-007, TST-005
 #[test]
 fn generic_newton_iteration_converges_in_each_backend() {
     // Dimensionless test equation (m = 1, c = 0.9): a hard case for Newton.

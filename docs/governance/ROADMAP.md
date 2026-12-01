@@ -11,8 +11,8 @@ there) stays in FerroAstro.
 
 | Step | Content | Layer | Crate | Depends on |
 |---|---|---|---|---|
-| 0 | Skeleton and gates (this commit series) | — | `ferro-fidelity-gate` (placeholder) | — |
-| 1 | Move `ferroastro-real` with history ([move plan](MOVE-PLAN-ferroastro-real.md)); enable the f128 job; remove the placeholder | L0 | `ferro-fidelity-real` | step 0 |
+| 0 | Skeleton and gates (done; the placeholder `ferro-fidelity-gate` was removed in step 1) | — | — | — |
+| 1 | Move `ferroastro-real` with history ([move plan](MOVE-PLAN-ferroastro-real.md)); enable the f128 job; remove the placeholder (done here; FerroAstro side pending) | L0 | `ferro-fidelity-real` | step 0 |
 | 2 | Fixed-point types and their trait (ADR-0007) | L0 | `ferro-fidelity-fixed` | step 0 |
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A.** Elementary and special functions with stated bounds: extend the double-double set (tan, atan, hyperbolics, cbrt), a portable in-crate f64 path, large-argument reduction or a documented domain error, elliptic integrals (Carlson forms), erf/erfc, the normal CDF and its inverse, gamma | L1 | `ferro-fidelity-special` | steps 1, 3 |

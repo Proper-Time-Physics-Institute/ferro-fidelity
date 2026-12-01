@@ -75,9 +75,9 @@ source: >-
 parent: null
 related: [DEP-005]
 notes: >-
-  Gate evidence. Only the placeholder ferro-fidelity-gate exists today; that a
-  new L0/L1 crate is added to the job is checked by review (ci.yml is on the
-  meta surface).
+  Gate evidence. The job lists ferro-fidelity-real, the only L0/L1 crate
+  today; that a new L0/L1 crate is added to the job is checked by review
+  (ci.yml is on the meta surface).
 verified_by_gate: "ci/wasm32"
 ```
 

@@ -99,9 +99,9 @@ draft → approved → implemented → verified → retired
 Tests name the requirement they verify in a doc comment or comment that `tools/trace.py` greps for:
 
 ```rust
-/// Verifies: TST-005
+/// Verifies: NUM-003, DEP-007
 #[test]
-fn placeholder_crate_is_in_layer_zero() { /* … */ }
+fn generic_newton_iteration_converges_in_each_backend() { /* … */ }
 ```
 
 ```python

@@ -54,10 +54,10 @@ builds, pre-registered test vectors with provenance, no bare literals in tests, 
 citations, evidence-gated merges (ADR-0005). The clean-room rule is widened and a
 consumer-contribution rule is added (ADR-0004).
 
-**Bootstrap.** Until `ferro-fidelity-real` arrives, one placeholder L0 crate,
-`ferro-fidelity-gate` (`publish = false`, no numerics), gives the CI gates something to build and
-holds the one PR-tier Rust test (TST-005). It is removed in the PR that adds
-`ferro-fidelity-real`.
+**Bootstrap.** Until `ferro-fidelity-real` arrived, one placeholder L0 crate,
+`ferro-fidelity-gate` (`publish = false`, no numerics), gave the CI gates something to build and
+held the one PR-tier Rust test (TST-005). It was removed in the PR that added
+`ferro-fidelity-real`, whose tests now cite TST-005.
 
 ### Consequences
 * Good: each piece of mathematics has one home; the low layers stay portable; consumers depend on
