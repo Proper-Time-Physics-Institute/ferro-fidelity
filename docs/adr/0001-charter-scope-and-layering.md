@@ -34,9 +34,10 @@ public, Apache-2.0. Crates are named `ferro-fidelity-<part>`.
 | L2 algorithms | Generic bracketing and safeguarded root finding; quadrature (Gauss–Legendre/Kronrod, tanh–sinh); weighted least squares, covariance and small dense linear algebra; FFT with a stated reproducibility contract (fixed summation order, no implicit FMA); counter-based RNG (Philox/Threefry class, from Salmon et al. 2011 with its known-answer vectors). | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | L3 tooling | Test-vector harness with provenance (ADR-0003); the high-precision oracle, which evaluates an L1 function or a user-supplied fixed-point kernel in higher precision and reports the error in ulps or LSBs. The ratchet and trace tooling live in `tools/`. | `ferro-fidelity-oracle`, `ferro-fidelity-vectors` (test support) |
 
-A normal or build dependency points to a strictly lower layer: L0 depends on nothing in the
-workspace, L1 on L0, L2 on L0 and L1. Same-layer dependencies are forbidden; if an L2 algorithm
-needs another, an ADR decides how to split them. The planned crate names are pre-placed in
+A dependency (normal, build or dev) points to the same or a lower layer, never upward: L0
+depends only on L0, L1 on L0 and L1, L2 on L0, L1 and L2. Same-layer dependencies are allowed
+(maintainer decision of 2026-11-30, which replaced the stricter first draft); the dependency graph must have no cycle, within a
+layer as across layers. The planned crate names are pre-placed in
 `LAYERS`; placing a name creates nothing.
 
 **Out of scope**: astrodynamics (frames, time, ephemerides, propagation); Taylor jets and
@@ -62,12 +63,13 @@ holds the one PR-tier Rust test (TST-005). It is removed in the PR that adds
 * Good: each piece of mathematics has one home; the low layers stay portable; consumers depend on
   the foundation, never on each other.
 * Good: requirements in mathematical terms make the public record safe to read.
-* Bad: strict layering forbids convenient same-layer reuse; some splits will need ADRs.
+* Bad: same-layer dependencies (allowed since the maintainer decision of 2026-11-30) can couple crates of one layer; the
+  cycle check keeps the graph acyclic, and review keeps such edges few.
 * Bad: a third repository to maintain; mitigated by growing only on filed requirements.
 
 ### Confirmation
 `tools/check_layers.py` (run by `trace.py --check` and in the `python` job; DEP-005) fails on a
-crate without a layer and on any upward, same-layer or cyclic dependency. That a new crate or layer
+crate without a layer and on any upward or cyclic dependency. That a new crate or layer
 comes with an ADR, a requirement and a vector file is checked by review: `tools/check_layers.py`,
 `docs/adr/` and `tests/vectors/` are on the meta surface (ORG-008, ORG-011).
 

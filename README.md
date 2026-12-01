@@ -21,8 +21,8 @@ build. The first real crate, `ferro-fidelity-real`, is planned to move here from
 | **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
-L0 depends on nothing in the workspace, L1 on L0, L2 on L0 and L1; `tools/check_layers.py`
-enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the
+A crate depends only on crates in its own or lower layers, never upward, and the graph has no
+cycle; `tools/check_layers.py` enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the
 Park-2017 precession estimator; consumer-specific kernels and product code stay in the consumer's own repositories
 ([ADR-0001](docs/adr/0001-charter-scope-and-layering.md)). The roadmap is in
 [docs/governance/ROADMAP.md](docs/governance/ROADMAP.md).

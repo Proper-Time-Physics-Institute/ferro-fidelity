@@ -22,8 +22,8 @@ negative infinity, truncate toward zero, round-half-even and round-half-away-fro
 distinct, explicit methods; and exact widening multiply. Conversions between fixed and floating
 point are explicit functions with a stated rounding mode. Errors are stated in LSBs.
 
-Because L0 crates may not depend on each other (ADR-0001), the fixed-point crate does not depend
-on `ferro-fidelity-real`; the oracle (L3) relates the two.
+The fixed-point crate does not depend on `ferro-fidelity-real` (a same-layer dependency would be
+allowed by ADR-0001, but none is needed); the oracle (L3) relates the two.
 
 Testing: small Q formats exhaustively against exact rational results; large formats by property
 tests against the oracle.
@@ -34,6 +34,5 @@ tests against the oracle.
 
 ### Confirmation
 When `ferro-fidelity-fixed` arrives: the exhaustive rounding tests, and a compile-fail test that
-`Fixed<I, F>` does not satisfy a `Real` bound, placed in the oracle crate (L3), the first crate
-allowed to depend on both. `tools/check_layers.py` already rejects a
-dependency between L0 crates. Nothing else confirms this ADR until the crate exists.
+`Fixed<I, F>` does not satisfy a `Real` bound, placed in the oracle crate (L3), which depends on
+both. Nothing else confirms this ADR until the crate exists.

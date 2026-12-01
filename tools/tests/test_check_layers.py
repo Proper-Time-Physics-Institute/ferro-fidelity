@@ -55,11 +55,28 @@ def test_clean_graph_passes() -> None:
 
 
 # Verifies: DEP-005
-def test_l0_depending_on_anything_in_the_workspace_fails() -> None:
+def test_same_layer_dependency_passes() -> None:
+    # Maintainer decision of 2026-11-30: same-layer dependencies are allowed.
     deps = dict(GOOD)
     deps["ferro-fidelity-fixed"] = [("ferro-fidelity-real", None)]
+    deps["ferro-fidelity-roots"] = [("ferro-fidelity-real", None)]
+    deps["ferro-fidelity-quad"] = [*GOOD["ferro-fidelity-quad"], ("ferro-fidelity-roots", None)]
+    deps["ferro-fidelity-lsq"] = [("ferro-fidelity-quad", "dev")]
+    assert _findings(deps) == []
+
+
+# Verifies: DEP-005
+def test_same_layer_cycle_fails() -> None:
+    deps = dict(GOOD)
+    deps["ferro-fidelity-roots"] = [("ferro-fidelity-quad", None)]
+    deps["ferro-fidelity-quad"] = [("ferro-fidelity-roots", None)]
     found = _findings(deps)
-    assert any("ferro-fidelity-fixed (L0) depends on ferro-fidelity-real (L0)" in f for f in found)
+    assert any(f.startswith("dependency cycle") for f in found)
+    assert not any("upward" in f for f in found)
+    dev_cycle = dict(GOOD)
+    dev_cycle["ferro-fidelity-real"] = [("ferro-fidelity-fixed", "dev")]
+    dev_cycle["ferro-fidelity-fixed"] = [("ferro-fidelity-real", None)]
+    assert any(f.startswith("dependency cycle") for f in _findings(dev_cycle))
 
 
 # Verifies: DEP-005
@@ -67,22 +84,23 @@ def test_upward_dependency_fails() -> None:
     deps = dict(GOOD)
     deps["ferro-fidelity-special"] = [("ferro-fidelity-real", None), ("ferro-fidelity-quad", None)]
     found = _findings(deps)
-    upward = "ferro-fidelity-special (L1) depends on ferro-fidelity-quad (L2)"
+    upward = "ferro-fidelity-special (L1) depends on ferro-fidelity-quad (L2): upward"
     assert any(upward in f for f in found)
     assert any(f.startswith("dependency cycle") for f in found)
 
 
 # Verifies: DEP-005
-def test_same_layer_and_upward_dev_dependency_fail() -> None:
+def test_upward_dev_dependency_fails() -> None:
     deps = dict(GOOD)
-    deps["ferro-fidelity-roots"] = [("ferro-fidelity-quad", None)]
     deps["ferro-fidelity-special"] = [
         ("ferro-fidelity-real", None),
         ("ferro-fidelity-oracle", "dev"),
     ]
     found = _findings(deps)
-    assert any("ferro-fidelity-roots (L2) depends on ferro-fidelity-quad (L2)" in f for f in found)
-    assert any("dev-depends on ferro-fidelity-oracle" in f for f in found)
+    assert any(
+        "ferro-fidelity-special (L1) dev-depends on ferro-fidelity-oracle (L3): upward" in f
+        for f in found
+    )
 
 
 # Verifies: DEP-005

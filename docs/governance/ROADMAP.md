@@ -22,6 +22,5 @@ there) stays in FerroAstro.
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 
-Step 6 uses a root finder only if its turning-point search needs one; since same-layer
-dependencies are forbidden (DEP-005), that would need an ADR (for example, a root-finding core in
-L1 or the search inside the quadrature crate).
+Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
+are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.

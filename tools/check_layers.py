@@ -10,9 +10,10 @@ applied to dependencies between workspace crates:
 
 * every workspace crate has a layer in :data:`LAYERS` (a new crate must be placed explicitly, and
   a new crate or layer needs an ADR, ADR-0001);
-* a normal or build dependency points to a strictly lower layer, so L0 crates depend on nothing
-  in the workspace, L1 only on L0, and L2 only on L0 and L1;
-* a dev-dependency points to a strictly lower layer or to a test-support crate
+* a normal or build dependency points to the same or a lower layer, never upward (same-layer
+  dependencies allowed by the maintainer decision of 2026-11-30), so L0 crates depend only on
+  L0, L1 on L0 and L1, and L2 on L0, L1 and L2;
+* a dev-dependency points to the same or a lower layer, or to a test-support crate
   (:data:`TEST_SUPPORT`);
 * a test-support crate is never a normal or build dependency, except for the pairs listed in
   :data:`EXCEPTIONS`, each with its reason;
@@ -128,13 +129,13 @@ def check(
         if (src, dst) in exceptions:
             continue
         if kind == "dev":
-            if dst not in TEST_SUPPORT and ld >= ls:
-                findings.append(f"{src} (L{ls}) dev-depends on {dst} (L{ld}): upward or same layer")
+            if dst not in TEST_SUPPORT and ld > ls:
+                findings.append(f"{src} (L{ls}) dev-depends on {dst} (L{ld}): upward")
             continue
         if dst in TEST_SUPPORT:
             findings.append(f"{src} has a {kind} dependency on test-support crate {dst}")
-        elif ld >= ls:
-            findings.append(f"{src} (L{ls}) depends on {dst} (L{ld}): upward or same layer")
+        elif ld > ls:
+            findings.append(f"{src} (L{ls}) depends on {dst} (L{ld}): upward")
     findings += [f"dependency cycle: {' -> '.join(c)}" for c in _cycles(names, edges)]
     return findings
 

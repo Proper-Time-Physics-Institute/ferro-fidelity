@@ -9,7 +9,7 @@
 
 - Requirements: **30** (draft 30)
 - `verification: test` requirements cited by at least one test: **19 / 29**
-- Citing tests: **123**; vectors referencing a requirement: **0**
+- Citing tests: **124**; vectors referencing a requirement: **0**
 - Gate evidence (ADR-0005): **10** requirements name a gate; **6** counted, **4** `gate (unpinned)`; `verification: test` requirements covered by a counted gate alone: **6**
 
 ## Test evidence
@@ -37,7 +37,7 @@
 | [DEP-002](DEP.md) | draft | high | test | `tools/tests/test_repo_meta.py::test_native_and_copyleft_numerical_crates_are_banned_and_absent` | — |
 | [DEP-003](DEP.md) | draft | high | test | — | — |
 | [DEP-004](DEP.md) | draft | medium | test | — | — |
-| [DEP-005](DEP.md) | draft | high | test | `tools/tests/test_check_layers.py::test_clean_graph_passes`<br>`tools/tests/test_check_layers.py::test_l0_depending_on_anything_in_the_workspace_fails`<br>`tools/tests/test_check_layers.py::test_same_layer_and_upward_dev_dependency_fail`<br>`tools/tests/test_check_layers.py::test_self_dev_dependency_is_not_an_edge_but_self_runtime_cycle_is`<br>`tools/tests/test_check_layers.py::test_test_support_runtime_use_fails`<br>`tools/tests/test_check_layers.py::test_unplaced_crate_fails`<br>`tools/tests/test_check_layers.py::test_upward_dependency_fails`<br>`tools/tests/test_check_layers.py::test_workspace_obeys_layers` | — |
+| [DEP-005](DEP.md) | draft | high | test | `tools/tests/test_check_layers.py::test_clean_graph_passes`<br>`tools/tests/test_check_layers.py::test_same_layer_cycle_fails`<br>`tools/tests/test_check_layers.py::test_same_layer_dependency_passes`<br>`tools/tests/test_check_layers.py::test_self_dev_dependency_is_not_an_edge_but_self_runtime_cycle_is`<br>`tools/tests/test_check_layers.py::test_test_support_runtime_use_fails`<br>`tools/tests/test_check_layers.py::test_unplaced_crate_fails`<br>`tools/tests/test_check_layers.py::test_upward_dependency_fails`<br>`tools/tests/test_check_layers.py::test_upward_dev_dependency_fails`<br>`tools/tests/test_check_layers.py::test_workspace_obeys_layers` | — |
 | [DEP-006](DEP.md) | draft | high | test | `tools/tests/test_license_guard.py::test_fake_gpl_metadata_trips_the_guard`<br>`tools/tests/test_license_guard.py::test_installed_tools_environment_is_clean`<br>`tools/tests/test_license_guard.py::test_permissive_metadata_passes`<br>`tools/tests/test_license_guard.py::test_there_are_no_exemptions` | — |
 | [TST-001](TST.md) | draft | high | test | `tools/tests/test_lints.py::test_allow_marker_needs_reason`<br>`tools/tests/test_lints.py::test_python_literals_flagged`<br>`tools/tests/test_lints.py::test_repository_is_clean`<br>`tools/tests/test_lints.py::test_rust_literals_flagged`<br>`tools/tests/test_lints.py::test_rust_structural_literals_allowed` | — |
 | [TST-002](TST.md) | draft | high | test | `tools/tests/test_repo_meta.py::test_vector_schema_requirement_pattern_matches_the_catalogue_prefixes`<br>`tools/tests/test_trace.py::test_vector_schema_is_enforced` | — |

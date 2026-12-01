@@ -49,8 +49,8 @@ runners only.
 3. **State the error bound.** Every L1 function and L2 algorithm states its error bound (ulps for
    floating point, LSBs for fixed point) and its domain, and a test checks the bound against an
    independent oracle. Fixed-point types never implement `Real` (ADR-0007).
-4. **Respect the layers.** L0 depends on nothing in the workspace, L1 on L0, L2 on L0 and L1
-   (`tools/check_layers.py`). A new crate or layer needs an ADR, a requirement and a vector file.
+4. **Respect the layers.** A crate depends only on crates in its own or lower layers, never
+   upward, and without cycles (`tools/check_layers.py`). A new crate or layer needs an ADR, a requirement and a vector file.
 5. **No `unsafe`**, no `unwrap` in library code, no panics on user input. L0 and L1 crates are
    `no_std` with a `libm` feature and build for wasm32.
 6. **Dependencies:** run `cargo deny check`. FOSS, permissive licences only. Never add GPL, LGPL

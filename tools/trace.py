@@ -24,7 +24,7 @@ Usage (from ``tools/``)::
 * a bare numeric literal in test code (TST-001, ``lint_literals.py``);
 * a workflow hygiene finding: an unpinned third-party action, ``pull_request_target``, no
   top-level ``permissions:``, or a self-hosted runner (STD-006, ``lint_workflows.py``);
-* an upward, same-layer or cyclic crate dependency (DEP-005, ``check_layers.py``).
+* an upward or cyclic crate dependency (DEP-005, ``check_layers.py``).
 """
 
 from __future__ import annotations

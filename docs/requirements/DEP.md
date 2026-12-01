@@ -109,27 +109,28 @@ verified_by_gate: "ci/msrv"
 
 ```yaml
 id: DEP-005
-title: "Crates depend only on strictly lower layers"
+title: "Crates depend only on the same or lower layers, without cycles"
 status: draft
 criticality: high
 verification: test
 statement: >-
   Every workspace crate SHALL have a layer in tools/check_layers.py (L0
-  arithmetic, L1 functions, L2 algorithms, L3 tooling). An L0 crate SHALL
-  depend on nothing in the workspace, an L1 crate only on L0, an L2 crate
-  only on L0 and L1; dev-dependencies may also use the test-support crate;
-  the dependency graph SHALL have no cycle.
+  arithmetic, L1 functions, L2 algorithms, L3 tooling). A normal, build or
+  dev dependency SHALL point to the same or a lower layer, never upward;
+  dev-dependencies may also use the test-support crate; the dependency graph
+  SHALL have no cycle, within a layer or across layers.
 acceptance: >-
   `tools/check_layers.py` (also run by `trace.py --check`) reports no
-  finding; tools/tests/test_check_layers.py shows that upward, same-layer,
-  cyclic and unplaced cases fail.
+  finding; tools/tests/test_check_layers.py shows that a same-layer edge
+  passes and that upward, cyclic (including same-layer cycles) and unplaced
+  cases fail.
 source: >-
   ADR-0001; FerroAstro tools/check_layers.py.
 parent: null
 related: [ORG-011, DEP-003]
 notes: >-
-  Same-layer dependencies are forbidden too. If an L2 algorithm needs another
-  (e.g. quadrature using a root finder), an ADR decides how to split it.
+  Same-layer dependencies are allowed (maintainer decision of 2026-11-30), e.g. quadrature
+  using a root finder within L2; cycles are not.
 ```
 
 ### DEP-006 — No copyleft Python in the tools environment
