@@ -1,0 +1,156 @@
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# DEP: dependencies, portability and layering
+
+Scope: what the workspace may depend on, where it must build, and how its crates may depend on
+each other. Seeded with the requirements that CI gates verify.
+
+### DEP-001 — FOSS-only, permissive dependencies
+
+```yaml
+id: DEP-001
+title: "cargo-deny admits only permissive FOSS licences and known sources"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every Rust dependency SHALL carry a licence on the deny.toml allow list
+  (permissive FOSS only; no MPL exception), come from crates.io, and have no
+  yanked version or unhandled advisory; GPL, LGPL and AGPL crates SHALL NOT
+  be added.
+acceptance: >-
+  `cargo deny check` passes in the `rust` job.
+source: >-
+  FerroAstro DEP-001..003 and deny.toml at commit 2dafac1.
+parent: null
+related: [DEP-002, ORG-001]
+notes: >-
+  Gate evidence, unpinned until a ruleset makes the `rust` job required.
+verified_by_gate: "ci/rust/cargo deny check"
+```
+
+### DEP-002 — Native and copyleft numerical libraries are banned
+
+```yaml
+id: DEP-002
+title: "deny.toml bans native-library and copyleft numerical crates"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  deny.toml SHALL ban, by crate name, the native BLAS/LAPACK/SuiteSparse/
+  SUNDIALS/MKL/Accelerate backends and the GPL/LGPL numerical bindings (GSL,
+  FFTW, GMP, MPFR, rug), and SHALL ban by feature name the features of
+  permissive crates that enable native solvers; none of them SHALL be in
+  Cargo.lock.
+acceptance: >-
+  tools/tests/test_repo_meta.py checks the bans and the lockfile; `cargo deny
+  check` enforces them on every dependency change.
+source: >-
+  FerroAstro DEP-016; AGENTS.md rule 7.
+parent: DEP-001
+related: [DEP-003]
+notes: >-
+  A banned crate pulled in by any feature of any dependency fails the check.
+```
+
+### DEP-003 — no_std + libm and wasm32 builds for L0 and L1
+
+```yaml
+id: DEP-003
+title: "Every L0 and L1 crate builds for wasm32, with std and as no_std with libm"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every crate in layers L0 and L1 SHALL build for wasm32-unknown-unknown
+  with its default features, and as no_std with `--no-default-features
+  --features libm`, using no C or Fortran toolchain.
+acceptance: >-
+  The `wasm32` job of .github/workflows/ci.yml passes, and lists every L0
+  and L1 crate in both build commands.
+source: >-
+  FerroAstro DEP-006 and the wasm32 job at commit 2dafac1.
+parent: null
+related: [DEP-005]
+notes: >-
+  Gate evidence. Only the placeholder ferro-fidelity-gate exists today; that a
+  new L0/L1 crate is added to the job is checked by review (ci.yml is on the
+  meta surface).
+verified_by_gate: "ci/wasm32"
+```
+
+### DEP-004 — MSRV 1.85
+
+```yaml
+id: DEP-004
+title: "The workspace builds and tests on its declared rust-version (1.85)"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  The workspace SHALL declare rust-version 1.85 (edition 2024) and SHALL
+  build and pass its tests on that toolchain; the MSRV SHALL NOT exceed the
+  pinned development toolchain minus two minor versions.
+acceptance: >-
+  The `msrv` job runs `cargo +1.85.0 nextest run --workspace` and passes.
+source: >-
+  FerroAstro STD-005 and ADR-0006.
+parent: null
+related: [ORG-011]
+notes: >-
+  Gate evidence. Raising the MSRV is a minor-version change after 0.1.0
+  (ADR-0006).
+verified_by_gate: "ci/msrv"
+```
+
+### DEP-005 — Layering
+
+```yaml
+id: DEP-005
+title: "Crates depend only on strictly lower layers"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every workspace crate SHALL have a layer in tools/check_layers.py (L0
+  arithmetic, L1 functions, L2 algorithms, L3 tooling). An L0 crate SHALL
+  depend on nothing in the workspace, an L1 crate only on L0, an L2 crate
+  only on L0 and L1; dev-dependencies may also use the test-support crate;
+  the dependency graph SHALL have no cycle.
+acceptance: >-
+  `tools/check_layers.py` (also run by `trace.py --check`) reports no
+  finding; tools/tests/test_check_layers.py shows that upward, same-layer,
+  cyclic and unplaced cases fail.
+source: >-
+  ADR-0001; FerroAstro tools/check_layers.py.
+parent: null
+related: [ORG-011, DEP-003]
+notes: >-
+  Same-layer dependencies are forbidden too. If an L2 algorithm needs another
+  (e.g. quadrature using a root finder), an ADR decides how to split it.
+```
+
+### DEP-006 — No copyleft Python in the tools environment
+
+```yaml
+id: DEP-006
+title: "The locked tools/ environment contains no GPL, LGPL or AGPL distribution"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  No distribution in the environment that `uv sync --locked` builds for
+  tools/ SHALL declare a GPL, LGPL or AGPL licence. Command-line tools with
+  such licences (reuse) are installed outside it.
+acceptance: >-
+  `tools/license_guard.py` passes in the `python` job;
+  tools/tests/test_license_guard.py shows that copyleft metadata is caught.
+source: >-
+  FerroAstro LIC-001 and tools/license_guard.py.
+parent: DEP-001
+related: [STD-004]
+notes: >-
+  There are no exemptions.
+```
