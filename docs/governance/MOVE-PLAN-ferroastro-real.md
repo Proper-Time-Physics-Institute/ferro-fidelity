@@ -3,11 +3,27 @@
 
 # Move plan: `ferroastro-real` → `ferro-fidelity-real`
 
-**Status: plan only. Nothing has been moved.** The move needs a PR here, a PR in FerroAstro with
+**Status: done in ferro-fidelity at merge `596876b06686b03d388d902500e8d00fbab66f35` (branch `feat/import-ferroastro-real`,
+not yet merged to `main`); FerroAstro side pending.** The move needs a PR here, a PR in FerroAstro with
 its own ADR, and the maintainer's approvals in both repositories. Facts below are from FerroAstro
 `origin/main` at commit `2dafac1931f6c7c4366ba2ed642ea177331eefd9` (2026-11-30). Sources: the
 design review (revision 2, 2026-11-23, which accepted the five conditions below), ADR-0002,
 ADR-0006.
+
+## Import record (2026-11-30)
+
+* Source: FerroAstro `2dafac1931f6c7c4366ba2ed642ea177331eefd9`, filtered with `git filter-repo`
+  (`--path crates/ferroastro-real/ --path tests/vectors/real-backends.toml --path-rename
+  crates/ferroastro-real/:crates/ferro-fidelity-real/`). The imported range holds the six commits
+  listed below plus one FerroAstro pull-request merge commit that filter-repo keeps because both
+  of its parents survive the filter.
+* Maintainer decisions of 2026-11-30 that amend the commands below: author, committer and
+  `Signed-off-by` identities of the imported commits are rewritten to the project maintainer
+  identity (`--name-callback`, `--email-callback`, `--message-callback`); `#NN` references in their
+  messages become `FerroAstro#NN`; `Co-Authored-By` trailers and all other message text are kept.
+  The merge commit is made under the same identity with a DCO sign-off; it is not GPG-signed.
+* Re-count at the imported commit: unchanged (DEP-007 2 tests, DEP-012 8, NUM-006 9). New IDs here:
+  DEP-012 → NUM-002, NUM-006 (arithmetic part) → NUM-003, DEP-007 (f128 clause) → DEP-007.
 
 ## What moves
 

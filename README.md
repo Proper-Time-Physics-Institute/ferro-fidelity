@@ -18,9 +18,9 @@ kept from getting worse.
 
 ## Layers
 
-| Layer | Contents (planned) | Crates (planned) |
+| Layer | Contents | Crates (present in bold; others planned) |
 |---|---|---|
-| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | `ferro-fidelity-real`, `ferro-fidelity-fixed` |
+| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
 | **L1 functions** | Elementary and special functions with stated, tested error bounds. | `ferro-fidelity-special` |
 | **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
