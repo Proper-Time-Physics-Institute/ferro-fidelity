@@ -67,7 +67,7 @@ mod tests {
 
     /// `1 + 2^100 + 1 − 2^100 = 2`: naive summation and Kahan both return 0; Neumaier returns 2.
     ///
-    /// Verifies: NUM-006
+    /// Verifies: NUM-003
     #[test]
     fn neumaier_recovers_cancelled_addends() {
         let big = 2.0_f64.powi(100);

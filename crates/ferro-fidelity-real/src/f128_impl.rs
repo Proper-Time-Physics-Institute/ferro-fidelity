@@ -4,7 +4,7 @@
 //!
 //! Compiled only when the `f128` feature is on **and** build.rs found a nightly compiler. The
 //! elementary functions are the nightly `std` `f128` methods; whether they exist for every target
-//! (notably wasm32) is open (NUM-006 notes), so this backend is native-only for now.
+//! (notably wasm32) is open (NUM-003 notes), so this backend is native-only for now.
 
 use crate::Real;
 use core::cmp::Ordering;

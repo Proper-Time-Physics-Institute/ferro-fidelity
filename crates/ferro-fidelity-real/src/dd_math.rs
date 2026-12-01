@@ -19,7 +19,7 @@
 //!
 //! Error bounds are engineering bounds from operation counts, pre-registered (before the first
 //! measurement) in `tests/vectors/real-backends.toml` and checked against `astro-float` by the
-//! DEP-012 property tests.
+//! NUM-002 property tests.
 
 use crate::dd::{DoubleDouble, FRAC_PI_2_3, LN_2_3};
 use crate::{Real, f64_math as m};
@@ -188,7 +188,7 @@ pub(crate) fn ln(x: Dd) -> Dd {
 /// `ln(1 + x)`. The direct series needs `|x/(2 + x)| ≤ 0.1716` (the range its 22 terms are
 /// sized for), i.e. `x ∈ (−0.29, 0.41)`; outside it `ln(1 + x)` loses nothing, since
 /// `|ln(1 + x)| > 0.34` there. (A first version used the series up to `|x| < ½`, where
-/// `|z|` reaches ⅓ and the truncated series erred by 274 u²; the DEP-012 test caught it.)
+/// `|z|` reaches ⅓ and the truncated series erred by 274 u²; the NUM-002 test caught it.)
 pub(crate) fn ln_1p(x: Dd) -> Dd {
     if x.hi() > -0.29 && x.hi() < 0.41 {
         two_atanh_small(x / (Dd::TWO + x))
@@ -282,7 +282,7 @@ mod tests {
 
     /// Special values and exact identities.
     ///
-    /// Verifies: DEP-012
+    /// Verifies: NUM-002
     #[test]
     fn special_values() {
         assert_eq!(exp(Dd::ZERO), Dd::ONE);

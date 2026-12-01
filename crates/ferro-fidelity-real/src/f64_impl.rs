@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
 //! `Real` for IEEE binary64: every method is the inherent `f64` operation (std) or its `libm`
-//! equivalent (`no_std`), so monomorphising at `f64` adds no cost (NUM-006).
+//! equivalent (`no_std`), so monomorphising at `f64` adds no cost (NUM-003).
 
 use crate::Real;
 use crate::f64_math as m;

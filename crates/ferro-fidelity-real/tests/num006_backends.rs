@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! NUM-006 / DEP-007: one generic algorithm, monomorphised for every backend (no runtime switch).
+//! NUM-003 / DEP-007: one generic algorithm, monomorphised for every backend (no runtime switch).
 //!
 //! The algorithm is Newton's method for the transcendental equation `x − c·sin x = m` in the
 //! unknown `x`. Each backend must converge to its own precision: the residual is checked in units
@@ -30,7 +30,7 @@ fn newton_root<R: Real>(m: R, c: R) -> (R, R) {
 /// for Newton: the derivative `1 − c·cos x` is small near the start) in f64 and in double-double,
 /// and checks that each converges to its own precision and that the two roots agree.
 ///
-/// Verifies: NUM-006, DEP-007
+/// Verifies: NUM-003, DEP-007
 #[test]
 fn generic_newton_iteration_converges_in_each_backend() {
     // Dimensionless test equation (m = 1, c = 0.9): a hard case for Newton.
@@ -59,7 +59,7 @@ fn generic_newton_iteration_converges_in_each_backend() {
 /// Compiled out on stable; the `f128` job in `.github/workflows/ci.yml` runs it on a pinned
 /// nightly and fails if it is compiled out there (FerroAstro issue 37).
 ///
-/// Verifies: DEP-007, NUM-006
+/// Verifies: DEP-007, NUM-003
 #[cfg(all(feature = "f128", ff_nightly))]
 #[test]
 fn f128_backend_agrees_with_double_double() {

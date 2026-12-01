@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! DEP-012: the f64 and double-double backends against an arbitrary-precision oracle
+//! NUM-002: the f64 and double-double backends against an arbitrary-precision oracle
 //! (`astro-float`, MIT, 384-bit working precision), as `proptest` property tests.
 //!
 //! Every operation has a pre-registered bound in `tests/vectors/real-backends.toml` (proved
@@ -161,7 +161,7 @@ fn oracle_conversion() {
     assert_eq!(big(1.0).exponent(), Some(1));
 }
 
-/// Verifies: DEP-012, NUM-006
+/// Verifies: NUM-002, NUM-003
 #[test]
 fn dd_add_sub_within_jmp2017_theorem_3_1() {
     let s = (dd(-60..=60), dd(-60..=60));
@@ -180,7 +180,7 @@ fn dd_add_sub_within_jmp2017_theorem_3_1() {
     );
 }
 
-/// Verifies: DEP-012, NUM-006
+/// Verifies: NUM-002, NUM-003
 #[test]
 fn dd_mul_scale_muladd_within_jmp2017() {
     check(
@@ -209,7 +209,7 @@ fn dd_mul_scale_muladd_within_jmp2017() {
     );
 }
 
-/// Verifies: DEP-012, NUM-006
+/// Verifies: NUM-002, NUM-003
 #[test]
 fn dd_div_recip_sqrt_within_proved_bounds() {
     check(
@@ -237,14 +237,14 @@ fn dd_div_recip_sqrt_within_proved_bounds() {
     });
 }
 
-/// Verifies: DEP-012
+/// Verifies: NUM-002
 #[test]
 fn dd_exp_family_within_engineering_bounds() {
     let cc = RefCell::new(Consts::new().unwrap());
     check(
         "REAL-DD-EXP-REL-ERR",
         ELEMENTARY_CASES,
-        dd_uniform(-600.0, 700.0), // lint: allow-literal(DEP-012 test domain, see vector)
+        dd_uniform(-600.0, 700.0), // lint: allow-literal(NUM-002 test domain, see vector)
         |x| {
             let exact = big_dd(x).exp(P, RM, &mut cc.borrow_mut());
             rel_u2(&big_dd(x.exp()), &exact)
@@ -259,7 +259,7 @@ fn dd_exp_family_within_engineering_bounds() {
     check(
         "REAL-DD-EXPM1-REL-ERR",
         ELEMENTARY_CASES,
-        dd_uniform(-30.0, 30.0), // lint: allow-literal(DEP-012 test domain, see vector)
+        dd_uniform(-30.0, 30.0), // lint: allow-literal(NUM-002 test domain, see vector)
         expm1,
     );
     check(
@@ -271,7 +271,7 @@ fn dd_exp_family_within_engineering_bounds() {
     check(
         "REAL-DD-POWF-REL-ERR",
         ELEMENTARY_CASES,
-        (dd_uniform(1.0e-3, 1.0e3), dd_uniform(-20.0, 20.0)), // lint: allow-literal(DEP-012 test domain, see vector)
+        (dd_uniform(1.0e-3, 1.0e3), dd_uniform(-20.0, 20.0)), // lint: allow-literal(NUM-002 test domain, see vector)
         |(x, y)| {
             let exact = big_dd(x).pow(&big_dd(y), P, RM, &mut cc.borrow_mut());
             rel_u2(&big_dd(x.powf(y)), &exact)
@@ -279,7 +279,7 @@ fn dd_exp_family_within_engineering_bounds() {
     );
 }
 
-/// Verifies: DEP-012
+/// Verifies: NUM-002
 #[test]
 fn dd_log_family_within_engineering_bounds() {
     let cc = RefCell::new(Consts::new().unwrap());
@@ -304,7 +304,7 @@ fn dd_log_family_within_engineering_bounds() {
     check(
         "REAL-DD-LN1P-REL-ERR",
         ELEMENTARY_CASES,
-        dd_uniform(-0.9, 100.0), // lint: allow-literal(DEP-012 test domain, see vector)
+        dd_uniform(-0.9, 100.0), // lint: allow-literal(NUM-002 test domain, see vector)
         ln1p,
     );
     check(
@@ -315,11 +315,11 @@ fn dd_log_family_within_engineering_bounds() {
     );
 }
 
-/// Verifies: DEP-012
+/// Verifies: NUM-002
 #[test]
 fn dd_trig_within_engineering_bounds() {
     let cc = RefCell::new(Consts::new().unwrap());
-    let dom = dd_uniform(-1.0e4, 1.0e4); // lint: allow-literal(DEP-012 test domain, see vector)
+    let dom = dd_uniform(-1.0e4, 1.0e4); // lint: allow-literal(NUM-002 test domain, see vector)
     check("REAL-DD-SIN-ABS-ERR", ELEMENTARY_CASES, dom.clone(), |x| {
         abs_u2(
             &big_dd(x.sin()),
@@ -332,7 +332,7 @@ fn dd_trig_within_engineering_bounds() {
             &big_dd(x).cos(P, RM, &mut cc.borrow_mut()),
         )
     });
-    let unit = dd_uniform(-0.999, 0.999); // lint: allow-literal(DEP-012 test domain, see vector)
+    let unit = dd_uniform(-0.999, 0.999); // lint: allow-literal(NUM-002 test domain, see vector)
     check(
         "REAL-DD-ASIN-ABS-ERR",
         ELEMENTARY_CASES,
@@ -350,7 +350,7 @@ fn dd_trig_within_engineering_bounds() {
             &big_dd(x).acos(P, RM, &mut cc.borrow_mut()),
         )
     });
-    let side = dd_uniform(-1.0e3, 1.0e3); // lint: allow-literal(DEP-012 test domain, see vector)
+    let side = dd_uniform(-1.0e3, 1.0e3); // lint: allow-literal(NUM-002 test domain, see vector)
     check(
         "REAL-DD-ATAN2-ABS-ERR",
         ELEMENTARY_CASES,
@@ -372,7 +372,7 @@ fn dd_trig_within_engineering_bounds() {
     );
 }
 
-/// Verifies: DEP-012, NUM-006
+/// Verifies: NUM-002, NUM-003
 #[test]
 fn f64_basic_operations_are_correctly_rounded() {
     let pair = (f64s(-100..=100), f64s(-100..=100));

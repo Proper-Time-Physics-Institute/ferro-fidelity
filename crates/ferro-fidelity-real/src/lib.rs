@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! The crate-owned scalar trait [`Real`] and its backends (ADR-0002, NUM-006, DEP-007, DEP-012).
+//! The crate-owned scalar trait [`Real`] and its backends (ADR-0002, NUM-003, DEP-007, NUM-002).
 //!
 //! * `f64`: IEEE binary64, every operation is the inherent `f64` method, so generic code
-//!   monomorphised at `f64` is the code a non-generic `f64` implementation runs (NUM-006
+//!   monomorphised at `f64` is the code a non-generic `f64` implementation runs (NUM-003
 //!   "zero-cost f64").
 //! * [`DoubleDouble`]: an unevaluated sum `hi + lo` of two binary64 numbers (≈ 106-bit
 //!   significand), built on FMA error-free transformations. Addition, multiplication, division and
 //!   square root follow the algorithms whose relative error bounds are proved in Joldes, Muller &
 //!   Popescu 2017 (ACM TOMS 44(2), 15res) and Lefèvre et al. 2023 (ACM TOMS 49(1)); the bounds are
-//!   the oracles of the DEP-012 property tests (`tests/vectors/real-backends.toml`).
+//!   the oracles of the NUM-002 property tests (`tests/vectors/real-backends.toml`).
 //! * `f128` (feature `f128`, nightly toolchains only): IEEE binary128. On a stable compiler the
 //!   feature compiles to nothing ([`F128_AVAILABLE`] is `false`).
 //!
 //! Precision is a type parameter resolved by monomorphisation, never a runtime switch, and nothing
-//! uses x87 80-bit arithmetic (NUM-006).
+//! uses x87 80-bit arithmetic (NUM-003).
 //!
 //! [`Neumaier`] is a compensated accumulator generic over [`Real`].
 //!

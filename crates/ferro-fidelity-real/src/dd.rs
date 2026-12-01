@@ -429,7 +429,7 @@ mod tests {
 
     /// Constants are normalised and the arithmetic round-trips simple identities exactly.
     ///
-    /// Verifies: NUM-006
+    /// Verifies: NUM-003
     #[test]
     fn constants_are_normalised_and_identities_hold() {
         for c in [

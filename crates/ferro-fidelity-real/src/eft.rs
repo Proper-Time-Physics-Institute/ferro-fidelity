@@ -44,7 +44,7 @@ mod tests {
 
     /// The rounding errors are exact on cases where they are known in closed form.
     ///
-    /// Verifies: NUM-006
+    /// Verifies: NUM-003
     #[test]
     fn error_terms_are_exact() {
         let tiny = f64::EPSILON / 4.0;

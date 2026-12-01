@@ -155,3 +155,37 @@ related: [STD-004]
 notes: >-
   There are no exemptions.
 ```
+
+### DEP-007 — The f128 backend is nightly-only and behind a non-default feature
+
+```yaml
+id: DEP-007
+title: "f128 backend behind a non-default, nightly-only feature; stable builds unaffected"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The binary128 backend of ferro-fidelity-real SHALL sit behind the
+  non-default `f128` feature and SHALL compile only on a nightly compiler;
+  on a stable compiler the feature SHALL compile to nothing, so that the
+  default feature set and `--all-features` build on stable. The generic code
+  SHALL run unchanged in each backend.
+acceptance: >-
+  `cargo clippy --workspace --all-targets --all-features -- -D warnings`
+  passes on the pinned stable toolchain; the `f128` job of
+  .github/workflows/ci.yml runs f128_backend_agrees_with_double_double on a
+  pinned nightly with `--no-tests=fail` and passes;
+  generic_newton_iteration_converges_in_each_backend passes in the `rust`
+  and `msrv` jobs.
+source: >-
+  Derived from FerroAstro DEP-007 at commit 2dafac1 (the f128 clause and the
+  two moved tests that cite it); moved with ferro-fidelity-real
+  (docs/governance/MOVE-PLAN-ferroastro-real.md, condition 1).
+parent: null
+related: [NUM-003, DEP-003]
+notes: >-
+  FerroAstro keeps DEP-007 for its own components; only the two moved tests
+  cite this requirement. The number matching FerroAstro's is a coincidence
+  of "next free number" (requirements README). f128 math on wasm32 is not
+  claimed; the f128 backend is native-only for now.
+```
