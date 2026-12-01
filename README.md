@@ -7,16 +7,20 @@ The shared open numerics foundation of the Proper Time Physics Institute (PTPI):
 functions and algorithms whose error bounds are stated, tested against independent oracles, and
 kept from getting worse.
 
-**Status: pre-0.1, skeleton.** There is no numerics code yet. The repository holds the governance,
-the CI gates and one placeholder crate (`ferro-fidelity-gate`) that gives the gates something to
-build. The first real crate, `ferro-fidelity-real`, is planned to move here from FerroAstro
+**Status: pre-0.1.** The repository holds the governance, the CI gates and one crate:
+
+| Crate | Layer | Contents |
+|---|---|---|
+| `ferro-fidelity-real` | L0 | The `Real` trait with f64, double-double and nightly-only f128 backends; error-free transformations; Neumaier compensated summation. Error bounds pre-registered in `tests/vectors/real-backends.toml` and property-tested against astro-float. |
+
+`ferro-fidelity-real` was moved here from FerroAstro with its history
 ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
 
 ## Layers
 
-| Layer | Contents (planned) | Crates (planned) |
+| Layer | Contents | Crates (present in bold; others planned) |
 |---|---|---|
-| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | `ferro-fidelity-real`, `ferro-fidelity-fixed` |
+| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
 | **L1 functions** | Elementary and special functions with stated, tested error bounds. | `ferro-fidelity-special` |
 | **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |

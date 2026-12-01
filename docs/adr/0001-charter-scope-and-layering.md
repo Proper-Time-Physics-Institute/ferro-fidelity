@@ -29,7 +29,7 @@ public, Apache-2.0. Crates are named `ferro-fidelity-<part>`.
 
 | Layer | Contents | Planned crates |
 |---|---|---|
-| L0 arithmetic | `Real` trait with f64, double-double and nightly f128 backends (ADR-0002); error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types (signed and unsigned) with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (ADR-0007). | `ferro-fidelity-real`, `ferro-fidelity-fixed` |
+| L0 arithmetic | `Real` trait with f64, double-double and nightly f128 backends (ADR-0002); error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types (signed and unsigned) with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (ADR-0007). | `ferro-fidelity-real` (present), `ferro-fidelity-fixed` |
 | L1 functions | Elementary and special functions, each with a stated error bound tested against an independent oracle. | `ferro-fidelity-special` |
 | L2 algorithms | Generic bracketing and safeguarded root finding; quadrature (Gauss–Legendre/Kronrod, tanh–sinh); weighted least squares, covariance and small dense linear algebra; FFT with a stated reproducibility contract (fixed summation order, no implicit FMA); counter-based RNG (Philox/Threefry class, from Salmon et al. 2011 with its known-answer vectors). | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | L3 tooling | Test-vector harness with provenance (ADR-0003); the high-precision oracle, which evaluates an L1 function or a user-supplied fixed-point kernel in higher precision and reports the error in ulps or LSBs. The ratchet and trace tooling live in `tools/`. | `ferro-fidelity-oracle`, `ferro-fidelity-vectors` (test support) |
@@ -54,10 +54,10 @@ builds, pre-registered test vectors with provenance, no bare literals in tests, 
 citations, evidence-gated merges (ADR-0005). The clean-room rule is widened and a
 consumer-contribution rule is added (ADR-0004).
 
-**Bootstrap.** Until `ferro-fidelity-real` arrives, one placeholder L0 crate,
-`ferro-fidelity-gate` (`publish = false`, no numerics), gives the CI gates something to build and
-holds the one PR-tier Rust test (TST-005). It is removed in the PR that adds
-`ferro-fidelity-real`.
+**Bootstrap.** Until `ferro-fidelity-real` arrived, one placeholder L0 crate,
+`ferro-fidelity-gate` (`publish = false`, no numerics), gave the CI gates something to build and
+held the one PR-tier Rust test (TST-005). It was removed in the PR that added
+`ferro-fidelity-real`, whose tests now cite TST-005.
 
 ### Consequences
 * Good: each piece of mathematics has one home; the low layers stay portable; consumers depend on

@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-real"
+description = "Real scalar backends (L0): the Real trait with f64, double-double and (nightly) f128 implementations, error-free transformations and compensated summation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[lib]
+name = "ferro_fidelity_real"
+
+[features]
+default = ["std"]
+# Use the platform's f64 math (sqrt, sin, ...) through std. Without it the crate is `no_std`
+# and needs the `libm` feature instead (pure-Rust libm, rust-lang).
+std = []
+libm = ["dep:libm"]
+# Nightly-only binary128 backend (DEP-007). On a stable toolchain this feature compiles to nothing
+# (build.rs probes the compiler), so `--all-features` keeps working on stable.
+f128 = []
+
+[dependencies]
+libm = { workspace = true, optional = true }
+
+[dev-dependencies]
+astro-float.workspace = true
+proptest.workspace = true
+# The tests read tests/vectors/real-backends.toml themselves (tests/common/mod.rs) instead of
+# using a vector-harness crate, so this L0 crate has no dev-dependency on L3 test support.
+toml.workspace = true
+
+[lints]
+workspace = true

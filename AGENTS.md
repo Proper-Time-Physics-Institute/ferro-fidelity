@@ -16,10 +16,10 @@ are FerroAstro and a closed downstream; neither owns it. Scope and layering:
 [ADR-0001](docs/adr/0001-charter-scope-and-layering.md).
 
 ## Status
-Pre-0.1, skeleton. The only crate is the placeholder `ferro-fidelity-gate`, which exists so the
-gates have something to build; it is removed when `ferro-fidelity-real` arrives
-([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)). Every ADR is `proposed` and every
-requirement `draft`.
+Pre-0.1. The only crate is `ferro-fidelity-real` (L0: the `Real` trait with f64, double-double
+and nightly f128 backends, error-free transformations, compensated summation), imported with its
+history from FerroAstro ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)). Every ADR is
+`proposed` and every requirement `draft`.
 
 ## Commands (all must pass before a PR)
 ```sh
@@ -28,16 +28,17 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace && cargo test --doc --workspace
 cargo deny check
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-cargo build -p ferro-fidelity-gate --target wasm32-unknown-unknown
-cargo build -p ferro-fidelity-gate --no-default-features --features libm --target wasm32-unknown-unknown
+cargo build -p ferro-fidelity-real --target wasm32-unknown-unknown
+cargo build -p ferro-fidelity-real --no-default-features --features libm --target wasm32-unknown-unknown
 (cd tools && uv run ruff check && uv run ruff format --check && uv run mypy .)
 (cd tools && uv run pytest)
 (cd tools && uv run python check_layers.py)
 (cd tools && uv run python trace.py --check)
 reuse lint
 ```
-CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85, on GitHub-hosted
-runners only.
+CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85 and the f128 test on
+a pinned nightly (`cargo +nightly-2026-10-15 nextest run -p ferro-fidelity-real --features f128`),
+on GitHub-hosted runners only.
 
 ## Rules
 1. **No bare numeric literals in tests.** Load expected values by `id` from `tests/vectors/*.toml`,
