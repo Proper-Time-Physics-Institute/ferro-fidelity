@@ -2,46 +2,52 @@
 // SPDX-License-Identifier: Apache-2.0
 //! NUM-006 / DEP-007: one generic algorithm, monomorphised for every backend (no runtime switch).
 //!
-//! The algorithm is Newton's method for Kepler's equation `E − e sin E = M`. Each backend must
-//! converge to its own precision: the residual is checked in units of the backend's epsilon, and
-//! the f64 result must agree with the double-double one to f64 precision.
+//! The algorithm is Newton's method for the transcendental equation `x − c·sin x = m` in the
+//! unknown `x`. Each backend must converge to its own precision: the residual is checked in units
+//! of the backend's epsilon, and the f64 result must agree with the double-double one to f64
+//! precision.
 
 #![cfg_attr(all(feature = "f128", ff_nightly), feature(f128))]
 
 use ferro_fidelity_real::{DoubleDouble, Real};
 
-/// Newton iteration for Kepler's equation, written once for every backend.
-fn eccentric_anomaly<R: Real>(mean_anomaly: R, e: R) -> (R, R) {
-    let mut big_e = mean_anomaly + e * mean_anomaly.sin();
+/// Newton iteration for `x − c·sin x = m`, written once for every backend. Returns the root and
+/// the absolute residual `|x − c·sin x − m|` at it.
+fn newton_root<R: Real>(m: R, c: R) -> (R, R) {
+    let mut x = m + c * m.sin();
     for _ in 0..60 {
-        let (s, c) = big_e.sin_cos();
-        let step = (big_e - e * s - mean_anomaly) / (R::ONE - e * c);
-        big_e -= step;
-        if step.abs() <= R::EPSILON * big_e.abs() {
+        let (s, co) = x.sin_cos();
+        let step = (x - c * s - m) / (R::ONE - c * co);
+        x -= step;
+        if step.abs() <= R::EPSILON * x.abs() {
             break;
         }
     }
-    (big_e, (big_e - e * big_e.sin() - mean_anomaly).abs())
+    (x, (x - c * x.sin() - m).abs())
 }
 
+/// Solves `x − c·sin x = m` for `x` by Newton's method with `m = 1` and `c = 0.9` (a hard case
+/// for Newton: the derivative `1 − c·cos x` is small near the start) in f64 and in double-double,
+/// and checks that each converges to its own precision and that the two roots agree.
+///
 /// Verifies: NUM-006, DEP-007
 #[test]
-fn generic_kepler_solve_converges_in_each_backend() {
-    // Dimensionless test orbit (mean anomaly 1 rad, e = 0.9): a hard case for Newton.
-    let (m, e) = (1.0, 0.9); // lint: allow-literal(dimensionless test orbit)
-    let (e64, r64) = eccentric_anomaly::<f64>(m, e);
-    let (edd, rdd) =
-        eccentric_anomaly::<DoubleDouble>(DoubleDouble::from_f64(m), DoubleDouble::from_f64(e));
+fn generic_newton_iteration_converges_in_each_backend() {
+    // Dimensionless test equation (m = 1, c = 0.9): a hard case for Newton.
+    let (m, c) = (1.0, 0.9); // lint: allow-literal(dimensionless test equation)
+    let (x64, r64) = newton_root::<f64>(m, c);
+    let (xdd, rdd) =
+        newton_root::<DoubleDouble>(DoubleDouble::from_f64(m), DoubleDouble::from_f64(c));
     println!(
-        "f64: E = {e64:.17}, residual {r64:e}; double-double: E = {:?}, residual {:e}",
-        edd.to_parts(),
+        "f64: x = {x64:.17}, residual {r64:e}; double-double: x = {:?}, residual {:e}",
+        xdd.to_parts(),
         rdd.to_f64()
     );
     assert!(r64 <= 4.0 * f64::EPSILON);
     assert!(rdd <= DoubleDouble::EPSILON.scale(4.0));
-    assert!((edd.to_f64() - e64).abs() <= 4.0 * f64::EPSILON * e64);
+    assert!((xdd.to_f64() - x64).abs() <= 4.0 * f64::EPSILON * x64);
     assert!(
-        edd.lo() != 0.0,
+        xdd.lo() != 0.0,
         "the double-double solution carries a trailing word"
     );
     assert_eq!(<f64 as Real>::NAME, "f64");
