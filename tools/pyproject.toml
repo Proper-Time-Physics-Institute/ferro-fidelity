@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Python tooling: traceability, ratchet, governance and lint checks (docs/standards/python.md).
+# Adapted from FerroAstro tools/pyproject.toml at commit 2dafac1: FerroAstro's numerics, ephemeris
+# and oracle dependencies dropped; ruff, mypy and pytest settings kept.
+# CI gates (STD-004): `uv run ruff check`, `uv run ruff format --check`, `uv run mypy .`,
+# `uv run pytest`.
+
+[project]
+name = "ferro-fidelity-tools"
+version = "0.0.0"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "pyyaml",
+    "jsonschema",
+]
+
+[dependency-groups]
+dev = ["ruff", "mypy", "pytest", "types-PyYAML", "types-jsonschema"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "N",       # pep8-naming
+    "UP",      # pyupgrade
+    "B",       # bugbear
+    "SIM",     # simplify
+    "C4",      # comprehensions
+    "PTH",     # pathlib
+    "RUF",     # ruff-specific
+    "D",       # pydocstyle (must be selected explicitly)
+    "ANN",     # annotations (pairs with mypy --strict)
+    "PL",      # pylint subset
+    "PT",      # pytest style
+    "S",       # bandit subset
+]
+ignore = [
+    "PLR2004",       # magic numbers: expected values live in tests/vectors/*.toml instead
+    "N803", "N806",  # mathematical names
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "S101", "ANN"]
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
