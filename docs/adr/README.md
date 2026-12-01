@@ -1,0 +1,20 @@
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Architecture Decision Records
+
+Format: [MADR 4.0.0](https://adr.github.io/madr/), recorded in `NNNN-title-with-dashes.md`.
+Statuses: `proposed`, `accepted`, `deprecated` (or "superseded by NNNN"). Every ADR names its
+**Confirmation**: the CI check or test that enforces the decision, or that review does. The
+maintainer accepts an ADR by merging it with `status: accepted`.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0000](0000-use-madr.md) | Use MADR for decisions | proposed |
+| [0001](0001-charter-scope-and-layering.md) | Charter, scope and layering | proposed |
+| [0002](0002-real-scalar-and-precision-modes.md) | `Real` scalar trait and precision modes (from FerroAstro ADR-0002) | proposed |
+| [0003](0003-test-vector-provenance-format.md) | Test-vector provenance format (from FerroAstro ADR-0004) | proposed |
+| [0004](0004-clean-room-and-consumer-contributions.md) | Clean-room rule and consumer-contribution rule | proposed |
+| [0005](0005-evidence-gated-merges-and-ratchet.md) | Evidence-gated merges and the ratchet (from FerroAstro ADR-0015) | proposed |
+| [0006](0006-versioning-pinning-and-deprecation-shims.md) | Versioning, pinning and the deprecation-shim policy | proposed |
+| [0007](0007-fixed-point-separate-from-real.md) | Fixed point is a separate trait from `Real` | proposed |

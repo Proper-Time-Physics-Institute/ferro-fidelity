@@ -1,0 +1,75 @@
+---
+status: proposed
+date: 2026-11-30
+decision-makers: PTPI founder (scope, name, licence); ferro-fidelity maintainer
+---
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Charter, scope and layering
+
+## Context and Problem Statement
+FerroAstro (public, Apache-2.0 astrodynamics) and a closed downstream of a consumer organisation
+need the same underlying mathematics: high-precision floating point, fixed point as plain
+mathematics, elementary and special functions with known error, generic algorithms, and evidence
+that error bounds never get worse. Neither consumer should own the other's scope. The design was
+proposed and reviewed in a design review (draft, review, revision 2 of 2026-11-23); the founder
+chose the name, the licence and the go-ahead.
+
+## Decision Drivers
+* One owner of each piece of mathematics, with stated and tested error bounds.
+* A dependency direction that keeps the low layers small and portable (no_std, wasm32).
+* Consumers cannot push product-specific code or knowledge into a public repository.
+* Growth only on demand, so maintenance stays bounded.
+
+## Decision Outcome
+**Name and home.** `ferro-fidelity`, repository `Proper-Time-Physics-Institute/ferro-fidelity`,
+public, Apache-2.0. Crates are named `ferro-fidelity-<part>`.
+
+**Layers** (enforced by `tools/check_layers.py`, DEP-005):
+
+| Layer | Contents | Planned crates |
+|---|---|---|
+| L0 arithmetic | `Real` trait with f64, double-double and nightly f128 backends (ADR-0002); error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types (signed and unsigned) with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (ADR-0007). | `ferro-fidelity-real`, `ferro-fidelity-fixed` |
+| L1 functions | Elementary and special functions, each with a stated error bound tested against an independent oracle. | `ferro-fidelity-special` |
+| L2 algorithms | Generic bracketing and safeguarded root finding; quadrature (Gauss–Legendre/Kronrod, tanh–sinh); weighted least squares, covariance and small dense linear algebra; FFT with a stated reproducibility contract (fixed summation order, no implicit FMA); counter-based RNG (Philox/Threefry class, from Salmon et al. 2011 with its known-answer vectors). | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
+| L3 tooling | Test-vector harness with provenance (ADR-0003); the high-precision oracle, which evaluates an L1 function or a user-supplied fixed-point kernel in higher precision and reports the error in ulps or LSBs. The ratchet and trace tooling live in `tools/`. | `ferro-fidelity-oracle`, `ferro-fidelity-vectors` (test support) |
+
+A normal or build dependency points to a strictly lower layer: L0 depends on nothing in the
+workspace, L1 on L0, L2 on L0 and L1. Same-layer dependencies are forbidden; if an L2 algorithm
+needs another, an ADR decides how to split them. The planned crate names are pre-placed in
+`LAYERS`; placing a name creates nothing.
+
+**Out of scope**: astrodynamics (frames, time, ephemerides, propagation); Taylor jets and
+integrators (FerroAstro solvers package E); Kepler solvers; the Park-2017 precession estimator;
+consumer-specific kernels and product code stay in the consumer's own repositories.
+
+**Growth rules.** A new crate or a new layer needs an ADR. L1 and L2 grow only on requirements
+filed by consumers as issues labelled `consumer:ferroastro` or `consumer:dss`, stated in
+mathematical terms only. No crate is added without a requirement and a pre-registered vector file.
+
+**Rules kept from FerroAstro**: Apache-2.0, DCO, cargo-deny with permissive FOSS licences only,
+`unsafe` forbidden, edition 2024, MSRV 1.85 checked in CI, no_std + libm for L0 and L1, wasm32
+builds, pre-registered test vectors with provenance, no bare literals in tests, requirement
+citations, evidence-gated merges (ADR-0005). The clean-room rule is widened and a
+consumer-contribution rule is added (ADR-0004).
+
+**Bootstrap.** Until `ferro-fidelity-real` arrives, one placeholder L0 crate,
+`ferro-fidelity-gate` (`publish = false`, no numerics), gives the CI gates something to build and
+holds the one PR-tier Rust test (TST-005). It is removed in the PR that adds
+`ferro-fidelity-real`.
+
+### Consequences
+* Good: each piece of mathematics has one home; the low layers stay portable; consumers depend on
+  the foundation, never on each other.
+* Good: requirements in mathematical terms make the public record safe to read.
+* Bad: strict layering forbids convenient same-layer reuse; some splits will need ADRs.
+* Bad: a third repository to maintain; mitigated by growing only on filed requirements.
+
+### Confirmation
+`tools/check_layers.py` (run by `trace.py --check` and in the `python` job; DEP-005) fails on a
+crate without a layer and on any upward, same-layer or cyclic dependency. That a new crate or layer
+comes with an ADR, a requirement and a vector file is checked by review: `tools/check_layers.py`,
+`docs/adr/` and `tests/vectors/` are on the meta surface (ORG-008, ORG-011).
+
+## More Information
+* Roadmap from FerroAstro's solvers proposal packages A–D: `docs/governance/ROADMAP.md`.
