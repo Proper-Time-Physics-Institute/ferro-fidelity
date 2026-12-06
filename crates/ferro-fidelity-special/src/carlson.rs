@@ -79,7 +79,7 @@ fn pow2(n: i32) -> f64 {
 /// `m·4⁻ᵏ ∈ [1, 4)` (clamped, see [`K_MAX`]).
 fn scaling_exponent(m: f64) -> i32 {
     let biased = i32::try_from((m.to_bits() >> EXP_SHIFT) & EXP_MASK).unwrap_or(EXP_BIAS);
-    (biased - EXP_BIAS).div_euclid(2).clamp(-K_MAX, K_MAX)
+    i32::div_euclid(biased - EXP_BIAS, 2).clamp(-K_MAX, K_MAX)
 }
 
 /// Shared classification of the arguments (see the module documentation).
@@ -185,7 +185,7 @@ fn rf_kernel<R: Real>(x0: R, y0: R, z0: R) -> R {
     let mut steps = 0;
     // Compute A_m until 4⁻ⁿ Q < |Aₙ| (the factor 4⁻ⁿ is applied to q in place).
     while q >= mag(a) && steps < MAX_STEPS {
-        let (sx, sy, sz) = (x.sqrt(), y.sqrt(), z.sqrt());
+        let (sx, sy, sz) = (Real::sqrt(x), Real::sqrt(y), Real::sqrt(z));
         // (10)
         let lambda = sx * sy + sx * sz + sy * sz;
         a = (a + lambda).scale(0.25);
@@ -208,7 +208,7 @@ fn rf_kernel<R: Real>(x0: R, y0: R, z0: R) -> R {
     let series = (e2.scale(-924.0) + e3.scale(660.0) + (e2 * e2).scale(385.0)
         - (e2 * e3).scale(630.0))
         / R::from_f64(9240.0);
-    (R::ONE + series) / a.sqrt()
+    (R::ONE + series) / Real::sqrt(a)
 }
 
 /// R_C for `x ≥ 0`, `y > 0`, both finite.
@@ -221,7 +221,7 @@ fn rc_kernel<R: Real>(x0: R, y0: R) -> R {
     let mut steps = 0;
     while q >= mag(a) && steps < MAX_STEPS {
         // (17)
-        let lambda = (x.sqrt() * y.sqrt()).scale(2.0) + y;
+        let lambda = (Real::sqrt(x) * Real::sqrt(y)).scale(2.0) + y;
         a = (a + lambda).scale(0.25);
         // (18)
         x = (x + lambda).scale(0.25);
@@ -240,7 +240,7 @@ fn rc_kernel<R: Real>(x0: R, y0: R) -> R {
     h = h * s + R::from_f64(11440.0);
     h = h * s + R::from_f64(24024.0);
     let series = s * s * h / R::from_f64(80080.0);
-    (R::ONE + series) / a.sqrt()
+    (R::ONE + series) / Real::sqrt(a)
 }
 
 /// The truncated series of (32) and (41): `1 − 3E₂/14 + E₃/6 + 9E₂²/88 − 3E₄/22 − 9E₂E₃/52 +
@@ -264,11 +264,11 @@ fn rd_kernel<R: Real>(x0: R, y0: R, z0: R) -> R {
     let mut sum = R::ZERO;
     let mut steps = 0;
     while q >= mag(a) && steps < MAX_STEPS {
-        let (sx, sy, sz) = (x.sqrt(), y.sqrt(), z.sqrt());
+        let (sx, sy, sz) = (Real::sqrt(x), Real::sqrt(y), Real::sqrt(z));
         // (36)
         let lambda = sx * sy + sx * sz + sy * sz;
         // The sum of (34)/(41): 4⁻ᵐ / (√z_m (z_m + λ_m)), positive terms.
-        sum += (sz * (z + lambda)).recip().scale(1.0 / four_n);
+        sum += Real::recip(sz * (z + lambda)).scale(1.0 / four_n);
         a = (a + lambda).scale(0.25);
         // (37)
         x = (x + lambda).scale(0.25);
@@ -290,7 +290,7 @@ fn rd_kernel<R: Real>(x0: R, y0: R, z0: R) -> R {
     let e4 = ((xy - z2) * z2).scale(3.0);
     let e5 = xy * z2 * zz;
     // (41)
-    let lead = rj_series(e2, e3, e4, e5) / (a * a.sqrt());
+    let lead = rj_series(e2, e3, e4, e5) / (a * Real::sqrt(a));
     lead.scale(1.0 / four_n) + sum.scale(3.0)
 }
 
@@ -305,7 +305,7 @@ fn rj_kernel<R: Real>(x0: R, y0: R, z0: R, p0: R) -> R {
     let mut sum = R::ZERO;
     let mut steps = 0;
     while q >= mag(a) && steps < MAX_STEPS {
-        let (sx, sy, sz, sp) = (x.sqrt(), y.sqrt(), z.sqrt(), p.sqrt());
+        let (sx, sy, sz, sp) = (Real::sqrt(x), Real::sqrt(y), Real::sqrt(z), Real::sqrt(p));
         // (26)
         let lambda = sx * sy + sx * sz + sy * sz;
         // (28): d_m, and 1 + e_m = 2√p_m (p_m + λ_m)/d_m (module documentation).
@@ -335,6 +335,6 @@ fn rj_kernel<R: Real>(x0: R, y0: R, z0: R, p0: R) -> R {
     let e4 = (xyz.scale(2.0) + e2 * pp + (p2 * pp).scale(3.0)) * pp;
     let e5 = xyz * p2;
     // (32)
-    let lead = rj_series(e2, e3, e4, e5) / (a * a.sqrt());
+    let lead = rj_series(e2, e3, e4, e5) / (a * Real::sqrt(a));
     lead.scale(1.0 / four_n) + sum.scale(6.0)
 }
