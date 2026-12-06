@@ -132,11 +132,11 @@ large-argument reduction (Payne and Hanek 1983, not opened) is left to a later A
 
 | # | Function | Algorithm and source | Domain of the stated bound | Double-double bound |
 |---|---|---|---|---|
-| 1 | R_F, R_C, R_D, R_J (real arguments) | Duplication algorithm, Carlson 1995, eqs. (9)–(14), (16), (25), (35); truncation tolerance r ≤ u²/16. R_C oracle: DLMF 19.2.18–19.2.19, and R_C(x, x) = x^(−1/2) from the definition 19.2.17 for x = y | arguments in {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰], at most one zero (R_F, R_J; one of x, y for R_D); y, z, p > 0 where the integral needs it; no Cauchy principal values | 256 u² (R_F, R_C), 512 u² (R_D, R_J) relative |
+| 1 | R_F, R_C, R_D, R_J (real arguments) | Duplication algorithm, Carlson 1995, eqs. (9)–(14), (16), (25), (35); truncation tolerance r ≤ u²/16. R_J's R_C(1, 1 + e_m) takes 1 + e_m = 2√p_m (p_m + λ_m)/d_m (derived from Carlson's (24)–(28); positive terms), never 1 + e_m by addition, which cancels as e_m → −1. R_C oracle: DLMF 19.2.18–19.2.19, and R_C(x, x) = x^(−1/2) from the definition 19.2.17 for x = y | arguments in {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰], at most one zero (R_F, R_J; one of x, y for R_D); y, z, p > 0 where the integral needs it; no Cauchy principal values | 256 u² (R_F, R_C), 512 u² (R_D, R_J) relative |
 | 2 | K(k), E(k), F(φ, k), E(φ, k), Π(φ, α², k) | DLMF 19.25.1, 19.25.5, 19.25.9, 19.25.14 with c = csc²φ, rewritten by the homogeneity of R_F, R_D, R_J (substitute t → λt in their integrals) as R_F(cos²φ, cos²φ + k′² sin²φ, 1) etc. (second argument formed without subtraction, and for Π the fourth argument of R_J as cos²φ + (1 − α²) sin²φ, never as 1 − α² sin²φ, which would amplify the error of α² sin²φ by up to 2²⁰; 1 − α² and k′² = (1 − k)(1 + k) are formed from the exact inputs; cos φ = sin(π/2 − φ) for φ > π/4, so that sin φ and cos φ are accurate in the relative sense); E(k) = k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)] (Carlson 1995 eq. (7) with the arguments permuted; no cancellation); modulus k and characteristic α² as in DLMF | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ (E(k) also at k² = 1); Π: −1 ≤ α² ≤ 1 − 2⁻²⁰ | 512 u² (K, E), 1024 u² (F), 2048 u² (Π) relative; E(φ, k): error/F(φ, k) ≤ 1024 u² |
 | 3 | erf, erfc | erf: series DLMF 7.6.2 (positive terms, no cancellation) for \|x\| ≤ 2, 1 − erfc beyond (erfc/erf ≤ 0.0047 there, so erfc's relative error is damped). erfc: 1 + erf(\|x\|) for x < 0; 1 − erf only for 0 ≤ x ≤ 0.476936, where erfc ≥ ½ and the amplification erf/erfc ≤ 1; the Laplace continued fraction DLMF 7.9.2 directly for x > 0.476936. erfc is never 1 − erf where erfc < ½, because 1 − erf turns erf's absolute error into a relative error of erfc amplified by erf/erfc (≈ 213 at erfc ≈ 0.0047) | erf: x = 0 or \|x\| ≥ 2⁻⁹⁰⁰; erfc: x ≤ 6, and 6 < x ≤ 25 | erf 256 u²; erfc 512 u² (x ≤ 6), 8192 u² (6 < x ≤ 25) relative |
 | 4 | Φ, Φ⁻¹ | Φ(x) = ½ erfc(−x/√2), which follows from the definition Φ(x) = (2π)^(−1/2) ∫₋∞ˣ e^(−s²/2) ds and DLMF 7.2.2 by substitution (a consequence of the definition, not a DLMF statement); Φ⁻¹ by Newton's method on ½ erf(x/√2) = p − ½ in the centre and on Φ(x) = p in the tails, from a binary64 seed, so that the seed does not enter the bound; Φ⁻¹(1 − q) = −Φ⁻¹(q) | Φ: x ≥ −8, and −35 ≤ x < −8; Φ⁻¹: min(p, 1 − p) ≥ 2⁻⁸⁹⁰ (so the root lies in x ≥ −35, the Φ domain) | Φ 2048 u² (x ≥ −8), 32768 u² (−35 ≤ x < −8); Φ⁻¹ 4096 u² relative in x |
-| 5 | ln Γ, Γ | Stirling series DLMF 5.11.1 after the shift x → x + N by the recurrence DLMF 5.5.1; reflection DLMF 5.5.3 for x < ½ with sin(πx) from the exact reduction of x modulo 2; Γ = ±exp(ln \|Γ\|) | ln Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰ and −1000 ≤ x < 0; Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 169 and −150 ≤ x < 0; negative x at distance ≥ 2⁻³⁰ from an integer | ln Γ: error / max(1, \|ln Γ\|) ≤ 256 u² (x > 0), 1024 u² (x < 0); Γ: relative error / (1 + \|ln \|Γ\|\|) ≤ 512 u² (x > 0), 2048 u² (x < 0) |
+| 5 | ln Γ, Γ | No step subtracts two large terms to get a small ln Γ. Near the zeros: DLMF 5.7.3, ln Γ(1 + z) = −ln(1 + z) + z(1 − γ) + Σₖ≥₂ (−1)ᵏ(ζ(k) − 1)zᵏ/k (\|z\| < 2), around 1 for x ∈ [1, 3/2] and, with DLMF 5.5.1, as ln Γ(2 + z) = z(1 − γ) + Σₖ≥₂ (−1)ᵏ(ζ(k) − 1)zᵏ/k around 2 for x ∈ (3/2, 2], \|z\| ≤ ½, 52 terms to 2⁻¹¹⁰; for x ∈ (0, 1) the same series minus ln x; for x ∈ (2, 20) downward recurrence to (1, 2] with one logarithm of the product; for x ≥ 20 the unshifted Stirling series DLMF 5.11.1, 15 terms. Negative x: upward recurrence (DLMF 5.5.1) for −20 ≤ x < 0, reflection DLMF 5.5.3 only for x < −20 (sin(πx) from the exact reduction of x modulo 2). Γ = ±exp(ln \|Γ\|) for x > 0, Γ(x) = π/(sin(πx) Γ(1 − x)) for x < 0. The ζ(k) − 1, γ and Bernoulli coefficients are a constant table produced once by a committed mpmath generator that lands with the implementation (TST-006), not in this PR | ln Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰ and −1000 ≤ x < 0; Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 169 and −150 ≤ x < 0; negative x at distance ≥ 2⁻³⁰ from an integer | ln Γ: error / max(1, \|ln Γ\|) ≤ 256 u² (x > 0), 1024 u² (x < 0); Γ: relative error / (1 + \|ln \|Γ\|\|) ≤ 512 u² (x > 0), 2048 u² (x < 0) |
 
 Every f64 special function is the double-double result rounded once to nearest (C1), with a
 pre-registered bound of **1 ulp** (relative; for ln Γ, ulps of max(1, \|ln Γ\|)) on the same
@@ -166,6 +166,18 @@ E(φ, k) by F(φ, k), because F − (k²/3) sin³φ R_D cancels as φ → π/2 a
 or split into domain pieces (erfc and Φ in the tails, where forming x² in double-word arithmetic,
 ≤ 5 u² by JMP Thm 5.4, is amplified by the condition number ≈ x² of exp(−x²)). Inverse functions are
 stated relative in their result.
+
+**Budgets.** Every double-double vector records a one-line error budget (inputs' errors times their
+condition numbers, and every subtraction of nearly equal quantities) computed from registered
+bounds. **Budgets that do not close** with registered component bounds, reported for the
+maintainer rather than hidden (bounds unchanged pending a decision): SPECIAL-DD-ELLIPE-REL-ERR
+(about 550 u² against 512, from the R_D bound), SPECIAL-DD-ELLIPEINC-ERR (about 1544 against
+1024), SPECIAL-DD-ELLIPPI-REL-ERR for −1 ≤ α² < −½ (about 2600 against 2048; it closes for
+α² ≥ −½); and the entries whose budget relies on the relative accuracy of the double-double
+sin/cos kernel on an unreduced argument \|r\| ≤ π/4, which no vector registers: REAL-DD-ATAN-REL-ERR
+(small arguments), SPECIAL-DD-ELLIPF-REL-ERR, -ELLIPEINC-ERR, -ELLIPPI-REL-ERR (sin φ for small φ,
+cos φ = sin(π/2 − φ) near π/2), SPECIAL-DD-LNGAMMA-NEG-ERR (x < −20) and
+SPECIAL-DD-GAMMA-NEG-NORM-ERR (sin(πr)). The f64 entries inherit their double-double budgets.
 
 Special values (API-002): erf(±0) = ±0, erf(±∞) = ±1, erfc(−∞) = 2, erfc(+∞) = +0; Φ⁻¹(0) = −∞,
 Φ⁻¹(½) = 0, Φ⁻¹(1) = +∞; Γ(±0) = ±∞, Γ at negative integers and −∞ is NaN, ln Γ at non-positive
@@ -345,7 +357,7 @@ Sources **opened** for this ADR (retrieved 2026-12-05):
   Numerical Algorithms, doi:10.1007/BF02198293 (DOI from the arXiv record; volume and pages not
   checked). Used: algorithms (9)–(14), (16), (25), (35), the error statement and the remark that
   roundoff is assumed negligible, the complex-case caveat, the check values of Section 3.
-* NIST DLMF §§5.5 (5.5.1, 5.5.3), 5.11 (5.11.1, 5.11(ii), 5.11.10–5.11.11), 7.2 (7.2.1, 7.2.2), 7.6
+* NIST DLMF §§5.5 (5.5.1, 5.5.3), 5.7 (5.7.3; note it carries ζ(k) − 1 and −ln(1 + z), valid for \|z\| < 2), 5.11 (5.11.1, 5.11(ii), 5.11.10–5.11.11), 7.2 (7.2.1, 7.2.2), 7.6
   (7.6.1, 7.6.2), 7.9 (7.9.2), 7.12 (7.12.1, 7.12(i)), 19.2(iv) (19.2.17–19.2.20), 19.8 (19.8.5,
   19.8.6), 19.25 (19.25.1, .2, .5, .9, .14), 19.36 (19.36(i), (ii)), https://dlmf.nist.gov/.
 * `libm` 0.2.16 sources (MIT): LICENSE.txt, `src/math/arch/mod.rs` and the header comments named

@@ -240,7 +240,9 @@ statement: >-
   ferro-fidelity-special SHALL provide R_F(x, y, z), R_C(x, y), R_D(x, y, z)
   and R_J(x, y, z, p) for real arguments, in f64 and double-double, by the
   duplication algorithms of Carlson 1995 with a truncation tolerance r of at
-  most u²/16, meeting the bounds and domains pre-registered in
+  most u²/16, with the argument 1 + e_m of R_J's R_C terms formed as
+  2√p_m (p_m + λ_m)/d_m (no cancellation), meeting the bounds and domains
+  pre-registered in
   tests/vectors/special-functions.toml.
 acceptance: >-
   Double-double: relative error at most 256 u² (R_F, R_C) and 512 u² (R_D,
@@ -391,9 +393,12 @@ criticality: high
 verification: test
 statement: >-
   ferro-fidelity-special SHALL provide ln |Γ(x)| (with the sign of Γ) and
-  Γ(x) for real x in f64 and double-double, by the Stirling series DLMF
-  5.11.1 after a shift with the recurrence DLMF 5.5.1 and by the reflection
-  formula DLMF 5.5.3 for x < ½, meeting the bounds and domains
+  Γ(x) for real x in f64 and double-double, without subtracting large terms
+  to obtain a small ln Γ: the series DLMF 5.7.3 around 1 and 2 (and with
+  ln x on (0, 1)), downward recurrence DLMF 5.5.1 on (2, 20), the unshifted
+  Stirling series DLMF 5.11.1 for x ≥ 20, upward recurrence on [−20, 0) and
+  the reflection formula DLMF 5.5.3 only for x < −20, meeting the bounds and
+  domains
   pre-registered in tests/vectors/special-functions.toml.
 acceptance: >-
   Double-double: ln Γ error divided by max(1, |ln Γ(x)|) at most 256 u² for
@@ -406,7 +411,8 @@ acceptance: >-
   (n − 1)! exactly for small n; Γ(½)² = π within the bound; Γ(±0) = ±∞,
   NaN at negative integers.
 source: >-
-  NIST DLMF §5.5 (5.5.1, 5.5.3) and §5.11 (5.11.1, 5.11(ii)); ADR-0008.
+  NIST DLMF §5.5 (5.5.1, 5.5.3), §5.7 (5.7.3) and §5.11 (5.11.1, 5.11(ii));
+  ADR-0008.
   Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [API-002, TST-006]
