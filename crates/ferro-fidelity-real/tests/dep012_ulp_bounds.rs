@@ -511,7 +511,7 @@ fn f64_inverse_trig_within_preregistered_ulp_bounds() {
         let pi = cc.pi(P, RM);
         let exact = if x > 0.0 {
             base
-        } else if y >= 0.0 {
+        } else if y.is_sign_positive() {
             base.add(&pi, P, RM)
         } else {
             base.sub(&pi, P, RM)

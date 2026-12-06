@@ -3,7 +3,9 @@
 //! NUM-004 acceptance: no f64 function of the crate calls an inherent `f64` method that rounds,
 //! or the `%` operator (which lowers to the platform's `fmod`); every such operation goes through
 //! `src/f64_math.rs`, which calls only the pinned `libm` crate. Scanned: the binary64 modules
-//! `f64_impl.rs`, `f64_math.rs` and `eft.rs`, comments and string literals removed. The
+//! `f64_impl.rs`, `f64_math.rs` and `eft.rs`, whole files except `#[cfg(test)] mod … { … }`
+//! blocks, with comments, string and char literals removed and all whitespace deleted before
+//! matching (so `. sqrt (`, `f64 :: sqrt` and calls split over lines are caught). The
 //! double-double modules reach binary64 functions through `f64_math` as well (`m::…`), but their
 //! receivers cannot be told apart from double-double ones by a text scan, so they are covered by
 //! review and the reproducibility digest (NUM-006) instead.
@@ -11,7 +13,8 @@
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
-    reason = "test file: a failed unwrap is a test failure with a clear message"
+    clippy::indexing_slicing,
+    reason = "test file: a failed unwrap or an out-of-range index is a test failure"
 )]
 
 /// Inherent `f64` methods that round or call the platform's libm (`core`/`std` names). Bit
@@ -59,68 +62,163 @@ const ROUNDING_METHODS: &[&str] = &[
     "to_radians",
 ];
 
-/// The source with `//` comments, `/* */` comments and string literals blanked out.
+/// The source with `//` and `/* */` comments, string literals and char literals blanked out
+/// (lifetimes are kept).
 fn strip(src: &str) -> String {
+    let c: Vec<char> = src.chars().collect();
     let mut out = String::with_capacity(src.len());
-    let mut chars = src.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '/' if chars.peek() == Some(&'/') => {
-                for d in chars.by_ref() {
-                    if d == '\n' {
-                        out.push('\n');
-                        break;
-                    }
+    let mut i = 0;
+    while i < c.len() {
+        let next = c.get(i + 1).copied();
+        match c[i] {
+            '/' if next == Some('/') => {
+                while i < c.len() && c[i] != '\n' {
+                    i += 1;
                 }
+                continue;
             }
-            '/' if chars.peek() == Some(&'*') => {
-                let mut prev = ' ';
-                for d in chars.by_ref() {
-                    if prev == '*' && d == '/' {
-                        break;
-                    }
-                    prev = d;
+            '/' if next == Some('*') => {
+                i += 2;
+                while i < c.len() && !(c[i - 1] == '*' && c[i] == '/') {
+                    i += 1;
                 }
                 out.push(' ');
             }
             '"' => {
-                let mut escaped = false;
-                for d in chars.by_ref() {
-                    if !escaped && d == '"' {
-                        break;
-                    }
-                    escaped = !escaped && d == '\\';
+                i += 1;
+                while i < c.len() && c[i] != '"' {
+                    i += if c[i] == '\\' { 2 } else { 1 };
                 }
                 out.push_str("\"\"");
             }
-            _ => out.push(c),
+            '\'' if c.get(i + 2) == Some(&'\'') => {
+                i += 2;
+                out.push_str("' '");
+            }
+            '\'' if next == Some('\\') => {
+                i += 2;
+                while i < c.len() && c[i] != '\'' {
+                    i += 1;
+                }
+                out.push_str("' '");
+            }
+            ch => out.push(ch),
         }
+        i += 1;
     }
     out
 }
 
-/// Every `.name(` method call and `f64::name(` path call of a rounding method, and every `%`.
-fn violations(file: &str, src: &str) -> Vec<String> {
-    let code = strip(src);
+/// `code` without its `#[cfg(test)] mod name { … }` blocks (braces matched on stripped code, where
+/// no brace can hide in a comment or literal). A `#[cfg(test)]` on anything else stays scanned.
+fn without_test_modules(code: &str) -> String {
+    let mut out = String::new();
+    let mut rest = code;
+    while let Some(at) = rest.find("#[cfg(test)]") {
+        let after = &rest[at + "#[cfg(test)]".len()..];
+        let item = after.trim_start();
+        let Some(open) = item.find('{') else { break };
+        let header: String = item[..open]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let is_mod = header.strip_prefix("mod ").is_some_and(|name| {
+            !name.is_empty() && name.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
+        });
+        if !is_mod {
+            out.push_str(&rest[..at + "#[cfg(test)]".len()]);
+            rest = after;
+            continue;
+        }
+        let mut depth = 0_usize;
+        let mut end = None;
+        for (k, ch) in item[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(open + k + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end) = end else {
+            // Unbalanced: scan everything rather than skip an unbounded region.
+            break;
+        };
+        out.push_str(&rest[..at]);
+        rest = &item[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// True when `code[at..]` starts with `pat` and the character after it cannot continue an
+/// identifier (so `f64::ln` does not match `f64::ln_1p`).
+fn ends_identifier(code: &str, end: usize) -> bool {
+    code[end..]
+        .chars()
+        .next()
+        .is_none_or(|ch| !(ch.is_alphanumeric() || ch == '_'))
+}
+
+/// Every banned form in `src` (see the module documentation); `strict` adds the bans of
+/// `f64_math.rs` (`cfg(feature`).
+fn violations(file: &str, src: &str, strict: bool) -> Vec<String> {
+    let code: String = without_test_modules(&strip(src))
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect();
     let mut found = Vec::new();
-    for (n, line) in code.lines().enumerate() {
-        for name in ROUNDING_METHODS {
-            for prefix in [".", "f64::"] {
-                let pat = format!("{prefix}{name}(");
-                if line.contains(&pat) {
-                    found.push(format!("{file}:{}: `{pat}` in `{}`", n + 1, line.trim()));
+    let mut report = |what: &str, at: usize| {
+        let lo = code[..at]
+            .char_indices()
+            .rev()
+            .nth(30)
+            .map_or(0, |(k, _)| k);
+        let hi = code[at..]
+            .char_indices()
+            .nth(40)
+            .map_or(code.len(), |(k, _)| at + k);
+        found.push(format!("{file}: `{what}` near `{}`", &code[lo..hi]));
+    };
+    for name in ROUNDING_METHODS {
+        for prefix in [".", "f64::", "<f64>::"] {
+            let pat = format!("{prefix}{name}");
+            for (at, _) in code.match_indices(&pat) {
+                let end = at + pat.len();
+                let call = prefix != "." || code[end..].starts_with('(');
+                if call && ends_identifier(&code, end) {
+                    report(&pat, at);
                 }
             }
         }
-        if line.contains('%') {
-            found.push(format!("{file}:{}: `%` in `{}`", n + 1, line.trim()));
+    }
+    let mut banned = vec![
+        "%",
+        ".$",
+        "core::intrinsics",
+        "std::intrinsics",
+        "core::f64::math",
+        "std::f64::math",
+    ];
+    if strict {
+        banned.push("cfg(feature");
+    }
+    for pat in banned {
+        for (at, _) in code.match_indices(pat) {
+            report(pat, at);
         }
     }
     found
 }
 
-/// The binary64 modules call no rounding inherent `f64` method and no `%`; `f64_math.rs` calls the
-/// `libm` crate for each of its functions.
+/// The binary64 modules call no rounding inherent `f64` method, no `%`, no macro method call on a
+/// metavariable and no intrinsic; `f64_math.rs` has no feature switch and calls the `libm` crate
+/// for each of its functions.
 ///
 /// Verifies: NUM-004
 #[test]
@@ -129,9 +227,7 @@ fn f64_path_calls_no_inherent_rounding_method() {
     let mut found = Vec::new();
     for file in ["f64_impl.rs", "f64_math.rs", "eft.rs"] {
         let src = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
-        // The unit tests at the end of a module are not part of the f64 path.
-        let lib = src.split("#[cfg(test)]").next().unwrap();
-        found.extend(violations(file, lib));
+        found.extend(violations(file, &src, file == "f64_math.rs"));
     }
     assert!(
         found.is_empty(),
@@ -150,21 +246,55 @@ fn f64_path_calls_no_inherent_rounding_method() {
     );
 }
 
-/// The scanner finds what it is meant to find and ignores comments and strings.
+/// The scanner reports every banned form, including spaced, split, fully qualified and macro
+/// forms, ignores comments, literals and `#[cfg(test)]` modules, and still scans code after one.
 ///
 /// Verifies: NUM-004
 #[test]
 fn source_scan_detects_inherent_calls() {
-    assert_eq!(violations("t", "let y = x.sqrt();").len(), 1);
-    assert_eq!(violations("t", "let y = f64::mul_add(a, b, c);").len(), 1);
-    assert_eq!(violations("t", "let r = a % b;").len(), 1);
+    let banned = [
+        ("let y = x.sqrt();", false),
+        ("let y = x . sqrt ();", false),
+        ("let y = x\n    .sin()\n;", false),
+        ("let y = f64::mul_add(a, b, c);", false),
+        ("let y = f64 :: sqrt (x);", false),
+        ("let y = <f64>::exp(x);", false),
+        ("let f = f64::ln;", false),
+        ("let y = core::f64::sqrt(x);", false),
+        ("let y = core::f64::math::sqrt(x);", false),
+        ("let y = std::intrinsics::sqrtf64(x);", false),
+        ("let r = a % b;", false),
+        (
+            "macro_rules! u { ($n:ident) => { fn $n(x: f64) -> f64 { x.$n() } } }",
+            false,
+        ),
+        (
+            "#[cfg(feature = \"std\")] fn s(x: f64) -> f64 { libm::sqrt(x) }",
+            true,
+        ),
+        (
+            "#[cfg(test)] fn helper() {} fn f(x: f64) -> f64 { x.cos() }",
+            false,
+        ),
+        (
+            "#[cfg(test)] mod tests { fn t() {} } fn f(x: f64) -> f64 { x.floor() }",
+            false,
+        ),
+    ];
+    for (src, strict) in banned {
+        assert!(
+            !violations("t", src, strict).is_empty(),
+            "not reported: {src}"
+        );
+    }
     let none = Vec::<String>::new();
     let ignored = [
         "let y = m::sqrt(x); // x.sqrt() is not used",
-        "let s = \"x.sin()\"; /* y.cos() */",
-        "let y = libm::sin(x).abs().max(z);",
+        "let s = \"x.sin()\"; /* y.cos() */ let c = '%';",
+        "let y = libm::sin(x).abs().max(z); let l = f64::ln_2_like; fn sqrt(self) {}",
+        "let y = m::ln_1p(x); #[cfg(test)] mod tests { fn t() { let _ = 1.0_f64.sqrt() % 2.0; } }",
     ];
     for src in ignored {
-        assert_eq!(violations("t", src), none, "{src}");
+        assert_eq!(violations("t", src, true), none, "{src}");
     }
 }
