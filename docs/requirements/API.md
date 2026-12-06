@@ -200,6 +200,9 @@ related: [API-003, NUM-016, NUM-017, NUM-018, NUM-019, DEP-010]
 notes: >-
   The termination enum is #[non_exhaustive] (ADR-0006 pre-0.1 stability,
   as API-003). The default workspace of integrate is a stack array of 256
-  segments; integrate_with_workspace takes the caller's slice, so a std
-  caller may pass a Vec's slice.
+  segments, kept at 256 because a larger stack array is a problem for
+  no_std and wasm32 (maintainer decision of 2026-12-06); cases that need
+  more (the double-double two-sided inverse-square-root case needs 1024)
+  use integrate_with_workspace with the caller's slice, so a std caller
+  may pass a Vec's slice.
 ```

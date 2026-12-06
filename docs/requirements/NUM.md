@@ -896,7 +896,8 @@ notes: >-
   at both precisions; Kronrod 1965 and Laurie 1997 were not opened and
   their methods are not used. The run-time weight bound grows like n^2
   because a weight's sensitivity to its node does; the bounds are
-  engineering targets calibrated on a scratch binary64 model (ADR-0010).
+  engineering targets calibrated on the binary64 part of the calibration
+  model tools/quad_calibration.py (--gauss-legendre; ADR-0010).
   1 - x^2 is formed as (1 - x)(1 + x).
 ```
 
@@ -946,11 +947,16 @@ notes: >-
   Gonnet 2010 reports false positives at discontinuities). The error
   bound B = 1 + R/tau has R = 64 EPSILON int|f| (f64) or 256 EPSILON
   int|f| (double-double) for f's own evaluation error. Evaluation targets
-  are engineering targets calibrated on a scratch model (about twice its
-  counts plus one rule application), not published counts. Double-double
-  runs on endpoint-singular cases pass a 1024-segment workspace; with
-  256 segments the two-sided inverse-square-root case exhausts the
-  capacity (registered).
+  are engineering targets calibrated on the model tools/quad_calibration.py
+  (about twice its counts plus one rule application; each row records the
+  model's SHA-256, command, count and termination, and
+  tools/tests/test_quad_calibration.py checks the hash and re-runs a
+  subset), not published counts. The internal default stays at 256
+  segments (no_std and wasm32 stacks); double-double runs on
+  endpoint-singular cases pass a caller-supplied slice of 1024 segments,
+  and with 256 segments the two-sided inverse-square-root case exhausts
+  the capacity (registered). The double-double OSC run is registered as
+  roundoff limited (tau below the rounding floor at int|f|/|I| = 80).
 ```
 
 ### NUM-018 — Tanh–sinh with level refinement
@@ -972,7 +978,8 @@ statement: >-
   convergence allowed from level 3 and default maximum level 8 (f64) and
   10 (double-double). With a plain closure a node whose abscissa rounds
   to an end SHALL end the sweep on that side, and a run that then does
-  not converge SHALL report interval resolution. Each run SHALL meet the
+  not converge SHALL report interval resolution when the outermost terms
+  of a cut side alone exceed tau, and level limit otherwise. Each run SHALL meet the
   rows of tests/vectors/quadrature.toml that name tanh–sinh (TS, TSPLAIN).
 acceptance: >-
   For every TS run: |I_hat - I| within the -ERR row (converged runs),
@@ -980,7 +987,9 @@ acceptance: >-
   -EVALS row and the registered termination (converged on Bailey,
   Jeyabalan & Li 2005 problems 1-14, APSIDAL1-3 with distances, RUNGE and
   GAUSS2; level limit on PEAK, OSC and DISC; interval resolution on the
-  TSPLAIN rows); QUAD-BOUND-TS-EVALS.
+  TSPLAIN rows); QUAD-BOUND-TS-EVALS; the calibration model
+  tools/quad_calibration.py reproduces the recorded counts
+  (tools/tests/test_quad_calibration.py).
 source: >-
   Bailey, Jeyabalan & Li 2005, Sections 3-5 (tanh–sinh, h = 2^-k levels,
   the complement 1 - x_j, the secondary epsilon, the estimate of Section

@@ -194,8 +194,8 @@ global sum's own rounding is a few EPSILON·∑|I_i|.
   2·EPSILON (f64) and 4·EPSILON (double-double) absolute, weights within (n²/4 + 16)·EPSILON (f64)
   and (n²/2 + 16)·EPSILON (double-double) relative, against the reference table of ROADMAP 6.1.
   The weight error grows like n² because the weight's sensitivity to its node grows like n² near
-  ±1 (a node error of 0.3·EPSILON gave a weight error of 1300·EPSILON at n = 128 in a scratch
-  binary64 model, below); this is why the committed tables are preferred where they exist.
+  ±1 (a node error of 0.3·EPSILON gave a weight error of 1300·EPSILON at n = 128 in the binary64
+  part of the calibration model, below); this is why the committed tables are preferred where they exist.
   Golub & Welsch 1969 (nodes as eigenvalues of the Jacobi matrix) is the alternative; it needs a
   symmetric tridiagonal eigensolver, which ferro-fidelity does not yet have (ROADMAP step 7), and
   its source was not opened.
@@ -228,8 +228,9 @@ global sum's own rounding is a few EPSILON·∑|I_i|.
   so that an integrand growing like (1 − |x|)^(−1/2) contributes terms of order EPSILON at the
   last node (BJL 2005's "secondary epsilon" ε₂ = ε₁² serves the same purpose). With a plain
   closure, a node whose abscissa a + d or b − d rounds to an end ends the sweep on that side (the
-  integrand cannot be evaluated closer to that end), and a run that then fails to converge reports
-  `IntervalResolution`, which tells the caller to pass distances (G1). Nodes are not tabulated: a
+  integrand cannot be evaluated closer to that end); a run that then fails to converge reports
+  `IntervalResolution` when the outermost terms of a cut side alone exceed τ (the missing end is
+  the reason; the caller should pass distances, G1), and `LevelLimit` otherwise. Nodes are not tabulated: a
   table of the 9257 double-double nodes of level 10 would be about 300 KiB, and `exp` is part of
   the reproducibility contract already. Level counts per finite piece: 1 + 2⌊t_max·2ᵐ⌋, so 61, 123,
   245, 489, 979, 1959 at levels 3-8 (f64) and 73, 145, 289, 579, 1157, 2315, 4629, 9257 at levels
@@ -274,11 +275,13 @@ evaluated in ascending table order (x from −1 to 1).
 **Segment estimate (D1).** E = |K − G| + ρ (Piessens' 1973 estimate, eq. (24) of Gonnet 2010,
 also used by Matlab's quadgk according to Gonnet), with ρ = (m + 2)·EPSILON·hw·∑|w_k f(x_k)| (m = number of
 K nodes): the a priori bound on the rounding of an m-term sum, so that the estimate never claims
-more accuracy than the arithmetic carries. **No QUADPACK scaling (D1 over D2):** QUADPACK's
-estimate replaces |G − K| by Ĩ·min(1, (200|G − K|/Ĩ)^(3/2)), whose break-even point is fixed at about
-1.25·10⁻⁶ and which is "increasingly optimistic for error estimates below that threshold"
-(Gonnet 2010, Section 2.4, Fig. 1); Gonnet's tests attribute QUADPACK's false positives partly to
-this scaling (Section 5). In double-double, where tolerances go down to 10⁻³⁰, a fixed scaling
+more accuracy than the arithmetic carries. **No QUADPACK scaling (D1 over D2):** as reported by
+Gonnet (arXiv:1003.4629, Section 2.4, eq. (26) and Fig. 1; QUADPACK itself, its book and its
+sources, was not opened), QUADPACK's QAG replaces |G − K| by Ĩ·min(1, (200|G − K|/Ĩ)^(3/2)), whose
+break-even point is fixed at about 1.25·10⁻⁶ and which is "increasingly optimistic for error
+estimates below that threshold"; Gonnet's tests attribute QUADPACK's false positives partly to this
+scaling (Section 5). Every statement here about QUADPACK's estimate is Gonnet's report, not a
+reading of QUADPACK. In double-double, where tolerances go down to 10⁻³⁰, a fixed scaling
 calibrated for single precision would be far too optimistic. |K − G| estimates the error of G, so
 it overestimates the error of the reported K for smooth f; the cost is extra subdivision (more
 evaluations than QAG would use), which is why every evaluation count here is an engineering target,
@@ -290,15 +293,20 @@ ADR may add one.
 ρ): six `T` values and two small integers (about 112 bytes in double-double). Segments live in a
 binary max-heap on E inside the caller's `&mut [Segment<T>]`: no allocation, any capacity, and a
 caller with `std` can pass a `Vec`'s slice. `integrate` uses an internal stack array of **256
-segments** (about 28 KiB in double-double, 15 KiB in f64). C2 (const generics only) puts large
+segments** (about 28 KiB in double-double, 15 KiB in f64), and this default stays at 256: a larger
+stack array is a problem for `no_std` targets and for wasm32's small default stack (maintainer
+decision of 2026-12-06). **Cases that need more segments use `integrate_with_workspace` with a
+caller-supplied slice** (from a static, a larger stack frame the caller controls, or a `Vec` under
+`std`). C2 (const generics only) puts large
 arrays on the caller's stack with no way to use heap memory; C3 (an `alloc` feature) breaks the
 `no_std`-without-`alloc` rule of the L2 crates (DEP-009) and lets Cargo feature unification change
 behaviour silently; C4 (local recursion) cannot apply a global tolerance and needs a recursion
 depth bound in place of a capacity. **Trade-off stated:** with 256 segments, a double-double run on
 an integrand with inverse-square-root singularities at both ends exhausts the capacity before
 reaching 10⁻²⁸ (rows QUAD-DD-APSIDAL1-GK256-EST and -EVALS): bisection gains a factor √2 per level at each end,
-so about 190 levels per end are needed; the rows for such cases pass a workspace of 1024 segments,
-and tanh–sinh does the same work with 145-289 evaluations.
+so about 190 levels per end are needed. The double-double rows for the endpoint-singular cases
+(BJL05-BJL10, BJL12, APSIDAL1-3) therefore run with a caller-supplied slice of 1024 segments, not
+with the default, and say so; tanh–sinh does the same work with 145-289 evaluations.
 
 **Guaranteed bound and default budget (NUM-019).** Starting from p pieces (1 or 2), every
 bisection adds one segment, so with capacity C there are at most C − p bisections and at most
@@ -371,7 +379,7 @@ run with `NanEncountered` or `NonFiniteValue`; nothing is skipped or replaced si
   256·EPSILON·∫|f| (double-double) is the allowance for f's own evaluation error (the functions of
   ADR-0008 have bounds of 1-2 ulp in f64 and up to 256 u² = 64·EPSILON in double-double); whether
   the estimate must bound the true error on that case (EST rows: |Î − I| ≤ Ê), marked "no" where
-  the literature or the scratch model says it can fail (discontinuities, Gonnet 2010 Section 5;
+  the literature or the calibration model says it can fail (discontinuities, Gonnet 2010 Section 5;
   tanh–sinh on interior peaks); and evaluation counts.
 
 ### Determinism, no allocation, no_std (NUM-020, API-004, DEP-010)
@@ -401,9 +409,18 @@ there is no boxing.
   evaluation row (engineering target), the termination in QUAD-TERMINATION-MISMATCHES, the
   guaranteed bounds QUAD-BOUND-GK-EVALS and QUAD-BOUND-TS-EVALS, and the exact behaviour rows.
 * **Calibration, stated plainly.** The evaluation targets and the "estimate must bound" flags were
-  calibrated on a scratch Python model of these algorithms (mpmath at 53 and 106 bits, the
-  Kronrod tables computed by the method above), not on the Rust implementation, which does not
-  exist; the model is not part of the repository. Targets are about twice the model's counts plus
+  calibrated on the calibration model `tools/quad_calibration.py`, a model of these algorithms in mpmath at 53 and 106 bits
+  (each operation correctly rounded, so an approximation of binary64 and double-word arithmetic,
+  not a bit-exact model; the Kronrod tables computed by the method above at 80 digits), not on the
+  Rust implementation, which does not exist. It is committed so that the calibration is
+  reproducible (maintainer decision of 2026-12-06): `cd tools && uv run python quad_calibration.py`
+  prints the termination, evaluations, segments or level and error ratios of every registered run
+  (`--gauss-legendre` the binary64 Gauss–Legendre figures); every calibrated row records the
+  model's SHA-256, that command and the model's count and termination, and
+  `tools/tests/test_quad_calibration.py` checks the hash and re-runs a subset. It produces no
+  table. The model ends the double-double OSC Gauss–Kronrod run with `RoundoffLimited` (τ =
+  10⁻²⁸|I| is below the rounding floor of a sum with ∫|f|/|I| ≈ 80), and that is the registered
+  termination. Targets are about twice the model's counts plus
   one rule application (Gauss–Kronrod) or the next level's count (tanh–sinh). They are engineering
   targets, not published counts: BJL 2005 publish levels and times at 400 and 1000 digits, not
   binary64 or double-double counts.
@@ -417,8 +434,8 @@ there is no boxing.
   error, features no node sees), and registers a known false convergence instead of hiding it.
 * Bad: the unscaled |K − G| costs evaluations; the point-closure API is a second way to call each
   driver; Clenshaw–Curtis and extrapolation are not provided.
-* Bad: the targets are calibrated on a scratch model and may need a golden-change if the
-  implementation differs; the f64 node tables duplicate the double-double ones' leading words.
+* Bad: the targets are calibrated on a model, not on the implementation, and may need a
+  golden-change if the implementation differs; the f64 node tables duplicate the double-double ones' leading words.
 
 ### Confirmation
 Today, review: this ADR, the requirements (NUM-016 to NUM-020, API-004, DEP-010) and
