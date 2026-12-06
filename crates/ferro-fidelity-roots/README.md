@@ -6,11 +6,12 @@
 Generic root finding over the `Real` trait, in `f64` and double-double (layer L2 of
 ferro-fidelity; [ADR-0009](../../docs/adr/0009-root-finding.md)). Not published yet (pre-0.1).
 
-**Contents so far** (ROADMAP sub-steps 5.2-5.3): the result and option types, **bisection**
-(`bisect`) and **TOMS 748** (`toms748`, also the default `find_root`): Algorithm 4.2 of Alefeld,
+**Contents so far** (ROADMAP sub-steps 5.2-5.4): the result and option types, **bisection**
+(`bisect`), **TOMS 748** (`toms748`, also the default `find_root`): Algorithm 4.2 of Alefeld,
 Potra & Shi 1995 with μ = 0.5 and the modified bracket subroutine of its Section 6 (λ = 0.7),
-implemented from the paper. Brent's method (Brent 1971) and safeguarded Newton on a bracket follow
-in later sub-steps.
+implemented from the paper, and **Brent's method** (`brent`): the procedure `zero` of Brent 1971
+(linear and inverse quadratic interpolation, the 3/4 acceptance test and the forced bisection),
+implemented from the paper. Safeguarded Newton on a bracket follows in a later sub-step.
 
 ```rust
 use ferro_fidelity_roots::{Options, Termination, bisect, find_root};
@@ -34,9 +35,10 @@ assert!(b.converged() && b.evaluations > r.evaluations);
   `f_tol` stops a run only when the caller sets it above 0.
 * **Sign test**: NaN first, then an exact zero (either signed zero), then the sign by comparison
   with zero; function values are never multiplied (a product of tiny values underflows).
-* **Cap**: the default is the guaranteed bound, N + 4 evaluations for bisection and 4(N + 2) + 3
+* **Cap**: the default is the guaranteed bound, N + 4 evaluations for bisection, 4(N + 2) + 3
   for TOMS 748 (each iteration at least halves the bracket with at most 4 evaluations, APS 1995
-  Sections 4-5), with
+  Sections 4-5) and 2(N + 1)² + 2 for Brent (a bisection at least once in every 2 log₂(|b − c|/δ)
+  steps, Brent 1971 Section 3; loose, a backstop), with
   N = ⌈log₂((b − a)/(2δ_min))⌉ computed from binary exponents (N ≤ 2046 for every finite bracket),
   so reaching it means the bound failed; a caller may set a lower cap, which is reported as
   `IterationCap` with the bracket reached.
@@ -48,6 +50,13 @@ assert!(b.converged() && b.evaluations > r.evaluations);
   for which δ is the paper's `tole`) the f64 runs on the APS 1995 suite use the published counts of
   its Tables IV-VI or at most one more; the double-double runs at full resolution need at most two
   evaluations more than the published binary64 counts.
+* **Brent counts**: Brent's `tol = 2·macheps·|b| + t` is δ(x̂) with rel_tol = 2·macheps and
+  abs_tol = t, and its stop |m| ≤ tol is the width test (Brent 1971 Section 6, APS criterion
+  (25)). Under the same tolerances the f64 runs use the published counts of the BR column of APS
+  1995 Tables IV-VI or fewer (problem 13 stops on the underflow plateau after 18; problem 6
+  takes 12 against 13 because of the documented tie rule, which on |f(0)| = |f(1)| keeps the
+  lower end as b, while the paper's literal order takes 13); the
+  double-double runs at full resolution need at most two evaluations more than those counts.
 * **Determinism** (NUM-015): fixed evaluation order and no platform logarithm, so the same inputs
   and a deterministic f give the same evaluation points and result bits on every target.
 * `no_std` without `alloc`, features `std` (default) and `libm` as in `ferro-fidelity-real`

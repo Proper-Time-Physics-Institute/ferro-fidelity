@@ -651,7 +651,15 @@ notes: >-
   -EVALS-TOMS748 row in
   crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs; each run
   must meet a row's bound on its own, so the row's maximum is over the
-  bisection and TOMS 748 runs until Brent lands. The f64 TOMS 748 counts
+  bisection and TOMS 748 runs until Brent lands. Brent (sub-step 5.4,
+  the procedure zero of Brent 1971, with delta(x_hat) in place of its tol
+  = 2 macheps |b| + t) is tested against every -ERR row and every
+  -EVALS-BRENT row in
+  crates/ferro-fidelity-roots/tests/num012_num014_brent.rs, with the same
+  rows' tolerances, so each row's maximum is now over the bisection, Brent
+  and TOMS 748 runs; its two tiny-scale runs also end with an exact zero
+  at the first secant point, so they are left out of its check against
+  ROOTS-TERMINATION-MISMATCHES, which covers its other runs. The f64 TOMS 748 counts
   are measured with the rows' tolerances (abs_tol = 1e-15, rel_tol = 2 x
   1.9073486328e-16), for which delta is the paper's tole and the width
   test its criterion (25). The two tiny-scale TOMS 748 runs end with an
@@ -755,7 +763,11 @@ notes: >-
   (cap_estimate_never_falls_short_of_n, regression cases of review). Bisection's rows
   (ROOTS-BOUND-BISECT-EVALS, ROOTS-TERMINATION-MISMATCHES for its runs,
   the behaviour rows) and the property tests on random brackets and caps
-  are in crates/ferro-fidelity-roots/tests/.
+  are in crates/ferro-fidelity-roots/tests/, with TOMS 748 and Brent
+  counterparts (api003_num014_toms748_behaviour.rs,
+  api003_num014_brent_behaviour.rs; ROOTS-BOUND-TOMS748-EVALS and
+  ROOTS-BOUND-BRENT-EVALS in num012_num014_toms748.rs and
+  num012_num014_brent.rs).
 ```
 
 ### NUM-015 — Deterministic iterates on every target

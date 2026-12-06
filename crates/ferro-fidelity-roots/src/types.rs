@@ -88,7 +88,7 @@ pub struct Options<T> {
     pub f_tol: T,
     /// The cap on evaluations, ends included. `None` (the default) is the solver's guaranteed
     /// bound (bisection: `N + 4`, see [`bisect`](crate::bisect); TOMS 748: `4(N + 2) + 3`, see
-    /// [`toms748`](crate::toms748)), so that the cap is reached
+    /// [`toms748`](crate::toms748); Brent: `2(N + 1)² + 2`, see [`brent`](crate::brent)), so that the cap is reached
     /// only if that bound fails; a caller may set a lower cap, and reaching it is reported as
     /// [`Termination::IterationCap`] with the bracket reached.
     pub max_evals: Option<u32>,
