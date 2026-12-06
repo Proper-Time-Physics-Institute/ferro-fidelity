@@ -143,10 +143,13 @@ pub trait Real:
     /// Absolute value.
     #[must_use]
     fn abs(self) -> Self;
-    /// The larger of two values (NaN-ignoring, like `f64::max`).
+    /// The larger of two values, NaN-ignoring like `f64::max` (one NaN argument returns the
+    /// other; two return NaN). For f64 and double-double, +0 is larger than −0 (the ordering of
+    /// zeros of IEEE 754-2019 `maximum`), so the result is the same on every target (NUM-006).
     #[must_use]
     fn max(self, other: Self) -> Self;
-    /// The smaller of two values (NaN-ignoring, like `f64::min`).
+    /// The smaller of two values, NaN-ignoring like `f64::min`. For f64 and double-double, −0 is
+    /// smaller than +0 (IEEE 754-2019 `minimum`).
     #[must_use]
     fn min(self, other: Self) -> Self;
     /// True unless NaN or infinite.

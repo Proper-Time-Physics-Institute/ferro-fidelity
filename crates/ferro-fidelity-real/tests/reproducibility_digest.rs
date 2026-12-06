@@ -9,10 +9,10 @@
 //!
 //! The same source run on any supported target (IEEE binary64 without excess precision) must
 //! produce the same digest: the elementary functions come from the pinned `libm` crate (NUM-004),
-//! never from the platform. Two things IEEE 754 itself leaves to the platform are not hashed as
-//! raw bits: a NaN result is hashed as one canonical NaN (the payload and sign of a NaN produced
-//! by an invalid operation differ between architectures), and `max`/`min` are only fed pairs
-//! that are not `(±0, ∓0)` (`f64::max` lowers to LLVM `maxnum`, which may return either zero).
+//! never from the platform, and `max`/`min` order signed zeros explicitly (`f64::max` would
+//! leave `(+0, −0)` to the platform). One thing IEEE 754 itself leaves to the platform is not
+//! hashed as raw bits: a NaN result is hashed as one canonical NaN (the payload and sign of a NaN
+//! produced by an invalid operation differ between architectures).
 //!
 //! The grid is produced by `SplitMix64` (Steele, Lea & Flood 2014, "Fast splittable pseudorandom
 //! number generators", OOPSLA, doi:10.1145/2660193.2660195) from a fixed seed, so it does not
@@ -137,11 +137,6 @@ impl Hasher {
     }
 }
 
-/// True for the pair `(±0, ∓0)`, whose `max`/`min` IEEE 754 leaves to the platform.
-fn opposite_zeros(a: f64, b: f64) -> bool {
-    a == 0.0 && b == 0.0 && a.is_sign_negative() != b.is_sign_negative()
-}
-
 /// Feeds every `Real` operation on the grid into `h`. `lo_scale` sets the trailing word of the
 /// inputs (`0` for f64; `ε/2` for double-double, so the trailing word is a random fraction of
 /// half an ulp of the leading one).
@@ -229,10 +224,8 @@ fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
     }
     h.section("max_min_cmp");
     for &(x, y) in &pairs {
-        if !opposite_zeros(x.to_parts().0, y.to_parts().0) {
-            h.real(x.max(y));
-            h.real(x.min(y));
-        }
+        h.real(x.max(y));
+        h.real(x.min(y));
         h.sha.update([match x.total_cmp(&y) {
             core::cmp::Ordering::Less => b'<',
             core::cmp::Ordering::Equal => b'=',

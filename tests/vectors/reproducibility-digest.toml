@@ -18,26 +18,26 @@ schema_version = 1
 id = "REAL-F64-REPRO-DIGEST"
 requirement = ["NUM-006", "NUM-004"]
 quantity = "SHA-256 digest of the output bits of every f64 function of ferro-fidelity-real (the Real methods for f64 and the error-free transformations) on the fixed SplitMix64 input grid of tests/reproducibility_digest.rs, NaN results hashed as one canonical NaN, read as a big-endian unsigned integer"
-value = "6557874629900081548952595116824913364049839705420910573677773210434797699789"
+value = "8601916212228056869639299063055437273793010971329803083617545641194556537894"
 unit = "1 (SHA-256 digest as an unsigned decimal integer)"
 kind = "defined"
-source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) in the commit that adds the test; not pre-registered, because the digest is only known after running the code (ROADMAP sub-step 4.1). The f64 functions beyond + - * / come from the pinned pure-Rust libm crate under every feature set (ADR-0008 option B2), so the digest is the same on every supported target."
+source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test, and set again before merge after Real::max/min were made to order signed zeros explicitly (+0 above -0), when (+0, -0) pairs were added to the grid; not pre-registered, because the digest is only known after running the code (ROADMAP sub-step 4.1). The f64 functions beyond + - * / come from the pinned pure-Rust libm crate under every feature set (ADR-0008 option B2), so the digest is the same on every supported target."
 citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, sections The f64 path (B2) and Reproducibility rules"
 retrieved = "2026-12-05"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
-verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it; the second-architecture or wasm32 CI run named by NUM-006 is not in place yet."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); the second-architecture CI run named by NUM-006 is not in place yet."
 
 [[vector]]
 id = "REAL-DD-REPRO-DIGEST"
 requirement = ["NUM-006"]
 quantity = "SHA-256 digest of the output bits (leading and trailing words) of every double-double function of ferro-fidelity-real (the Real methods for DoubleDouble and ldexp) on the fixed SplitMix64 input grid of tests/reproducibility_digest.rs, NaN words hashed as one canonical NaN, read as a big-endian unsigned integer"
-value = "17092487509273772317315519067767358715722930531166139737084457814683240479994"
+value = "2009300439282221104548258572258970273181721184226248318745666956710476340690"
 unit = "1 (SHA-256 digest as an unsigned decimal integer)"
 kind = "defined"
-source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) in the commit that adds the test; not pre-registered, because the digest is only known after running the code (ROADMAP sub-step 4.1). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test, and set again before merge after Real::max/min were made to order signed zeros explicitly (+0 above -0), when (+0, -0) pairs were added to the grid; not pre-registered, because the digest is only known after running the code (ROADMAP sub-step 4.1). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
 citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, sections The f64 path (B2) and Reproducibility rules"
 retrieved = "2026-12-05"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
-verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it; the second-architecture or wasm32 CI run named by NUM-006 is not in place yet."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); the second-architecture CI run named by NUM-006 is not in place yet."

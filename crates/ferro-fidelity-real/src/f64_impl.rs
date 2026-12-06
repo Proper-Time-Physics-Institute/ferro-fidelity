@@ -4,8 +4,9 @@
 //! monomorphising at `f64` adds no cost there (NUM-003); every other rounding operation (`sqrt`,
 //! `mul_add`, `hypot`, `floor`, `round`, `rem_euclid` and the elementary functions) goes through
 //! [`crate::f64_math`], that is the pinned pure-Rust `libm` crate, under every feature set
-//! (ADR-0008 option B2, NUM-004). The remaining inherent calls (`abs`, `max`, `min`,
-//! `is_finite`, `is_nan`, `total_cmp`) only inspect or copy bits and never round.
+//! (ADR-0008 option B2, NUM-004). The remaining inherent calls (`abs`, `is_finite`,
+//! `is_nan`, `is_sign_negative`, `total_cmp`) only inspect or copy bits and never round; `max`
+//! and `min` are written out so that signed zeros are ordered the same on every target.
 
 use crate::Real;
 use crate::f64_math as m;
@@ -69,11 +70,26 @@ impl Real for f64 {
     }
     #[inline]
     fn max(self, other: Self) -> Self {
-        f64::max(self, other)
+        // Written out rather than `f64::max`, whose result for (+0, −0) is platform-defined
+        // (NUM-006): NaN-ignoring, and +0 above −0.
+        if self.is_nan() || other > self || (self == 0.0 && other == 0.0 && self.is_sign_negative())
+        {
+            other
+        } else {
+            self
+        }
     }
     #[inline]
     fn min(self, other: Self) -> Self {
-        f64::min(self, other)
+        // As `max`: NaN-ignoring, and −0 below +0.
+        if self.is_nan()
+            || other < self
+            || (self == 0.0 && other == 0.0 && other.is_sign_negative())
+        {
+            other
+        } else {
+            self
+        }
     }
     #[inline]
     fn is_finite(self) -> bool {
@@ -147,5 +163,38 @@ impl Real for f64 {
     #[inline]
     fn powf(self, y: Self) -> Self {
         m::powf(self, y)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Real;
+
+    /// `max`/`min` ignore NaN and order −0 below +0, whatever the argument order (f64 and
+    /// double-double).
+    ///
+    /// Verifies: NUM-006
+    #[test]
+    fn max_min_order_signed_zeros_and_ignore_nan() {
+        let (p, n) = (0.0_f64, -0.0_f64);
+        for (a, b) in [(p, n), (n, p)] {
+            assert!(Real::max(a, b).is_sign_positive());
+            assert!(Real::min(a, b).is_sign_negative());
+        }
+        assert!(Real::max(n, n).is_sign_negative());
+        assert!(Real::min(p, p).is_sign_positive());
+        assert_eq!(Real::max(f64::NAN, 1.0), 1.0);
+        assert_eq!(Real::max(1.0, f64::NAN), 1.0);
+        assert_eq!(Real::min(f64::NAN, -1.0), -1.0);
+        assert_eq!(Real::min(-1.0, f64::NAN), -1.0);
+        assert!(Real::max(f64::NAN, f64::NAN).is_nan());
+        assert_eq!(Real::max(-1.0, 2.0), 2.0);
+        assert_eq!(Real::min(-1.0, 2.0), -1.0);
+        // The double-double backend orders a leading signed zero the same way.
+        let (dp, dn) = (crate::DoubleDouble::ZERO, -crate::DoubleDouble::ZERO);
+        for (a, b) in [(dp, dn), (dn, dp)] {
+            assert!(a.max(b).hi().is_sign_positive());
+            assert!(a.min(b).hi().is_sign_negative());
+        }
     }
 }

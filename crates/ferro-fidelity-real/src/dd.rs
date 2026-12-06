@@ -300,7 +300,8 @@ impl Real for DoubleDouble {
     }
     #[inline]
     fn max(self, other: Self) -> Self {
-        if self.is_nan() || other > self {
+        // NaN-ignoring; of two equal values, a leading −0 loses to +0 (as for f64).
+        if self.is_nan() || other > self || (other == self && self.hi.is_sign_negative()) {
             other
         } else {
             self
@@ -308,7 +309,8 @@ impl Real for DoubleDouble {
     }
     #[inline]
     fn min(self, other: Self) -> Self {
-        if self.is_nan() || other < self {
+        // NaN-ignoring; of two equal values, a leading −0 wins over +0 (as for f64).
+        if self.is_nan() || other < self || (other == self && other.hi.is_sign_negative()) {
             other
         } else {
             self
