@@ -10,7 +10,10 @@ agm). They use no numeric literal as an expected value (TST-001).
 
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import math
+import re
 import subprocess
 import sys
 import tomllib
@@ -23,7 +26,7 @@ import mpmath
 import pytest
 from mpmath import mp
 
-from vectors_gen import golden
+from vectors_gen import golden, roots
 from vectors_gen.specs import SPECS
 
 TOOLS = Path(__file__).resolve().parent.parent
@@ -341,3 +344,206 @@ def test_pin_check_detects_each_failure(tmp_path: Path) -> None:
     path.write_bytes("".join(lines).encode("utf-8"))
     edited = golden.file_sha256(path)
     assert any("regenerated" in f for f in check([pin_vector("erf.csv", edited, rows)]))
+
+
+# --- the APS 1995 reference roots (ADR-0009, ROADMAP sub-step 5.1) ----------------------------
+
+ROOTS_TABLE = golden.ROOTS_TABLE
+ROOT_VECTORS = VECTOR_DIR / "root-finding.toml"
+
+
+def root_vectors() -> dict[str, dict[str, Any]]:
+    data = tomllib.loads(ROOT_VECTORS.read_text(encoding="utf-8"))
+    return {str(v["id"]): v for v in data["vector"]}
+
+
+def as_fraction(x: Any) -> Fraction:
+    """The exact value of an mpf (mantissa times a power of two)."""
+    return Fraction(int(x.man)) * Fraction(2) ** int(x.exp) if x != 0 else Fraction(0)
+
+
+def sample_points(case: roots.Case) -> list[Any]:
+    """Points inside the bracket: 15 equally spaced ones and 15 around the root."""
+    with mp.workprec(golden.DEFAULT_PREC):
+        lo, hi = case.lo(), case.hi()
+        x_star = roots.bisect(case, golden.DEFAULT_PREC)
+        pts = [lo + (hi - lo) * k / 16 for k in range(1, 16)]
+        pts += [x_star * k / 8 for k in range(1, 16) if lo < x_star * k / 8 < hi]
+        return [p for p in pts if p != 0]
+
+
+def agree(a: Any, b: Any) -> bool:
+    """Agreement to 2^-200 relative to max(1, |b|): far below the 45 printed digits."""
+    with mp.workprec(golden.DEFAULT_PREC):
+        return bool(abs(a - b) <= mp.ldexp(1, -200) * max(1, abs(b)))
+
+
+# Verifies: TST-006
+def test_roots_table_is_deterministic_and_round_trips(tmp_path: Path) -> None:
+    """Two in-process runs and a fresh process give the same bytes; the header records the
+    provenance; the recorded command reproduces the table in dry mode."""
+    params = golden.Params(ROOTS_TABLE)
+    text = golden.generate(params)
+    assert golden.generate(params) == text
+    out = tmp_path / "aps_roots.csv"
+    cmd = [sys.executable, "-m", "vectors_gen", "generate", ROOTS_TABLE, "--out", str(out)]
+    subprocess.run(cmd, cwd=TOOLS, check=True)  # noqa: S603
+    assert out.read_bytes() == text.encode("utf-8")
+    header = [ln for ln in text.splitlines() if ln.startswith("#")]
+    fields = dict(ln[2:].split(": ", 1) for ln in header if ": " in ln)
+    assert fields["format"] == golden.FORMAT
+    assert fields["table"] == ROOTS_TABLE
+    assert fields["tool"].startswith(f"mpmath {golden.PINNED_MPMATH} (BSD-3-Clause)")
+    assert fields["working_precision_bits"] == str(golden.DEFAULT_PREC)
+    assert fields["check_precision_bits"].startswith(str(golden.DEFAULT_CHECK_PREC))
+    assert fields["digits"].startswith(str(golden.DEFAULT_DIGITS))
+    assert fields["generator_source_sha256"] == golden.source_sha256()
+    assert fields["command"] == params.command()
+    assert "--rows" not in params.command()
+    assert golden.params_from_table(text) == params
+    assert golden.data_rows(text) == len(roots.TABLE_CASES)
+    assert golden.check_table(out) == []
+    out.write_bytes(text.replace("problem 2 with n = 2", "problem 2 with n = 3").encode("utf-8"))
+    assert golden.check_table(out) != []
+
+
+# Verifies: TST-006
+def test_roots_table_rows_and_digits() -> None:
+    text = golden.generate(golden.Params(ROOTS_TABLE))
+    lines = [ln for ln in text.splitlines() if not ln.startswith("#")]
+    assert lines[0] == "case,problem,bracket_lo,bracket_hi,root"
+    body = [ln.split(",") for ln in lines[1:]]
+    assert [row[0] for row in body] == [c.case for c in roots.TABLE_CASES]
+    for case_label, problem, lo, hi, root in body:
+        case = roots.BY_CASE[case_label]
+        assert problem == str(case.problem)
+        assert len(root.split("e")[0].lstrip("-").replace(".", "")) == golden.DEFAULT_DIGITS
+        with mp.workprec(golden.DEFAULT_PREC):
+            assert mp.mpf(lo) < mp.mpf(root) < mp.mpf(hi)
+
+
+# Verifies: TST-006
+def test_roots_table_rejects_sampling_options_and_low_precision() -> None:
+    for params in (
+        golden.Params(ROOTS_TABLE, rows=SMALL),
+        golden.Params(ROOTS_TABLE, seed=golden.DEFAULT_SEED + 1),
+        golden.Params(ROOTS_TABLE, prec=golden.MIN_PREC - 1),
+        golden.Params(ROOTS_TABLE, digits=golden.MIN_DIGITS - 1),
+    ):
+        with pytest.raises(golden.GoldenError):
+            golden.generate(params)
+    assert golden.main(["generate", ROOTS_TABLE, "--rows", str(SMALL)]) == 2
+
+
+# Verifies: TST-006, NUM-012
+def test_root_table_cases_are_the_rows_awaiting_an_mpmath_root() -> None:
+    """The table covers exactly the ERR rows whose x* comes from this table, and every closed-form
+    case has its ROOTS-APS-<case>-ROOT row."""
+    vecs = root_vectors()
+    awaiting = {
+        vid.removeprefix("ROOTS-F64-APS-").removesuffix("-ERR")
+        for vid, v in vecs.items()
+        if vid.startswith("ROOTS-F64-APS-") and "mpmath golden table" in str(v["quantity"])
+    }
+    assert awaiting == {c.case for c in roots.TABLE_CASES}
+    for case in roots.CASES:
+        assert (f"ROOTS-APS-{case.case}-ROOT" in vecs) == case.closed_form
+
+
+# Verifies: TST-006, NUM-012
+def test_root_cases_match_the_registered_problem_text() -> None:
+    """Each case's formula, parameters and bracket are those written in its vector rows (the
+    definitions were transcribed from the page image of APS 1995 Table I)."""
+    vecs = root_vectors()
+    for case in roots.CASES:
+        err = str(vecs[f"ROOTS-F64-APS-{case.case}-ERR"]["quantity"])
+        assert f"Table I problem {case.problem}" in err
+        assert f"bracket {case.bracket}" in err
+        if case.parameters:
+            assert f"with {case.parameters}" in err
+        same_problem = [
+            str(v["quantity"]) for vid, v in vecs.items() if f"-APS-P{case.problem:02d}" in vid
+        ]
+        assert any(case.formula in q for q in same_problem), case.case
+
+
+# Verifies: TST-006
+@pytest.mark.parametrize("case", roots.CASES, ids=lambda c: c.case)
+def test_root_problem_definitions_agree_with_independent_forms(case: roots.Case) -> None:
+    """f against an independent mpmath formulation (other functions or algebra) and, for rational
+    f, against exact rational arithmetic at the same (exactly representable) points."""
+    for x in sample_points(case):
+        with mp.workprec(golden.DEFAULT_PREC):
+            fx = case.f(x)
+            assert agree(case.alt(x), fx), (case.case, x)
+            if case.exact is not None:
+                q = case.exact(as_fraction(x))
+                assert agree(mp.mpf(q.numerator) / q.denominator, fx), (case.case, x)
+
+
+# Verifies: TST-006
+@pytest.mark.parametrize("case", roots.CASES, ids=lambda c: c.case)
+def test_each_bracket_has_one_sign_change_on_a_grid(case: roots.Case) -> None:
+    """A coarse uniqueness check: f changes sign once over 2^10 equal steps of the bracket."""
+    steps = 1 << 10
+    with mp.workprec(golden.DEFAULT_PREC):
+        lo, hi = case.lo(), case.hi()
+        signs = [mp.sign(case.f(lo + (hi - lo) * k / steps)) for k in range(steps + 1)]
+    nonzero = [s for s in signs if s != 0]
+    assert sum(a != b for a, b in itertools.pairwise(nonzero)) == 1
+
+
+# Verifies: TST-006, NUM-012
+@pytest.mark.parametrize("case", [c for c in roots.CASES if c.closed_form], ids=lambda c: c.case)
+def test_solver_reproduces_the_registered_closed_form_roots(case: roots.Case) -> None:
+    """The solver at the working precision gives the registered closed-form x* to full precision:
+    the same 45 digits for a 45-digit row, 2^-(prec - 8) relative for an exact number, and, for
+    x* = 0, at most the solver's absolute floor 2^-2prec (b - a)."""
+    vec = root_vectors()[f"ROOTS-APS-{case.case}-ROOT"]
+    prec = golden.DEFAULT_PREC
+    root = roots.bisect(case, prec)
+    with mp.workprec(prec):
+        expected = mp.mpf(str(vec["value"]))  # a decimal string: 0.05 is 1/20 here, not binary
+        if expected == 0:
+            assert abs(root) <= mp.ldexp(case.hi() - case.lo(), -2 * prec)
+        elif isinstance(vec["value"], str):
+            digits = golden.DEFAULT_DIGITS
+            assert golden.format_value(root, digits) == golden.format_value(expected, digits)
+        else:
+            assert abs(root - expected) <= mp.ldexp(abs(expected), 8 - prec)
+    if expected != 0:
+        roots.verify_sign_change(case, root, golden.ROOTS_EPS_LOG2, golden.DEFAULT_CHECK_PREC)
+
+
+# Verifies: TST-006
+@pytest.mark.parametrize("case", roots.TABLE_CASES, ids=lambda c: c.case)
+def test_table_roots_match_the_magnitudes_in_the_vector_rows(case: roots.Case) -> None:
+    """The ERR rows quote x* to about 10 digits for magnitudes; the computed root agrees."""
+    quantity = str(root_vectors()[f"ROOTS-F64-APS-{case.case}-ERR"]["quantity"])
+    m = re.search(r"x\* = ([0-9.]+) used here for magnitudes only", quantity)
+    assert m is not None
+    quoted = m.group(1)
+    sig = len(quoted.replace(".", "").lstrip("0"))
+    with mp.workprec(golden.DEFAULT_PREC):
+        root = roots.bisect(case, golden.DEFAULT_PREC)
+        assert abs(root - mp.mpf(quoted)) <= mp.power(10, 1 - sig) * abs(root)
+
+
+# Verifies: TST-006
+def test_root_verification_and_solver_reject_bad_input() -> None:
+    """Negative controls: a root moved by 2^-140 relative fails the sign-change check, a bracket
+    without a sign change is refused, and a root at 0 cannot be verified relatively."""
+    case = roots.BY_CASE["P01"]
+    root = roots.bisect(case, golden.DEFAULT_PREC)
+    roots.verify_sign_change(case, root, golden.ROOTS_EPS_LOG2, golden.DEFAULT_CHECK_PREC)
+    with mp.workprec(golden.DEFAULT_CHECK_PREC):
+        moved = root * (1 + mp.ldexp(1, golden.ROOTS_EPS_LOG2 + 6))
+    with pytest.raises(roots.RootError):
+        roots.verify_sign_change(case, moved, golden.ROOTS_EPS_LOG2, golden.DEFAULT_CHECK_PREC)
+    no_change = dataclasses.replace(case, lo=lambda: mp.mpf(3), hi=lambda: mp.mpf(4))
+    with pytest.raises(roots.RootError):
+        roots.bisect(no_change, golden.DEFAULT_PREC)
+    with pytest.raises(roots.RootError):
+        roots.verify_sign_change(
+            roots.BY_CASE["P03"], mp.zero, golden.ROOTS_EPS_LOG2, golden.DEFAULT_PREC
+        )

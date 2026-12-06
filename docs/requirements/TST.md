@@ -342,5 +342,11 @@ notes: >-
   tests/vectors/special-references.toml (generated_by names that commit).
   Second tables (sub-step 4.6, second half): ellip_f, ellip_einc and
   ellip_pi, same command form and seed, pinned by
-  SPECIAL-GOLDEN-ELLIP-F/EINC/PI-ROWS.
+  SPECIAL-GOLDEN-ELLIP-F/EINC/PI-ROWS.  Roots (ROADMAP sub-step 5.1, ADR-0009): the table kind aps_roots
+  (tools/vectors_gen/roots.py) gives the reference roots of APS 1995
+  problems 1, 2, 6, 8, 9, 10 and 14 at the parameters of
+  tests/vectors/root-finding.toml: bisection in mpmath at 256 and 384 bits
+  (same 45 digits required), then a sign change of f across the printed
+  root +- 2^-146 |root| at both precisions; landed with no table, the
+  table follows in a later PR.
 ```
