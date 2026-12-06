@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 # SPDX-License-Identifier: Apache-2.0
-# Python tooling: traceability, ratchet, governance and lint checks (docs/standards/python.md).
+# Python tooling: traceability, ratchet, governance and lint checks, and the mpmath golden-table
+# generator under vectors_gen/ (TST-006, ADR-0008) (docs/standards/python.md).
 # Adapted from FerroAstro tools/pyproject.toml at commit 2dafac1: FerroAstro's numerics, ephemeris
 # and oracle dependencies dropped; ruff, mypy and pytest settings kept.
 # CI gates (STD-004): `uv run ruff check`, `uv run ruff format --check`, `uv run mypy .`,
@@ -14,6 +15,7 @@ license = "Apache-2.0"
 dependencies = [
     "pyyaml",
     "jsonschema",
+    "mpmath==1.4.1",
 ]
 
 [dependency-groups]
@@ -59,6 +61,11 @@ docstring-code-format = true
 [tool.mypy]
 strict = true
 python_version = "3.11"
+
+# mpmath (golden-table generator, TST-006) ships no type information; its values are typed Any.
+[[tool.mypy.overrides]]
+module = ["mpmath", "mpmath.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

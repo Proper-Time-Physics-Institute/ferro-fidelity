@@ -323,6 +323,17 @@ related: [TST-003, NUM-007, NUM-008, NUM-009, NUM-010, NUM-011]
 notes: >-
   First use: mpmath (BSD-3-Clause) for erf, erfc, Φ, Φ⁻¹, ln Γ, Γ, R_F, R_D,
   R_J, F, E(φ, k) and Π. mpmath is used as a black box; its source is not
-  read (clean room, ADR-0004). Whether tests/vectors/golden/ joins the
-  ORG-008 meta surface is for the maintainer.
+  read (clean room, ADR-0004). The generator is tools/vectors_gen/ (ROADMAP
+  sub-step 4.5), landed with no table: mpmath pinned to 1.4.1 in
+  tools/pyproject.toml and checked at run time, 256-bit working precision
+  with every value re-evaluated at 384 bits, 45 significant digits, inputs
+  as exact double-word pairs in float.hex(), and a header recording tool,
+  version, precisions, seed, strata, generator source hash and the exact
+  command (tools/vectors_gen/README.md). A pin's source carries
+  "tests/vectors/golden/<table>.csv sha256:<hex>". The pytest check of the
+  acceptance landed with it (tools/tests/test_vectors_gen.py::
+  test_committed_golden_tables_are_pinned_and_reproducible; its dry mode
+  ignores only the recorded generator source hash). tests/vectors/golden/
+  and tools/vectors_gen/ are on the ORG-008 meta surface (CODEOWNERS), as
+  ADR-0008 decided.
 ```
