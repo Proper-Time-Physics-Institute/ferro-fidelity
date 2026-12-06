@@ -19,7 +19,7 @@ are FerroAstro and a closed downstream; neither owns it. Scope and layering:
 Pre-0.1. Three crates: `ferro-fidelity-real` (L0: the `Real` trait with f64, double-double
 and nightly f128 backends, error-free transformations, compensated summation), imported with its
 history from FerroAstro ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)), and
-`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J, Legendre's K, E, F, E(φ, k), Π, erf, erfc, Φ, Φ⁻¹, and ln Γ, Γ, ADR-0008; package A is complete apart from the f64 benchmark of ROADMAP 4.1b), and `ferro-fidelity-roots` (L2: generic root finding, ADR-0009; so far the result types, options and bisection of ROADMAP 5.2, TOMS 748, the default `find_root`, of ROADMAP 5.3, and Brent's method of ROADMAP 5.4). Every ADR is
+`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J, Legendre's K, E, F, E(φ, k), Π, erf, erfc, Φ, Φ⁻¹, and ln Γ, Γ, ADR-0008; package A is complete apart from the f64 benchmark of ROADMAP 4.1b), and `ferro-fidelity-roots` (L2: generic root finding, ADR-0009; so far the result types, options and bisection of ROADMAP 5.2, TOMS 748, the default `find_root`, of ROADMAP 5.3, Brent's method of ROADMAP 5.4, and safeguarded Newton on a bracket of ROADMAP 5.5). Every ADR is
 `proposed` and every requirement `draft`.
 
 ## Commands (all must pass before a PR)

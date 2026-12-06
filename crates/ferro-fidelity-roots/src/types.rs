@@ -88,7 +88,9 @@ pub struct Options<T> {
     pub f_tol: T,
     /// The cap on evaluations, ends included. `None` (the default) is the solver's guaranteed
     /// bound (bisection: `N + 4`, see [`bisect`](crate::bisect); TOMS 748: `4(N + 2) + 3`, see
-    /// [`toms748`](crate::toms748); Brent: `2(N + 1)² + 2`, see [`brent`](crate::brent)), so that the cap is reached
+    /// [`toms748`](crate::toms748); Brent: `2(N + 1)² + 2`, see [`brent`](crate::brent);
+    /// safeguarded Newton: `5(N + 2) + 4`, see [`newton_bracketed`](crate::newton_bracketed)),
+    /// so that the cap is reached
     /// only if that bound fails; a caller may set a lower cap, and reaching it is reported as
     /// [`Termination::IterationCap`] with the bracket reached.
     pub max_evals: Option<u32>,
@@ -174,7 +176,8 @@ pub struct RootResult<T> {
     pub f_root: T,
     /// The bracket reached, ordered `lo ≤ hi`, with its end values.
     pub bracket: Bracket<T>,
-    /// Evaluations of `f` used, ends included.
+    /// Evaluations of `f` used, ends included (for safeguarded Newton, calls of the closure that
+    /// returns `f` and `f′` together).
     pub evaluations: u32,
     /// The cap in force (the caller's [`Options::max_evals`], or the solver's guaranteed bound).
     pub cap: u32,
