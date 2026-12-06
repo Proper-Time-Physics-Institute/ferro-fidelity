@@ -156,10 +156,9 @@ fn dd_nodes_and_weights_meet_the_registered_bounds() {
 }
 
 /// Every order of the reference table, n = 5..128, under the same bounds as the registered
-/// orders (a wider sweep of the rows' rule). An order may report `NotConverged`: ADR-0010's
-/// relative stopping test `|Δx| ≤ 2·EPSILON·|x|` cannot be met by a node near 0 whose Newton
-/// correction stalls at the rounding level (in f64, n = 124 has one such node, x ≈ 0.0126);
-/// the report names it and its accuracy is still checked here.
+/// orders (a wider sweep of the rows' rule), every order converged: with the stopping test
+/// `|Δx| ≤ 2·EPSILON·max(|x|, 1/8)` of ADR-0010 as corrected on 2026-12-06 no node near 0
+/// stalls (the first test, purely relative, left n = 124 in f64 `NotConverged`).
 ///
 /// Verifies: NUM-016
 #[test]
@@ -168,12 +167,12 @@ fn every_tabulated_order_meets_the_same_bounds() {
     for (name, (nodes, weights), ids) in [
         (
             "f64",
-            measure::<f64>(&orders, 4.0, false),
+            measure::<f64>(&orders, 4.0, true),
             ["QUAD-F64-GL-NODES-ERR", "QUAD-F64-GL-WEIGHTS-ERR"],
         ),
         (
             "double-double",
-            measure::<DoubleDouble>(&orders, 2.0, false),
+            measure::<DoubleDouble>(&orders, 2.0, true),
             ["QUAD-DD-GL-NODES-ERR", "QUAD-DD-GL-WEIGHTS-ERR"],
         ),
     ] {
@@ -280,4 +279,16 @@ fn f64_rule_applications_meet_the_registered_bounds() {
 #[test]
 fn dd_rule_applications_meet_the_registered_bounds() {
     check_rules::<DoubleDouble>(40, "DD");
+}
+
+/// Every order converges in f64 for n = 1..128 and in double-double for n = 1..128 (the
+/// registered range; also asserted by every test above).
+///
+/// Verifies: NUM-016
+#[test]
+fn every_order_up_to_128_converges() {
+    for n in 1..=ALL_ORDERS.end().to_owned() {
+        let _ = rule::<f64>(n);
+        let _ = rule::<DoubleDouble>(n);
+    }
 }

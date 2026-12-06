@@ -24,7 +24,8 @@ assert_eq!(s.evaluations, 20);
 * **Gauss–Legendre nodes at run time** (`gauss_legendre_nodes`, NUM-016): Newton's method on
   P_n in `T`, with P_n and P_(n−1) from the three-term recurrence, P_n′ = n (P_(n−1) − x P_n)/((1 −
   x)(1 + x)), the starting values cos(π (j − 1/4)/(n + 1/2)) of Bailey, Jeyabalan & Li 2005,
-  Section 3, the stopping test |Δx| ≤ 2·EPSILON·|x| followed by one more step (at most 100 steps),
+  Section 3, the stopping test |Δx| ≤ 2·EPSILON·max(|x|, 1/8) (ADR-0010 as corrected on 2026-12-06)
+  followed by one more step (at most 100 steps),
   and the weights 2/((1 − x)(1 + x) P_n′(x)²). Any n (up to `MAX_ORDER`), into caller buffers,
   O(n²), no allocation; the `NodeReport` names any node that did not meet the stopping test.
   Pre-registered engineering targets for n ≤ 128: nodes within 2·EPSILON (f64) and 4·EPSILON

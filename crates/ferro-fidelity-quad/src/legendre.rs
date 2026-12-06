@@ -15,9 +15,24 @@ use ferro_fidelity_real::{Neumaier, Real};
 pub const MAX_NEWTON_STEPS: u32 = 100;
 
 /// The stopping test of the Newton iteration: a correction of at most
-/// `NEWTON_STOP_EPSILONS·EPSILON·|x|` (ADR-0010: `2·EPSILON·|x|`), after which one more step is
-/// taken.
+/// `NEWTON_STOP_EPSILONS·EPSILON·max(|x|, NEWTON_STOP_SCALE)` (ADR-0010 as corrected on
+/// 2026-12-06: `2·EPSILON·max(|x|, 1/8)`), after which one more step is taken.
 pub const NEWTON_STOP_EPSILONS: f64 = 2.0;
+
+/// The scale `s = 1/8` below which the Newton stopping test is absolute (ADR-0010, corrected by
+/// maintainer decision of 2026-12-06): `|Δx| ≤ 2·EPSILON·max(|x|, s)`.
+///
+/// The purely relative test `|Δx| ≤ 2·EPSILON·|x|` of the ADR as first written cannot be met by a
+/// node near 0, whose Newton correction stalls at the rounding level of `P_n/P_n′` (absolute, a
+/// fraction of EPSILON): in f64, n = 124 had a node at x ≈ 0.0126 that never met it. Why `1/8`:
+/// (a) the accuracy claim is absolute (`2·EPSILON` f64, `4·EPSILON` double-double, on
+/// `[−1, 1]`), and below `|x| = 1/8` the test asks for `|Δx| ≤ EPSILON/4` absolute, 8 times
+/// tighter than the f64 claim, followed by one more step; (b) measured over f64 n ≤ 1000 and
+/// double-double n ≤ 256, the stalled corrections near 0 need a scale of at most 0.04 (f64; none
+/// in double-double), so `1/8` leaves a factor 3; (c) a power of two, so the scale is exact; a
+/// scale proportional to `1/n` would not do (the measured need reaches `7.9/n`). For `|x| ≥ 1/8`
+/// the test is the ADR's relative one, unchanged.
+pub const NEWTON_STOP_SCALE: f64 = 0.125;
 
 /// The largest order accepted by [`gauss_legendre_nodes`], `(2³¹ − 3)/4` rounded down: `4n + 2`,
 /// the integer denominator of the starting values, must be an `i32` (larger orders are reported
@@ -115,7 +130,7 @@ fn newton<T: Real>(n: i32, mut x: T) -> (T, bool, u32) {
         if met || !Real::is_finite(x) {
             break;
         }
-        met = Real::abs(dx) <= stop * Real::abs(x);
+        met = Real::abs(dx) <= stop * Real::max(Real::abs(x), T::from_f64(NEWTON_STOP_SCALE));
     }
     (x, met && Real::is_finite(x), steps)
 }
@@ -126,8 +141,8 @@ fn newton<T: Real>(n: i32, mut x: T) -> (T, bool, u32) {
 ///
 /// For `j = 1, …, ⌊n/2⌋` the `j`-th largest root starts from `cos(π (j − 1/4)/(n + 1/2))`;
 /// `P_n` and `P_(n−1)` come from the three-term recurrence, `P_n′ = n (P_(n−1) − x P_n)/((1 −
-/// x)(1 + x))`, and the iteration stops once a correction is at most `2·EPSILON·|x|`, after one
-/// more step (at most [`MAX_NEWTON_STEPS`] steps before the test is met). The weight is
+/// x)(1 + x))`, and the iteration stops once a correction is at most
+/// `2·EPSILON·max(|x|, 1/8)` ([`NEWTON_STOP_SCALE`]), after one more step (at most [`MAX_NEWTON_STEPS`] steps before the test is met). The weight is
 /// `2/((1 − x)(1 + x) P_n′(x)²)` at the final node. The negative nodes are the exact mirror
 /// images of the positive ones, with the same weights, and for odd `n` the middle node is the
 /// exact root 0 (`P_n` is odd), with its weight from the same formula. Cost `O(n²)` per rule; no
@@ -382,8 +397,9 @@ fn apply_ordered<T: Real, I: Integrand<T>>(
 /// plain closure: `x` equal to a finite end, as for nodes too close to an end to be resolved;
 /// with a point closure: a distance not positive; with either: `x` not finite) returns value and
 /// `abs_sum` NaN with **no evaluation**: `f` is never evaluated at a finite end or at an
-/// infinite abscissa. A NaN or infinite value of `f` propagates into the sum (a fixed rule has
-/// no termination reason; the integrators report it).
+/// infinite abscissa. A NaN or infinite value of `f` propagates into the value as a non-finite
+/// value (an infinity becomes NaN through the compensated sum); a fixed rule has no termination
+/// reason, the integrators report it. These choices are recorded in API-004's notes.
 ///
 /// ```
 /// use ferro_fidelity_quad::{Real, gauss_legendre_nodes, gauss_legendre_rule};

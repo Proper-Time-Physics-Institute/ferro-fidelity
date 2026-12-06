@@ -81,7 +81,7 @@ mod types;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
 pub use kronrod::{KronrodPair, KronrodTable};
 pub use legendre::{
-    MAX_NEWTON_STEPS, MAX_ORDER, NEWTON_STOP_EPSILONS, NodeReport, NodeStatus,
+    MAX_NEWTON_STEPS, MAX_ORDER, NEWTON_STOP_EPSILONS, NEWTON_STOP_SCALE, NodeReport, NodeStatus,
     gauss_legendre_nodes, gauss_legendre_rule,
 };
 pub use types::{

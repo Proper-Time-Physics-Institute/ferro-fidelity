@@ -898,7 +898,13 @@ notes: >-
   because a weight's sensitivity to its node does; the bounds are
   engineering targets calibrated on the binary64 part of the calibration
   model tools/quad_calibration.py (--gauss-legendre; ADR-0010).
-  1 - x^2 is formed as (1 - x)(1 + x).
+  1 - x^2 is formed as (1 - x)(1 + x). The Newton stopping test is
+  |dx| <= 2 EPSILON max(|x|, 1/8), then one more step, at most 100 steps
+  (ADR-0010 corrected by maintainer decision of 2026-12-06: the purely
+  relative test 2 EPSILON |x| first stated cannot be met by a node near
+  0, whose correction stalls at the absolute rounding level; f64 n = 124
+  reported such a node). No order converges short of it for n <= 1000
+  (f64) and n <= 256 (double-double).
 ```
 
 ### NUM-017 — Adaptive Gauss–Kronrod driver
