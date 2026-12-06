@@ -21,3 +21,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0008](0008-elementary-and-special-functions.md) | Elementary and special functions | proposed |
 | [0009](0009-root-finding.md) | Generic root finding | proposed |
 | [0010](0010-quadrature.md) | Quadrature | proposed |
+| [0011](0011-least-squares.md) | Dense least squares, Cholesky and a small symmetric eigen-solver | proposed |

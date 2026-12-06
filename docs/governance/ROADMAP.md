@@ -5,9 +5,12 @@
 
 Nothing here is scheduled until a consumer files a requirement or the maintainer decides it
 (ADR-0001: L1 and L2 grow only on filed requirements, and no crate is added without a requirement
-and a pre-registered vector file). **Next: step 6, package C** (quadrature), on FerroAstro's
-consumer requirement (issue #21), designed in [ADR-0010](../adr/0010-quadrature.md) (proposed;
-sub-steps 6.1-6.6 below). Step 5, package B (generic root finding), on FerroAstro's consumer
+and a pre-registered vector file). **Next: step 7, package D** (least squares, Cholesky and a
+small symmetric eigen-solver), on FerroAstro's consumer requirement (issue #NN), designed in
+[ADR-0011](../adr/0011-least-squares.md) (proposed; sub-steps 7.1-7.7 below). Step 6, package C
+(quadrature), on FerroAstro's consumer requirement (issue #21), designed in
+[ADR-0010](../adr/0010-quadrature.md) (proposed; sub-steps 6.1-6.6 below), is implemented apart
+from 6.5, which ADR-0010 defers. Step 5, package B (generic root finding), on FerroAstro's consumer
 requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md), is complete; it
 follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
 consumer requirement, issue #3, designed in
@@ -23,8 +26,8 @@ there) stays in FerroAstro.
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A.** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
 | 5 | **B. (current)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
-| 6 | **C. (next)** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis (deferred by ADR-0010). Designed in [ADR-0010](../adr/0010-quadrature.md) (sub-steps 6.1–6.6 below) | L2 | `ferro-fidelity-quad` | step 4 |
-| 7 | **D.** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. | L2 | `ferro-fidelity-lsq` | step 1 |
+| 6 | **C.** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis (deferred by ADR-0010). Designed in [ADR-0010](../adr/0010-quadrature.md) (sub-steps 6.1–6.6 below) | L2 | `ferro-fidelity-quad` | step 4 |
+| 7 | **D. (next)** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. Designed in [ADR-0011](../adr/0011-least-squares.md) (sub-steps 7.1–7.7 below) | L2 | `ferro-fidelity-lsq` | step 1 |
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 
@@ -92,6 +95,26 @@ peak, an oscillatory, Runge's function, a Gaussian on the line, a jump) and beha
 | 6.4 | Tanh–sinh with level refinement, complements from `exp`, point and plain closures; the TS and TSPLAIN rows. Status: implemented (`src/tanh_sinh.rs`: `tanh_sinh`, `tanh_sinh_node_count`; tests `num018_tanh_sinh.rs` and `num019_tanh_sinh_behaviour.rs`). Every TS and TSPLAIN row passes in f64 and double-double: largest \|Î − I\|/τ 3.3·10⁻⁴ (f64) and 9.4·10⁻⁴ (double-double) on the converging runs against bounds of 1.1 and 1.2, every registered estimate covers the error (largest \|Î − I\|/Ê 0.021), every run ends with its registered termination, and the evaluations, the level and the termination equal the calibration model's on all 48 runs and on the behaviour rows (NaN, ±∞, budget, blind bump, divergent, equal, NaN and reversed ends); property tests on random intervals, integrands, closures, levels and budgets. The test integrand of BJL14 returns +0 where e^(−t) underflows (the double-double `cos` has no stated bound beyond \|t\| = 10⁴ and gives NaN at the ray's outermost level-0 node, t ≈ 10³⁷) | `ferro-fidelity-quad` | NUM-018, NUM-019 |
 | 6.5 | Clenshaw–Curtis: **deferred** by ADR-0010 (no consumer need yet; run-time weights without allocation cost O(N²) cosines per level); a later ADR may reinstate it with its own vectors | — | — |
 | 6.6 | Digest set QUAD (evaluation points and every result field, f64 and double-double), also in the `digest (aarch64)` job. Status: implemented (`crates/ferro-fidelity-quad/tests/reproducibility_digest.rs`: Gauss–Legendre nodes and the fixed rule, every Gauss–Kronrod pair, `integrate`, `integrate_with_workspace` and `tanh_sinh` with plain and point closures on every case of the GK and TS rows and on behaviour cases, all nine termination reasons, hashing every evaluation point (with both distances for a point closure) and every result field; regression pins QUAD-F64-REPRO-DIGEST and QUAD-DD-REPRO-DIGEST set before merge, identical in debug and release, with `-C target-cpu=native` and with both feature sets; inputs chosen to avoid the open double-double defects #26 and #28; run in the `digest (aarch64)` job and in the rust job's digest step without std) | `ferro-fidelity-quad` | NUM-020 |
+
+## Step 7 in detail (package D, ADR-0011)
+
+Requirements NUM-021 to NUM-026, API-005 and DEP-011, on FerroAstro's consumer requirement (issue
+#NN, `consumer:ferroastro`, `layer:L2`). Unlike step 6, ADR-0011 registers no vector values: it
+names the rows, their quantities, bound formulas and targets, and the values come from the
+generator of 7.1 and are committed in 7.2, before any implementation (TST-002). The test suite is
+the families of ADR-0011 (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG and
+behaviour cases) and the NIST StRD linear regression data sets (Norris, Pontius, NoInt1, NoInt2,
+Filip, Longley, Wampler1-5). **Status: designed (ADR-0011 proposed); nothing implemented.**
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 7.1 | Generator (mpmath) under `tools/vectors_gen/`: the test matrices of every family (double-word inputs where 53 bits do not suffice), the NIST StRD files downloaded with pinned SHA-256 and their certified values checked against a 45-digit solution, reference solutions by QR at 256 and 384 bits and by the normal equations at 768 bits (agreeing to 45 digits), κ₂, backward errors, exact rational ranks and Cholesky factors, eigen-decompositions at 256 and 384 bits; the calibration model (the algorithms of ADR-0011 at 53 and 106 bits) for statuses, ranks, sweeps, estimator ratios and operation counts; pytest checks; merged before anything it produces | `tools/` | TST-006, NUM-021 |
+| 7.2 | Pre-registration: `tests/vectors/least-squares.toml` (every row of ADR-0011's Evidence section, f64 and double-double, with bound units, targets and the model's hash where calibrated) and the golden tables under `tests/vectors/golden/`, before any Rust | `tests/` | TST-002, NUM-021 to NUM-025 |
+| 7.3 | New crate; result and status types, options, workspace sizing, input validation and the behaviour rows; Cholesky, its solve and the Hager–Higham condition estimator (CHOL rows) | `ferro-fidelity-lsq` | DEP-011, API-005, NUM-022, NUM-024 |
+| 7.4 | Householder QR with column pivoting on the equilibrated design, rank and status, diagonal weights with row sorting, residuals (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST estimate rows) | `ferro-fidelity-lsq` | NUM-021, NUM-022 |
+| 7.5 | Covariance and whitening by Cholesky of a full V (COV, NIST -SIGMA and GLS rows) | `ferro-fidelity-lsq` | NUM-021, NUM-023 |
+| 7.6 | Cyclic Jacobi symmetric eigen-solver, n ≤ 64 (EIG rows) | `ferro-fidelity-lsq` | NUM-025 |
+| 7.7 | Digest set LSQ (every entry point and result field, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-lsq` | NUM-026 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

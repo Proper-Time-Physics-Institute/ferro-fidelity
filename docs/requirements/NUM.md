@@ -1153,3 +1153,254 @@ notes: >-
   beyond |x| = 1e4 (issue #28). The set is frozen: a rule, integrator or
   case added later gets a new set with new vectors.
 ```
+
+### NUM-021 — Weighted linear least squares by Householder QR with column pivoting
+
+```yaml
+id: NUM-021
+title: "Least-squares solutions by column-pivoted Householder QR on the equilibrated design, with diagonal weights or a full observation covariance, meet the pre-registered backward and forward error rows"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-lsq SHALL solve min ||W^(1/2)(b - Ax)||_2 for a real m x n
+  design, generic over Real and tested in f64 and double-double, by
+  Householder QR with column pivoting (column norms recomputed at every
+  step, lowest index on ties) on the design with every column scaled
+  exactly by a power of two to a 2-norm in [1/sqrt(2), sqrt(2)), with
+  diagonal weights applied as row scaling by sqrt(w_i) and the rows
+  sorted by decreasing infinity-norm (stable on the original index), or
+  with a full symmetric positive definite observation covariance V applied
+  by whitening with its Cholesky factor. It SHALL return the residuals
+  b - A x_hat computed from the original data, their (weighted) sum of
+  squares, the rows used and the degrees of freedom, and SHALL meet the
+  error rows of tests/vectors/least-squares.toml, whose units are
+  eps_T = sqrt(n) gamma_mn (backward error), the first-order Wedin bounds
+  W_x and W_r with eps = eps_T and kappa_2 of the equilibrated design
+  (forward errors), with gamma_k = k u/(1 - k u), u = 2^-53 (f64) and
+  u = 10 * 2^-106 (double-double).
+acceptance: >-
+  For every full-rank row of the WELL, GRADED, TRENDHARM, GLS and NIST
+  families of tests/vectors/least-squares.toml in f64 and double-double:
+  the -BWD rows (normwise backward error, Walden-Karlson-Sun, at most 1 in
+  units of eps_T, for m <= 128), the -FWD rows (at most 1 in units of W_x)
+  and the -RES rows (at most 1 in units of W_r plus the explicit-residual
+  term); the NIST estimate rows of Norris, Pontius, NoInt1, NoInt2,
+  Filip, Longley and Wampler1-5 where the registered status is FullRank;
+  the -OPS rows (operations counted by a test-only counting backend at most
+  1.25 times the leading-term formula).
+source: >-
+  Higham, N. J. 2002, Accuracy and Stability of Numerical Algorithms, 2nd
+  ed., SIAM, doi:10.1137/1.9780898718027 (Thms 19.4, 20.1, 20.3; section
+  19.4 row sorting after Powell & Reid 1969 and Cox & Higham 1998);
+  Businger & Golub 1965, doi:10.1007/BF01436084; van der Sluis 1969,
+  doi:10.1007/BF02165096; NIST StRD linear least squares regression data
+  sets (public domain); ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-022, NUM-023, NUM-024, NUM-026, API-005, TST-006]
+notes: >-
+  Higham's gamma-tilde_k = c k u/(1 - c k u) leaves c unspecified; the
+  rows take c = 1 as an engineering target, not a proved constant
+  (ADR-0011). The double-double u covers the proved operation bounds of
+  tests/vectors/real-backends.toml (largest: division, 9.8 * 2^-106). The
+  stiff-weight rows of GRADED are engineering targets: the row-wise bound
+  of Cox & Higham involves a growth factor that is exponential in n in
+  the worst case. The values are produced by the generator of ROADMAP 7.1
+  and registered in 7.2, before any implementation.
+```
+
+### NUM-022 — Numerical rank, condition estimate and status are always reported
+
+```yaml
+id: NUM-022
+title: "Every least-squares solve reports its numerical rank, the columns set aside, a condition estimate and a status; rank deficiency and ill-conditioning are never silent"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-lsq SHALL accept pivot k of the equilibrated factor only
+  when |r_kk| > tau_r |r_11|, with tau_r = max(m, n) EPSILON by default
+  (caller-settable; NaN or negative replaced by the default), set the
+  remaining columns aside (coefficient 0, covariance NaN, indices at the
+  tail of the reported pivot order), estimate kappa_1 of the accepted
+  triangular factor by Hager's method in Higham's form (at most 5
+  iterations plus Higham's alternative vector), and report one status of:
+  full rank (rank n and kappa_hat eps_T < 1/2), ill-conditioned (rank n
+  and kappa_hat eps_T >= 1/2), rank deficient (rank < n, including fewer
+  used rows than columns), covariance not positive definite, non-finite
+  input, invalid input, workspace too small. For the last four, every
+  requested output SHALL be NaN and the rank 0.
+acceptance: >-
+  LSQ-STATUS-MISMATCHES = 0 over every row of
+  tests/vectors/least-squares.toml in f64 and double-double; the rank
+  rows of RANKDEF (exact ranks from rational arithmetic) and NEARRANK;
+  the KAHAN rows (rank reported n, status ill-conditioned: the registered
+  known limitation of column pivoting); the -COND rows (kappa_hat /
+  kappa_1 within the registered target [1/10, 1 + 2 n gamma_n]); the
+  exact behaviour rows (NaN and infinity in A, b, weights and V, zero
+  dimensions, wrong lengths, a negative weight, a workspace one short, an
+  all-zero design, m < n).
+source: >-
+  Higham 2002, section 15.3; Hager 1984, doi:10.1137/0905023; Higham
+  1988, doi:10.1145/50063.214386; Kahan 1966, doi:10.4153/CMB-1966-083-2;
+  Drmac & Bujanovic 2008, doi:10.1145/1377612.1377616; ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-021, NUM-023, API-005]
+notes: >-
+  The default tau_r is the SVD-rank convention applied to the
+  equilibrated pivots; for m = 8300 in f64 it is 1.8e-12, close to the
+  consumer's present fixed 1e-12. The condition estimate is a lower
+  estimate of kappa_1 in exact arithmetic and a proxy, not a bound, for
+  the kappa_2 of the forward-error theorem.
+```
+
+### NUM-023 — Parameter covariance
+
+```yaml
+id: NUM-023
+title: "The unscaled parameter covariance (A^T W A)^-1 and the residual variance are returned within the pre-registered rows"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  When requested, ferro-fidelity-lsq SHALL write the full unscaled
+  covariance C = (A^T W A)^-1 = P D (R_s^T R_s)^-1 D P^T, formed from the
+  triangular inverse of the equilibrated factor, into a caller n x n slice
+  (both triangles; rows and columns of set-aside columns NaN), and SHALL
+  report the residual variance s^2 = rss/(rows used - rank) (NaN when that
+  is 0), leaving the choice between C and s^2 C to the caller.
+acceptance: >-
+  The -COV rows of tests/vectors/least-squares.toml (relative 2-norm error
+  of D^-1 C D^-1 at most 1 in units of W_C = (2 + 2n) kappa_2^2 eps_T) in
+  f64 and double-double; the NIST -SIGMA rows (each certified standard
+  deviation of estimate, s sqrt(C_jj), within its registered bound,
+  including the certificate's rounding); the residual-variance rows of
+  every NIST data set (certified residual standard deviation); Wampler1
+  gives s^2 = 0 with 15 degrees of freedom.
+source: >-
+  Higham 2002, section 14.2 and Thm 8.5; NIST StRD certified values;
+  ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-021, NUM-022, API-005]
+notes: >-
+  W_C is a first-order engineering bound (ADR-0011). The consumer uses
+  today one diagonal entry times s^2; the full matrix is asked for the
+  correlations between parameters.
+```
+
+### NUM-024 — Cholesky with a failure report
+
+```yaml
+id: NUM-024
+title: "Cholesky factorization and solve of a symmetric positive definite matrix meet Higham's componentwise bounds and report the breakdown column"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-lsq SHALL factor a symmetric n x n matrix (upper
+  triangle read, column-major) as R^T R in place, generic over Real, every
+  inner product in increasing index order, stopping at the first pivot
+  d_j that is not positive and finite and reporting j and d_j; SHALL solve
+  A x = b by the two triangular substitutions; and SHALL report a Hager-
+  Higham estimate of kappa_1(A). A completed factorization SHALL satisfy
+  |R_hat^T R_hat - A| <= gamma_(n+1) |R_hat^T||R_hat| and a solve
+  |b - A x_hat| <= gamma_(3n+1) |R_hat^T||R_hat||x_hat| componentwise,
+  with gamma_k as in NUM-021; a matrix with lambda_min(D^-1 A D^-1) >
+  n gamma_(n+1)/(1 - gamma_(n+1)), D = diag(a_ii)^(1/2), SHALL factor.
+acceptance: >-
+  The -CHOL-BWD and -CHOL-SOLVE rows of tests/vectors/least-squares.toml
+  (proved bounds, at most 1 in units of gamma_(n+1) and gamma_(3n+1)) on
+  the Pascal (exact integer factors), Hilbert and WELL-type SPD families
+  in f64 and double-double; the success-condition rows; the breakdown rows
+  (indefinite integer matrices with the exact breakdown column, a zero
+  pivot, NaN and infinity) with their registered column; the -COND rows
+  of the CHOL family.
+source: >-
+  Higham 2002, Thms 10.3, 10.4 and 10.7 (after Demmel 1989); ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-021, NUM-022, API-005]
+notes: >-
+  The theorem numbers are those of the second edition as cited; ADR-0011
+  records that they are checked against the book before acceptance.
+  Whitening of a full observation covariance (NUM-021) uses this
+  factorization.
+```
+
+### NUM-025 — Small symmetric eigen-solver by cyclic Jacobi
+
+```yaml
+id: NUM-025
+title: "Eigenvalues and eigenvectors of a symmetric matrix of order at most 64 by cyclic Jacobi, relatively accurate on positive definite matrices within Demmel and Veselic's bound"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-lsq SHALL compute the eigenvalues (ascending, stable
+  sort) and optionally the eigenvectors of a symmetric n x n matrix,
+  n <= 64, generic over Real, by cyclic two-sided Jacobi by rows with
+  Rutishauser's rotation (sqrt(1 + zeta^2) as hypot(1, zeta)) and the
+  stopping test |h_ij| <= EPSILON sqrt|h_ii| sqrt|h_jj|, converging when a
+  sweep skips every pair, with a default cap of 50 sweeps, reporting the
+  sweeps, the rotations and the final off-diagonal measure, and reporting
+  sweep limit, non-finite input, invalid input or dimension too large
+  instead of a converged result.
+acceptance: >-
+  The -EIG-REL rows of tests/vectors/least-squares.toml on positive
+  definite matrices (graded H = DAD, D over 1e+-10; Hilbert; 1-2-1
+  tridiagonal) at most 1 in units of (u M (182 sqrt(2n - 4) + 104) +
+  n EPSILON) 8 kappa(A_0), M the rotations reported; the -EIG-VEC rows
+  (Demmel-Veselic Thm 3.11 with 8 kappa(A_0)); the engineering rows
+  -EIG-ABS, -EIG-ORTH and -EIG-RESID (units S n u, S the sweeps) on every
+  EIG matrix including indefinite ones; the -SWEEPS rows; the behaviour
+  rows (n = 65, a cap of 1, NaN, a diagonal matrix with zero rotations,
+  n = 1).
+source: >-
+  Demmel, J. & Veselic, K. 1992, SIAM J. Matrix Anal. Appl. 13(4),
+  1204-1245, doi:10.1137/0613074 (Algorithm 3.1, Thm 3.2, Cor. 3.4,
+  Thm 3.11); Rutishauser 1966, doi:10.1007/BF02165223; ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-023, API-005]
+notes: >-
+  Cor. 3.4 has max over the iterates of kappa(A_m) in place of
+  8 kappa(A_0); the factor 8 is empirical (Demmel and Veselic observed at
+  most 1.82 in random tests, and isolated examples near 8 are reported),
+  so the rows say so. The bound is first order in u.
+```
+
+### NUM-026 — Deterministic least squares on every target
+
+```yaml
+id: NUM-026
+title: "Same inputs and pinned commit give bit-identical outputs and result fields of every ferro-fidelity-lsq entry point on every supported target"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-lsq SHALL follow the reproducibility rules of NUM-006
+  (round-to-nearest-even only, no fast-math, no reassociation, FMA only
+  where written, fixed summation order, no run-time CPU-feature dispatch,
+  constants as exact binary64 values or normalised double-word pairs), with
+  every tie (pivot, row sort, eigenvalue sort, estimator index) broken by
+  the lowest original index, so that for the same inputs and pinned commit
+  every output and result field is bit-identical on every supported
+  target, in f64 and double-double.
+acceptance: >-
+  A digest test (set LSQ, ROADMAP 7.7) runs every entry point on the cases
+  of tests/vectors/least-squares.toml and the behaviour cases in f64 and
+  double-double, hashes every output slice and result field (SHA-256, NaN
+  canonicalised and the sign of zero kept as in NUM-006) and compares with
+  digest vectors pinned when the set lands; it passes natively on x86_64
+  Linux and in the digest (aarch64) job.
+source: >-
+  NUM-006, NUM-015, NUM-020; ADR-0011.
+  Consumer requirement, issue #NN (consumer:ferroastro).
+parent: null
+related: [NUM-006, NUM-021, NUM-024, NUM-025]
+notes: >-
+  The digest pins are regression pins set when the set lands.
+```
