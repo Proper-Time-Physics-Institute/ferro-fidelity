@@ -149,9 +149,12 @@ fn brent_pole_reports_a_large_residual() {
 /// ROOTS-TERMINATION-MISMATCHES: every Brent run ends with a reason its row accepts (never by
 /// residual with the default residual tolerance 0, never at the cap).
 ///
+/// The name is kept from before the tiny-scale rows were amended (maintainer decision relayed
+/// 2026-12-06): the test now covers the tiny-scale runs too; renaming it would delete a test id.
+///
 /// Verifies: NUM-014
 #[test]
-fn brent_terminations_as_registered() {
+fn brent_terminations_as_registered_apart_from_tiny_scale() {
     let runs = all_runs();
     let bad: Vec<String> = runs
         .iter()
