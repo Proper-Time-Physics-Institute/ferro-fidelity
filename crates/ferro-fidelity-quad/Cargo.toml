@@ -36,6 +36,8 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 astro-float.workspace = true
 # proptest (MIT OR Apache-2.0): the property tests of the adaptive driver. Dev-dependency only.
 proptest.workspace = true
+# SHA-256 of the reproducibility digest (tests/reproducibility_digest.rs, NUM-020).
+sha2.workspace = true
 # The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
 toml.workspace = true
 

@@ -276,6 +276,10 @@ notes: >-
   (crates/ferro-fidelity-roots/tests/reproducibility_digest.rs, digest set
   ROOTS, vectors ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST; NUM-015),
   run by the same digest (aarch64) job and the same step without std.
+  So has ferro-fidelity-quad
+  (crates/ferro-fidelity-quad/tests/reproducibility_digest.rs, digest set
+  QUAD, vectors QUAD-F64-REPRO-DIGEST and QUAD-DD-REPRO-DIGEST; NUM-020),
+  run by the same job and step.
   ferro-fidelity-special no longer declares `extern crate std` (nothing
   needed it), but that alone does not hide the inherent f64 methods, since
   std stays in the crate graph through ferro-fidelity-real's std feature,
@@ -1119,4 +1123,33 @@ notes: >-
   Neumaier sums make the order of segment processing a function of the
   computed values only. The digest pins are regression pins set when the
   crate lands (ROADMAP sub-step 6.6).
+  Implemented by crates/ferro-fidelity-quad/tests/reproducibility_digest.rs
+  (digest set QUAD, ROADMAP sub-step 6.6): gauss_legendre_nodes (n = 1, 2,
+  5, 20, 64 and a buffer one short), gauss_legendre_rule (n = 5, 20) and
+  gauss_kronrod_rule (every pair) on fixed-rule cases (finite, rays,
+  (-inf, inf), plain and point closures, reversed, equal and NaN ends);
+  integrate and integrate_with_workspace (1024 segments) and tanh_sinh,
+  with plain and point closures, on every case of the GK and TS rows of
+  tests/vectors/quadrature.toml with the rows' tolerance, and on behaviour
+  cases (rays, reversed, equal and NaN ends, NaN and +inf from f, the
+  default options, caller budgets, the pair G30K61, a 4-segment workspace,
+  a maximum level of 2), so that in each backend the runs end with all
+  nine termination reasons. Per run the name, every point passed to f in
+  order (the abscissa and, for a point closure, both distances), their
+  count and every result field (NodeReport, RuleSum and the Gauss value,
+  every QuadResult field with the termination as a stable code, and the
+  segments in use of a caller workspace) are hashed as little-endian
+  words with SHA-256, NaN canonicalised and the sign of zero kept as in
+  NUM-006. The vectors QUAD-F64-REPRO-DIGEST and QUAD-DD-REPRO-DIGEST
+  (tests/vectors/reproducibility-digest.toml) are regression pins set
+  before merge, identical on x86_64 Linux in debug and release, with
+  -C target-cpu=native and with --no-default-features --features libm;
+  they must also hold in the digest (aarch64) job, which runs the test,
+  as does the rust job's digest step without std. The inputs avoid the
+  open double-double defects whose fixes would otherwise move the frozen
+  set: no value passes through the double-double reciprocal or division
+  of +0 and nothing comes near +-MAX (issue #26; the test asserts that f
+  is finite outside the NaN and +inf runs), and no sin or cos is taken
+  beyond |x| = 1e4 (issue #28). The set is frozen: a rule, integrator or
+  case added later gets a new set with new vectors.
 ```
