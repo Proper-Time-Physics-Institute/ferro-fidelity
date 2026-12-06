@@ -21,7 +21,7 @@ kept from getting worse.
 | Layer | Contents | Crates (present in bold; others planned) |
 |---|---|---|
 | **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
-| **L1 functions** | Elementary and special functions with stated, tested error bounds. | `ferro-fidelity-special` |
+| **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | `ferro-fidelity-special` |
 | **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
@@ -29,7 +29,10 @@ A crate depends only on crates in its own or lower layers, never upward, and the
 cycle; `tools/check_layers.py` enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the
 Park-2017 precession estimator; consumer-specific kernels and product code stay in the consumer's own repositories
 ([ADR-0001](docs/adr/0001-charter-scope-and-layering.md)). The roadmap is in
-[docs/governance/ROADMAP.md](docs/governance/ROADMAP.md).
+[docs/governance/ROADMAP.md](docs/governance/ROADMAP.md). Current work is package A, elementary and
+special functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed); its
+bounds are pre-registered in `tests/vectors/elementary-functions.toml` and
+`tests/vectors/special-functions.toml` and nothing of it is implemented yet.
 
 ## Consumers
 

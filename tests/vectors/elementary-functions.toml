@@ -1,0 +1,520 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Pre-registered error bounds of the elementary functions of ferro-fidelity-real added or changed by
+# ADR-0008 (package A): the portable f64 path (NUM-004) and the completed double-double set
+# (NUM-005). Committed with ADR-0008 BEFORE any implementation exists (TST-002). To be checked
+# against astro-float (384 bits) by property tests that do not exist yet. u = 2^-53.
+#
+# kind = "defined": every bound here is an engineering target stated by this repository, not a
+# proved bound; a proved bound later changes kind to "analytic" (ADR-0008, "Adding a proved bound
+# later"). Schema: ADR-0003 (tests/vectors/schema.json).
+#
+# The bounds and domains were set by hand as engineering targets (ADR-0008); no generator script
+# produced them.
+schema_version = 1
+
+[[vector]]
+id = "REAL-F64-SIN-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 sin in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 sin of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"TRIG(x) returns trig(x) nearly rounded\". Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/sin.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-COS-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 cos in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 cos of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"TRIG(x) returns trig(x) nearly rounded\". Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/cos.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-TAN-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 tan in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 tan of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"TRIG(x) returns trig(x) nearly rounded\". Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/tan.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ASIN-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 asin in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [-1, 1]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 asin of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/asin.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ACOS-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 acos in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [-1, 1]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 acos of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/acos.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ATAN-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 atan in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 atan of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/atan.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ATAN2-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 atan2 in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite (y, x) not both zero"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 atan2 of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/atan2.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-EXP-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 exp in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [-708, 709.7]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 exp of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"according to an error analysis, the error is always less than 1 ulp\" (the analysis itself not opened). Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/exp.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-EXPM1-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 expm1 in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [-40, 709.7]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 expm1 of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/expm1.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-EXP2-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 exp2 in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [-1022, 1023.9]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 exp2 of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"Peak error < 0.503 ulp for normalized results\". Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/exp2.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-LN-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 ln in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain normal positive x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 ln of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: error below 1 ulp (header comment). Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/log.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-LN1P-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 ln1p in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in (-1, 2^1000]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 ln1p of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: error below 1 ulp (header comment). Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/log1p.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-LOG2-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 log2 in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain normal positive x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 log2 of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/log2.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-LOG10-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 log10 in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain normal positive x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 log10 of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/log10.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-POWF-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 powf in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [2^-20, 2^20], y in [-50, 50]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 powf of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"pow(x,y) returns x**y nearly rounded\". Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/pow.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-HYPOT-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 hypot in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite (x, y) whose result does not overflow"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 hypot of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/hypot.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-SINH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 sinh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain |x| <= 709"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 sinh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/sinh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-COSH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 cosh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain |x| <= 709"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 cosh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). No accuracy statement was found in the libm source for this function; engineering target of 2 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/cosh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-TANH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 tanh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 tanh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"up to 2ulp error in [0.1,0.2554]\" (comment on a sub-range). Engineering target of 2 ulp (the sub-range statement rounded up to the whole domain). Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/tanh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ASINH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 asinh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 asinh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"up to 1.6ulp error in [0.125,0.5]\" (comment on a sub-range). Engineering target of 2 ulp (the sub-range statement rounded up to the whole domain). Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/asinh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ACOSH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 acosh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in [1, max finite]"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 acosh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"up to 2ulp error in [1,1.125]\" (comment on a sub-range). Engineering target of 2 ulp (the sub-range statement rounded up to the whole domain). Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/acosh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ATANH-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 atanh in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain x in (-1, 1)"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 atanh of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: \"up to 1.7ulp error\" for |x| < 0.5 (comment on a sub-range). Engineering target of 2 ulp (the sub-range statement rounded up to the whole domain). Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/atanh.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 2.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-CBRT-ULP"
+requirement = ["NUM-004", "NUM-006"]
+quantity = "largest error of the f64 cbrt in ulp of the exact result, over the property-test inputs drawn from the domain (uniform and log-uniform), results in the normal range; domain all finite x"
+value = 0.0
+unit = "ulp (of the exact result, binary64)"
+kind = "defined"
+source = "f64 cbrt of ferro-fidelity-real taken from the pinned pure-Rust libm crate under every feature set (ADR-0008, option B2). The libm source states: a port of CORE-MATH's binary64 cbrt (file header: origin core-math/src/binary64/cbrt/cbrt.c); no accuracy statement opened. Engineering target of 1 ulp. Budget: no error budget is derived here; the bound is the libm source's claim or a target, checked only by test."
+citation = "libm crate 0.2.16 (rust-lang, MIT), src/math/cbrt.rs; docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 1.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-TAN-NORM-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest absolute error of the double-double tan divided by 1 + tan(x)^2, over the property-test inputs drawn from the domain (uniform and log-uniform); domain |x| <= 1e4"
+value = 0.0
+unit = "u^2 (2^-106), absolute error divided by 1 + tan(x)^2"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): tan = sin/cos from one three-word pi/2 reduction (the existing sin_cos kernel) and one double-word division. The derivative of tan is 1 + tan^2, so an absolute error of the reduced argument (as bounded for sin and cos, 128 u^2 absolute, REAL-DD-SIN-ABS-ERR) gives an error proportional to 1 + tan^2; plus the division (9.8 u^2, JMP 2017 Thm 7.2). Operation-count estimate below 140 u^2; 256 u^2 leaves about a factor of two. Budget (registered bounds only): tan = s/c with absolute errors ds, dc <= 128 u^2 (REAL-DD-SIN-ABS-ERR, REAL-DD-COS-ABS-ERR, which cover the shared reduction, the only subtraction) gives |error| <= (ds + |tan| dc)/|c|; normalised by 1 + tan^2 = 1/c^2 that is ds|c| + dc|s| <= 128 sqrt(2) = 181 u^2, plus the division 9.8|s c| <= 5 u^2; about 186 u^2 <= 256. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+notes = "Outside |x| <= 1e4 the double-double tan (like sin and cos, REAL-DD-SIN-ABS-ERR, REAL-DD-COS-ABS-ERR) returns the same algorithm's result with no stated bound, said explicitly in its rustdoc (API-002); NaN for non-finite x."
+
+[[vector]]
+id = "REAL-DD-SIN-SMALL-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double sin over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = 0 or 2^-900 <= |x| <= pi/4 (no quadrant reduction: the reduction index is 0)"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound): the existing sin_cos_small kernel of src/dd_math.rs on an unreduced argument (k = 0, so reduce() subtracts nothing): t = -r^2 (5 u^2, JMP 2017 Thm 5.4), Horner in t over the table 1/(2k + 1)!, k = 0..16 (normalised double-word constants), then times r. Budget: |t| <= 0.617 and the sum lies in [0.9, 1] with alternating terms whose partial sums stay within [0.9, 1.2]; each Horner step costs a product (5 u^2) and an addition (3 u^2) on the scale of its partial sum, damped by |t| for earlier steps, so about 8 + 8 x 0.12 + ... ~ 10 u^2 from the last steps, plus the relative error of t (5 u^2) times the condition of the sum in t (at most 0.12), plus the final product (5 u^2) and the table roundings (below 1 u^2): about 20 u^2. Subtractions of nearly equal quantities: none (the alternating sum stays above 0.9). The result is relative to sin r = r x sum. 64 u^2 leaves a factor of about three."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-06"
+tolerance = { abs = 64.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any measurement of this property); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Registered on 2026-12-06 (ADR-0008, maintainer decision on the referee's round-3 items) before any measurement of the kernel's relative error; not yet measured."
+notes = "Unlike the other entries of this file, the kernel itself already exists (imported with ferro-fidelity-real); what is pre-registered here is the relative bound on |x| <= pi/4, which no test has measured. It is the dependency named by REAL-DD-ATAN-REL-ERR, SPECIAL-DD-ELLIPF-REL-ERR, SPECIAL-DD-ELLIPEINC-ERR, SPECIAL-DD-ELLIPPI-REL-ERR, SPECIAL-DD-ELLIPPI-NEG-REL-ERR, SPECIAL-DD-LNGAMMA-NEG-ERR and SPECIAL-DD-GAMMA-NEG-NORM-ERR."
+
+[[vector]]
+id = "REAL-DD-ATAN-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double atan over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = 0 or 2^-900 <= |x| <= max finite"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): atan(x) = atan2(x, 1): one Newton step on sin/cos from the binary64 atan2 seed (now from the portable libm path). Near 0 the small-argument sin/cos series and the normalisation y/r keep the error relative. Operation count over the existing atan2 kernel (128 u^2 absolute bound, REAL-DD-ATAN2-ABS-ERR) and double-word operations; 256 u^2 relative. Budget: seed error enters quadratically (< 1 u^2); the Newton correction (yy - s)/c (or (xx - c)/s) subtracts nearly equal quantities, but its error is absolute on the scale of |yy|: normalisation y/r about 15 u^2 |yy| and the error of s. For z >= pi/4 the registered absolute atan2 bound 128 u^2 (REAL-DD-ATAN2-ABS-ERR) gives <= 163 u^2 relative; for small z the relative error of s = sin z0 is needed. For small z the relative error of s = sin z0 (|z0| <= pi/4, no reduction) is REAL-DD-SIN-SMALL-REL-ERR (64 u^2), which keeps the error relative: about 15 + 64 + 13 u^2 ~ 92 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-SINH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double sinh over the property-test inputs drawn from the domain (uniform and log-uniform); domain 2^-900 <= |x| <= 600"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): sinh(x) = sign(x) (E + E/(E + 1))/2 with E = expm1(|x|) (no cancellation), exp-based for large |x|. Error of expm1/exp 128 u^2 (REAL-DD-EXPM1-REL-ERR, REAL-DD-EXP-REL-ERR) plus a division and an addition (9.8 + 3 u^2, JMP 2017); 256 u^2. Budget: expm1 128 u^2 x condition 1 (for E) and 1/(E + 1) <= 1 (for E/(E + 1)), plus division and addition 13 u^2; no subtraction; about 141 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-COSH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double cosh over the property-test inputs drawn from the domain (uniform and log-uniform); domain |x| <= 600"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): cosh(x) = (e + 1/e)/2 with e = exp(|x|), all terms positive. Error of exp 128 u^2 plus a reciprocal and an addition (9.8 + 3 u^2, JMP 2017); 256 u^2. Budget: exp 128 u^2 x condition 1, reciprocal 9.8, addition 3; no subtraction; about 141 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-TANH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double tanh over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = 0 or 2^-900 <= |x| <= max finite"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): tanh(x) = sign(x) E/(E + 2) with E = expm1(2|x|), saturating to +-1 for large |x|. Error of expm1 128 u^2 (doubling 2|x| is exact) plus a division and an addition; 256 u^2. Budget: expm1 128 u^2 x condition 2/(E + 2) <= 1, division and addition 13 u^2; no subtraction; about 141 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-ASINH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double asinh over the property-test inputs drawn from the domain (uniform and log-uniform); domain 2^-900 <= |x| <= 2^1000"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): asinh(x) = sign(x) ln_1p(|x| + x^2/(1 + sqrt(1 + x^2))), and ln 2 + ln|x| for very large |x|. Error of ln_1p 128 u^2 (REAL-DD-LN1P-REL-ERR) plus sqrt (3.125 u^2, Lefevre et al. 2023), a division and additions; the argument error is not amplified (condition of ln_1p at most 1 for positive arguments); 256 u^2. Budget: w formed from positive terms (about 25 u^2: square 5, sqrt 3.125, division 9.8, additions) x ln_1p condition w/((1 + w) ln(1 + w)) <= 1, plus ln_1p 128 u^2; no subtraction; about 153 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-ACOSH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double acosh over the property-test inputs drawn from the domain (uniform and log-uniform); domain 1 <= x <= 2^1000"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): acosh(x) = ln_1p(t + sqrt(2t + t^2)) with t = x - 1 (exact or nearly so for x near 1), and ln 2 + ln x for very large x. Error of ln_1p 128 u^2 plus sqrt and additions; 256 u^2. Budget: t = x - 1 from the exact input (3 u^2, the only subtraction), w = t + sqrt(2t + t^2) from positive terms (about 15 u^2) x condition <= 1, plus ln_1p 128 u^2; about 146 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-ATANH-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double atanh over the property-test inputs drawn from the domain (uniform and log-uniform); domain 2^-900 <= |x| and 1 - |x| >= 2^-100"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): atanh(x) = sign(x) ln_1p(2|x|/(1 - |x|))/2. Error of ln_1p 128 u^2 plus a division and a subtraction (1 - |x| is exact in double-word arithmetic for the domain's inputs or within 3 u^2, JMP 2017 Thm 3.1); 256 u^2. Budget: 1 - |x| from the exact input (3 u^2, the only subtraction), quotient 9.8 u^2, x ln_1p condition <= 1, plus ln_1p 128 u^2; about 141 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-CBRT-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double cbrt over the property-test inputs drawn from the domain (uniform and log-uniform); domain 2^-900 <= |x| <= 2^1000"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): One Newton step y + (x/y^2 - y)/3 in double-word arithmetic from the binary64 cbrt seed (portable libm path, relative error about 2^-53). Quadratic convergence leaves a truncation of order 2^-106 times a small constant; the step costs a square, a division, a subtraction and a scale (5 + 9.8 + 3 + 2 u^2, JMP 2017). Operation count about 25 u^2; 64 u^2 leaves a factor of two. Budget: x/y^2 - y subtracts nearly equal quantities, but its error (about 15 u^2 |y|) is absolute on the scale of y and is divided by 3 before it is added to y; the seed error enters quadratically; about 25 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 64.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-EXP2-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double exp2 over the property-test inputs drawn from the domain (uniform and log-uniform); domain -900 <= x <= 1023"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): exp2(x) = 2^n exp(f ln 2) with x = n + f split exactly (n an integer, |f| <= 1/2), so the scaling by 2^n is exact and the product f ln 2 (5 u^2, double-word ln 2) enters with weight |f ln 2| <= 0.35. Error of exp 128 u^2 plus the product; 256 u^2. Budget: exact split; argument f ln 2 with relative error about 6 u^2, condition of exp in that argument |f ln 2| <= 0.35, so 2.1 u^2, plus exp 128 u^2; about 131 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-LOG2-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double log2 over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = m 2^k with k in [-900, 1000], and x = 1 + d with |d| in [2^-60, 0.1]"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): log2(x) = k + (series part of ln)/ln 2 from the reduction of the existing ln (x = 2^k m), so the integer part is exact; error of ln 128 u^2 (REAL-DD-LN-REL-ERR) plus a division by a double-word ln 2 (9.8 u^2) and an addition; 256 u^2. Budget: for k != 0, |s/ln 2| <= 1/2 <= |k| - 1/2, so the ln series part s (<= 128 u^2) enters with condition <= 1; plus division 9.8 and addition 3; about 141 u^2. The sum k + s/ln 2 is the only subtraction (opposite signs) and is covered by that condition. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-DD-LOG10-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double log10 over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = m 2^k with k in [-900, 1000], and x = 1 + d with |d| in [2^-60, 0.1]"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): log10(x) = ln(x) times a double-word 1/ln 10. Error of ln 128 u^2 plus a product (5 u^2) and the constant's rounding; 256 u^2. Budget: ln 128 u^2 x 1 plus product 5 and constant 1; no further subtraction; about 134 u^2. Closes."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-05"
+tolerance = { abs = 256.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
