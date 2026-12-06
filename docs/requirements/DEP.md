@@ -264,3 +264,35 @@ notes: >-
   (the wasm32 job keeps its name, a required check, while building the
   crate in both feature sets).
 ```
+
+### DEP-010 — ferro-fidelity-quad is an L2 crate on ferro-fidelity-real only
+
+```yaml
+id: DEP-010
+title: "ferro-fidelity-quad sits in L2, depends at run time only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-quad SHALL be placed in layer L2, SHALL have
+  ferro-fidelity-real as its only run-time dependency, SHALL be no_std
+  without the alloc crate, with the same `std` and `libm` features as
+  ferro-fidelity-real, and SHALL build for wasm32-unknown-unknown in both
+  feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 2); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds only ferro-fidelity-real
+  under [dependencies] and no `extern crate alloc` in its sources; the
+  wasm32 job lists the crate in both build commands.
+source: >-
+  ADR-0010; ADR-0001 (layers; L2 may depend on L0, L1 and L2).
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: DEP-005
+related: [DEP-003, DEP-009, API-004]
+notes: >-
+  The same-layer dependency on ferro-fidelity-roots that ROADMAP step 6
+  allows is not needed (turning points are the caller's). The test suite
+  may use ferro-fidelity-special, astro-float or mpmath tables as
+  dev-dependencies or data.
+```

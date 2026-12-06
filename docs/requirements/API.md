@@ -159,3 +159,47 @@ notes: >-
   rel·|x| is never inf·0 = NaN; an overflowing delta stops a run by width
   once it has a bracket); a negative or NaN f_tol never stops a run.
 ```
+
+### API-004 — Quadrature API: generic, closure-based, always-reporting, allocation-free
+
+```yaml
+id: API-004
+title: "Integrators are generic over Real, take plain or point closures, return a result that always reports value, estimate, evaluations and termination, and never panic or allocate"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every public integrator of ferro-fidelity-quad SHALL be a function
+  generic over T: Real taking the integrand as a plain closure
+  (FnMut(T) -> T) or a point closure receiving x with its distances to
+  both ends (computed without cancellation; +inf for an infinite end),
+  ends a and b (finite or infinite, in either order) and an options value
+  (absolute and relative tolerance, Kronrod pair, optional evaluation
+  budget, optional maximum level), and SHALL return a #[must_use] result
+  struct with a #[non_exhaustive] termination enum (NUM-019), for every
+  input, without panicking, without allocating and without a Result error
+  path. Fixed rules SHALL return a rule sum without an error estimate.
+  a > b SHALL give the bitwise negation of the result for (b, a); a == b
+  SHALL give +0, estimate 0, converged and no evaluation; a NaN end SHALL
+  give invalid input and no evaluation. Tolerances below the floors
+  (2^-1022 absolute, 4 EPSILON relative), negative or NaN SHALL be raised
+  to the floors, +inf lowered to f64::MAX, and the floors documented.
+acceptance: >-
+  QUAD-INVALID-NAN-END-EVALS, QUAD-EQUAL-ENDS-EVALS and
+  QUAD-REVERSED-MISMATCHES in both precisions; the point-closure rows
+  (APSIDAL1-3, BJL06, BJL07) pass; a doc test per integrator shows the
+  result fields; the crate builds with no_std and has no alloc dependency
+  (DEP-010); integrate_with_workspace accepts a caller slice of any
+  length >= 2.
+source: >-
+  ADR-0010; ADR-0009 and API-003 (the result-type pattern); AGENTS.md
+  rules 3 and 5.
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [API-003, NUM-016, NUM-017, NUM-018, NUM-019, DEP-010]
+notes: >-
+  The termination enum is #[non_exhaustive] (ADR-0006 pre-0.1 stability,
+  as API-003). The default workspace of integrate is a stack array of 256
+  segments; integrate_with_workspace takes the caller's slice, so a std
+  caller may pass a Vec's slice.
+```
