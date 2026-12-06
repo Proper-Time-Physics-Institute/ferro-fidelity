@@ -23,7 +23,8 @@
 
 mod common;
 
-use common::{Bound, P, RM, big, exact_n, p05, summary};
+use astro_float::BigFloat;
+use common::{Bound, P, P_EXACT, RM, big, big_f64, exact_n, p05, summary};
 use ferro_fidelity_roots::{
     Bracket, DoubleDouble, Options, Real, RootResult, Termination, Tolerance, bisect,
 };
@@ -512,7 +513,182 @@ fn widest_bracket_without_overflow() {
     assert!(r.evaluations <= r.cap);
 }
 
+/// Brackets and tolerances `[a, b, abs, rel]` (binary64 bit patterns) where the computed δ_min
+/// rounds up onto the computed half width while the exact N is 1: the first is the review's
+/// example, the others were constructed the same way (h = 2ᵏ exactly, abs + rel·a just below 2ᵏ
+/// in exact arithmetic) and checked with exact rational arithmetic. The first estimate of N
+/// returned 0 for each.
+const CAP_REGRESSIONS: [[u64; 4]; 9] = [
+    [
+        0x3cee_e5ef_527a_88a8,
+        0x3cee_e5ef_527a_90a8,
+        0x39f1_a10a_d857_7540,
+        0x3d40_0000_0000_0002,
+    ],
+    [
+        0x44b6_3591_7d78_6458,
+        0x44b6_3593_7d78_6458,
+        0x436f_ffd3_94dd_050f,
+        0x3db0_0000_0000_0001,
+    ],
+    [
+        0x393b_a04a_10ce_272c,
+        0x393b_a04a_10cf_272c,
+        0x36b1_7ed7_bcc7_632a,
+        0x3d90_0000_0000_0005,
+    ],
+    [
+        0x4002_2b9b_0cc6_f7c6,
+        0x4002_2b9b_10c6_f7c6,
+        0x3e4f_dba8_c9e6_7210,
+        0x3dc0_0000_0000_0001,
+    ],
+    [
+        0x35b4_c4ba_42f1_9e42,
+        0x35b4_c4ba_4371_9e42,
+        0x33cf_d676_8b7a_1cc3,
+        0x3d90_0000_0000_0008,
+    ],
+    [
+        0x38a0_4fa4_dbac_16d6,
+        0x38a0_cfa4_dbac_16d6,
+        0x383f_ffff_f7d8_2d92,
+        0x3df0_0000_0000_0003,
+    ],
+    [
+        0x3030_dc12_6b80_3e48,
+        0x3030_dc12_eb80_3e48,
+        0x2ecf_ffff_ef23_ed94,
+        0x3d00_0000_0000_0004,
+    ],
+    [
+        0x3449_8bdb_ec47_4ca6,
+        0x344a_8bdb_ec47_4ca6,
+        0x33ef_ffff_ff99_d090,
+        0x3db0_0000_0000_0008,
+    ],
+    [
+        0x43c7_d176_1638_f494,
+        0x43c7_d196_1638_f494,
+        0x42bf_ffff_fa0b_a27a,
+        0x3d40_0000_0000_0008,
+    ],
+];
+
+/// The default cap N̂ + 4 never falls below N + 4 with the exact N (computed exactly with
+/// astro-float), also where the computed δ_min rounds up onto the computed half width, and
+/// N̂ ≤ N + 1; in double-double as well.
+///
+/// Verifies: NUM-014
+#[test]
+fn cap_estimate_never_falls_short_of_n() {
+    for case in CAP_REGRESSIONS {
+        let [a, b, abs, rel] = case.map(f64::from_bits);
+        let tol = Tolerance::new(abs, rel);
+        let n = exact_n(a, b, &tol);
+        assert_eq!(n, 1, "{case:x?}");
+        let r = bisect(
+            |x: f64| x - b,
+            a,
+            b,
+            &Options {
+                tol,
+                ..Options::default()
+            },
+        );
+        let n_hat = r.cap - 4;
+        assert!(
+            n <= n_hat && n_hat <= n + 1,
+            "{case:x?}: N {n}, N_hat {n_hat}"
+        );
+        assert!(r.evaluations <= n + 4 && r.converged(), "{}", summary(&r));
+        let td = Tolerance::new(Dd::from_f64(abs), Dd::from_f64(rel));
+        let (ad, bd) = (Dd::from_f64(a), Dd::from_f64(b));
+        let nd = exact_n(ad, bd, &td);
+        let rd = bisect(
+            |x: Dd| x - bd,
+            ad,
+            bd,
+            &Options {
+                tol: td,
+                ..Options::default()
+            },
+        );
+        assert!(
+            nd + 4 <= rd.cap && rd.cap <= nd + 5,
+            "{case:x?}: N {nd}, cap {}",
+            rd.cap
+        );
+    }
+}
+
+/// The oracle converts subnormal binary64 numbers exactly (`BigFloat::from_f64` alone does not).
+#[test]
+fn oracle_converts_subnormals_exactly() {
+    let lift = 2.0_f64.powi(SUBNORMAL_LIFT_TEST);
+    for x in [
+        f64::from_bits(1),
+        f64::from_bits(0x000f_ffff_ffff_ffff),
+        -f64::MIN_POSITIVE / 2.0,
+    ] {
+        let scaled = big_f64(x, P_EXACT).mul(&BigFloat::from_f64(lift, P_EXACT), P_EXACT, RM);
+        assert_eq!(
+            scaled.cmp(&BigFloat::from_f64(x * lift, P_EXACT)),
+            Some(0),
+            "{x:e}"
+        );
+    }
+    // [1.74e-308, 2.33e-302] (subnormal-adjacent ends, review example): N = 19 exactly.
+    let (a, b) = (1.74e-308, 2.33e-302); // lint: allow-literal(bracket of the review's subnormal-end example)
+    let n = exact_n(a, b, &Tolerance::default());
+    let r = bisect(|x: f64| x - b, a, b, &Options::default());
+    assert!(n + 4 <= r.cap && r.cap <= n + 5, "N {n}, cap {}", r.cap);
+}
+
+/// Infinite tolerances are lowered to `TOL_MAX`: `rel = +∞` no longer gives `δ(0) = ∞·0 = NaN`,
+/// and every run converges within the default cap.
+///
+/// Verifies: API-003, NUM-014
+#[test]
+fn infinite_tolerances_are_clamped() {
+    let inf = f64::INFINITY;
+    for (abs, rel) in [(0.0, inf), (inf, 0.0), (inf, inf)] {
+        let tol = Tolerance::new(abs, rel);
+        assert!(tol.abs_in_force().is_finite() && tol.rel_in_force().is_finite());
+        assert!(!tol.delta(0.0).is_nan());
+        for (a, b) in [(-1.0, 2.0), (0.5, 3.0)] {
+            let r = bisect(
+                |x: f64| x - 1.0,
+                a,
+                b,
+                &Options {
+                    tol,
+                    ..Options::default()
+                },
+            );
+            assert!(r.converged(), "{abs} {rel} [{a}, {b}]: {}", summary(&r));
+            let rd = bisect(
+                |x: Dd| x - Dd::ONE,
+                Dd::from_f64(a),
+                Dd::from_f64(b),
+                &Options {
+                    tol: Tolerance::new(Dd::from_f64(abs), Dd::from_f64(rel)),
+                    ..Options::default()
+                },
+            );
+            assert!(rd.converged(), "{}", summary(&rd));
+        }
+    }
+    assert_eq!(
+        Tolerance::new(inf, inf).rel_in_force().to_bits(),
+        ferro_fidelity_roots::TOL_MAX.to_bits()
+    );
+}
+
 // --- property tests ---------------------------------------------------------------------------
+
+/// The lift of the oracle self-check (`x·2^54` is normal for every subnormal `x`).
+const SUBNORMAL_LIFT_TEST: i32 = 54;
 
 /// Smallest binary exponent drawn (subnormal binary64 numbers included).
 const MIN_EXP: i32 = -1074; // lint: allow-literal(exponent of the smallest subnormal binary64 number)
@@ -531,14 +707,27 @@ fn finite(e_lo: i32, e_hi: i32) -> impl Strategy<Value = f64> {
     })
 }
 
+/// A random subnormal binary64 number with a random sign.
+fn subnormal() -> impl Strategy<Value = f64> {
+    (any::<bool>(), 1_u64..(1 << 52)).prop_map(|(neg, m)| {
+        let x = f64::from_bits(m);
+        if neg { -x } else { x }
+    })
+}
+
 /// Random bracket ends with exponents up to `e_max`, a parameter t in [0, 1] for the root, the
 /// tolerance exponents (absent = zero, which means the floor) and the choice of f.
 fn bracket_cases(
     e_max: i32,
 ) -> impl Strategy<Value = (f64, f64, f64, Option<i32>, Option<i32>, bool)> {
     (
-        prop_oneof![finite(MIN_EXP, e_max), Just(0.0)],
-        prop_oneof![finite(MIN_EXP, e_max), finite(-60, 60)],
+        prop_oneof![finite(MIN_EXP, e_max), Just(0.0), subnormal()],
+        prop_oneof![
+            finite(MIN_EXP, e_max),
+            finite(-60, 60),
+            subnormal(),
+            finite(f64::MIN_EXP - 1, -1000)
+        ],
         0.0_f64..=1.0,
         proptest::option::of(MIN_EXP..=10),
         proptest::option::of(-110_i32..=0),
@@ -570,7 +759,7 @@ fn check_run<R: Real>(f: impl Fn(R) -> R + Copy, a: R, b: R, tol: Tolerance<R>, 
         summary(&r)
     );
     assert!(r.evaluations <= n + 4, "N = {n}: {}", summary(&r));
-    assert!(n + 4 <= r.cap && r.cap <= n + 6, "N = {n}: {}", summary(&r));
+    assert!(n + 4 <= r.cap && r.cap <= n + 5, "N = {n}: {}", summary(&r));
     if r.termination == Termination::BracketWidth {
         let b = r.bracket;
         assert_eq!(f(b.lo).to_parts(), b.f_lo.to_parts());

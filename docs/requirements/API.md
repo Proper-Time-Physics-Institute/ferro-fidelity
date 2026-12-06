@@ -155,5 +155,7 @@ notes: >-
   evaluated so far; a residual met at f(a) before f(b) is evaluated
   reports x_hat = a; for a non-finite end the reported cap is the
   caller's, or 0; tolerances that are negative or NaN are raised to the
-  floors like zero; a negative or NaN f_tol never stops a run.
+  floors like zero, and +inf is lowered to TOL_MAX = f64::MAX (so
+  rel·|x| is never inf·0 = NaN; an overflowing delta stops a run by width
+  once it has a bracket); a negative or NaN f_tol never stops a run.
 ```

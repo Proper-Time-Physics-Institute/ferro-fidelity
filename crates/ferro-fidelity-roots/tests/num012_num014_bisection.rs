@@ -489,10 +489,10 @@ fn run<R: Real>(case: &Case<R>) -> (Outcome, RootResult<R>) {
         Unit::Absolute => err_abs(r.root, &exact),
     };
     let n = exact_n(case.a, case.b, &case.tol);
-    // N̂ = cap − 4 over-estimates N by at most 2 (ADR-0009; 1 except just above a power of two).
+    // N̂ = cap − 4 over-estimates N by at most 1 (ADR-0009).
     let n_hat = r.cap - 4;
     assert!(
-        n <= n_hat && n_hat <= n + 2,
+        n <= n_hat && n_hat <= n + 1,
         "{}: N = {n}, N_hat = {n_hat}",
         case.id
     );

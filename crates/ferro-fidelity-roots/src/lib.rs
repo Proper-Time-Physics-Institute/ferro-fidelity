@@ -54,7 +54,7 @@
 
 // No `extern crate std`: nothing in this crate needs the standard library, and the `std` feature
 // only forwards to `ferro-fidelity-real/std`, changing no result. As in ferro-fidelity-special,
-// `tests/num006_source_scan.rs` enforces that every rounding method is called with path syntax
+// `tests/num006_num015_source_scan.rs` enforces that every rounding method is called with path syntax
 // (`Real::abs(x)`), which always means the trait method, never an inherent `f64` method
 // (NUM-006, NUM-015).
 
@@ -64,4 +64,4 @@ mod types;
 
 pub use bisect::bisect;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
-pub use types::{ABS_TOL_FLOOR, Bracket, Options, RootResult, Termination, Tolerance};
+pub use types::{ABS_TOL_FLOOR, Bracket, Options, RootResult, TOL_MAX, Termination, Tolerance};

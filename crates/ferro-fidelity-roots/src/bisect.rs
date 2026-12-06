@@ -185,8 +185,8 @@ fn cap_in_force<T: Real>(lo: T, hi: T, opts: &Options<T>, default_extra: u32) ->
 /// **Cap.** The default cap is the guaranteed bound `N + 4`, `N = ⌈log₂((b − a)/(2δ_min))⌉` with
 /// `δ_min = δ` at the point of `[a, b]` nearest to zero: `N + 2` midpoints bring the width below
 /// `2δ_min` even with the rounding of the midpoints (ADR-0009), plus the 2 ends. N is computed from
-/// binary exponents as N̂, with `N ≤ N̂ ≤ N + 1` (`N + 2` when `δ_min` lies within a few ulps above
-/// a power of two) and `N̂ ≤ 2046` for every finite bracket, so the default cap is at most 2050
+/// binary significands and exponents (integer arithmetic) as N̂, with `N ≤ N̂ ≤ N + 1` and
+/// `N̂ ≤ 2046` for every finite bracket, so the default cap is at most 2050
 /// and is reached only if the bound fails. A caller's [`Options::max_evals`] replaces it. For a
 /// non-finite end the reported cap is the caller's, or 0.
 ///

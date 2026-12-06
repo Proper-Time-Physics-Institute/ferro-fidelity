@@ -736,11 +736,13 @@ notes: >-
   guaranteed bound fails (the ROOTS-BOUND rows catch that). N is at most
   2046 for any finite bracket, so every default cap is finite. Brent's
   bound is loose (about 8.4 million evaluations at N = 2046); it is a
-  backstop, not an expected count. N is computed as N_hat from the
-  binary exponents of the leading words of hi/2 - lo/2 and delta_min,
-  with N <= N_hat <= N + 1, and N + 2 when delta_min lies within 4 ulps
-  above a power of two (counted as the power below, so that rounding of
-  delta_min cannot make N_hat < N). Bisection's rows
+  backstop, not an expected count. N is computed as N_hat, the
+  smallest n >= 0 with h_w (2^52 + 4) <= delta_w (2^52 - 4) 2^n, compared
+  exactly on the integer significands and exponents of the leading
+  binary64 words h_w of hi/2 - lo/2 and delta_w of delta_min (the slack
+  covers their rounding), capped at 2046; so N <= N_hat <= N + 1. Tests:
+  crates/ferro-fidelity-roots/tests/api003_num014_behaviour.rs
+  (cap_estimate_never_falls_short_of_n, regression cases of review). Bisection's rows
   (ROOTS-BOUND-BISECT-EVALS, ROOTS-TERMINATION-MISMATCHES for its runs,
   the behaviour rows) and the property tests on random brackets and caps
   are in crates/ferro-fidelity-roots/tests/.

@@ -8,12 +8,19 @@ use ferro_fidelity_real::Real;
 /// number): a smaller `abs` is raised to it (ADR-0009, API-003).
 pub const ABS_TOL_FLOOR: f64 = f64::MIN_POSITIVE;
 
+/// The largest absolute or relative tolerance in force, `f64::MAX`: a larger one (`+∞`) is
+/// lowered to it, so that both parts are finite and `δ(x)` is never NaN (ADR-0009, API-003).
+/// `δ(x)` itself may still overflow to `+∞` (for example `rel = f64::MAX` at `|x| > 1`); a run
+/// then stops by width as soon as it has a bracket.
+pub const TOL_MAX: f64 = f64::MAX;
+
 /// Absolute and relative tolerance on `x`.
 ///
 /// The tolerance in force at `x` is
 /// `δ(x) = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·|x|`, where `EPSILON` is
 /// [`Real::EPSILON`] (`2⁻⁵²` for `f64`, `2⁻¹⁰⁴` for double-double). Values below the floors
-/// (including zero, negative values and NaN) are raised to them, so `δ(x)` is never below two
+/// (including zero, negative values and NaN) are raised to them, and `+∞` is lowered to
+/// [`TOL_MAX`], so `δ(x)` is never below two
 /// units of the backend's resolution at `x` and every finite bracket has a finite cap. A bracketing
 /// run converges by width when its bracket is at most `2δ(x̂)` wide.
 ///
@@ -33,22 +40,34 @@ impl<T: Real> Tolerance<T> {
         Self { abs, rel }
     }
 
-    /// The absolute tolerance in force, `max(abs, 2⁻¹⁰²²)` (a NaN `abs` gives the floor).
+    /// The absolute tolerance in force, `max(abs, 2⁻¹⁰²²)` clamped to at most [`TOL_MAX`] (a NaN
+    /// `abs` gives the floor, `+∞` gives [`TOL_MAX`]).
     #[must_use]
     pub fn abs_in_force(&self) -> T {
-        Real::max(self.abs, T::from_f64(ABS_TOL_FLOOR))
+        Real::min(
+            Real::max(self.abs, T::from_f64(ABS_TOL_FLOOR)),
+            T::from_f64(TOL_MAX),
+        )
     }
 
-    /// The relative tolerance in force, `max(rel, EPSILON)` (a NaN `rel` gives the floor).
+    /// The relative tolerance in force, `max(rel, EPSILON)` clamped to at most [`TOL_MAX`] (a NaN
+    /// `rel` gives the floor, `+∞` gives [`TOL_MAX`]), so that `rel·|x|` is never `∞·0`.
     #[must_use]
     pub fn rel_in_force(&self) -> T {
-        Real::max(self.rel, T::EPSILON)
+        Real::min(Real::max(self.rel, T::EPSILON), T::from_f64(TOL_MAX))
     }
 
-    /// `δ(x) = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·|x|`, the tolerance in force at `x`.
+    /// `δ(x) = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·|x|`, the tolerance in force at `x`, for a
+    /// finite `x`. Both parts in force are finite, so the result is never NaN: an overflow gives
+    /// `+∞` (double-double arithmetic can turn an overflow into NaN; that is mapped to `+∞`).
     #[must_use]
     pub fn delta(&self, x: T) -> T {
-        self.abs_in_force() + self.rel_in_force() * Real::abs(x)
+        let d = self.abs_in_force() + self.rel_in_force() * Real::abs(x);
+        if Real::is_nan(d) && !Real::is_nan(x) {
+            T::from_f64(f64::INFINITY)
+        } else {
+            d
+        }
     }
 }
 

@@ -4,7 +4,6 @@
 //! guaranteed bounds, computed from binary exponents (ADR-0009, NUM-014, NUM-015).
 
 use crate::types::Tolerance;
-use core::cmp::Ordering;
 use ferro_fidelity_real::Real;
 
 /// The class of a function value for the sign test (ADR-0009): NaN first, then zero (either
@@ -47,21 +46,26 @@ pub(crate) fn midpoint<T: Real>(lo: T, hi: T) -> T {
 const FRACTION_BITS: u32 = 52;
 /// Mask of the fraction field.
 const FRACTION_MASK: u64 = (1 << FRACTION_BITS) - 1;
+/// The implicit leading bit of a normal binary64 significand.
+const IMPLICIT_BIT: u64 = 1 << FRACTION_BITS;
 /// Exponent bias of binary64.
 const EXPONENT_BIAS: i32 = 1023;
 /// Unbiased exponent of the smallest positive normal binary64 number, `2⁻¹⁰²²`: no δ is smaller.
 const MIN_NORMAL_EXP: i32 = -1022;
 /// Unbiased exponent of the largest finite binary64 number: no half width is larger.
 const MAX_FINITE_EXP: i32 = 1023;
-/// Exponent of the smallest subnormal binary64 number, `2⁻¹⁰⁷⁴`.
-const MIN_SUBNORMAL_EXP: i32 = -1074;
-/// A δ whose leading word is at most this many units in the last place above a power of two
-/// `2ᵉ` is treated as possibly below `2ᵉ` (see [`halvings`]).
-const NEAR_POWER_OF_TWO_ULPS: u64 = 4;
+/// Exponent of the unit of a subnormal significand, `2⁻¹⁰⁷⁴`.
+const SUBNORMAL_UNIT_EXP: i32 = -1074;
+/// Relative slack, in units of `2⁻⁵²`, for the rounding of the computed half width and `δ_min` and
+/// of their leading words (each below `2⁻⁵¹` relative; see [`halvings`]).
+const SLACK_ULPS: u64 = 4;
+/// Bit length below which a product of two significands with the slack factor always lies:
+/// `(2⁵³ − 1)(2⁵² + 4) < 2¹⁰⁶`.
+const PRODUCT_BITS: u32 = 106;
 
-/// `(e, f)` with `2ᵉ ≤ |x| < 2ᵉ⁺¹` and `f` the fraction field, for a finite non-zero binary64 `x`
-/// (subnormals included); `None` for zero and non-finite values.
-fn exponent_and_fraction(x: f64) -> Option<(i32, u64)> {
+/// `(m, e)` with `|x| = m · 2ᵉ` exactly, for a finite non-zero binary64 `x` (subnormals
+/// included); `None` for zero and non-finite values.
+fn significand_and_exponent(x: f64) -> Option<(u64, i32)> {
     if !x.is_finite() || x == 0.0 {
         return None;
     }
@@ -69,27 +73,51 @@ fn exponent_and_fraction(x: f64) -> Option<(i32, u64)> {
     let fraction = bits & FRACTION_MASK;
     let biased = i32::try_from((bits >> FRACTION_BITS) & 0x7ff).ok()?;
     if biased == 0 {
-        // Subnormal: |x| = fraction · 2⁻¹⁰⁷⁴, fraction ≠ 0.
-        let top = i32::try_from(u64::BITS - 1 - fraction.leading_zeros()).ok()?;
-        Some((MIN_SUBNORMAL_EXP + top, fraction))
+        Some((fraction, SUBNORMAL_UNIT_EXP))
     } else {
-        Some((biased - EXPONENT_BIAS, fraction))
+        let shift = i32::try_from(FRACTION_BITS).ok()?;
+        Some((fraction | IMPLICIT_BIT, biased - EXPONENT_BIAS - shift))
     }
 }
 
-/// N̂, the over-estimate of `N = ⌈log₂((b − a)/(2δ_min))⌉` from binary exponents, with
+/// Bit length of a non-zero `u128` as an exponent offset.
+fn bit_length(x: u128) -> i32 {
+    i32::try_from(u128::BITS - x.leading_zeros()).unwrap_or(0)
+}
+
+/// `l · 2^el ≤ r · 2^er` for `0 < l, r < 2¹⁰⁶`, exactly (no shift overflows: a shift that would
+/// carry a value past `2¹⁰⁶` decides the comparison by itself).
+fn scaled_le(l: u128, el: i32, r: u128, er: i32) -> bool {
+    let limit = i32::try_from(PRODUCT_BITS).unwrap_or(0);
+    let d = er - el;
+    if d >= 0 {
+        if bit_length(r) + d > limit {
+            return true;
+        }
+        l <= r << d.unsigned_abs()
+    } else {
+        if bit_length(l) - d > limit {
+            return false;
+        }
+        l << d.unsigned_abs() <= r
+    }
+}
+
+/// N̂, a conservative estimate of `N = ⌈log₂((b − a)/(2δ_min))⌉` (at least 0) from the binary
+/// significands and exponents of the computed values, with
 /// `δ_min = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·min over [lo, hi] of |x|` (ADR-0009, NUM-014,
-/// NUM-015: no platform logarithm). `0 ≤ N̂ ≤ 2046` for every finite bracket.
+/// NUM-015: integer arithmetic only, no platform logarithm). `N ≤ N̂ ≤ N + 1` and `N̂ ≤ 2046` for
+/// every finite bracket.
 ///
-/// With `h = hi/2 − lo/2`, `N = ⌈log₂(h/δ_min)⌉`. If `2^e_h ≤ h < 2^(e_h + 1)` and
-/// `2^e_δ ≤ δ_min`, then `h/δ_min < 2^(e_h − e_δ + 1)`, so `N̂ = e_h − e_δ + 1 ≥ N` (and 0 when
-/// `h ≤ δ_min`, where `N ≤ 0`). The exponents are read from the leading binary64 word of each value.
-/// For `h`, rounding to nearest never takes a value at or above a power of two below it, so the
-/// computed exponent is never too small. For `δ_min`, which is formed with a product and a sum,
-/// rounding can carry a value just below `2^e` up to or slightly above `2^e`; so a leading word
-/// within [`NEAR_POWER_OF_TWO_ULPS`] ulps above a power of two counts as the power below (and
-/// `e_δ ≥ −1022` always, since `δ_min ≥ 2⁻¹⁰²²`). Hence `N ≤ N̂ ≤ N + 1`, and `N + 2` in that narrow
-/// band just above a power of two.
+/// With `h = hi/2 − lo/2`, `N = ⌈log₂(h/δ_min)⌉`. The computed `h` and `δ_min`, and the leading
+/// binary64 words `h_w`, `δ_w` read here, are within `2⁻⁵¹` relative of the exact values (one
+/// rounding for `h`, two for `δ_min` in f64, and for double-double the leading word is the
+/// double-word value rounded to nearest; a subnormal `h_w` is within `1.5·2⁻¹⁰⁷⁴` of `h`, which is
+/// below `2⁻⁵¹` relative whenever `h > 2⁻¹⁰²²`, and otherwise `h ≤ δ_min` and `N = 0`). So `h ≤ h_w (1 + 4·2⁻⁵²)` and `δ_min ≥ δ_w (1 − 4·2⁻⁵²)`, and N̂, the smallest
+/// `n ≥ 0` with `h_w (2⁵² + 4) ≤ δ_w (2⁵² − 4) 2ⁿ` (compared exactly on the integer significands),
+/// satisfies `h ≤ δ_min 2^N̂`, so `N̂ ≥ N`. The slack factor is below 2, so `N̂ ≤ N + 1`. Since
+/// `N ≤ log₂(2¹⁰²⁴/2⁻¹⁰²²) = 2046` for every finite bracket, N̂ is capped at 2046 without falling
+/// below N. A zero width gives 0, and so does an infinite `δ_min` (an overflowing `rel·|x|`).
 pub(crate) fn halvings<T: Real>(lo: T, hi: T, tol: &Tolerance<T>) -> u32 {
     let h = half_width(lo, hi);
     let nearest = if lo <= T::ZERO && hi >= T::ZERO {
@@ -98,29 +126,30 @@ pub(crate) fn halvings<T: Real>(lo: T, hi: T, tol: &Tolerance<T>) -> u32 {
         Real::min(Real::abs(lo), Real::abs(hi))
     };
     let delta = tol.delta(nearest);
-    if h.partial_cmp(&delta) != Some(Ordering::Greater) {
-        return 0;
-    }
-    let (Some((e_h, _)), Some((e_d, frac_d))) = (
-        exponent_and_fraction(h.to_parts().0),
-        exponent_and_fraction(delta.to_parts().0),
+    let (Some((mh, eh)), Some((md, ed))) = (
+        significand_and_exponent(h.to_parts().0),
+        significand_and_exponent(delta.to_parts().0),
     ) else {
-        // h > δ ≥ 2⁻¹⁰²² with h finite: both exponents exist. Unreachable; the largest N̂.
-        return halvings_upper_bound();
+        // h = 0, or δ_min infinite (h finite): N ≤ 0. (δ_min is never zero or NaN: it is at least
+        // the floor 2⁻¹⁰²² with finite parts in force.)
+        return 0;
     };
-    let e_d = if frac_d <= NEAR_POWER_OF_TWO_ULPS {
-        e_d - 1
-    } else {
-        e_d
-    };
-    let e_d = e_d.max(MIN_NORMAL_EXP);
-    let n = (e_h.min(MAX_FINITE_EXP) - e_d + 1).max(0);
-    n.unsigned_abs()
+    let unit = u128::from(IMPLICIT_BIT);
+    let slack = u128::from(SLACK_ULPS);
+    let l = u128::from(mh) * (unit + slack);
+    let r = u128::from(md) * (unit - slack);
+    // Start from a lower bound of the answer: the condition fails for every smaller n.
+    let mut n = ((bit_length(l) + eh) - (bit_length(r) + ed) - 1).max(0);
+    let cap = i32::try_from(halvings_upper_bound()).unwrap_or(i32::MAX);
+    while n < cap && !scaled_le(l, eh, r, ed + n) {
+        n += 1;
+    }
+    n.min(cap).unsigned_abs()
 }
 
-/// The largest N̂ of any finite bracket, `1023 + 1022 + 1 = 2046`.
+/// The largest N of any finite bracket, `⌈log₂(2¹⁰²⁴/2⁻¹⁰²²)⌉ = 2046`.
 pub(crate) const fn halvings_upper_bound() -> u32 {
-    (MAX_FINITE_EXP - MIN_NORMAL_EXP + 1).unsigned_abs()
+    (MAX_FINITE_EXP + 1 - MIN_NORMAL_EXP).unsigned_abs()
 }
 
 #[cfg(test)]
@@ -128,20 +157,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exponents_of_normals_and_subnormals() {
-        assert_eq!(exponent_and_fraction(1.0), Some((0, 0)));
-        assert_eq!(exponent_and_fraction(-3.0).map(|p| p.0), Some(1));
+    fn significands_of_normals_and_subnormals() {
+        let shift = i32::try_from(FRACTION_BITS).unwrap();
+        assert_eq!(significand_and_exponent(1.0), Some((IMPLICIT_BIT, -shift)));
         assert_eq!(
-            exponent_and_fraction(f64::MIN_POSITIVE),
-            Some((MIN_NORMAL_EXP, 0))
+            significand_and_exponent(-3.0),
+            Some((3 * IMPLICIT_BIT / 2, 1 - shift))
         );
         assert_eq!(
-            exponent_and_fraction(f64::from_bits(1)).map(|p| p.0),
-            Some(MIN_SUBNORMAL_EXP)
+            significand_and_exponent(f64::from_bits(1)),
+            Some((1, SUBNORMAL_UNIT_EXP))
         );
-        assert_eq!(exponent_and_fraction(0.0), None);
-        assert_eq!(exponent_and_fraction(f64::INFINITY), None);
-        assert_eq!(exponent_and_fraction(f64::NAN), None);
+        assert_eq!(significand_and_exponent(0.0), None);
+        assert_eq!(significand_and_exponent(f64::INFINITY), None);
+        assert_eq!(significand_and_exponent(f64::NAN), None);
+    }
+
+    #[test]
+    fn scaled_comparison() {
+        assert!(scaled_le(1, 0, 1, 0));
+        assert!(scaled_le(3, 0, 1, 2));
+        assert!(!scaled_le(5, 0, 1, 2));
+        assert!(scaled_le(1, 0, 1, 500));
+        assert!(!scaled_le(1, 500, 1, 0));
     }
 
     #[test]

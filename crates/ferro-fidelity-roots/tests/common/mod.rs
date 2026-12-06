@@ -165,11 +165,30 @@ pub fn parse_dec(s: &str, cc: &mut Consts) -> BigFloat {
     b
 }
 
+/// Scale of the exact lift of a subnormal binary64 into the normal range (`x·2^54` is normal and
+/// exact for every subnormal `x`).
+const SUBNORMAL_LIFT: i32 = 54;
+
+/// The exact value of a finite binary64 at precision `p`. `BigFloat::from_f64` does not convert
+/// subnormals exactly, so a subnormal is lifted by `2^54` (exact), converted, and scaled back by an
+/// exponent shift (exact), as in ferro-fidelity-real's oracle (`tests/dep012_ulp_bounds.rs`).
+/// Self-checked in `oracle_converts_subnormals_exactly`.
+pub fn big_f64(x: f64, p: usize) -> BigFloat {
+    if x != 0.0 && x.abs() < f64::MIN_POSITIVE {
+        let mut b = BigFloat::from_f64(x * 2.0_f64.powi(SUBNORMAL_LIFT), p);
+        let e = b.exponent().unwrap();
+        b.set_exponent(e - SUBNORMAL_LIFT);
+        b
+    } else {
+        BigFloat::from_f64(x, p)
+    }
+}
+
 /// The exact value of `hi + lo` of a finite backend value, at precision `p`.
 pub fn big_p<R: Real>(x: R, p: usize) -> BigFloat {
     let (h, l) = x.to_parts();
     assert!(h.is_finite() && l.is_finite(), "non-finite {x:?}");
-    BigFloat::from_f64(h, p).add(&BigFloat::from_f64(l, p), p, RM)
+    big_f64(h, p).add(&big_f64(l, p), p, RM)
 }
 
 pub fn big<R: Real>(x: R) -> BigFloat {
@@ -272,7 +291,7 @@ impl RootRef {
         match self {
             Self::ClosedForm(id) => closed_form_root(id, cc),
             Self::Golden(case) => golden_root(case, cc),
-            Self::Exact(x) => BigFloat::from_f64(x, P),
+            Self::Exact(x) => big_f64(x, P),
             Self::Third => BigFloat::from_f64(1.0, P).div(&BigFloat::from_f64(3.0, P), P, RM),
             Self::OnePlus2Pow80 => big(resolution_root::<ferro_fidelity_roots::DoubleDouble>()),
         }
