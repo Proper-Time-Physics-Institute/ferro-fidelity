@@ -639,7 +639,7 @@ notes: >-
   or, where f underflows, an exact zero of the computed f away from the
   mathematical root (ROOTS-*-APS-P13-ERR); the reported residual and
   termination reason say which. Brent's method is from the 1971 paper;
-  its book chapter (Brent 1973, ch. 4) was not opened.  The generator of the golden table of x* for problems 1, 2, 6, 8, 9, 10
+  its book chapter (Brent 1973, ch. 4) was not opened. The generator of the golden table of x* for problems 1, 2, 6, 8, 9, 10
   and 14 (table aps_roots, ROADMAP sub-step 5.1) is
   tools/vectors_gen/roots.py; it reproduces the registered closed-form
   roots to full precision (tools/tests/test_vectors_gen.py).

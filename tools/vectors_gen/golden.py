@@ -80,7 +80,7 @@ PIN_RE = re.compile(
 ROOTS_TABLE = "aps_roots"
 # Half-width of the interval across which every root's sign change is verified, as a power of two
 # relative to the printed root d: 2^-146 |d| exceeds the rounding error of 45 significant digits
-# (at most 5e-45 |d| < 2^-147.4 |d|), so the interval contains the unrounded root, and it is 2^-42
+# (at most 5e-45 |d| < 2^-147.2 |d|), so the interval contains the unrounded root, and it is 2^-42
 # of the double-double resolution EPSILON |d| = 2^-104 |d| (ADR-0009).
 ROOTS_EPS_LOG2 = -146
 TABLES = (*sorted(SPECS), ROOTS_TABLE)
