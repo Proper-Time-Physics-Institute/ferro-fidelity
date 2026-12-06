@@ -61,6 +61,14 @@ unary! {
     acosh => acosh;
     /// Inverse hyperbolic tangent (within 2 ulp on (−1, 1), vector `REAL-F64-ATANH-ULP`).
     atanh => atanh;
+    /// Cube root (within 1 ulp on all finite x, vector `REAL-F64-CBRT-ULP`).
+    cbrt => cbrt;
+    /// `2^x` (within 1 ulp on [−1022, 1023.9], vector `REAL-F64-EXP2-ULP`).
+    exp2 => exp2;
+    /// Base-2 logarithm (within 2 ulp on normal positive x, vector `REAL-F64-LOG2-ULP`).
+    log2 => log2;
+    /// Base-10 logarithm (within 2 ulp on normal positive x, vector `REAL-F64-LOG10-ULP`).
+    log10 => log10;
     /// Largest integer ≤ x (exact).
     floor => floor;
     /// Nearest integer, ties away from zero (exact).

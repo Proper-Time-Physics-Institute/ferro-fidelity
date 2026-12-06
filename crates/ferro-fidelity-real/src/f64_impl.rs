@@ -196,6 +196,22 @@ impl Real for f64 {
     fn atanh(self) -> Self {
         m::atanh(self)
     }
+    #[inline]
+    fn cbrt(self) -> Self {
+        m::cbrt(self)
+    }
+    #[inline]
+    fn exp2(self) -> Self {
+        m::exp2(self)
+    }
+    #[inline]
+    fn log2(self) -> Self {
+        m::log2(self)
+    }
+    #[inline]
+    fn log10(self) -> Self {
+        m::log10(self)
+    }
 }
 
 #[cfg(test)]

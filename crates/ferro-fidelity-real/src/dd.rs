@@ -443,6 +443,18 @@ impl Real for DoubleDouble {
     fn atanh(self) -> Self {
         dd_math::atanh(self)
     }
+    fn cbrt(self) -> Self {
+        dd_math::cbrt(self)
+    }
+    fn exp2(self) -> Self {
+        dd_math::exp2(self)
+    }
+    fn log2(self) -> Self {
+        dd_math::log2(self)
+    }
+    fn log10(self) -> Self {
+        dd_math::log10(self)
+    }
 }
 
 #[cfg(test)]

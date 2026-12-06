@@ -19,6 +19,9 @@
 //! * `atan(x) = atan2(x, 1)`; `tan = sin/cos` from one reduction (ADR-0008 table (a), row 2).
 //! * `sinh`, `tanh` from `expm1(|x|)`, `cosh` from `exp(|x|)`, all terms positive (row 3);
 //!   `asinh`, `acosh`, `atanh` as `ln_1p` of arguments formed without cancellation (row 4).
+//! * `cbrt`: one Newton step from the binary64 seed (row 5). `exp2 = 2ⁿ exp(f ln 2)` with an
+//!   exact split `x = n + f`; `log2 = k + ln(m)/ln 2` from the reduction of `ln`;
+//!   `log10 = ln · (1/ln 10)` (row 6).
 //!
 //! Error bounds are engineering bounds from operation counts, pre-registered (before the first
 //! measurement) in `tests/vectors/real-backends.toml` (and, for the functions added by ADR-0008,
@@ -152,17 +155,24 @@ fn two_atanh_small(z: Dd) -> Dd {
     (acc * z).scale(2.0)
 }
 
-/// `ln(x)`.
-pub(crate) fn ln(x: Dd) -> Dd {
+/// The result of `ln` (and of `log2`, `log10`) where it is a special value: NaN for NaN and
+/// `x < 0`, `−∞` for `±0`, `+∞` for `+∞`; `None` for finite positive `x`.
+fn ln_special(x: Dd) -> Option<Dd> {
     if x.is_nan() || x.hi() < 0.0 {
-        return Dd::from_f64(f64::NAN);
+        return Some(Dd::from_f64(f64::NAN));
     }
     if x.hi() == 0.0 {
-        return Dd::from_f64(f64::NEG_INFINITY);
+        return Some(Dd::from_f64(f64::NEG_INFINITY));
     }
     if x.hi() == f64::INFINITY {
-        return x;
+        return Some(x);
     }
+    None
+}
+
+/// `(k, ln m)` with `x = 2ᵏ m`, `m ∈ [√½, √2)`, for finite positive `x`: the exact reduction of
+/// `ln` and its series part.
+fn ln_reduce(x: Dd) -> (i32, Dd) {
     // x = 2^k · mant with mant in [sqrt(1/2), sqrt(2)).
     let mut k = 0_i32;
     let mut mant = x;
@@ -175,7 +185,15 @@ pub(crate) fn ln(x: Dd) -> Dd {
         k -= 1;
     }
     let z = (mant - Dd::ONE) / (mant + Dd::ONE);
-    let series = two_atanh_small(z);
+    (k, two_atanh_small(z))
+}
+
+/// `ln(x)`.
+pub(crate) fn ln(x: Dd) -> Dd {
+    if let Some(special) = ln_special(x) {
+        return special;
+    }
+    let (k, series) = ln_reduce(x);
     if k == 0 {
         series
     } else {
@@ -431,6 +449,79 @@ pub(crate) fn atanh(x: Dd) -> Dd {
         return with_sign_of(x, Dd::from_f64(f64::INFINITY));
     }
     with_sign_of(x, ln_1p(a.ldexp(1) / (Dd::ONE - a)).ldexp(-1))
+}
+
+/// 3, the divisor of the cube-root Newton step.
+const THREE: Dd = Dd::from_normalized(3.0, 0.0);
+
+/// `cbrt(x)`: one Newton step `y + (x/y² − y)/3` in double-word arithmetic from the binary64
+/// seed `y = cbrt(hi)` of the portable `libm` path (ADR-0008 table (a), row 5). `y²` is formed
+/// exactly (`two_prod`); the seed's relative error `e` leaves about `e²` (quadratic convergence);
+/// `x/y² − y` cancels, but its error is absolute on the scale of `y` and is divided by 3 before it
+/// is added (budget of `REAL-DD-CBRT-REL-ERR`). Odd by construction: the step runs on `|x|`.
+pub(crate) fn cbrt(x: Dd) -> Dd {
+    if x.is_nan() || x.hi() == 0.0 || !x.is_finite() {
+        // NaN in, NaN out; ±0 and ±∞ are their own cube roots.
+        return x;
+    }
+    let a = x.abs();
+    let y = m::cbrt(a.hi());
+    let (p, e) = crate::eft::two_prod(y, y);
+    let y2 = Dd::from_normalized(p, e);
+    let yd = Dd::from_f64(y);
+    with_sign_of(x, yd + (a / y2 - yd) / THREE)
+}
+
+/// At and above this argument `2^x` overflows; below [`EXP2_UNDERFLOW`] it is `+0` (half the
+/// smallest subnormal rounds to 0).
+const EXP2_OVERFLOW: f64 = 1024.0;
+const EXP2_UNDERFLOW: f64 = -1075.0;
+
+/// `exp2(x) = 2ⁿ exp(f ln 2)` with `x = n + f` split exactly (`n` the nearest integer, `|f| ≤ ½`),
+/// so the scaling by `2ⁿ` is exact and the product `f · ln 2` (double-word `ln 2`) enters `exp`
+/// with weight `|f ln 2| ≤ 0.35` (ADR-0008 table (a), row 6; budget of `REAL-DD-EXP2-REL-ERR`).
+pub(crate) fn exp2(x: Dd) -> Dd {
+    if x.is_nan() {
+        return x;
+    }
+    if x.hi() >= EXP2_OVERFLOW {
+        return Dd::from_f64(f64::INFINITY);
+    }
+    if x.hi() < EXP2_UNDERFLOW {
+        return Dd::ZERO;
+    }
+    let n = x.round();
+    let f = x - n;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "n is an integer in [-1075, 1024] after the range checks above"
+    )]
+    let ni = n.hi() as i32;
+    exp(f * Dd::LN_2).ldexp(ni)
+}
+
+/// `log2(x) = k + ln(m)/ln 2` from the exact reduction `x = 2ᵏ m` of [`ln`] (ADR-0008 table (a),
+/// row 6): the integer part is exact, the series part `|ln(m)/ln 2| ≤ ½` is divided by the
+/// double-word `ln 2` (budget of `REAL-DD-LOG2-REL-ERR`).
+pub(crate) fn log2(x: Dd) -> Dd {
+    if let Some(special) = ln_special(x) {
+        return special;
+    }
+    let (k, series) = ln_reduce(x);
+    let q = series / Dd::LN_2;
+    if k == 0 { q } else { Dd::from_i32(k) + q }
+}
+
+/// `1/ln 10 = log₁₀ e` as a normalised double-word pair: the leading word is `LOG10_E` (correctly
+/// rounded), the trailing word the rounded remainder (mpmath 1.2.1 at 400 bits); the pair is
+/// within `2⁻¹¹⁰` relative of `1/ln 10`.
+const INV_LN_10: Dd = Dd::from_normalized(core::f64::consts::LOG10_E, 1.098_319_650_216_765e-17);
+
+/// `log10(x) = ln(x) · (1/ln 10)` with a double-word constant (ADR-0008 table (a), row 6; budget
+/// of `REAL-DD-LOG10-REL-ERR`).
+pub(crate) fn log10(x: Dd) -> Dd {
+    let l = ln(x);
+    if l.is_finite() { l * INV_LN_10 } else { l }
 }
 
 /// `√((1 − x)(1 + x))`, accurate near `|x| = 1`.

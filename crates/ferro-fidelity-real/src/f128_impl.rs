@@ -144,4 +144,16 @@ impl Real for f128 {
     fn atanh(self) -> Self {
         f128::atanh(self)
     }
+    fn cbrt(self) -> Self {
+        f128::cbrt(self)
+    }
+    fn exp2(self) -> Self {
+        f128::exp2(self)
+    }
+    fn log2(self) -> Self {
+        f128::log2(self)
+    }
+    fn log10(self) -> Self {
+        f128::log10(self)
+    }
 }

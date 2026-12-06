@@ -273,4 +273,42 @@ pub trait Real:
     /// within 256 u² on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (`REAL-DD-ATANH-REL-ERR`).
     #[must_use]
     fn atanh(self) -> Self;
+
+    /// Cube root (real, odd: `cbrt(−x) = −cbrt(x)`).
+    ///
+    /// Special values: `cbrt(±0) = ±0`, `cbrt(±∞) = ±∞`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 1 ulp on all finite `x` (`REAL-F64-CBRT-ULP`); double-double relative
+    /// error within 64 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰` (`REAL-DD-CBRT-REL-ERR`).
+    #[must_use]
+    fn cbrt(self) -> Self;
+    /// `2^self`.
+    ///
+    /// Special values: `exp2(±0) = 1`, `exp2(+∞) = +∞`, `exp2(−∞) = +0`, NaN for NaN; overflows
+    /// to `+∞` and underflows to `+0`.
+    ///
+    /// Bounds: f64 within 1 ulp on `[−1022, 1023.9]` (`REAL-F64-EXP2-ULP`); double-double
+    /// relative error within 256 u² on `−900 ≤ x ≤ 1023` (`REAL-DD-EXP2-REL-ERR`; below −900 the
+    /// result's trailing word approaches the subnormal range and holds fewer bits).
+    #[must_use]
+    fn exp2(self) -> Self;
+    /// Base-2 logarithm.
+    ///
+    /// Special values: `log2(±0) = −∞`, `log2(+∞) = +∞`, `log2(1) = +0`, exact integers at
+    /// powers of two; NaN for `x < 0` (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on normal positive `x` (`REAL-F64-LOG2-ULP`); double-double
+    /// relative error within 256 u² for `x = m·2ᵏ`, `k ∈ [−900, 1000]`, including `x = 1 + d`
+    /// with `|d| ∈ [2⁻⁶⁰, 0.1]` (`REAL-DD-LOG2-REL-ERR`).
+    #[must_use]
+    fn log2(self) -> Self;
+    /// Base-10 logarithm.
+    ///
+    /// Special values: `log10(±0) = −∞`, `log10(+∞) = +∞`, `log10(1) = +0`; NaN for `x < 0`
+    /// (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on normal positive `x` (`REAL-F64-LOG10-ULP`); double-double
+    /// relative error within 256 u² on the domain of `log2` (`REAL-DD-LOG10-REL-ERR`).
+    #[must_use]
+    fn log10(self) -> Self;
 }

@@ -1097,3 +1097,193 @@ fn hyperbolic_special_values() {
     assert_eq!((-huge).sinh().hi(), f64::NEG_INFINITY);
     assert_eq!(huge.cosh().hi(), f64::INFINITY);
 }
+
+/// `2^x` in the oracle, at precision `p`.
+fn big_exp2(x: &BigFloat, p: usize, cc: &mut Consts) -> BigFloat {
+    big(2.0).pow(x, p, RM, cc)
+}
+
+/// The f64 cube root, `exp2`, `log2` and `log10`, from the pinned `libm` crate, are within their
+/// pre-registered ulp bounds: `cbrt` on all finite arguments, `exp2` on [−1022, 1023.9] (uniform,
+/// and log-uniform near 0), `log2` and `log10` on every normal positive number, around 1 and near 1.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_cbrt_exp2_log2_log10_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let cbrt = |x: f64| ulp_err(Real::cbrt(x), &big(x).cbrt(P, RM));
+    check(
+        "REAL-F64-CBRT-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        cbrt,
+    );
+    check("REAL-F64-CBRT-ULP", ELEMENTARY_CASES, -8.0..=8.0, cbrt);
+    let exp2 = |x: f64| {
+        let exact = big_exp2(&big(x), prec_for(x), &mut cc.borrow_mut());
+        ulp_err(Real::exp2(x), &exact)
+    };
+    let exp2_domain = -1022.0..=1023.9; // lint: allow-literal(domain of REAL-F64-EXP2-ULP, see vector)
+    check("REAL-F64-EXP2-ULP", ELEMENTARY_CASES, exp2_domain, exp2);
+    check(
+        "REAL-F64-EXP2-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=8), // lint: allow-literal(|x| < 2^9 stays inside the domain)
+        exp2,
+    );
+    let log2 = |x: f64| {
+        let exact = big(x).log2(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::log2(x), &exact)
+    };
+    let log10 = |x: f64| {
+        let exact = big(x).log10(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::log10(x), &exact)
+    };
+    let near_one = f64s(-60..=-4).prop_map(|d| 1.0 + d); // lint: allow-literal(offsets below 2^-3, as for ln)
+    for (id, f) in [
+        ("REAL-F64-LOG2-ULP", &log2 as &dyn Fn(f64) -> f64),
+        ("REAL-F64-LOG10-ULP", &log10),
+    ] {
+        check(id, ELEMENTARY_CASES, pos(all_exponents()), f);
+        check(id, ELEMENTARY_CASES, 0.5..=2.0, f);
+        check(id, ELEMENTARY_CASES, near_one.clone(), f);
+    }
+}
+
+/// The double-double cube root is within its relative bound on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰`, and `exp2`
+/// on `−900 ≤ x ≤ 1023` (uniform, and log-uniform near 0).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_cbrt_exp2_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let cbrt = |x: DoubleDouble| rel_u2(&big_dd(x.cbrt()), &big_dd(x).cbrt(P, RM));
+    check(
+        "REAL-DD-CBRT-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 1000), // lint: allow-literal(2^-900 <= |x| <= 2^1000, the domain of REAL-DD-CBRT-REL-ERR)
+        cbrt,
+    );
+    check(
+        "REAL-DD-CBRT-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-8.0, 8.0),
+        cbrt,
+    );
+    let exp2 = |x: DoubleDouble| {
+        let exact = big_exp2(&big_dd(x), P, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.exp2()), &exact)
+    };
+    check(
+        "REAL-DD-EXP2-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-900.0, 1023.0), // lint: allow-literal(domain of REAL-DD-EXP2-REL-ERR, see vector)
+        exp2,
+    );
+    check(
+        "REAL-DD-EXP2-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-60, 9), // lint: allow-literal(|x| < 2^9 stays inside the domain)
+        exp2,
+    );
+}
+
+/// The double-double `log2` and `log10` are within their relative bounds on `x = m·2ᵏ`,
+/// `k ∈ [−900, 1000]`, and on `x = 1 + d`, `|d| ∈ [2⁻⁶⁰, 0.1]` (log-uniform and uniform `d`).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_log2_log10_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let log2 = |x: DoubleDouble| {
+        let exact = big_dd(x).log2(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.log2()), &exact)
+    };
+    let log10 = |x: DoubleDouble| {
+        let exact = big_dd(x).log10(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.log10()), &exact)
+    };
+    let d_max = 0.1; // lint: allow-literal(|d| <= 0.1, the domain of REAL-DD-LOG2-REL-ERR and REAL-DD-LOG10-REL-ERR)
+    let d_min = 2.0_f64.powi(-60); // lint: allow-literal(|d| >= 2^-60, the same domain)
+    let scaled = dd(-900..=1000).prop_map(DoubleDouble::abs); // lint: allow-literal(k in [-900, 1000], the same domain)
+    let offsets_log = dd_log(-60, -4).prop_map(|d| DoubleDouble::ONE + d); // lint: allow-literal(2^-60 <= |d| < 2^-4 <= 0.1)
+    let offsets_uniform = dd_uniform(-d_max, d_max)
+        .prop_filter("|d| >= 2^-60", move |d| d.abs().hi() >= d_min)
+        .prop_map(|d| DoubleDouble::ONE + d);
+    for (id, f) in [
+        (
+            "REAL-DD-LOG2-REL-ERR",
+            &log2 as &dyn Fn(DoubleDouble) -> f64,
+        ),
+        ("REAL-DD-LOG10-REL-ERR", &log10),
+    ] {
+        check(id, ELEMENTARY_CASES, scaled.clone(), f);
+        check(id, ELEMENTARY_CASES, offsets_log.clone(), f);
+        check(id, ELEMENTARY_CASES, offsets_uniform.clone(), f);
+    }
+}
+
+/// Special values of `cbrt`, `exp2`, `log2` and `log10`, checked exactly (NUM-005 acceptance:
+/// `cbrt(−x) = −cbrt x`): signed zeros and infinities, `exp2(0) = 1`, `log2` exact at powers of
+/// two, `log2(1) = log10(1) = 0`, domain errors return NaN; and `log10(10)` within the
+/// pre-registered bound of 1, which checks the double-word constant `1/ln 10`.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn cbrt_exp2_log_special_values() {
+    let one = DoubleDouble::ONE;
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    for z in [DoubleDouble::ZERO, -DoubleDouble::ZERO] {
+        assert_eq!(z.cbrt().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(z.exp2(), one);
+        assert_eq!(z.log2().hi(), f64::NEG_INFINITY);
+        assert_eq!(z.log10().hi(), f64::NEG_INFINITY);
+    }
+    for z in [0.0_f64, -0.0] {
+        assert_eq!(Real::cbrt(z).to_bits(), z.to_bits());
+        assert_eq!(Real::exp2(z), 1.0);
+    }
+    // Odd cube root, bit for bit, on a few double-words.
+    let mut x = DoubleDouble::from_parts(core::f64::consts::PI, f64::EPSILON);
+    for _ in 0..8 {
+        assert_eq!((-x).cbrt(), -x.cbrt());
+        assert_eq!(Real::cbrt(-x.hi()), -Real::cbrt(x.hi()));
+        x = x * x + one;
+    }
+    assert_eq!(inf.cbrt(), inf);
+    assert_eq!((-inf).cbrt(), -inf);
+    assert_eq!(inf.exp2(), inf);
+    assert_eq!((-inf).exp2(), DoubleDouble::ZERO);
+    assert_eq!(DoubleDouble::from_f64(f64::from(1_u16 << 11)).exp2(), inf);
+    assert_eq!(inf.log2(), inf);
+    assert_eq!(inf.log10(), inf);
+    for k in -8..=8 {
+        let p = DoubleDouble::TWO.powi(k);
+        assert_eq!(p.log2(), DoubleDouble::from_i32(k));
+        assert_eq!(DoubleDouble::from_i32(k).exp2(), p);
+        assert_eq!(Real::log2(p.hi()), f64::from(k));
+    }
+    assert_eq!(one.log2().hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(one.log10().hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(Real::log10(1.0_f64).to_bits(), 0.0_f64.to_bits());
+    for f in [
+        DoubleDouble::cbrt,
+        DoubleDouble::exp2,
+        DoubleDouble::log2,
+        DoubleDouble::log10,
+    ] {
+        assert!(f(nan).is_nan());
+    }
+    assert!((-one).log2().is_nan() && (-one).log10().is_nan());
+    assert!(Real::log2(-1.0_f64).is_nan() && Real::log10(-1.0_f64).is_nan());
+    let ten = DoubleDouble::from_f64(10.0);
+    let err = big_dd(ten.log10()).sub(&big(1.0), P, RM).abs();
+    let bound = common::Bound::load("REAL-DD-LOG10-REL-ERR");
+    let e = to_f64(&err) / U2;
+    assert!(e <= bound.allowed(), "log10(10) - 1 = {e} u^2");
+}
