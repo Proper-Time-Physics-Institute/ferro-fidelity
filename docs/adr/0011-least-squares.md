@@ -278,10 +278,28 @@ residuals are reported both whitened (r̃ = b̃ − Ãx̂, whose ‖r̃‖₂² 
 by the finiteness checks below and reported as `Overflow`. Cost m³/3 + m²n + O(m²) operations and m² storage, so it is for
 small m (hundreds); a caller with a banded or block-diagonal V should whiten itself. A Cholesky
 breakdown of V is `CovarianceNotPositiveDefinite`, with the column and pivot reported in
-`v_breakdown_column` and `v_breakdown_pivot`, and no solution. **Accuracy:** each whitened column carries the backward error of Cholesky and of a
-triangular solve (Higham 2002, Thms 10.3 and 8.5: (T + ΔT)x̂ = b with |ΔT| ≤ γ_m|T|), so the
-whitened problem is perturbed by about γ_m·κ(R_V) relative: harmless for a well-conditioned V,
-harmful when V is nearly singular. The result reports κ̂₁(R_V) (D1) so the caller can see it.
+`v_breakdown_column` and `v_breakdown_pivot`, and no solution. **Accuracy (derived here, first order).** Write R = R_V and Ã = R⁻ᵀA. (i) The computed factor
+satisfies R̂ᵀR̂ = V + ΔV with |ΔV| ≤ γ_(m+1)|R̂ᵀ||R̂| (Thm 10.3), so ‖ΔV‖₂ ≤ m·γ_(m+1)‖V‖₂ (as
+‖|R|‖₂ ≤ √m‖R‖₂). With R̂ = R + δR, E = R⁻ᵀΔV R⁻¹ = F + Fᵀ for the lower triangular F = R⁻ᵀδRᵀ, so
+F is the lower triangle of E with its diagonal halved and ‖F‖₂ ≤ ‖F‖_F ≤ ‖E‖_F/√2 ≤ √(m/2)·‖E‖₂ ≤
+√(m/2)·m·γ_(m+1)·κ₂(V). The whitening by R̂ is R⁻ᵀ followed by (I + F)⁻¹, which moves every whitened
+column c of [Ã, b̃] by at most ‖F‖₂‖c‖₂. (ii) Each forward substitution satisfies
+(R̂ᵀ + ΔR_j)c_j = a_j with |ΔR_j| ≤ γ_m|R̂ᵀ| (Thm 8.5), moving c_j by at most
+γ_m·cond₂(Rᵀ)‖c_j‖₂ with cond₂(Rᵀ) = ‖ |R⁻ᵀ||Rᵀ| ‖₂. Together, the whitening is a columnwise relative
+perturbation of the whitened problem of at most
+
+  **ε_W = √(m/2)·m·γ_(m+1)·κ₂(V) + γ_m·cond₂(R_Vᵀ)**,
+
+which adds to the QR's: the GLS rows use **ε_G = ε_T + ε_W** in place of ε_T in the `-BWD` unit
+(backward error measured on the exact whitened problem), in W_x and in U_r (the residual rows
+measure the whitened residual). The oracle computes κ₂(V) and cond₂(R_Vᵀ) exactly. On the f64 AR(1)
+rows with m = 64 (ε_T = 5.7·10⁻¹⁴): ρ = 0.5, κ₂(V) = 9.0, ε_W = 2.3·10⁻¹¹; ρ = 0.9, κ₂(V) = 319,
+ε_W = 8.3·10⁻¹⁰; **ρ = 0.999, κ₂(V) = 1.25·10⁵, cond₂(R_Vᵀ) = 351, ε_W = 3.3·10⁻⁷**, dominated by
+term (i), which is pessimistic by the factors √(m/2)·m. Comparing instead with the exact solution of
+the implementation's own computed whitened problem would allow ε_T alone, but would leave the
+whitening itself unchecked; this ADR keeps the comparison with the exact GLS solution and the
+derived ε_W, which is a true first-order statement. The result reports κ̂₁(R_V) (D1) so the caller
+can see an ill-conditioned V.
 **B3 rejected for now:** Paige's method is stable for ill-conditioned V but needs a generalized QR
 and more storage; no consumer use needs it yet.
 
@@ -301,7 +319,9 @@ or negative is replaced by the default and +∞ makes every design rank 0 (docum
 * `CovarianceNotPositiveDefinite`, `NonFiniteInput` (a NaN or ±∞ in A, b, a weight or V; checked
   before any work), `InvalidInput` (m or n zero, slice lengths that do not match m and n, a negative
   weight), `WorkspaceTooSmall`, and `Overflow` (below). For these five, x and the requested outputs
-  are filled with NaN, the rank is 0 and nothing else is computed.
+  are filled with NaN and the rank is reported as 0; the first four are detected before the
+  factorization (no further work is done), while `Overflow` is detected partway through, at one of
+  the checks below, and the work done up to that point is discarded.
 
 **Overflow (all three solvers).** For finite inputs in the stated domain no intermediate overflows;
 outside it, the solvers check finiteness at fixed points and report `Overflow` (a variant of each
@@ -505,14 +525,16 @@ pins them (ROADMAP 7.7).
 
 ### Error model: guaranteed, proved, engineering
 * **Guaranteed** (any input): no panic, no allocation; every result field means what it says; a
-  status other than `FullRank`, `Factored` or `Converged` for every condition listed above,
-  including an overflow during the computation (`Overflow`); no NaN or ∞ in a `FullRank`,
+  status other than `FullRank`, `Factored`, `Solved` or `Converged` for every condition listed
+  above: `IllConditioned` whenever the rank is n and κ̂₁ε_T ≥ 1/2, `RankDeficient`, the input and
+  workspace statuses, and an overflow during the computation (`Overflow`); no NaN or ∞ in a `FullRank`,
   `IllConditioned`, `Factored`, `Solved` or `Converged` output (a final scan); termination within the stated caps
   (factorization: n steps; estimator: 5 iterations; Jacobi: max_sweeps); determinism.
 * **Proved constants:** the Cholesky rows (Thms 10.3, 10.4, 10.7 with γ_(n+1) and γ_(3n+1)) and the
   first-order Jacobi relative bound (Cor. 3.4, with the empirical factor 8 named in the row).
 * **Engineering targets:** every row built on γ̃ with c = 1 (least-squares backward and forward
-  errors, residuals, covariance), the stiff-weight rows, the absolute Jacobi rows, the condition
+  errors, residuals, covariance, the GLS rows with ε_W), the `-SIGMA` rows (first order, built on
+  W_C and on a linearisation of √C_jj, so not a proved bound), the stiff-weight rows, the absolute Jacobi rows, the condition
   estimator's ratio, the sweep counts and the operation counts.
 * **Not guaranteed:** that the rank equals the rank of the exact matrix (Kahan's matrix; the rows
   register it), that κ̂₁ is within a fixed factor of κ₁, or anything about data whose entries are
@@ -568,8 +590,8 @@ model's SHA-256, its command and its value.
   500-digit arithmetic and given to 15 digits): **Norris** (lower difficulty; 2 parameters, 36
   observations), **Pontius** (lower; 3, 40), **NoInt1** (average; 1, 11, no intercept), **NoInt2**
   (average; 1, 3), **Filip** (higher; 11, 82; a degree-10 polynomial), **Longley** (higher; 7, 16;
-  Longley 1967), **Wampler1** to **Wampler5** (higher; 6, 21; a degree-5 polynomial, Wampler1 an
-  exact fit with zero residual). The generator downloads each `.dat` file, pins its SHA-256, and
+  Longley 1967), **Wampler1** to **Wampler5** (higher; 6, 21; a degree-5 polynomial; **Wampler1 and Wampler2
+  are exact fits**, with certified residual standard deviation 0). The generator downloads each `.dat` file, pins its SHA-256, and
   checks that its own 45-digit solution of the exact decimal data rounds to NIST's 15 certified
   digits. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
   5.2·10⁹, ε_T = 3.3·10⁻¹³, κ₂ε_T = 1.7·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
@@ -584,9 +606,10 @@ model's SHA-256, its command and its value.
   the 15th significant digit relative to the value, U_v the row's double-double unit (W_x‖D⁻¹x‖₂
   scaled back to the coefficient, or U_σ,j, below) and Δ_v the generator's computed difference
   between the double-word-data and exact-data references; for a certified value of 0 (the standard
-  deviations of Wampler1) the first term is 0.
+  deviations and residual standard deviation of Wampler1 and Wampler2) the first term is 0.
 * `GLS`: m = 64, n = 4, V the AR(1) covariance V_ij = ρ^|i−j|, ρ = 0.5, 0.9, 0.999 (its Cholesky
-  factor has a closed form, an exact check of the whitening), and a non-positive-definite V.
+  factor has a closed form, an exact check of the whitening), and a non-positive-definite V; the
+  accuracy units use ε_G = ε_T + ε_W (Weights and whitening), 3.3·10⁻⁷ for ρ = 0.999 in f64.
 * `CHOL`: Pascal matrices n = 4..16 (integer, SPD, with the integer binomial Cholesky factor),
   Hilbert matrices n = 4..12 (rounded to binary64 and to double-word, κ up to 10¹⁶), WELL-type SPD
   matrices with κ = 10..10²⁴, a matrix just inside Thm 10.7's success condition, indefinite integer
@@ -607,8 +630,10 @@ model's SHA-256, its command and its value.
 error of x̂ (Waldén, Karlson & Sun 1995; Higham 2002, §20.7) in units of ε_T, bound 1 (for m ≤ 128,
 where the oracle can afford the m×(n + m) singular values); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
 of W_x, bound 1; `-RES`: ‖r̂ − r‖₂ in units of U_r (derived above), bound 1; `-COV`: in units of
-W_C, bound 1; `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA`: max_j |σ̂_j − σ_j|/U_σ,j,
-bound 1, an **absolute** unit so that it holds when s = 0 (Wampler1 exactly, Wampler2 nearly):
+W_C, bound 1; `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA` (**engineering
+target**: first order, inherits W_C and linearises √C_jj): max_j |σ̂_j − σ_j|/U_σ,j, bound 1, an
+**absolute** unit so that it holds when s = 0 (Wampler1 and Wampler2 are exact fits of the decimal
+data; on the rounded data Wampler1 stays exact and Wampler2 is nearly so):
 with σ_j = s·√C_jj, s = ‖r‖₂/√dof, to first order
 
   |ŝ − s| ≤ U_s = U_r/√dof + γ_(m+2)·ŝ   (the residual error and the rounding of the norm, the

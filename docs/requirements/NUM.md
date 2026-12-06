@@ -1195,6 +1195,9 @@ acceptance: >-
   double-double rows within 5e-15 |v_NIST| + U_v + Delta_v of the
   certificate, Delta_v the data-rounding shift computed by the
   generator); the TRENDHARM rows at m = 512 and m = 12500, n = 31; the
+  GLS rows with eps_T replaced by eps_T + eps_W, eps_W =
+  sqrt(m/2) m gamma_(m+1) kappa_2(V) + gamma_m cond_2(R_V^T) (the derived
+  whitening term of ADR-0011; 3.3e-7 for rho = 0.999, m = 64, in f64); the
   -OPS rows (operations counted by a test-only counting backend at most
   1.25 F + 64(m + n^2), F the formula of ADR-0011 including the divisions
   of the norm pass).
@@ -1287,7 +1290,9 @@ statement: >-
 acceptance: >-
   The -COV rows of tests/vectors/least-squares.toml (relative 2-norm error
   of D^-1 C D^-1 at most 1 in units of W_C = (2 + 2n) kappa_2^2 eps_T) in
-  f64 and double-double; the -SIGMA rows: max_j |sigma_hat_j - sigma_j| /
+  f64 and double-double; the -SIGMA rows (engineering targets: first
+  order, built on W_C and a linearisation of sqrt(C_jj), not a proved
+  bound): max_j |sigma_hat_j - sigma_j| /
   U_sigma,j <= 1 with sigma_j = s sqrt(C_jj) and the absolute unit
   U_sigma,j = sqrt(C_jj) (U_s + s_hat W_C ||C_s|| / (2 C_s,jj)),
   U_s = U_r/sqrt(dof) + gamma_(m+2) s_hat, which holds for s = 0
