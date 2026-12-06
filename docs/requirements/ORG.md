@@ -228,7 +228,10 @@ notes: >-
   generator (ROADMAP sub-step 4.5), tests/vectors/golden/ (inside
   tests/vectors/ already, named on its own), tools/vectors_gen/ and
   tools/tests/test_vectors_gen.py; adding them to the statement's list is
-  for the maintainer.
+  for the maintainer. ln Γ (ROADMAP sub-step 4.8, NUM-011) adds, by the
+  maintainer's decision, the coefficient generator tools/gamma_coeffs.py,
+  its test tools/tests/test_gamma_coeffs.py and the generated table
+  crates/ferro-fidelity-special/src/gamma_coeffs.rs.
 ```
 
 ### ORG-009 — Contributions from a consumer organisation
