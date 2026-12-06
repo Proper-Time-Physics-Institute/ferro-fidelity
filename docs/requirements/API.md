@@ -141,11 +141,11 @@ acceptance: >-
   dependency (DEP-009).
 source: >-
   ADR-0009; ROADMAP step 5; AGENTS.md rules 3 and 5.
-  No consumer requirement names root finding yet (ADR-0009, Context).
+  Consumer requirement, issue #13 (consumer:ferroastro).
 parent: null
 related: [API-001, NUM-012, NUM-013, NUM-014, DEP-009]
 notes: >-
-  The termination enum is #[non_exhaustive] only if the maintainer
-  decides so before 0.1.0 (open question in ADR-0009); the six reasons
-  are fixed by this requirement.
+  The termination enum is #[non_exhaustive] (maintainer decision of
+  2026-12-06, ADR-0009, ADR-0006 pre-0.1 stability): callers match it
+  with a wildcard arm; the six reasons are fixed by this requirement.
 ```

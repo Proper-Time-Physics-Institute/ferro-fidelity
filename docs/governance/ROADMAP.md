@@ -5,9 +5,11 @@
 
 Nothing here is scheduled until a consumer files a requirement or the maintainer decides it
 (ADR-0001: L1 and L2 grow only on filed requirements, and no crate is added without a requirement
-and a pre-registered vector file). **Current work: step 4, package A**, by the maintainer's decision
-record of 2026-12-06 (issue #2) and FerroAstro's consumer requirement (issue #3), designed in
-[ADR-0008](../adr/0008-elementary-and-special-functions.md). The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
+and a pre-registered vector file). **Current work: step 5, package B** (generic root finding), on
+FerroAstro's consumer requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md);
+it follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
+consumer requirement, issue #3, designed in
+[ADR-0008](../adr/0008-elementary-and-special-functions.md)), which is complete apart from 4.1b. The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
 packages A–D, split as decided in the design review (revision 2, 2026-11-23). Package E (jets and the Taylor integrator, NUM-025
 there) stays in FerroAstro.
 
@@ -17,8 +19,8 @@ there) stays in FerroAstro.
 | 1 | Move `ferroastro-real` with history ([move plan](MOVE-PLAN-ferroastro-real.md)); enable the f128 job; remove the placeholder (done here; FerroAstro side pending) | L0 | `ferro-fidelity-real` | step 0 |
 | 2 | Fixed-point types and their trait (ADR-0007) | L0 | `ferro-fidelity-fixed` | step 0 |
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
-| 4 | **A. (current)** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
-| 5 | **B. (designed, awaiting a consumer requirement)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
+| 4 | **A.** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
+| 5 | **B. (current)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
 | 6 | **C.** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis | L2 | `ferro-fidelity-quad` | step 4 |
 | 7 | **D.** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. | L2 | `ferro-fidelity-lsq` | step 1 |
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
@@ -49,9 +51,9 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 ## Step 5 in detail (package B, ADR-0009)
 
 Requirements NUM-012 to NUM-015, API-003 and DEP-009; bounds, evaluation targets and termination
-reasons pre-registered in `tests/vectors/root-finding.toml` before any implementation. **Not
-scheduled**: no consumer requirement names root finding yet (ADR-0001 growth rule); the work starts
-when one is filed as a `consumer:*` issue or the maintainer decides it. The default solver is TOMS
+reasons pre-registered in `tests/vectors/root-finding.toml` before any implementation. **Current**,
+after package A, on FerroAstro's consumer requirement (issue #13, `consumer:ferroastro`,
+`layer:L2`; ADR-0001 growth rule). The default solver is TOMS
 748 (Alefeld, Potra & Shi 1995, Algorithm 4.2); bisection is always available; Brent is the
 alternative; Kepler's equation stays in FerroAstro.
 

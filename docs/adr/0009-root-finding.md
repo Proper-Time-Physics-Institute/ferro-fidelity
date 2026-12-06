@@ -17,12 +17,17 @@ before the crate exists. Package A (ADR-0008) is complete apart from the f64 ben
 4.1b, so the `Real` trait now has the full elementary set in f64 and double-double.
 
 **Consumer requirement.** ADR-0001's growth rule says L1 and L2 grow only on requirements filed by
-consumers as `consumer:*` issues. At the time of writing no such issue names root finding: issue
-#3 (`consumer:ferroastro`) asks for elementary and special functions only, and issue #2 records
-the maintainer's choice of the first package. This ADR is therefore written as a design, ahead of
-the requirement, and stays `proposed` until a consumer requirement for root finding is filed (or
-the maintainer decides step 5 without one); the requirements NUM-012 to NUM-015, API-003 and
-DEP-009 say so in their `source`. No implementation starts before then.
+consumers as `consumer:*` issues. When this ADR was first drafted no such issue named root
+finding (issue #3 asks for elementary and special functions only). FerroAstro's requirement is now
+filed as **issue #13** (`consumer:ferroastro`, `layer:L2`), in mathematical terms: real roots of a
+scalar function on a bracket with a sign change, in f64 and double-double, for turning-point and
+event location, perihelion passage times and the endpoints of apsidal-angle integrals, by
+bracketing (bisection and a superlinear method such as TOMS 748) and safeguarded Newton with a
+bracket, generic over `Real`; every solver returns the bracket and residual reached, the
+evaluations used and why it stopped, never silently hits an iteration cap, and has pre-registered
+error and evaluation bounds; Kepler's equation stays in FerroAstro. The requirements NUM-012 to
+NUM-015, API-003 and DEP-009 cite issue #13 in their `source`. Step 5 is the current package after
+package A (ROADMAP).
 
 This ADR decides the scope, the API shape, the algorithms, the tolerance and sign semantics in
 double-double, the termination reasons and caps, and the evidence (pre-registered in
@@ -95,6 +100,7 @@ pub struct Options<T> {
     pub f_tol: T,                 // residual tolerance; default 0 = never stop on residual
     pub max_evals: Option<u32>,   // default None = the solver's guaranteed bound
 }
+#[non_exhaustive]
 pub enum Termination {
     BracketWidth,   // bracket ≤ 2δ(x̂) wide and holds a sign change of the computed f
     Residual,       // |f(x̂)| ≤ f_tol, f_tol > 0 given by the caller
@@ -121,6 +127,10 @@ pub fn newton_bracketed<T: Real, F: FnMut(T) -> (T, T)>(
     f_df: F, a: T, b: T, seed: Option<T>, opts: &Options<T>) -> RootResult<T>;
 pub fn find_root<...>(...) -> RootResult<T>;  // = toms748
 ```
+
+`Termination` is `#[non_exhaustive]`: the six reasons are fixed by API-003, but further reasons
+may be added before 0.1.0 without breaking callers' `match` statements (they must have a wildcard
+arm), in line with the pre-0.1 stability policy of ADR-0006 (maintainer decision of 2026-12-06).
 
 Rules: a and b may come in either order; f(a) is evaluated first, then f(b); every evaluation,
 ends included, counts towards `evaluations` and the cap. x̂ is the bracket end with the smaller
@@ -275,8 +285,6 @@ multiplicity, interval enclosures, f128 bounds, and a vectorised or batched API.
 * Bad: three bracketing methods to maintain instead of one; Brent's guaranteed bound is loose.
 * Bad: the evaluation targets in double-double are engineering targets (no published double-double
   counts exist), and the f64 counts compare against a 1995 machine with a different macheps.
-* Bad: designed ahead of a consumer requirement; if none is filed the ADR stays proposed and the
-  crate is not built.
 
 ### Confirmation
 Today, review: this ADR, the requirements (NUM-012 to NUM-015, API-003, DEP-009) and
@@ -344,4 +352,4 @@ Jarratt, P. 1971 (Illinois method); Ridders, C. 1979 (Ridders' method); Bus & De
 
 Related: ADR-0001 (layers, growth rule), ADR-0002 (`Real`), ADR-0003 (vectors), ADR-0004 (clean
 room), ADR-0008 (reproducibility rules, function bounds used in the budgets); ROADMAP step 5;
-requirements NUM-012 to NUM-015, API-003, DEP-009; issues #2 and #3.
+requirements NUM-012 to NUM-015, API-003, DEP-009; issues #2, #3 and #13 (the consumer requirement).

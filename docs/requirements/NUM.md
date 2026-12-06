@@ -622,7 +622,7 @@ source: >-
   doi:10.1093/comjnl/14.4.422 (Sections 2, 3, 6, 7); Alefeld, G. E.,
   Potra, F. A. & Shi, Y. 1995, ACM TOMS 21(3), 327-344,
   doi:10.1145/210089.210111 (Sections 4-6, Tables I, IV-VI); ADR-0009.
-  No consumer requirement names root finding yet (ADR-0009, Context).
+  Consumer requirement, issue #13 (consumer:ferroastro).
 parent: null
 related: [NUM-013, NUM-014, NUM-015, API-003, DEP-009]
 notes: >-
@@ -671,7 +671,7 @@ acceptance: >-
 source: >-
   ADR-0009 (the safeguard is this repository's design; the step-length
   rule is Brent 1971's Section 3 rule, applied to Newton steps).
-  No consumer requirement names root finding yet (ADR-0009, Context).
+  Consumer requirement, issue #13 (consumer:ferroastro).
 parent: NUM-012
 related: [NUM-014, API-003]
 notes: >-
@@ -716,7 +716,7 @@ source: >-
   reached and never silently hits an iteration cap"); APS 1995 Sections
   1, 4, 5 (TOMS 748 bound); Brent 1971 Sections 1-3 (bisection and
   Brent bounds); ADR-0009.
-  No consumer requirement names root finding yet (ADR-0009, Context).
+  Consumer requirement, issue #13 (consumer:ferroastro).
 parent: null
 related: [NUM-012, NUM-013, API-003]
 notes: >-
@@ -754,7 +754,7 @@ acceptance: >-
 source: >-
   NUM-006 and ADR-0008 (reproducibility rules, extended to L2 here);
   ADR-0009.
-  No consumer requirement names root finding yet (ADR-0009, Context).
+  Consumer requirement, issue #13 (consumer:ferroastro).
 parent: null
 related: [NUM-006, NUM-012, NUM-014]
 notes: >-

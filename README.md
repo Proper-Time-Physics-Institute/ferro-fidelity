@@ -30,16 +30,15 @@ A crate depends only on crates in its own or lower layers, never upward, and the
 cycle; `tools/check_layers.py` enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the
 Park-2017 precession estimator; consumer-specific kernels and product code stay in the consumer's own repositories
 ([ADR-0001](docs/adr/0001-charter-scope-and-layering.md)). The roadmap is in
-[docs/governance/ROADMAP.md](docs/governance/ROADMAP.md). Current work is package A, elementary and
-special functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed); its
-bounds are pre-registered in `tests/vectors/elementary-functions.toml` and
-`tests/vectors/special-functions.toml`; the elementary functions and Carlson's integrals are
-implemented, the rest follows in the order of the roadmap.
+[docs/governance/ROADMAP.md](docs/governance/ROADMAP.md). Package A, elementary and special
+functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed), is complete
+apart from the f64 benchmark of ROADMAP 4.1b; its bounds are pre-registered in
+`tests/vectors/elementary-functions.toml` and `tests/vectors/special-functions.toml`.
 
-The next package, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,
+Current work is package B, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,
 Brent and safeguarded Newton, each reporting the bracket, residual and reason it stopped), is
 designed in [ADR-0009](docs/adr/0009-root-finding.md) (proposed) with its vectors pre-registered in
-`tests/vectors/root-finding.toml`; it is not scheduled until a consumer files a requirement for it.
+`tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13).
 
 ## Consumers
 
