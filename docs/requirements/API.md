@@ -32,3 +32,33 @@ notes: >-
   The test checks the configuration, not that the lints bite; FerroAstro's
   compile-fail lint canary (tools/lint_canary.py) is not carried over yet.
 ```
+
+### API-002 — Special-function API, domains and special values
+
+```yaml
+id: API-002
+title: "Special functions are generic over f64 and double-double, document bound and domain, and return NaN instead of panicking"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every public function of ferro-fidelity-special SHALL be callable for f64
+  and DoubleDouble through one trait, SHALL state its error bound and the
+  domain over which it holds in its rustdoc (matching the pre-registered
+  vector), SHALL return NaN for an argument outside its mathematical domain
+  or a NaN argument and never panic, and SHALL return the special values
+  listed in ADR-0008. Each f64 result SHALL be the double-double result
+  rounded once to nearest.
+acceptance: >-
+  Unit tests check the special values of ADR-0008 exactly in both
+  precisions; a property test checks that, for random inputs in each
+  domain, the f64 result equals the double-double result rounded to
+  nearest; a doc test per function shows the bound and domain text.
+source: >-
+  ADR-0008 (options A1, C1); AGENTS.md rules 3 and 5.
+parent: null
+related: [API-001, NUM-007, NUM-008, NUM-009, NUM-010, NUM-011]
+notes: >-
+  Outside the stated domain but inside the mathematical domain a function
+  returns a value with no stated bound, documented as such.
+```

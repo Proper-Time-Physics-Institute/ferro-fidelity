@@ -107,3 +107,290 @@ notes: >-
   Test file names keep their FerroAstro names (num006_backends.rs,
   dep012_ulp_bounds.rs) so that history follows them.
 ```
+
+### NUM-004 — Portable f64 elementary functions
+
+```yaml
+id: NUM-004
+title: "Every f64 function of ferro-fidelity-real other than + − × ÷ comes from the pinned pure-Rust libm crate, with stated ulp bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Under every feature set, the f64 backend of ferro-fidelity-real SHALL take
+  sqrt, fma and every elementary function (sin, cos, tan, asin, acos, atan,
+  atan2, exp, exp_m1, exp2, ln, ln_1p, log2, log10, powf, hypot, sinh, cosh,
+  tanh, asinh, acosh, atanh, cbrt) from the pure-Rust `libm` crate pinned to
+  an exact version, never from the platform's libm, and each such function
+  SHALL meet the ulp bound and domain pre-registered for it in
+  tests/vectors/elementary-functions.toml.
+acceptance: >-
+  Property tests against astro-float (384 bits) pass for every vector
+  REAL-F64-*-ULP of tests/vectors/elementary-functions.toml at its
+  pre-registered bound (1 or 2 ulp of the exact result, results in the
+  normal range) over its stated domain; the workspace Cargo.toml pins
+  `libm` with `=`; no f64 function of the crate calls an inherent `f64`
+  method other than the basic operations (checked by a source scan test).
+source: >-
+  ADR-0008 (option B2); maintainer decision record, issue #2 (point 1);
+  accuracy statements in the header comments of libm 0.2.16 (exp, log,
+  log1p, exp2, sin, cos, tan, pow, tanh, asinh, acosh, atanh), as listed in
+  ADR-0008.
+parent: null
+related: [NUM-002, NUM-003, NUM-006, DEP-003]
+notes: >-
+  The bounds are engineering targets, not proofs: 1 ulp where the libm
+  source claims less than 1 ulp or "nearly rounded" (and cbrt, a CORE-MATH
+  port), 2 ulp elsewhere. The implementation PR also measures the f64 cost
+  against the std path and reports it. The `std` feature no longer selects
+  the math backend and the `libm` feature stays as an empty feature so the
+  DEP-003 commands keep working. NUM-003's "zero-cost f64" wording is read
+  as covering the basic operations; changing its text is left to the
+  maintainer (ORG-008). A libm version bump is reviewed like a golden change.
+```
+
+### NUM-005 — Complete double-double elementary set
+
+```yaml
+id: NUM-005
+title: "Double-double tan, atan, sinh, cosh, tanh, asinh, acosh, atanh, cbrt, exp2, log2 and log10 with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The `Real` trait SHALL provide tan, atan, sinh, cosh, tanh, asinh, acosh,
+  atanh, cbrt, exp2, log2 and log10 for every backend, and the
+  double-double implementations SHALL meet the bounds and domains
+  pre-registered in tests/vectors/elementary-functions.toml. The binary64
+  seeds of the double-double atan2 and cbrt SHALL come from the portable
+  f64 path (NUM-004).
+acceptance: >-
+  Property tests against astro-float (384 bits) pass for every vector
+  REAL-DD-*-ERR of tests/vectors/elementary-functions.toml at its bound
+  (u² = 2⁻¹⁰⁶; 256 u² relative for atan, the hyperbolic and inverse
+  hyperbolic functions, exp2, log2 and log10; 64 u² for cbrt; 256 u² for tan
+  normalised by 1 + tan²x on |x| ≤ 10⁴); special values (tan 0 = 0,
+  atanh(±1) = ±∞, acosh 1 = 0, cbrt(−x) = −cbrt x) are checked exactly.
+source: >-
+  ADR-0008, first-release table (a); maintainer decision record, issue #2;
+  double-word operation bounds of Joldes, Muller & Popescu 2017,
+  doi:10.1145/3121432, as recorded in tests/vectors/real-backends.toml.
+parent: NUM-002
+related: [NUM-004, NUM-006]
+notes: >-
+  Engineering bounds from operation counts, labelled as such in the
+  vectors; no published bound covers these implementations. The f128
+  backend implements the methods but states no bound, as today.
+```
+
+### NUM-006 — Reproducibility contract
+
+```yaml
+id: NUM-006
+title: "Same inputs and pinned commit give bit-identical results on every supported target"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Code in L0 and L1 SHALL use round-to-nearest-even only, no fast-math or
+  algebraic float intrinsics and no reassociation, FMA only where the source
+  writes mul_add or fma, a fixed evaluation and summation order, no run-time
+  CPU-feature dispatch, and constants written as exact binary64 values or
+  normalised double-word pairs. For the same inputs and the same pinned
+  commit, every f64 and double-double function of ferro-fidelity-real and
+  ferro-fidelity-special SHALL return bit-identical results on every
+  supported target (IEEE binary64 arithmetic without excess precision;
+  32-bit x86 without SSE2 is not supported).
+acceptance: >-
+  A test evaluates every f64 and double-double function on a fixed grid of
+  inputs and compares a SHA-256 digest of the output bits with a committed
+  digest; the test passes natively on x86_64 Linux and on a second
+  architecture or wasm32 run in CI (the job lands with the implementation
+  and is named in this requirement before it moves to approved).
+source: >-
+  ADR-0008 (reproducibility rules); NUM-001 notes ("the reproducibility
+  contract itself becomes a NUM requirement with ferro-fidelity-real");
+  FerroAstro docs/validation/float-reproducibility.md at commit 2dafac1.
+parent: null
+related: [NUM-001, NUM-004, DEP-003]
+notes: >-
+  The digest is a defined value pinned in a vector when the test lands; it
+  changes only through the golden-change route (TST-003).
+```
+
+### NUM-007 — Carlson symmetric elliptic integrals
+
+```yaml
+id: NUM-007
+title: "R_F, R_C, R_D and R_J for real arguments by Carlson's duplication algorithm, with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-special SHALL provide R_F(x, y, z), R_C(x, y), R_D(x, y, z)
+  and R_J(x, y, z, p) for real arguments, in f64 and double-double, by the
+  duplication algorithms of Carlson 1995 with a truncation tolerance r of at
+  most u²/16, meeting the bounds and domains pre-registered in
+  tests/vectors/special-functions.toml.
+acceptance: >-
+  Double-double: relative error at most 256 u² (R_F, R_C) and 512 u² (R_D,
+  R_J) for arguments in {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] with at most one zero (R_F, R_J;
+  one of x, y for R_D) and y, z, p > 0 as each integral needs; f64: 1 ulp
+  on the same domain (vectors SPECIAL-DD-RF/RC/RD/RJ-REL-ERR and
+  SPECIAL-F64-RF/RC/RD/RJ-ULP). Oracles: astro-float for R_C (DLMF
+  19.2.18–19.2.19) and for R_F(0, y, 1), R_D(0, y, 1) through K and E by the
+  AGM (DLMF 19.8.5–19.8.6); mpmath golden tables (TST-006) for general
+  arguments; Carlson 1995's real check values and its checks (49)–(51) as
+  consistency tests.
+source: >-
+  Carlson, B. C. 1995, Numerical computation of real or complex elliptic
+  integrals, Numerical Algorithms, doi:10.1007/BF02198293
+  (arXiv:math/9409227v1), eqs. (9)–(14), (16), (25), (35) and Section 3;
+  DLMF §19.36(i); ADR-0008.
+parent: null
+related: [NUM-008, API-002, DEP-008, TST-006]
+notes: >-
+  Carlson 1995 bounds the truncation error by r for real variables but
+  assumes roundoff negligible against r, which double-double arithmetic at
+  r ≈ u² is not; the bounds are therefore engineering bounds. Cauchy
+  principal values (p < 0, y < 0) and complex arguments are out of scope
+  (ADR-0008).
+```
+
+### NUM-008 — Legendre elliptic integrals
+
+```yaml
+id: NUM-008
+title: "K, E, F(φ, k), E(φ, k) and Π(φ, α², k) through Carlson's integrals, with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-special SHALL provide the complete integrals K(k), E(k)
+  and the incomplete integrals F(φ, k), E(φ, k), Π(φ, α², k) (modulus k,
+  characteristic α², DLMF notation), in f64 and double-double, through
+  DLMF 19.25.1, 19.25.5, 19.25.9 and 19.25.14 written by homogeneity with
+  arguments cos²φ, 1 − k² sin²φ and 1 (E(k) as
+  k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)], from Carlson 1995 eq. (7),
+  which has no cancellation), meeting the bounds and domains
+  pre-registered in tests/vectors/special-functions.toml.
+acceptance: >-
+  Double-double relative error at most 512 u² (K, E), 1024 u² (F) and
+  2048 u² (Π), and error of E(φ, k) divided by F(φ, k) at most 1024 u²
+  (the subtraction in 19.25.9 cancels as k² → 1), for 0 ≤ φ ≤ π/2,
+  k² ≤ 1 − 2⁻¹⁰⁰ (E also at k² = 1) and, for Π, −1 ≤ α² ≤ 1 − 2⁻²⁰; f64:
+  1 ulp relative on the same domains (vectors SPECIAL-DD-ELLIP*,
+  SPECIAL-F64-ELLIP*-ULP). Oracles: astro-float
+  AGM for K and E (DLMF 19.8.5–19.8.6); mpmath golden tables for F, E(φ, k)
+  and Π; special values K(0) = E(0) = π/2, K(±1) = +∞, E(±1) = 1, F(0, k) = 0.
+source: >-
+  NIST DLMF §19.25 (19.25.1, 19.25.5, 19.25.9, 19.25.14) and §19.8;
+  Carlson 1995, doi:10.1007/BF02198293, eq. (7); ADR-0008.
+parent: NUM-007
+related: [API-002, TST-006]
+notes: >-
+  Engineering bounds (operation count over the NUM-007 bounds and the
+  elementary bounds). Π with α² > 1 (principal value) is out of scope.
+  Whether the API also offers the parameter m = k² is an open question in
+  ADR-0008's PR.
+```
+
+### NUM-009 — Error function and complementary error function
+
+```yaml
+id: NUM-009
+title: "erf and erfc with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-special SHALL provide erf and erfc in f64 and
+  double-double, by the positive-term series DLMF 7.6.2 for small |x| and
+  the continued fraction DLMF 7.9.2 for erfc above a switch point, meeting
+  the bounds and domains pre-registered in
+  tests/vectors/special-functions.toml.
+acceptance: >-
+  Double-double relative error at most 256 u² for erf (x = 0 or
+  |x| ≥ 2⁻⁹⁰⁰), 512 u² for erfc with x ≤ 6, and 8192 u² for erfc with
+  6 < x ≤ 25; f64: 1 ulp on the same domains (vectors SPECIAL-DD-ERF-REL-ERR,
+  SPECIAL-DD-ERFC-REL-ERR, SPECIAL-DD-ERFC-TAIL-REL-ERR, SPECIAL-F64-ERF-ULP,
+  SPECIAL-F64-ERFC-ULP). Oracle: mpmath golden tables (TST-006); identities
+  erf + erfc = 1 and erf(−x) = −erf(x); special values erf(±0) = ±0,
+  erf(±∞) = ±1, erfc(−∞) = 2, erfc(+∞) = +0.
+source: >-
+  NIST DLMF §§7.2, 7.6 (7.6.2), 7.9 (7.9.2), 7.12(i); ADR-0008.
+parent: null
+related: [NUM-010, API-002, TST-006]
+notes: >-
+  Engineering bounds. The tail bound grows because x² formed in double-word
+  arithmetic (≤ 5 u², JMP 2017 Thm 5.4) is amplified by the condition
+  number ≈ x² of exp(−x²); erfc(25.25) ≈ 2⁻⁹¹⁶ is the format limit.
+```
+
+### NUM-010 — Normal distribution function and its inverse
+
+```yaml
+id: NUM-010
+title: "Φ and Φ⁻¹ with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-special SHALL provide the standard normal distribution
+  function Φ(x) = ½ erfc(−x/√2) and its inverse Φ⁻¹(p) in f64 and
+  double-double, Φ⁻¹ by Newton's method on ½ erf(x/√2) = p − ½ near the
+  centre and on Φ(x) = p in the tails, meeting the bounds and domains
+  pre-registered in tests/vectors/special-functions.toml.
+acceptance: >-
+  Double-double: Φ relative error at most 2048 u² for x ≥ −8 and 32768 u²
+  for −35 ≤ x < −8; Φ⁻¹ relative error in x at most 4096 u² for
+  min(p, 1 − p) ≥ 2⁻⁹⁰⁰, Φ⁻¹(½) = 0 exactly; f64: 1 ulp on the same domains
+  (vectors SPECIAL-DD-NCDF-REL-ERR, SPECIAL-DD-NCDF-TAIL-REL-ERR,
+  SPECIAL-DD-NCDFINV-REL-ERR, SPECIAL-F64-NCDF-ULP, SPECIAL-F64-NCDFINV-ULP).
+  Oracle: mpmath golden tables (TST-006); Φ(Φ⁻¹(p)) = p within the bounds;
+  Φ⁻¹(0) = −∞, Φ⁻¹(1) = +∞, NaN outside [0, 1].
+source: >-
+  NIST DLMF 7.2.2 (Φ by the substitution t = −s/√2); ADR-0008.
+parent: NUM-009
+related: [API-002, TST-006]
+notes: >-
+  Engineering bounds. The seed of the Newton iteration does not enter the
+  bound. Wichura's AS 241 was considered and not opened; no claim rests on
+  it.
+```
+
+### NUM-011 — Gamma and log-gamma
+
+```yaml
+id: NUM-011
+title: "ln Γ and Γ with pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-special SHALL provide ln |Γ(x)| (with the sign of Γ) and
+  Γ(x) for real x in f64 and double-double, by the Stirling series DLMF
+  5.11.1 after a shift with the recurrence DLMF 5.5.1 and by the reflection
+  formula DLMF 5.5.3 for x < ½, meeting the bounds and domains
+  pre-registered in tests/vectors/special-functions.toml.
+acceptance: >-
+  Double-double: ln Γ error divided by max(1, |ln Γ(x)|) at most 256 u² for
+  2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰ and 1024 u² for −1000 ≤ x < 0; Γ relative error divided
+  by 1 + |ln |Γ(x)|| at most 512 u² for 2⁻¹⁰⁰⁰ ≤ x ≤ 169 and 2048 u² for
+  −150 ≤ x < 0; negative x at distance at least 2⁻³⁰ from an integer; f64:
+  1 ulp (ln Γ in ulps of max(1, |ln Γ|)) on the same domains (vectors
+  SPECIAL-DD-LNGAMMA-*, SPECIAL-DD-GAMMA-*, SPECIAL-F64-LNGAMMA-ULP,
+  SPECIAL-F64-GAMMA-ULP). Oracle: mpmath golden tables (TST-006); Γ(n) =
+  (n − 1)! exactly for small n; Γ(½)² = π within the bound; Γ(±0) = ±∞,
+  NaN at negative integers.
+source: >-
+  NIST DLMF §5.5 (5.5.1, 5.5.3) and §5.11 (5.11.1, 5.11(ii)); ADR-0008.
+parent: null
+related: [API-002, TST-006]
+notes: >-
+  The Stirling remainder is bounded by the first neglected term for real
+  positive z (DLMF 5.11(ii)); rounding is not, so the bounds are
+  engineering bounds. Γ = exp(ln Γ) turns an absolute error of ln Γ into a
+  relative error of Γ, hence the normalisation. Lanczos's approximation was
+  considered and not opened.
+```

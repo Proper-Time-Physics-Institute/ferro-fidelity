@@ -189,3 +189,31 @@ notes: >-
   of "next free number" (requirements README). f128 math on wasm32 is not
   claimed; the f128 backend is native-only for now.
 ```
+
+### DEP-008 — ferro-fidelity-special is an L1 crate on ferro-fidelity-real only
+
+```yaml
+id: DEP-008
+title: "ferro-fidelity-special sits in L1, depends at run time only on ferro-fidelity-real, and is no_std with libm"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-special SHALL be placed in layer L1, SHALL have
+  ferro-fidelity-real as its only workspace run-time dependency and no
+  other run-time dependency besides `libm`, SHALL be no_std with the same
+  `std` and `libm` features as ferro-fidelity-real, and SHALL build for
+  wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present; a
+  tools/tests/test_repo_meta.py check reads the crate's Cargo.toml and
+  finds only ferro-fidelity-real and libm under [dependencies]; the wasm32
+  job lists the crate in both build commands (DEP-003).
+source: >-
+  ADR-0008 (option A1); ADR-0001 (layers; the name is pre-placed in
+  LAYERS).
+parent: DEP-005
+related: [DEP-003, NUM-007]
+notes: >-
+  Arbitrary-precision crates (astro-float) are dev-dependencies only.
+```
