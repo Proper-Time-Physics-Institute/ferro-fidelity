@@ -231,10 +231,15 @@ global sum's own rounding is a few EPSILON·∑|I_i|.
   integrand cannot be evaluated closer to that end). **The cut rule depends on the backend and is
   decided here explicitly:** in f64 the abscissa is the binary64 number a + d or b − d, so nodes
   with d below half an ulp of the end are cut (on [−1, 1], 1 − |x| < 2⁻⁵⁴: five nodes per side with
-  t ≥ 3.25 at level 3); in double-double the abscissa is the double-word end ± d formed by an exact
-  two_sum, which keeps d in the low word, so a node is cut only when that double-word equals the end,
-  that is when d falls below the binary64 subnormal range (governed by the double-word's exponent
-  range, never by 106-bit rounding of 1 ± d; for the test intervals no node is cut). A run that then fails to converge reports
+  t ≥ 3.25 at level 3); **in double-double a node is cut when the double-word end ± d, formed by
+  exact two_sum, equals the end** (decided on the double-word, never by 106-bit rounding of 1 ± d).
+  For an end whose low word is zero (a binary64 number such as 0, ±1, 3 or 1 + 2⁻²⁰) two_sum keeps
+  d in the low word and the node is cut only once d underflows; for an end with a non-zero low word
+  the cut comes much earlier: b = FRAC_PI_2 in double-double has a low word of about 6·10⁻¹⁷, so
+  b − d equals b once d < about 6·10⁻³³, and nodes are cut in the double-double runs of BJL03,
+  BJL09 and BJL10 (BJL03 evaluates 268 of the 289 nodes of level 5). An implementation must apply
+  the equality test itself, never a threshold on d: evaluating f at x == b would break "never
+  evaluated at a finite end" (for BJL10, cos(b) < 0 gives NaN). A run that then fails to converge reports
   `IntervalResolution` when the outermost terms of a cut side alone exceed τ (the missing end is
   the reason; the caller should pass distances, G1), and `LevelLimit` otherwise. Nodes are not tabulated: a
   table of the 9257 double-double nodes of level 10 would be about 300 KiB, and `exp` is part of

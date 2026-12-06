@@ -978,8 +978,9 @@ statement: >-
   convergence allowed from level 3 and default maximum level 8 (f64) and
   10 (double-double). With a plain closure a node whose abscissa is not
   distinct from an end (f64: the binary64 a + d or b - d equals the end;
-  double-double: the double-word end +- d formed by an exact two_sum
-  equals the end, i.e. d is below the binary64 subnormal range) SHALL end
+  double-double: the double-word end +- d formed by exact two_sum
+  equals the end, tested as that equality, never as a threshold on d)
+  SHALL end
   the sweep on that side, and a run that then does
   not converge SHALL report interval resolution when the outermost terms
   of a cut side alone exceed tau, and level limit otherwise. Each run SHALL meet the

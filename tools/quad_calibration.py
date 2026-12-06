@@ -345,9 +345,10 @@ def _round53(v: Mp) -> Mp:
 def represent(v: Mp, precision: str) -> Mp:
     """Return the abscissa as the backend holds it: binary64, or the nearest double-word.
 
-    In double-double, x = end + d keeps d in the low word (two_sum is exact), so x stays distinct
-    from the end until d falls below the binary64 subnormal range; the low word holds d to 53 bits
-    only (ADR-0010).
+    In double-double a plain closure's node is cut when this double-word equals the end (ADR-0010).
+    For an end with a zero low word, two_sum keeps d in the low word (to 53 bits) until d
+    underflows; for an end with a non-zero low word (FRAC_PI_2) the cut comes once d is below about
+    half an ulp of that low word.
     """
     with mp.workprec(4000):
         exact = +v
