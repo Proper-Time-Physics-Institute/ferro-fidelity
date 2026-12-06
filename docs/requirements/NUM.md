@@ -1195,9 +1195,12 @@ acceptance: >-
   double-double rows within 5e-15 |v_NIST| + U_v + Delta_v of the
   certificate, Delta_v the data-rounding shift computed by the
   generator); the TRENDHARM rows at m = 512 and m = 12500, n = 31; the
-  GLS rows with eps_T replaced by eps_T + eps_W, eps_W =
-  sqrt(m/2) m gamma_(m+1) kappa_2(V) + gamma_m cond_2(R_V^T) (the derived
-  whitening term of ADR-0011; 3.3e-7 for rho = 0.999, m = 64, in f64); the
+  GLS rows with eps_T replaced by eps_G = eps_T + sqrt(n) eps_W in the
+  -BWD unit, in W_x and in the ||A_s|| ||x_s|| terms of U_r, and by
+  eps_T + eps_W in its eps ||b|| terms, eps_W = sqrt(m/2) m gamma_(m+1)
+  kappa_2(V) + gamma_m cond_2(R_V^T) (the derived columnwise whitening
+  term of ADR-0011; eps_W = 3.3e-7 and eps_G = 6.5e-7 for rho = 0.999,
+  m = 64, n = 4, in f64); the
   -OPS rows (operations counted by a test-only counting backend at most
   1.25 F + 64(m + n^2), F the formula of ADR-0011 including the divisions
   of the norm pass).

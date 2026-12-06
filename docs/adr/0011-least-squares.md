@@ -290,11 +290,14 @@ perturbation of the whitened problem of at most
 
   **ε_W = √(m/2)·m·γ_(m+1)·κ₂(V) + γ_m·cond₂(R_Vᵀ)**,
 
-which adds to the QR's: the GLS rows use **ε_G = ε_T + ε_W** in place of ε_T in the `-BWD` unit
-(backward error measured on the exact whitened problem), in W_x and in U_r (the residual rows
-measure the whitened residual). The oracle computes κ₂(V) and cond₂(R_Vᵀ) exactly. On the f64 AR(1)
+which adds to the QR's. ε_W bounds each column; as for ε_T = √n·γ_mn, moving it to the 2-norm of
+the n-column matrix costs √n (‖ΔÃ‖₂ ≤ ‖ΔÃ‖_F ≤ ε_W‖Ã‖_F ≤ √n·ε_W‖Ã‖₂), while the data b̃ is a single
+column and needs no √n. So the GLS rows use **ε_G = ε_T + √n·ε_W** in place of ε_T in the `-BWD`
+unit (backward error measured on the exact whitened problem), in W_x and in the ‖A_s‖₂‖x̂_s‖₂ terms
+of U_r, and ε_T + ε_W in the ε‖b‖₂ terms of U_r (the residual rows measure the whitened residual). The oracle computes κ₂(V) and cond₂(R_Vᵀ) exactly. On the f64 AR(1)
 rows with m = 64 (ε_T = 5.7·10⁻¹⁴): ρ = 0.5, κ₂(V) = 9.0, ε_W = 2.3·10⁻¹¹; ρ = 0.9, κ₂(V) = 319,
-ε_W = 8.3·10⁻¹⁰; **ρ = 0.999, κ₂(V) = 1.25·10⁵, cond₂(R_Vᵀ) = 351, ε_W = 3.3·10⁻⁷**, dominated by
+ε_W = 8.3·10⁻¹⁰; **ρ = 0.999, κ₂(V) = 1.25·10⁵, cond₂(R_Vᵀ) = 351, ε_W = 3.3·10⁻⁷**; with n = 4,
+ε_G = 4.7·10⁻¹¹, 1.7·10⁻⁹ and **6.5·10⁻⁷** for the three ρ. ε_W is dominated by
 term (i), which is pessimistic by the factors √(m/2)·m. Comparing instead with the exact solution of
 the implementation's own computed whitened problem would allow ε_T alone, but would leave the
 whitening itself unchecked; this ADR keeps the comparison with the exact GLS solution and the
@@ -609,7 +612,8 @@ model's SHA-256, its command and its value.
   deviations and residual standard deviation of Wampler1 and Wampler2) the first term is 0.
 * `GLS`: m = 64, n = 4, V the AR(1) covariance V_ij = ρ^|i−j|, ρ = 0.5, 0.9, 0.999 (its Cholesky
   factor has a closed form, an exact check of the whitening), and a non-positive-definite V; the
-  accuracy units use ε_G = ε_T + ε_W (Weights and whitening), 3.3·10⁻⁷ for ρ = 0.999 in f64.
+  accuracy units use ε_G = ε_T + √n·ε_W (Weights and whitening; ε_W = 3.3·10⁻⁷ and ε_G = 6.5·10⁻⁷
+  for ρ = 0.999 in f64), and ε_T + ε_W in the ε‖b‖₂ terms of U_r.
 * `CHOL`: Pascal matrices n = 4..16 (integer, SPD, with the integer binomial Cholesky factor),
   Hilbert matrices n = 4..12 (rounded to binary64 and to double-word, κ up to 10¹⁶), WELL-type SPD
   matrices with κ = 10..10²⁴, a matrix just inside Thm 10.7's success condition, indefinite integer
