@@ -36,6 +36,11 @@ pub fn root() -> PathBuf {
 
 /// The table of vector `id`, from whichever file of `tests/vectors/` has it.
 pub fn vector(id: &str) -> toml::Table {
+    find_vector(id).unwrap_or_else(|| panic!("no vector {id} in tests/vectors"))
+}
+
+/// The table of vector `id`, if a file of `tests/vectors/` has it.
+pub fn find_vector(id: &str) -> Option<toml::Table> {
     let dir = root().join("tests/vectors");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()
@@ -52,10 +57,10 @@ pub fn vector(id: &str) -> toml::Table {
             .find(|v| v["id"].as_str() == Some(id))
             .and_then(toml::Value::as_table);
         if let Some(v) = found {
-            return v.clone();
+            return Some(v.clone());
         }
     }
-    panic!("no vector {id} in tests/vectors");
+    None
 }
 
 /// A numeric TOML value, or a decimal string that is a binary64 number exactly (checked by the

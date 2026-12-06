@@ -34,6 +34,8 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 # decimal references (the golden tables gauss_legendre and gauss_kronrod, and the closed forms of
 # tests/vectors/quadrature.toml). Dev-dependency only.
 astro-float.workspace = true
+# proptest (MIT OR Apache-2.0): the property tests of the adaptive driver. Dev-dependency only.
+proptest.workspace = true
 # The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
 toml.workspace = true
 

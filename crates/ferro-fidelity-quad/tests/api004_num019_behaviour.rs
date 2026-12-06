@@ -6,8 +6,8 @@
 //! NaN ends, infinite intervals, nodes that cannot be resolved), in f64 and double-double.
 //!
 //! The rows QUAD-EQUAL-ENDS-EVALS, QUAD-INVALID-NAN-END-EVALS and QUAD-REVERSED-MISMATCHES name
-//! every integrator; here they are applied to the fixed rule, and the adaptive driver (6.3) and
-//! tanh–sinh (6.4) add their runs when they land.
+//! every integrator; here they are applied to the fixed rule and to the adaptive Gauss–Kronrod
+//! driver (6.3); tanh–sinh (6.4) adds its runs when it lands.
 
 #![allow(
     clippy::unwrap_used,
@@ -21,7 +21,7 @@ use common::Bound;
 use ferro_fidelity_quad::{
     ABS_TOL_FLOOR, DoubleDouble, KronrodPair, Options, Point, QuadResult, REL_TOL_FLOOR_EPSILONS,
     Real, RuleSum, TOL_MAX, Termination, Tolerance, WithDistances, gauss_legendre_nodes,
-    gauss_legendre_rule,
+    gauss_legendre_rule, integrate,
 };
 
 /// The order of the rules used here.
@@ -399,4 +399,143 @@ fn non_finite_values_propagate() {
         &w,
     );
     assert!(!s.value.is_finite());
+}
+
+// --- the adaptive Gauss–Kronrod driver (ROADMAP 6.3) ----------------------------------------
+
+/// The driver's input rules for equal and NaN ends (QUAD-EQUAL-ENDS-EVALS,
+/// QUAD-INVALID-NAN-END-EVALS): `+0`, estimate 0 and `Converged`, or `InvalidInput` and NaN,
+/// both without evaluating `f`.
+///
+/// Verifies: API-004, NUM-019
+#[test]
+fn driver_equal_and_nan_ends_evaluate_nothing() {
+    fn check<R: Real>(equal: u32, invalid: u32) {
+        let inf = R::from_f64(f64::INFINITY);
+        let nan = R::from_f64(f64::NAN);
+        let o = Options::<R>::default();
+        for e in [R::ONE, inf, -inf] {
+            let mut calls = 0_u32;
+            let r = integrate(
+                |t: R| {
+                    calls += 1;
+                    t
+                },
+                e,
+                e,
+                &o,
+            );
+            assert_eq!(bits(r.value), bits(R::ZERO), "{e:?}");
+            assert_eq!(r.error_estimate, R::ZERO);
+            assert_eq!(r.termination, Termination::Converged);
+            assert_eq!((r.evaluations, calls), (equal, equal));
+        }
+        for (a, b) in [(nan, R::ONE), (R::ZERO, nan)] {
+            let mut calls = 0_u32;
+            let r = integrate(
+                |t: R| {
+                    calls += 1;
+                    t
+                },
+                a,
+                b,
+                &o,
+            );
+            assert!(Real::is_nan(r.value));
+            assert_eq!(r.termination, Termination::InvalidInput);
+            assert_eq!((r.evaluations, calls), (invalid, invalid));
+        }
+    }
+    let equal = Bound::load("QUAD-EQUAL-ENDS-EVALS").count();
+    let invalid = Bound::load("QUAD-INVALID-NAN-END-EVALS").count();
+    check::<f64>(equal, invalid);
+    check::<DoubleDouble>(equal, invalid);
+}
+
+/// The driver on `f` over `(a, b)` with the evaluation points recorded.
+fn driver_recorded<R: Real>(
+    f: impl Fn(&Point<R>) -> R,
+    a: R,
+    b: R,
+    distances: bool,
+) -> (QuadResult<R>, Vec<Point<R>>) {
+    let mut points = Vec::new();
+    let o = Options::<R>::default();
+    let r = if distances {
+        integrate(
+            WithDistances(|p: &Point<R>| {
+                points.push(*p);
+                f(p)
+            }),
+            a,
+            b,
+            &o,
+        )
+    } else {
+        integrate(
+            |t: R| {
+                let p = Point {
+                    x: t,
+                    to_a: R::ZERO,
+                    to_b: R::ZERO,
+                };
+                points.push(p);
+                f(&p)
+            },
+            a,
+            b,
+            &o,
+        )
+    };
+    (r, points)
+}
+
+/// With `a > b` the driver returns the bitwise negation of the value for `(b, a)`, every other
+/// field and the sequence of evaluation points identical, on BJL01, BJL12 and APSIDAL1
+/// (QUAD-REVERSED-MISMATCHES).
+///
+/// Verifies: API-004
+#[test]
+fn driver_reversed_ends_negate_the_value_bitwise() {
+    fn mismatches<R: Real>() -> u32 {
+        let inf = R::from_f64(f64::INFINITY);
+        let three = R::from_i32(3);
+        let cases: [Case<R>; 3] = [
+            (|p| p.x * Real::ln_1p(p.x), R::ZERO, R::ONE, false),
+            (|p| Real::exp(-p.x) / Real::sqrt(p.x), R::ZERO, inf, false),
+            (
+                |p| R::ONE / Real::sqrt(p.to_a * p.to_b),
+                R::ONE,
+                three,
+                true,
+            ),
+        ];
+        let mut bad = 0;
+        for (f, a, b, distances) in cases {
+            let (fwd, pf) = driver_recorded(f, a, b, distances);
+            let (rev, pr) = driver_recorded(f, b, a, distances);
+            let same_points = pf.len() == pr.len()
+                && pf.iter().zip(&pr).all(|(p, q)| {
+                    bits(p.x) == bits(q.x)
+                        && bits(p.to_a) == bits(q.to_a)
+                        && bits(p.to_b) == bits(q.to_b)
+                });
+            let ok = bits(rev.value) == bits(-fwd.value)
+                && bits(rev.error_estimate) == bits(fwd.error_estimate)
+                && bits(rev.tolerance) == bits(fwd.tolerance)
+                && bits(rev.last_x) == bits(fwd.last_x)
+                && (rev.evaluations, rev.max_evals, rev.subintervals, rev.level)
+                    == (fwd.evaluations, fwd.max_evals, fwd.subintervals, fwd.level)
+                && rev.termination == fwd.termination
+                && same_points
+                && Real::is_finite(fwd.value);
+            if !ok {
+                bad += 1;
+            }
+        }
+        bad
+    }
+    let expected = Bound::load("QUAD-REVERSED-MISMATCHES").count();
+    assert_eq!(mismatches::<f64>(), expected);
+    assert_eq!(mismatches::<DoubleDouble>(), expected);
 }
