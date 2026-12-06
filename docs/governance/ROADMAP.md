@@ -37,7 +37,7 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
 | 4.1 | Portable f64 path: every f64 function from the pinned pure-Rust `libm` crate; the reproducibility digest test | `ferro-fidelity-real` | NUM-004, NUM-006 |
-| 4.1b | Benchmark the `libm` f64 path against the platform libm, before the crate's first tagged release (speed accepted pending this measurement; no requirement yet) | `ferro-fidelity-real` | — |
+| 4.1b | Benchmark the `libm` f64 path against the platform libm, before the crate's first tagged release (speed accepted pending this measurement; no requirement yet). Status: measured ([results](../validation/f64-libm-benchmark.md), bench target `f64_libm_vs_std`); decision pending | `ferro-fidelity-real` | — |
 | 4.2 | Double-double `atan`, `tan` | `ferro-fidelity-real` | NUM-005 |
 | 4.3 | Double-double `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` | `ferro-fidelity-real` | NUM-005 |
 | 4.4 | Double-double `cbrt`, `exp2`, `log2`, `log10` | `ferro-fidelity-real` | NUM-005 |

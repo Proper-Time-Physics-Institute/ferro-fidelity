@@ -38,5 +38,12 @@ sha2.workspace = true
 # using a vector-harness crate, so this L0 crate has no dev-dependency on L3 test support.
 toml.workspace = true
 
+# Speed of the libm f64 path against std's inherent f64 methods (ROADMAP 4.1b,
+# docs/validation/f64-libm-benchmark.md). Run only on request with `cargo bench`; no CI tier runs
+# it. Outside src/, so the NUM-004 source scan does not cover it.
+[[bench]]
+name = "f64_libm_vs_std"
+harness = false
+
 [lints]
 workspace = true
