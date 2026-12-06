@@ -213,5 +213,20 @@ notes: >-
   positive; either: x not finite), give value and abs_sum NaN with no
   evaluation; a NaN or infinite value of f propagates into the value as
   NaN or another non-finite value (an infinity becomes NaN through the
-  Neumaier sum), since a rule sum has no termination reason.
+  Neumaier sum), since a rule sum has no termination reason. The fixed
+  Gauss–Kronrod rule (gauss_kronrod_rule, ROADMAP 6.3) follows the same
+  input rules and returns (K as a RuleSum, G). Choices of the adaptive
+  driver (ROADMAP 6.3) that ADR-0010 leaves open: heap ties go to the
+  lower piece, then the lower end (a, or s = 0 on a ray), then the smaller
+  offset; before a bisection every node of both halves is checked to be
+  strictly inside (as for the fixed rules), and a half that fails is
+  reported as IntervalResolution, like the half-width limit (this
+  reaches only rays at a non-zero finite end and intervals of a few ulps,
+  no registered run); the same failure in the first application, a
+  workspace shorter than the pieces (CapacityExhausted) and a budget below
+  the first application (EvaluationBudget) report value NaN, estimate
+  +inf and no evaluation; an overflow of a segment's sums from finite
+  values of f stops the run as NonFiniteValue; on a ray the Jacobian 1/s^2
+  is applied as two divisions, so that f = 0 stays 0 where 1/s^2
+  overflows; InvalidInput reports estimate +inf.
 ```

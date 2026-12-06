@@ -6,10 +6,10 @@
 Quadrature over the `Real` trait, in `f64` and double-double (layer L2 of ferro-fidelity;
 [ADR-0010](../../docs/adr/0010-quadrature.md)). Not published yet (pre-0.1).
 
-**Contents** (ROADMAP sub-step 6.2): the result, option and closure types of every integrator,
-Gauss–Legendre nodes and weights computed at run time, the fixed Gauss–Legendre rule, and the
-Gauss–Kronrod pairs as committed tables. The globally adaptive Gauss–Kronrod driver (6.3) and
-tanh–sinh (6.4) follow.
+**Contents** (ROADMAP sub-steps 6.2 and 6.3): the result, option and closure types of every
+integrator, Gauss–Legendre nodes and weights computed at run time, the fixed Gauss–Legendre rule,
+the Gauss–Kronrod pairs as committed tables, the fixed Gauss–Kronrod rule and the globally
+adaptive Gauss–Kronrod driver. Tanh–sinh (6.4) follows.
 
 ```rust
 use ferro_fidelity_quad::{DoubleDouble, Real, gauss_legendre_nodes, gauss_legendre_rule};
@@ -44,6 +44,34 @@ assert_eq!(s.evaluations, 20);
   is generated from `tests/vectors/golden/gauss_kronrod.csv` by
   `cd tools && uv run python -m vectors_gen rust-kronrod ../tests/vectors/golden/gauss_kronrod.csv --out ../crates/ferro-fidelity-quad/src/kronrod_tables.rs`
   (`--check <file>` compares) and never edited by hand.
+* **Adaptive Gauss–Kronrod driver** (`integrate`, `integrate_with_workspace`; NUM-017,
+  NUM-019): global bisection of the segment with the largest estimate E = |K − G| + ρ,
+  ρ = (m + 2)·EPSILON·hw·Σ|w f| (no QUADPACK scaling), until the Neumaier sum of the estimates is
+  at most τ; G7K15 in f64 and G15K31 in double-double by default. Segments are a max-heap (total
+  tie-break) in a caller-supplied slice of `Segment`s, or in an internal stack array of 256
+  (`integrate`); each is stored as offsets from the end of the interval it is nearer to, so a
+  point closure sees the distance to a singular end to full relative precision. Infinite ends by
+  x = a + (1 − s)/s with x − a = (1 − s)/s formed from the distance 1 − s. The default budget is
+  the guaranteed bound m(2C − 1) (saturated in `u32`), so with the defaults a run ends by
+  convergence, capacity (`CapacityExhausted`), resolution (`IntervalResolution`, a half-width of
+  2¹²·EPSILON·|x| for plain closures) or rounding (`RoundoffLimited`); NaN or ±∞ from f stops it
+  at once. Every GK, GKPLAIN and GK256 row of `tests/vectors/quadrature.toml` passes in f64 and
+  double-double (largest |Î − I|/τ 0.16 on the converging runs); the evaluation counts match the
+  calibration model `tools/quad_calibration.py` on every registered run but one (a tie-break).
+  `gauss_kronrod_rule` is one application of a pair, returning K (as a `RuleSum`) and G.
+
+```rust
+use ferro_fidelity_quad::{DoubleDouble, Options, Point, Real, Segment, WithDistances};
+use ferro_fidelity_quad::integrate_with_workspace;
+
+// ∫_1^3 dx/√((x − 1)(3 − x)) = π in double-double, with the distances to the ends.
+let mut ws = vec![Segment::<DoubleDouble>::EMPTY; 1024];
+let o = Options::with_tol(DoubleDouble::ZERO, DoubleDouble::from_f64(1e-28));
+let f = WithDistances(|p: &Point<DoubleDouble>| Real::recip(Real::sqrt(p.to_a * p.to_b)));
+let r = integrate_with_workspace(f, DoubleDouble::ONE, DoubleDouble::from_f64(3.0), &o, &mut ws);
+assert!(r.converged());
+```
+
 * **Types** (API-004, NUM-019): `QuadResult` (value, error estimate, tolerance in force,
   evaluations, budget, subintervals, level, last abscissa, termination) with the
   `#[non_exhaustive]` `Termination` of nine reasons; `Options` (tolerance, Kronrod pair, budget,
