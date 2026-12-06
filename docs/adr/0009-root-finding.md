@@ -253,7 +253,7 @@ bound:
 (REAL-DD-ADD-REL-ERR: relative to |x|, not to the width) and u|x| in f64. While a run has not
 stopped, the width exceeds 2δ ≥ 2·EPSILON·|x| = 8u²|x| (double-double), so at the k-th halving
 before the end the error is at most 3/(4·2ᵏ) of the half width, and the widths exceed the ideal
-w₀·2⁻ʲ by at most ∏ₖ(1 + 3/(4·2ᵏ)) ≈ 1.96 (f64: ∏ₖ(1 + 1/2ᵏ⁺¹) ≈ 1.53). One halving more than N
+w₀·2⁻ʲ by at most ∏ₖ(1 + 3/(4·2ᵏ)) ≈ 1.96 (f64: ∏ₖ(1 + 1/2ᵏ⁺¹) ≈ 1.59). One halving more than N
 therefore leaves only about 2 % to spare (1.96 against 2), which is why the bisection, TOMS 748 and
 Newton caps allow N + 2 halvings (a factor of about 2 to spare). The first registration (N + 3,
 4(N + 1) + 3, 5(N + 1) + 4) was widened on 2026-12-06, before any implementation, after the
