@@ -18,7 +18,7 @@ there) stays in FerroAstro.
 | 2 | Fixed-point types and their trait (ADR-0007) | L0 | `ferro-fidelity-fixed` | step 0 |
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A. (current)** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
-| 5 | **B.** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. | L2 | `ferro-fidelity-roots` | step 4 |
+| 5 | **B. (designed, awaiting a consumer requirement)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
 | 6 | **C.** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis | L2 | `ferro-fidelity-quad` | step 4 |
 | 7 | **D.** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. | L2 | `ferro-fidelity-lsq` | step 1 |
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
@@ -45,6 +45,24 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π. Status: first half (the crate, Carlson's integrals, their golden tables and digest set CARLSON) implemented; second half (Legendre's integrals, golden tables ellip_f, ellip_einc, ellip_pi and digest set LEGENDRE) implemented | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
 | 4.7 | erf, erfc, then Φ and Φ⁻¹. Status: implemented (erf, erfc, norm_cdf, norm_inv; golden tables erf, erfc, ncdf, ncdf_inv and digest set ERF) | `ferro-fidelity-special` | NUM-009, NUM-010 |
 | 4.8 | ln Γ and Γ. Status: implemented (ln_gamma, ln_gamma_signed, gamma; coefficient generator tools/gamma_coeffs.py, golden tables lngamma and gamma and digest set GAMMA). Package A is complete apart from 4.1b | `ferro-fidelity-special` | NUM-011 |
+
+## Step 5 in detail (package B, ADR-0009)
+
+Requirements NUM-012 to NUM-015, API-003 and DEP-009; bounds, evaluation targets and termination
+reasons pre-registered in `tests/vectors/root-finding.toml` before any implementation. **Not
+scheduled**: no consumer requirement names root finding yet (ADR-0001 growth rule); the work starts
+when one is filed as a `consumer:*` issue or the maintainer decides it. The default solver is TOMS
+748 (Alefeld, Potra & Shi 1995, Algorithm 4.2); bisection is always available; Brent is the
+alternative; Kepler's equation stays in FerroAstro.
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 5.1 | Golden-table generator (mpmath) for the roots without a closed form (APS 1995 problems 1, 2, 6, 8, 9, 10, 14) under `tools/vectors_gen/`, merged before the table it produces | `tools/` | TST-006, NUM-012 |
+| 5.2 | New crate; result types (`RootResult`, `Bracket`, `Termination`), options, tolerance floors, the cap N from binary exponents, bisection; the behaviour rows (even root, exact zero, NaN, cap, invalid end) | `ferro-fidelity-roots` | DEP-009, API-003, NUM-014 |
+| 5.3 | TOMS 748 (`find_root`), with the APS 1995 suite in f64 (published counts) and double-double | `ferro-fidelity-roots` | NUM-012, NUM-014 |
+| 5.4 | Brent's method (Brent 1971) on the same suite | `ferro-fidelity-roots` | NUM-012, NUM-014 |
+| 5.5 | Safeguarded Newton on a bracket | `ferro-fidelity-roots` | NUM-013, NUM-014 |
+| 5.6 | Digest set ROOTS (evaluation points and results, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-roots` | NUM-015 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

@@ -36,6 +36,11 @@ bounds are pre-registered in `tests/vectors/elementary-functions.toml` and
 `tests/vectors/special-functions.toml`; the elementary functions and Carlson's integrals are
 implemented, the rest follows in the order of the roadmap.
 
+The next package, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,
+Brent and safeguarded Newton, each reporting the bracket, residual and reason it stopped), is
+designed in [ADR-0009](docs/adr/0009-root-finding.md) (proposed) with its vectors pre-registered in
+`tests/vectors/root-finding.toml`; it is not scheduled until a consumer files a requirement for it.
+
 ## Consumers
 
 - **FerroAstro**, PTPI's public Apache-2.0 astrodynamics workspace.
