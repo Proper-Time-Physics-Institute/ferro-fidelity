@@ -37,7 +37,7 @@ quantity = "largest relative error of the double-double R_C(x, y) over the prope
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Carlson's duplication algorithm for R_C (Carlson 1995, eq. (16) and following) with r <= u^2/16; truncation bound as for R_F, rounding by operation count as for R_F with fewer operations. Oracle: astro-float through DLMF 19.2.18-19.2.19. 256 u^2."
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Carlson's duplication algorithm for R_C (Carlson 1995, eq. (16) and following) with r <= u^2/16; truncation bound as for R_F, rounding by operation count as for R_F with fewer operations. Oracle: astro-float through DLMF 19.2.18 (x < y) and 19.2.19 (x > y), and R_C(x, x) = x^(-1/2) for x = y, which follows from the definition DLMF 19.2.17 directly (both closed forms are 0/0 there). 256 u^2."
 citation = "Carlson, B. C. 1995, Numerical computation of real or complex elliptic integrals, Numerical Algorithms, doi:10.1007/BF02198293 (arXiv:math/9409227v1, PDF sha256 f96f7c6c79c782fc3c134f7ccf826cea9bef5595a138f881eedd33e806898a50); NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 19.2(iv); Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 256.0 }
@@ -107,7 +107,7 @@ quantity = "largest relative error of the double-double F(phi, k) over the prope
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: F(phi, k) = sin(phi) R_F(cos^2 phi, 1 - k^2 sin^2 phi, 1), from DLMF 19.25.5 by the homogeneity of R_F; sin and cos of phi (128 u^2 absolute, REAL-DD-SIN-ABS-ERR, REAL-DD-COS-ABS-ERR) enter the arguments with the condition 1/2 of R_F; R_F 256 u^2. 1024 u^2."
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: F(phi, k) = sin(phi) R_F(cos^2 phi, cos^2 phi + k'^2 sin^2 phi, 1), from DLMF 19.25.5 by the homogeneity of R_F, with the second argument formed as cos^2 phi + k'^2 sin^2 phi (positive terms, no subtraction; k'^2 = (1 - k)(1 + k)) rather than as 1 - k^2 sin^2 phi. sin phi and cos phi are each evaluated where they are accurate in the relative sense: sin phi directly for phi <= pi/4, and cos phi = sin(pi/2 - phi), with pi/2 - phi formed with the three-word pi/2, for phi > pi/4; in both cases the Taylor kernel runs on an unreduced argument of size at most pi/4 (no quadrant reduction), so the absolute 128 u^2 bounds of REAL-DD-SIN-ABS-ERR and REAL-DD-COS-ABS-ERR are not what this budget uses; the engineering estimate is a few tens of u^2 relative for each. The rounding of the three-word pi/2 (below 2^-155) moves the reduced argument by at most that, and |dF/dphi| <= 1/k' <= 2^50, so it costs below 2^-105 absolute, under 3 u^2 relative to F >= pi/4 on phi > pi/4. Relative argument errors enter R_F with condition at most 1/2; R_F 256 u^2 (SPECIAL-DD-RF-REL-ERR); about 400 u^2. 1024 u^2."
 citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 19.25.5; Carlson, B. C. 1995, Numerical computation of real or complex elliptic integrals, Numerical Algorithms, doi:10.1007/BF02198293 (arXiv:math/9409227v1, PDF sha256 f96f7c6c79c782fc3c134f7ccf826cea9bef5595a138f881eedd33e806898a50); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1024.0 }
@@ -121,7 +121,7 @@ quantity = "largest absolute error of the double-double E(phi, k) divided by F(p
 value = 0.0
 unit = "u^2 (2^-106), error divided by F(phi, k)"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: E(phi, k) = F(phi, k) - (k^2/3) sin^3(phi) R_D(cos^2 phi, 1 - k^2 sin^2 phi, 1), from DLMF 19.25.9 by the homogeneity of R_D. The subtraction cancels as phi -> pi/2 and k^2 -> 1 (E ~ 1 while F ~ ln(4/k')), so the error is stated relative to F(phi, k) = E + (k^2/3) sin^3(phi) R_D, the larger of the two terms' sum: F 1024 u^2 (SPECIAL-DD-ELLIPF-REL-ERR), R_D 512 u^2, products and the subtraction; 1024 u^2. Where F/E is moderate this is a relative bound for E up to the factor F/E."
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: E(phi, k) = F(phi, k) - (k^2/3) sin^3(phi) R_D(cos^2 phi, cos^2 phi + k'^2 sin^2 phi, 1), from DLMF 19.25.9 by the homogeneity of R_D. The subtraction cancels as phi -> pi/2 and k^2 -> 1 (E ~ 1 while F ~ ln(4/k')), so the error is stated relative to F(phi, k) = E + (k^2/3) sin^3(phi) R_D, the larger of the two terms' sum: F 1024 u^2 (SPECIAL-DD-ELLIPF-REL-ERR), R_D 512 u^2, products and the subtraction; 1024 u^2. Where F/E is moderate this is a relative bound for E up to the factor F/E. Arguments, sin phi and cos phi are formed as for SPECIAL-DD-ELLIPF-REL-ERR (no subtraction in the second argument; cos phi = sin(pi/2 - phi) for phi > pi/4)."
 citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 19.25.9; Carlson, B. C. 1995, Numerical computation of real or complex elliptic integrals, Numerical Algorithms, doi:10.1007/BF02198293 (arXiv:math/9409227v1, PDF sha256 f96f7c6c79c782fc3c134f7ccf826cea9bef5595a138f881eedd33e806898a50); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1024.0 }
@@ -135,7 +135,7 @@ quantity = "largest relative error of the double-double Pi(phi, alpha^2, k) over
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Pi(phi, alpha^2, k) = F(phi, k) + (alpha^2/3) sin^3(phi) R_J(cos^2 phi, 1 - k^2 sin^2 phi, 1, 1 - alpha^2 sin^2 phi), from DLMF 19.25.14 by homogeneity; for alpha^2 < 0 the two terms have opposite signs, with |alpha^2| <= 1 limiting the cancellation; F 1024 u^2, R_J 512 u^2; 2048 u^2."
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Pi(phi, alpha^2, k) = F(phi, k) + (alpha^2/3) sin^3(phi) R_J(cos^2 phi, 1 - k^2 sin^2 phi, 1, 1 - alpha^2 sin^2 phi), from DLMF 19.25.14 by homogeneity; for alpha^2 < 0 the two terms have opposite signs, with |alpha^2| <= 1 limiting the cancellation; F 1024 u^2, R_J 512 u^2; 2048 u^2. Arguments, sin phi and cos phi are formed as for SPECIAL-DD-ELLIPF-REL-ERR (no subtraction in the second argument; cos phi = sin(pi/2 - phi) for phi > pi/4)."
 citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 19.25.14; Carlson, B. C. 1995, Numerical computation of real or complex elliptic integrals, Numerical Algorithms, doi:10.1007/BF02198293 (arXiv:math/9409227v1, PDF sha256 f96f7c6c79c782fc3c134f7ccf826cea9bef5595a138f881eedd33e806898a50); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 2048.0 }
@@ -149,7 +149,7 @@ quantity = "largest relative error of the double-double erf over the property-te
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: erf(x) = (2/sqrt(pi)) exp(-x^2) sum 2^n x^(2n+1)/(1 3 ... (2n+1)) (DLMF 7.6.2, positive terms, so no cancellation; geometric tail bound for the truncation) for |x| below a switch point, and 1 - erfc(|x|) above it (erfc <= 0.005 there, so no relative loss). exp(-x^2) costs 128 u^2 (REAL-DD-EXP-REL-ERR) plus 5 u^2 x^2 from forming x^2 (JMP 2017 Thm 5.4) with x^2 <= 4 or so at the switch; the series about 20 u^2. 256 u^2."
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: erf(x) = (2/sqrt(pi)) exp(-x^2) sum 2^n x^(2n+1)/(1 3 ... (2n+1)) (DLMF 7.6.2, positive terms, so no cancellation; geometric tail bound for the truncation) for |x| <= 2, and sign(x) (1 - erfc(|x|)) for |x| > 2. In 1 - erfc a relative error e of erfc becomes a relative error e erfc/erf of erf; erfc(2)/erf(2) = 0.0047 (mpmath 1.4.1), so the 512 u^2 erfc bound contributes at most 2.4 u^2. For |x| <= 2, exp(-x^2) costs 128 u^2 (REAL-DD-EXP-REL-ERR) plus the relative error of x^2 (5 u^2, JMP 2017 Thm 5.4) amplified by x^2 <= 4, 20 u^2; the series about 20 u^2; about 170 u^2. 256 u^2."
 citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2, 7.6.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 256.0 }
@@ -163,8 +163,8 @@ quantity = "largest relative error of the double-double erfc over the property-t
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: erfc = 1 - erf below the switch point (erfc >= about 0.005 there for x >= 0, and erfc(x) = 2 - erfc(-x) in (1, 2] for x < 0, so no relative loss); the Laplace continued fraction DLMF 7.9.2 times exp(-x^2) above it. exp(-x^2) costs 128 u^2 (REAL-DD-EXP-REL-ERR) plus the relative error of x^2 (5 u^2, JMP 2017 Thm 5.4) amplified by x^2 <= 36, 180 u^2, plus the continued fraction (a few tens of u^2); about 330 u^2; 512 u^2."
-citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2, 7.6.2, 7.9.2, 7.12(i); Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: erfc is never formed as 1 - erf where erfc < 1/2: in 1 - erf an absolute error of erf becomes a relative error of erfc amplified by erf/erfc (about 213 at erfc = 0.0047, so 256 u^2 for erf would allow about 54000 u^2 for erfc). Algorithm: for x < 0, erfc(x) = 1 + erf(|x|) (a sum of positive terms, relative error at most that of erf, 256 u^2, plus 3 u^2); for 0 <= x <= 0.476936 (where erfc >= 1/2; erfc(0.4769362762) = 1/2, mpmath 1.4.1), erfc = 1 - erf(x) with amplification erf/erfc <= 1, so at most 256 + 3 u^2; for 0.476936 < x <= 6, erfc directly by the Laplace continued fraction DLMF 7.9.2 (valid for Re z > 0) times exp(-x^2)/sqrt(pi), with enough terms that the truncation is below u^2/16 (more terms are needed near the lower end: a cost, not an accuracy question; the implementation PR reports the term counts). Error of the direct branch: exp(-x^2) 128 u^2 (REAL-DD-EXP-REL-ERR) plus the relative error of x^2 (5 u^2, JMP 2017 Thm 5.4) amplified by x^2 <= 36, 180 u^2, plus an engineering estimate of about 100 u^2 for the backward evaluation of the fraction (positive partial denominators); about 410 u^2. 512 u^2."
+citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2, 7.6.2, 7.9.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 512.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
@@ -191,8 +191,8 @@ quantity = "largest relative error of the double-double Phi(x) = erfc(-x/sqrt 2)
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Phi(x) = erfc(t)/2 with t = -x/sqrt(2) formed as x times a double-word 1/sqrt(2) (about 6 u^2 relative); for t <= 5.66 (x >= -8) the error of t^2 (about 17 u^2) is amplified by t^2 <= 32, about 550 u^2, plus erfc 256 u^2 (SPECIAL-DD-ERFC-REL-ERR). About 800 u^2; 2048 u^2."
-citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Phi(x) = erfc(t)/2 with t = -x/sqrt(2) formed as x times a double-word 1/sqrt(2) (relative error of t about 6 u^2: one product, 5 u^2, JMP 2017 Thm 5.4, and the constant). Phi is defined by Phi(x) = (2 pi)^(-1/2) integral from -infinity to x of exp(-s^2/2) ds; Phi(x) = erfc(-x/sqrt 2)/2 follows from this definition and DLMF 7.2.2 by the substitution s = -sqrt(2) t (it is not a DLMF statement). The error of t propagates through the relative condition number of erfc at t, 2t exp(-t^2)/(sqrt(pi) erfc(t)), is at most 2t^2 + 1 for 0 < t <= 25 (checked with mpmath 1.4.1 on a grid of step 0.01) and below 1 for t <= 0; for t <= 5.66 (x >= -8) that is at most 65 x 6 = 390 u^2, added to the registered erfc bound 512 u^2 (SPECIAL-DD-ERFC-REL-ERR, which covers t <= 6); about 900 u^2. 2048 u^2."
+citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2 (with the definition of Phi); Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 2048.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
@@ -205,8 +205,8 @@ quantity = "largest relative error of the double-double Phi(x) over the property
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: As SPECIAL-DD-NCDF-REL-ERR in the lower tail: the relative error of t^2 = x^2/2 (about 17 u^2) amplified by t^2 <= 612.5, about 10400 u^2, plus erfc (8192 u^2 bound for the tail, mostly the same x^2 term already counted); about 16000 u^2; 32768 u^2. Lower end: Phi(-35.5) ~ 2^-916 (format limit)."
-citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2, 7.9.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: As SPECIAL-DD-NCDF-REL-ERR in the lower tail, 5.66 < t <= 24.75: the error of t (about 6 u^2) through the relative condition number of erfc at t, 2t exp(-t^2)/(sqrt(pi) erfc(t)), is at most 2t^2 + 1 for 0 < t <= 25 (checked with mpmath 1.4.1 on a grid of step 0.01) and below 1 for t <= 0, at most 1226 x 6 = 7360 u^2, added to the registered erfc tail bound 8192 u^2 (SPECIAL-DD-ERFC-TAIL-REL-ERR, which covers t <= 25); about 15600 u^2. 32768 u^2. Lower end: Phi(-35.5) ~ 2^-916 (format limit). Phi is defined by Phi(x) = (2 pi)^(-1/2) integral from -infinity to x of exp(-s^2/2) ds; Phi(x) = erfc(-x/sqrt 2)/2 follows from this definition and DLMF 7.2.2 by the substitution s = -sqrt(2) t (it is not a DLMF statement)."
+citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2 (with the definition of Phi), 7.9.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 32768.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
@@ -215,12 +215,12 @@ verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementa
 [[vector]]
 id = "SPECIAL-DD-NCDFINV-REL-ERR"
 requirement = ["NUM-010"]
-quantity = "largest relative error in x of the double-double Phi^-1(p) over the property-test and golden inputs; domain min(p, 1 - p) >= 2^-900, with Phi^-1(1/2) = 0 exactly"
+quantity = "largest relative error in x of the double-double Phi^-1(p) over the property-test and golden inputs; domain min(p, 1 - p) >= 2^-890 (Phi^-1(2^-890) = -34.998, inside the Phi domain x >= -35), with Phi^-1(1/2) = 0 exactly"
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Newton iteration on erf(x/sqrt 2)/2 = p - 1/2 near the centre and on Phi(x) = p in the tails, iterated to convergence from a binary64 seed (the seed does not enter the bound). At the root the error in x is the residual error over the derivative: |dx/x| <= (dPhi/Phi) Phi/(|x| phi(x)). In the tails Phi/(|x| phi) <= 1/x^2, so the Phi tail bound 32768 u^2 contributes at most 32768/64 = 512 u^2 at x = -8 and less beyond; near x = -1, Phi/(|x| phi) ~ 0.66 times the 2048 u^2 Phi bound ~ 1350 u^2; near 0 the erf form keeps the error relative (condition ~ 1, erf 256 u^2). 4096 u^2."
-citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2; Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+source = "ferro-fidelity-special algorithm (ADR-0008 table (b)); engineering bound, no published bound covers the rounding: Newton iteration on erf(x/sqrt 2)/2 = p - 1/2 near the centre and on Phi(x) = p in the tails, iterated to convergence from a binary64 seed (the seed does not enter the bound). At the root the error in x is the residual error over the derivative: |dx/x| <= (dPhi/Phi) Phi/(|x| phi(x)). In the tails Phi/(|x| phi) <= 1/x^2, so the Phi tail bound 32768 u^2 contributes at most 32768/64 = 512 u^2 at x = -8 and less beyond; near x = -1, Phi/(|x| phi) ~ 0.66 times the 2048 u^2 Phi bound ~ 1350 u^2; near 0 the erf form keeps the error relative (condition ~ 1, erf 256 u^2). The domain is narrowed to min(p, 1 - p) >= 2^-890 so that every root lies in x >= -35, where the Phi bounds this argument uses are registered. 4096 u^2."
+citation = "NIST Digital Library of Mathematical Functions, https://dlmf.nist.gov/, 7.2.2 (with the definition of Phi); Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 4096.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
@@ -289,7 +289,7 @@ quantity = "largest error of the f64 R_F(x, y, z) in ulp of the exact result ove
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RF-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RF-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -303,7 +303,7 @@ quantity = "largest error of the f64 R_C(x, y) in ulp of the exact result over t
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RC-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RC-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -317,7 +317,7 @@ quantity = "largest error of the f64 R_D(x, y, z) in ulp of the exact result ove
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RD-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RD-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -331,7 +331,7 @@ quantity = "largest error of the f64 R_J(x, y, z, p) in ulp of the exact result 
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RJ-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-RJ-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -345,7 +345,7 @@ quantity = "largest error of the f64 K(k) in ulp of the exact result over the pr
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPK-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPK-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -359,7 +359,7 @@ quantity = "largest error of the f64 E(k) in ulp of the exact result over the pr
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPE-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPE-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -373,7 +373,7 @@ quantity = "largest error of the f64 F(phi, k) in ulp of the exact result over t
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPF-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPF-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -387,7 +387,7 @@ quantity = "largest error of the f64 E(phi, k) in ulp of the exact result over t
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPEINC-ERR, which is relative to F(phi, k); the relative error of E is at most F/E times it, below 2^-80 on the domain holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPEINC-ERR holds. That bound is relative to F(phi, k); the relative error of E(phi, k) is at most F/E times it, and F/E stays below about 40 on the domain, so c is at most 1024 x 40 < 2^16 here."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -401,7 +401,7 @@ quantity = "largest error of the f64 Pi(phi, alpha^2, k) in ulp of the exact res
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPPI-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ELLIPPI-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -415,7 +415,7 @@ quantity = "largest error of the f64 erf(x) in ulp of the exact result over the 
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ERF-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ERF-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -429,7 +429,7 @@ quantity = "largest error of the f64 erfc(x) in ulp of the exact result over the
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-ERFC-REL-ERR and SPECIAL-DD-ERFC-TAIL-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bounds SPECIAL-DD-ERFC-REL-ERR and SPECIAL-DD-ERFC-TAIL-REL-ERR hold."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -443,7 +443,7 @@ quantity = "largest error of the f64 Phi(x) in ulp of the exact result over the 
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-NCDF-REL-ERR and SPECIAL-DD-NCDF-TAIL-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bounds SPECIAL-DD-NCDF-REL-ERR and SPECIAL-DD-NCDF-TAIL-REL-ERR hold."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -453,11 +453,11 @@ verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementa
 [[vector]]
 id = "SPECIAL-F64-NCDFINV-ULP"
 requirement = ["NUM-010", "API-002"]
-quantity = "largest error of the f64 Phi^-1(p) (relative in the result) in ulp of the exact result over the property-test and golden inputs, results in the normal range; domain binary64 p with 2^-900 <= p < 1, p != 1/2"
+quantity = "largest error of the f64 Phi^-1(p) (relative in the result) in ulp of the exact result over the property-test and golden inputs, results in the normal range; domain binary64 p with 2^-890 <= p < 1, p != 1/2"
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-NCDFINV-REL-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-NCDFINV-REL-ERR holds."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -467,11 +467,11 @@ verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementa
 [[vector]]
 id = "SPECIAL-F64-LNGAMMA-ULP"
 requirement = ["NUM-011", "API-002"]
-quantity = "largest error of the f64 ln |Gamma(x)| (in ulp of max(1, |ln |Gamma(x)||)) in ulp of the exact result over the property-test and golden inputs, results in the normal range; domain 2^-1000 <= x <= 2^1000, and -1000 <= x < 0 at distance at least 2^-30 from an integer"
+quantity = "largest error of the f64 ln |Gamma(x)| measured in units of ulp(max(1, |ln |Gamma(x)||)) (one ulp of 1, 2^-52, where |ln |Gamma(x)|| < 1, else one ulp of the exact result), over the property-test and golden inputs; domain 2^-1000 <= x <= 2^1000, and -1000 <= x < 0 at distance at least 2^-30 from an integer. This absolute-style measure is needed near the zeros of ln Gamma at x = 1 and x = 2, where the double-double bound (SPECIAL-DD-LNGAMMA-ERR) is absolute and a relative ulp bound would need a different algorithm"
 value = 0.0
-unit = "ulp (of the exact result, binary64)"
+unit = "ulp of max(1, |ln |Gamma(x)||) (binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-LNGAMMA-ERR and SPECIAL-DD-LNGAMMA-NEG-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bounds SPECIAL-DD-LNGAMMA-ERR and SPECIAL-DD-LNGAMMA-NEG-ERR hold. Those bounds are absolute errors divided by max(1, |ln |Gamma||); the same argument with |y| replaced by max(1, |y|) gives an error below 1/2 + c 2^-53 units of ulp(max(1, |ln |Gamma(x)||))."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }
@@ -485,7 +485,7 @@ quantity = "largest error of the f64 Gamma(x) in ulp of the exact result over th
 value = 0.0
 unit = "ulp (of the exact result, binary64)"
 kind = "defined"
-source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2, the rounded result is within 1/2 + c 2^-54 ulp of the exact value, below 1 ulp for every c pre-registered in this file; 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bound SPECIAL-DD-GAMMA-NORM-ERR and SPECIAL-DD-GAMMA-NEG-NORM-ERR holds."
+source = "The f64 function is the double-double result rounded once to nearest (ADR-0008, option C1). If the double-double relative error is at most c u^2 = c 2^-106, then, since ulp(y) > 2^-53 |y| for a binary64 result y in the normal range, that error is less than c 2^-53 ulp, and the rounded result is within 1/2 + c 2^-53 ulp of the exact value; for the largest c registered in this file (2048 (1 + |ln Gamma|) <= 2^21.5 for Gamma) that is below 1/2 + 2^-31 ulp. 1 ulp is the conservative statement of that consequence, an engineering target that holds only if the double-double bounds SPECIAL-DD-GAMMA-NORM-ERR and SPECIAL-DD-GAMMA-NEG-NORM-ERR hold."
 citation = "docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 1.0 }

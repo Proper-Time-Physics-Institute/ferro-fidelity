@@ -132,21 +132,23 @@ large-argument reduction (Payne and Hanek 1983, not opened) is left to a later A
 
 | # | Function | Algorithm and source | Domain of the stated bound | Double-double bound |
 |---|---|---|---|---|
-| 1 | R_F, R_C, R_D, R_J (real arguments) | Duplication algorithm, Carlson 1995, eqs. (9)–(14), (16), (25), (35); truncation tolerance r ≤ u²/16. R_C oracle: DLMF 19.2.18–19.2.19 | arguments in {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰], at most one zero (R_F, R_J; one of x, y for R_D); y, z, p > 0 where the integral needs it; no Cauchy principal values | 256 u² (R_F, R_C), 512 u² (R_D, R_J) relative |
-| 2 | K(k), E(k), F(φ, k), E(φ, k), Π(φ, α², k) | DLMF 19.25.1, 19.25.5, 19.25.9, 19.25.14 with c = csc²φ, rewritten by the homogeneity of R_F, R_D, R_J (substitute t → λt in their integrals) as R_F(cos²φ, 1 − k² sin²φ, 1) etc.; E(k) = k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)] (Carlson 1995 eq. (7) with the arguments permuted; no cancellation); modulus k and characteristic α² as in DLMF | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ (E(k) also at k² = 1); Π: −1 ≤ α² ≤ 1 − 2⁻²⁰ | 512 u² (K, E), 1024 u² (F), 2048 u² (Π) relative; E(φ, k): error/F(φ, k) ≤ 1024 u² |
-| 3 | erf, erfc | Series DLMF 7.6.2 (positive terms, no cancellation) for small \|x\|; Laplace continued fraction DLMF 7.9.2 for erfc above a switch point fixed in the implementation PR; erf = 1 − erfc there, erfc(−x) = 2 − erfc(x) | erf: x = 0 or \|x\| ≥ 2⁻⁹⁰⁰; erfc: x ≤ 6, and 6 < x ≤ 25 | erf 256 u²; erfc 512 u² (x ≤ 6), 8192 u² (6 < x ≤ 25) relative |
-| 4 | Φ, Φ⁻¹ | Φ(x) = ½ erfc(−x/√2) (DLMF 7.2.2, substitution t = −s/√2); Φ⁻¹ by Newton's method on ½ erf(x/√2) = p − ½ in the centre and on Φ(x) = p in the tails, from a binary64 seed, so that the seed does not enter the bound; Φ⁻¹(1 − q) = −Φ⁻¹(q) | Φ: x ≥ −8, and −35 ≤ x < −8; Φ⁻¹: min(p, 1 − p) ≥ 2⁻⁹⁰⁰ | Φ 2048 u² (x ≥ −8), 32768 u² (−35 ≤ x < −8); Φ⁻¹ 4096 u² relative in x |
+| 1 | R_F, R_C, R_D, R_J (real arguments) | Duplication algorithm, Carlson 1995, eqs. (9)–(14), (16), (25), (35); truncation tolerance r ≤ u²/16. R_C oracle: DLMF 19.2.18–19.2.19, and R_C(x, x) = x^(−1/2) from the definition 19.2.17 for x = y | arguments in {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰], at most one zero (R_F, R_J; one of x, y for R_D); y, z, p > 0 where the integral needs it; no Cauchy principal values | 256 u² (R_F, R_C), 512 u² (R_D, R_J) relative |
+| 2 | K(k), E(k), F(φ, k), E(φ, k), Π(φ, α², k) | DLMF 19.25.1, 19.25.5, 19.25.9, 19.25.14 with c = csc²φ, rewritten by the homogeneity of R_F, R_D, R_J (substitute t → λt in their integrals) as R_F(cos²φ, cos²φ + k′² sin²φ, 1) etc. (second argument formed without subtraction; cos φ = sin(π/2 − φ) for φ > π/4, so that sin φ and cos φ are accurate in the relative sense); E(k) = k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)] (Carlson 1995 eq. (7) with the arguments permuted; no cancellation); modulus k and characteristic α² as in DLMF | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ (E(k) also at k² = 1); Π: −1 ≤ α² ≤ 1 − 2⁻²⁰ | 512 u² (K, E), 1024 u² (F), 2048 u² (Π) relative; E(φ, k): error/F(φ, k) ≤ 1024 u² |
+| 3 | erf, erfc | erf: series DLMF 7.6.2 (positive terms, no cancellation) for \|x\| ≤ 2, 1 − erfc beyond (erfc/erf ≤ 0.0047 there, so erfc's relative error is damped). erfc: 1 + erf(\|x\|) for x < 0; 1 − erf only for 0 ≤ x ≤ 0.476936, where erfc ≥ ½ and the amplification erf/erfc ≤ 1; the Laplace continued fraction DLMF 7.9.2 directly for x > 0.476936. erfc is never 1 − erf where erfc < ½, because 1 − erf turns erf's absolute error into a relative error of erfc amplified by erf/erfc (≈ 213 at erfc ≈ 0.0047) | erf: x = 0 or \|x\| ≥ 2⁻⁹⁰⁰; erfc: x ≤ 6, and 6 < x ≤ 25 | erf 256 u²; erfc 512 u² (x ≤ 6), 8192 u² (6 < x ≤ 25) relative |
+| 4 | Φ, Φ⁻¹ | Φ(x) = ½ erfc(−x/√2), which follows from the definition Φ(x) = (2π)^(−1/2) ∫₋∞ˣ e^(−s²/2) ds and DLMF 7.2.2 by substitution (a consequence of the definition, not a DLMF statement); Φ⁻¹ by Newton's method on ½ erf(x/√2) = p − ½ in the centre and on Φ(x) = p in the tails, from a binary64 seed, so that the seed does not enter the bound; Φ⁻¹(1 − q) = −Φ⁻¹(q) | Φ: x ≥ −8, and −35 ≤ x < −8; Φ⁻¹: min(p, 1 − p) ≥ 2⁻⁸⁹⁰ (so the root lies in x ≥ −35, the Φ domain) | Φ 2048 u² (x ≥ −8), 32768 u² (−35 ≤ x < −8); Φ⁻¹ 4096 u² relative in x |
 | 5 | ln Γ, Γ | Stirling series DLMF 5.11.1 after the shift x → x + N by the recurrence DLMF 5.5.1; reflection DLMF 5.5.3 for x < ½ with sin(πx) from the exact reduction of x modulo 2; Γ = ±exp(ln \|Γ\|) | ln Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰ and −1000 ≤ x < 0; Γ: 2⁻¹⁰⁰⁰ ≤ x ≤ 169 and −150 ≤ x < 0; negative x at distance ≥ 2⁻³⁰ from an integer | ln Γ: error / max(1, \|ln Γ\|) ≤ 256 u² (x > 0), 1024 u² (x < 0); Γ: relative error / (1 + \|ln \|Γ\|\|) ≤ 512 u² (x > 0), 2048 u² (x < 0) |
 
 Every f64 special function is the double-double result rounded once to nearest (C1), with a
 pre-registered bound of **1 ulp** (relative; for ln Γ, ulps of max(1, \|ln Γ\|)) on the same
-domains. Rationale: when the double-double relative error is at most c·u² the rounded result is
-within ½ + c·2⁻⁵⁴ ulp, which is below 1 ulp for every c in the tables; 1 ulp is the conservative
+domains. Rationale: when the double-double relative error is at most c·u² = c·2⁻¹⁰⁶, that error is
+less than c·2⁻⁵³ ulp (ulp(y) > 2⁻⁵³\|y\| for a normal binary64 y), so the rounded result is within
+½ + c·2⁻⁵³ ulp, which is below 1 ulp for every c in the tables (the largest, for Γ, is below
+2^21.5, giving ½ + 2⁻³¹ ulp); 1 ulp is the conservative
 statement of that consequence, and a later tightening is a golden change only.
 
 Domain limits come from the format, not from measurements: double-word results below 2⁻⁹¹⁶ have a
 subnormal trailing word and hold fewer than 106 bits (the REAL-DD-EXP-REL-ERR note), hence erfc
-≤ 25 (erfc(25.25) ≈ 2⁻⁹¹⁶), Φ ≥ −35 (Φ(−35.5) ≈ 2⁻⁹¹⁶), min(p, 1 − p) ≥ 2⁻⁹⁰⁰ and Γ(x) for x ≥ −150;
+≤ 25 (erfc(25.25) ≈ 2⁻⁹¹⁶), Φ ≥ −35 (Φ(−35.5) ≈ 2⁻⁹¹⁶), min(p, 1 − p) ≥ 2⁻⁸⁹⁰ (Φ⁻¹(2⁻⁸⁹⁰) ≈ −34.998, inside the Φ domain) and Γ(x) for x ≥ −150;
 Γ ≤ 169 keeps ln Γ inside the tested domain of `exp` (≤ 700). The thresholds were computed with
 mpmath 1.4.1 at 50 digits.
 
@@ -219,7 +221,8 @@ measured); a binary64-specific algorithm can be added later behind the same boun
   `ln`, `log2`, `log10`, `pow`, `powi`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`,
   `tanh`, `asinh`, `acosh`, `atanh` and the constants π, e, ln 2, ln 10 (checked in its source). It
   checks every elementary function in both precisions (`atan2` by quadrant from `atan`; `exp_m1`,
-  `ln_1p` with guard bits), **R_C** by DLMF 19.2.18–19.2.19, and **K and E(k)** by the
+  `ln_1p` with guard bits), **R_C** by DLMF 19.2.18 (x < y) and 19.2.19 (x > y), with
+  R_C(x, x) = x^(−1/2) for x = y, from the definition 19.2.17 (both closed forms are 0/0 there), and **K and E(k)** by the
   arithmetic-geometric mean, DLMF 19.8.5–19.8.6 (an algorithm independent of Carlson's, which also
   checks R_F(0, y, 1) and R_D(0, y, 1) on that slice).
 * **Golden tables from mpmath** (BSD-3-Clause, pure Python; version pinned in the generator,

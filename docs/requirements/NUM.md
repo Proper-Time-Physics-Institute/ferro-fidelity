@@ -248,7 +248,7 @@ acceptance: >-
   one of x, y for R_D) and y, z, p > 0 as each integral needs; f64: 1 ulp
   on the same domain (vectors SPECIAL-DD-RF/RC/RD/RJ-REL-ERR and
   SPECIAL-F64-RF/RC/RD/RJ-ULP). Oracles: astro-float for R_C (DLMF
-  19.2.18–19.2.19) and for R_F(0, y, 1), R_D(0, y, 1) through K and E by the
+  19.2.18–19.2.19, and R_C(x, x) = x^(−1/2) from 19.2.17 when x = y) and for R_F(0, y, 1), R_D(0, y, 1) through K and E by the
   AGM (DLMF 19.8.5–19.8.6); mpmath golden tables (TST-006) for general
   arguments; Carlson 1995's real check values and its checks (49)–(51) as
   consistency tests.
@@ -281,7 +281,8 @@ statement: >-
   and the incomplete integrals F(φ, k), E(φ, k), Π(φ, α², k) (modulus k,
   characteristic α², DLMF notation), in f64 and double-double, through
   DLMF 19.25.1, 19.25.5, 19.25.9 and 19.25.14 written by homogeneity with
-  arguments cos²φ, 1 − k² sin²φ and 1 (E(k) as
+  arguments cos²φ, cos²φ + k′² sin²φ (formed without subtraction) and 1,
+  with cos φ = sin(π/2 − φ) for φ > π/4 (E(k) as
   k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)], from Carlson 1995 eq. (7),
   which has no cancellation), meeting the bounds and domains
   pre-registered in tests/vectors/special-functions.toml.
@@ -317,9 +318,12 @@ criticality: high
 verification: test
 statement: >-
   ferro-fidelity-special SHALL provide erf and erfc in f64 and
-  double-double, by the positive-term series DLMF 7.6.2 for small |x| and
-  the continued fraction DLMF 7.9.2 for erfc above a switch point, meeting
-  the bounds and domains pre-registered in
+  double-double, erf by the positive-term series DLMF 7.6.2 for |x| ≤ 2
+  and as 1 − erfc beyond, erfc as 1 + erf(|x|) for x < 0, as 1 − erf only
+  for 0 ≤ x ≤ 0.476936 (where erfc ≥ ½), and directly by the continued
+  fraction DLMF 7.9.2 for x > 0.476936 (never as 1 − erf where erfc < ½,
+  which would amplify erf's error by erf/erfc), meeting the bounds and
+  domains pre-registered in
   tests/vectors/special-functions.toml.
 acceptance: >-
   Double-double relative error at most 256 u² for erf (x = 0 or
@@ -357,13 +361,15 @@ statement: >-
 acceptance: >-
   Double-double: Φ relative error at most 2048 u² for x ≥ −8 and 32768 u²
   for −35 ≤ x < −8; Φ⁻¹ relative error in x at most 4096 u² for
-  min(p, 1 − p) ≥ 2⁻⁹⁰⁰, Φ⁻¹(½) = 0 exactly; f64: 1 ulp on the same domains
+  min(p, 1 − p) ≥ 2⁻⁸⁹⁰ (roots in x ≥ −35, the Φ domain), Φ⁻¹(½) = 0 exactly; f64: 1 ulp on the same domains
   (vectors SPECIAL-DD-NCDF-REL-ERR, SPECIAL-DD-NCDF-TAIL-REL-ERR,
   SPECIAL-DD-NCDFINV-REL-ERR, SPECIAL-F64-NCDF-ULP, SPECIAL-F64-NCDFINV-ULP).
   Oracle: mpmath golden tables (TST-006); Φ(Φ⁻¹(p)) = p within the bounds;
   Φ⁻¹(0) = −∞, Φ⁻¹(1) = +∞, NaN outside [0, 1].
 source: >-
-  NIST DLMF 7.2.2 (Φ by the substitution t = −s/√2); ADR-0008.
+  Definition of Φ (Φ(x) = (2π)^(−1/2) ∫ from −∞ to x of exp(−s²/2) ds), from
+  which Φ(x) = ½ erfc(−x/√2) follows with NIST DLMF 7.2.2 by substitution;
+  ADR-0008.
   Consumer requirement, issue #3 (consumer:ferroastro).
 parent: NUM-009
 related: [API-002, TST-006]
