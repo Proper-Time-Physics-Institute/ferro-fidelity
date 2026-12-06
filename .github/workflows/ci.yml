@@ -58,7 +58,7 @@ jobs:
       # NUM-006 ("no feature changes a result"): the digest tests again without the std feature,
       # against the same pins, so that a result that depends on the feature set fails here.
       - name: reproducibility digests without std (libm)
-        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-special --no-default-features --features libm --test reproducibility_digest
+        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --no-default-features --features libm --test reproducibility_digest
       - name: cargo deny check
         run: cargo deny check
       - name: cargo doc
@@ -126,8 +126,9 @@ jobs:
       - name: Build no_std (libm) for wasm32-unknown-unknown
         run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --no-default-features --features libm --target wasm32-unknown-unknown
 
-  # NUM-006: the reproducibility digest on a second architecture. The digest tests (one per L0/L1
-  # crate) hash the output bits of every f64 and double-double function and compare them with the
+  # NUM-006, NUM-015: the reproducibility digest on a second architecture. The digest tests (one
+  # per crate) hash the output bits of every f64 and double-double function (and, for the roots
+  # crate, every evaluation point and result field of every solver) and compare them with the
   # values pinned in tests/vectors/reproducibility-digest.toml; here it runs on a GitHub-hosted Arm runner, where
   # libm takes other code paths (NEON sqrt/fma) than on x86_64. Not a required check yet.
   digest-aarch64:
@@ -142,7 +143,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Run the reproducibility digest test
-        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-special --test reproducibility_digest -- --nocapture
+        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --test reproducibility_digest -- --nocapture
 
   python:
     name: python (ruff, mypy, pytest, trace, layers)

@@ -51,7 +51,11 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 ## Step 5 in detail (package B, ADR-0009)
 
 Requirements NUM-012 to NUM-015, API-003 and DEP-009; bounds, evaluation targets and termination
-reasons pre-registered in `tests/vectors/root-finding.toml` before any implementation. **Current**,
+reasons pre-registered in `tests/vectors/root-finding.toml` before any implementation. **Status:
+sub-steps 5.1-5.6 implemented; step 5 is complete** apart from the maintainer's pending decision on
+the exact-zero termination rows (the tiny-scale runs of TOMS 748 and Brent and the seeded run of
+ROOTS-DD-APS-P05-EVALS-NEWTON end with an exact zero where their rows register bracket width; see
+5.3-5.5). **Current**,
 after package A, on FerroAstro's consumer requirement (issue #13, `consumer:ferroastro`,
 `layer:L2`; ADR-0001 growth rule). The default solver is TOMS
 748 (Alefeld, Potra & Shi 1995, Algorithm 4.2); bisection is always available; Brent is the
@@ -64,7 +68,7 @@ alternative; Kepler's equation stays in FerroAstro.
 | 5.3 | TOMS 748 (`find_root`), with the APS 1995 suite in f64 (published counts) and double-double. Status: implemented (`toms748`, `find_root`; the TOMS 748 runs of the APS and stress rows in f64 and double-double within their error rows, the f64 published-count rows and the double-double 2c + 8 rows, the guaranteed bound 4(N + 2) + 3; behaviour and property tests). Open: the two tiny-scale runs end with an exact zero where their rows register bracket width only, so the TOMS 748 check against ROOTS-TERMINATION-MISMATCHES awaits a decision on that registration | `ferro-fidelity-roots` | NUM-012, NUM-014 |
 | 5.4 | Brent's method (Brent 1971) on the same suite. Status: implemented (`brent`, the procedure `zero` of Brent 1971; the Brent runs of the APS and stress rows in f64 and double-double within their error rows, the f64 published-count rows (APS 1995 column BR) and the double-double 2c + 8 rows, the guaranteed bound 2(N + 1)² + 2; behaviour and property tests). Open: as for TOMS 748, the two tiny-scale runs end with an exact zero where their rows register bracket width only, so they are left out of the Brent check against ROOTS-TERMINATION-MISMATCHES pending a decision on that registration | `ferro-fidelity-roots` | NUM-012, NUM-014 |
 | 5.5 | Safeguarded Newton on a bracket. Status: implemented (`newton_bracketed`, ADR-0009's safeguard: the Newton step from the seed, then from the best end, accepted only when finite, strictly inside, at most half the step before last and when the bracket has halved within 4 iterations, otherwise a bisection; the closing evaluation at δ; default cap 5(N + 2) + 4; the Newton runs of the APS and stress rows in f64 and double-double within their error rows, the two double-double -EVALS-NEWTON rows, the guaranteed bound; behaviour and property tests with lying derivatives). Open: the seeded run of ROOTS-DD-APS-P05-EVALS-NEWTON ends with an exact zero (within its count) where that row states bracket width, so that one termination assertion awaits a decision on the row | `ferro-fidelity-roots` | NUM-013, NUM-014 |
-| 5.6 | Digest set ROOTS (evaluation points and results, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-roots` | NUM-015 |
+| 5.6 | Digest set ROOTS (evaluation points and results, f64 and double-double), also in the `digest (aarch64)` job. Status: implemented (`crates/ferro-fidelity-roots/tests/reproducibility_digest.rs`: every solver, Newton unseeded and seeded, on the APS and stress cases and on behaviour cases, hashing every evaluation point and every result field; regression pins ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST set before merge, identical in debug and release, with `-C target-cpu=native` and with both feature sets; run in the `digest (aarch64)` job and in the rust job's digest step without std) | `ferro-fidelity-roots` | NUM-015 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

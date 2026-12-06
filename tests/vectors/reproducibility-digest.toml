@@ -182,3 +182,31 @@ retrieved = "2026-12-06"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "ROOTS-F64-REPRO-DIGEST"
+requirement = ["NUM-015", "NUM-006"]
+quantity = "SHA-256 digest of the f64 runs of digest set ROOTS of ferro-fidelity-roots (ROADMAP sub-step 5.6): bisect, toms748, find_root, brent and newton_bracketed (unseeded and seeded at (2a + b)/3; analytic derivative where stated or derived, else the chord slope of the input bracket) on every f64 case of crates/ferro-fidelity-roots/tests/common/mod.rs (the APS 1995 Table I problems and the stress functions of tests/vectors/root-finding.toml, with their rows' brackets and tolerances) and on the behaviour cases of crates/ferro-fidelity-roots/tests/reproducibility_digest.rs (even root, exact zero at an end, NaN at an end, NaN hole, infinite end, reversed ends, a == b, a caller's cap, a residual tolerance, a loose absolute tolerance); per run the case and solver names, every evaluation point in order, their count, and the full RootResult (root, f_root, bracket ends and values, last_x, evaluations, cap, termination as a stable code), words and integers little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "56251999977050723710390210155318905486556808737449681296162781545536250148118"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-roots/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 5.6), set before merge; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code. A new digest set of the roots crate, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The solvers use only + - * /, comparisons and binary exponents, and the test functions only binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target (NUM-015)."
+citation = "docs/requirements/NUM.md (NUM-015, NUM-006); docs/adr/0009-root-finding.md, section Determinism, no allocation, no_std"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an evaluation point or a result field changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "ROOTS-DD-REPRO-DIGEST"
+requirement = ["NUM-015", "NUM-006"]
+quantity = "SHA-256 digest of the double-double runs of digest set ROOTS of ferro-fidelity-roots (ROADMAP sub-step 5.6): bisect, toms748, find_root, brent and newton_bracketed (unseeded and seeded at (2a + b)/3; analytic derivative where stated or derived, else the chord slope of the input bracket) on every double-double case of crates/ferro-fidelity-roots/tests/common/mod.rs (the APS 1995 Table I problems with closed-form roots and the stress functions of tests/vectors/root-finding.toml, with their rows' brackets and tolerances) and on the behaviour cases of crates/ferro-fidelity-roots/tests/reproducibility_digest.rs (even root, exact zero at an end, NaN at an end, NaN hole, infinite end, reversed ends, a == b, a caller's cap, a residual tolerance, a loose absolute tolerance); per run the case and solver names, every evaluation point in order (leading and trailing words), their count, and the full RootResult (root, f_root, bracket ends and values, last_x, evaluations, cap, termination as a stable code), words and integers little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "13546207360925525777664251160539502697239698376615211433141887177673550060910"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-roots/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 5.6), set before merge; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code. A new digest set of the roots crate, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The solvers use only double-double + - * /, comparisons and binary exponents, and the test functions only the double-double functions of ferro-fidelity-real built on the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target (NUM-015)."
+citation = "docs/requirements/NUM.md (NUM-015, NUM-006); docs/adr/0009-root-finding.md, section Determinism, no allocation, no_std"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an evaluation point or a result field changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."

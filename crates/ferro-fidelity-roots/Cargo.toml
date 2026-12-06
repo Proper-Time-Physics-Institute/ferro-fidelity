@@ -35,6 +35,8 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 # Dev-dependency only.
 astro-float.workspace = true
 proptest.workspace = true
+# SHA-256 of the reproducibility digest (tests/reproducibility_digest.rs, NUM-015).
+sha2.workspace = true
 # The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
 toml.workspace = true
 
