@@ -4805,22 +4805,22 @@ notes = "class: specification."
 [[vector]]
 id = "QUAD-DD-INF-GK-EVALS"
 requirement = ["NUM-019", "API-004"]
-quantity = "number of function evaluations of the adaptive Gauss-Kronrod driver (G15K31) in double-double on f(x) = 1/x over [-1, 1]; termination non-finite value, last_x = +0"
+quantity = "number of function evaluations of the adaptive Gauss-Kronrod driver (G15K31) in double-double on f(x) = 1/x for x != 0 and f(+0) = +inf (IEEE 754's 1/(+0), written out because double-double division gives NaN there, issue #26) over [-1, 1]; termination non-finite value, last_x = +0"
 value = 16
 unit = "function evaluations"
 kind = "defined"
-source = "Specification: nodes in ascending order; the center node, number 16, is x = -1 + 1 = +0 and 1/(+0) = +inf."
+source = "Specification: nodes in ascending order; the center node, number 16, is x = -1 + 1 = +0 and f(+0) = +inf."
 citation = "docs/adr/0010-quadrature.md"
 retrieved = "2026-12-06"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a specification of the behaviour decided in ADR-0010."
 verified_by = "Pre-registered with ADR-0010 on 2026-12-06, before any implementation of ferro-fidelity-quad exists; not yet measured."
-notes = "class: specification."
+notes = "class: specification. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): the integrand in quantity was 'f(x) = 1/x'; it now states f(+0) = +inf explicitly, because double-double division gives 1/(+0) = NaN (issue #26), so the test's integrand writes the IEEE 754 value out; in source, '1/(+0) = +inf' became 'f(+0) = +inf' to match. The value and the tolerance are unchanged."
 
 [[vector]]
 id = "QUAD-DD-INF-TS-EVALS"
 requirement = ["NUM-019", "API-004"]
-quantity = "number of function evaluations of tanh-sinh in double-double on f(x) = 1/x over [-1, 1]; termination non-finite value, last_x = +0"
+quantity = "number of function evaluations of tanh-sinh in double-double on f(x) = 1/x for x != 0 and f(+0) = +inf (IEEE 754's 1/(+0), written out because double-double division gives NaN there, issue #26) over [-1, 1]; termination non-finite value, last_x = +0"
 value = 1
 unit = "function evaluations"
 kind = "defined"
@@ -4830,7 +4830,7 @@ retrieved = "2026-12-06"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a specification of the behaviour decided in ADR-0010."
 verified_by = "Pre-registered with ADR-0010 on 2026-12-06, before any implementation of ferro-fidelity-quad exists; not yet measured."
-notes = "class: specification."
+notes = "class: specification. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): the integrand in quantity was 'f(x) = 1/x'; it now states f(+0) = +inf explicitly, because double-double division gives 1/(+0) = NaN (issue #26), so the test's integrand writes the IEEE 754 value out. The value and the tolerance are unchanged."
 
 [[vector]]
 id = "QUAD-DD-BUDGET-GK-EVALS"
