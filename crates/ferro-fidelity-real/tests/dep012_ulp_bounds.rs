@@ -34,8 +34,23 @@ const RM: RoundingMode = RoundingMode::ToEven;
 const BASIC_CASES: u32 = 4096; // lint: allow-literal(proptest case count, not physical)
 const ELEMENTARY_CASES: u32 = 1024; // lint: allow-literal(proptest case count, not physical)
 
+/// Scale of the exact lift of a subnormal binary64 into the normal range (`x·2^54` is normal and
+/// exact for every subnormal `x`).
+const SUBNORMAL_LIFT: i32 = 54;
+
+/// The exact value of `x` in the oracle. `BigFloat::from_f64` does not convert subnormals
+/// exactly (it returns 0 for the smallest one), so a subnormal is lifted by `2^54` (exact),
+/// converted, and scaled back by an exponent shift (exact). Self-checked in
+/// `oracle_conversion_of_subnormals`.
 fn big(x: f64) -> BigFloat {
-    BigFloat::from_f64(x, P)
+    if x != 0.0 && x.abs() < f64::MIN_POSITIVE {
+        let mut b = BigFloat::from_f64(x * 2.0_f64.powi(SUBNORMAL_LIFT), P);
+        let e = b.exponent().unwrap();
+        b.set_exponent(e - SUBNORMAL_LIFT);
+        b
+    } else {
+        BigFloat::from_f64(x, P)
+    }
 }
 
 fn big_dd<R: Real>(x: R) -> BigFloat {
@@ -57,7 +72,12 @@ fn to_f64(b: &BigFloat) -> f64 {
     let hi32 = f64::from(u32::try_from(top >> 32).unwrap());
     let lo32 = f64::from(u32::try_from(top & 0xffff_ffff).unwrap());
     let frac = hi32.mul_add(2.0_f64.powi(32), lo32) * 2.0_f64.powi(-64); // lint: allow-literal(2^32 and 2^64, word-size constants)
-    let v = frac * 2.0_f64.powi(e);
+    // Scale in two steps so that a subnormal result is not flushed by `powi` underflowing.
+    let v = if e < f64::MIN_EXP {
+        frac * 2.0_f64.powi(e + SUBNORMAL_LIFT) * 2.0_f64.powi(-SUBNORMAL_LIFT)
+    } else {
+        frac * 2.0_f64.powi(e)
+    };
     if s == Sign::Neg { -v } else { v }
 }
 
@@ -129,6 +149,15 @@ fn pos(e_range: std::ops::RangeInclusive<i32>) -> impl Strategy<Value = f64> + C
     f64s(e_range).prop_map(f64::abs)
 }
 
+/// Subnormal binary64 numbers (non-zero, random sign, fraction bits uniform).
+fn subnormals() -> impl Strategy<Value = f64> + Clone {
+    let fraction = (1_u64 << 52) - 1; // lint: allow-literal(binary64 fraction mask, 52 bits)
+    (any::<bool>(), any::<u64>()).prop_map(move |(neg, bits)| {
+        let x = f64::from_bits((bits & fraction).max(1));
+        if neg { -x } else { x }
+    })
+}
+
 /// Binary64 exponents of the normal range, `[2^-1022, 2^1024)`.
 fn all_exponents() -> std::ops::RangeInclusive<i32> {
     f64::MIN_EXP - 1..=f64::MAX_EXP - 1
@@ -189,6 +218,36 @@ fn oracle_conversion() {
         assert!((back - x).abs() <= x.abs() * f64::EPSILON, "{x} -> {back}");
     }
     assert_eq!(big(1.0).exponent(), Some(1));
+}
+
+/// The oracle holds subnormal binary64 numbers exactly: known subnormals (the smallest, the
+/// largest, one in between, and negatives) round-trip through it, and each equals `2^-54` times
+/// the exactly converted normal number `x·2^54`.
+#[test]
+fn oracle_conversion_of_subnormals() {
+    let samples = [
+        f64::from_bits(1),
+        f64::from_bits(0x000f_ffff_ffff_ffff), // lint: allow-literal(bit pattern of the largest subnormal)
+        f64::from_bits(0x0000_0000_dead_beef), // lint: allow-literal(bit pattern of a subnormal)
+        -f64::from_bits(2),
+        -f64::MIN_POSITIVE / 2.0,
+    ];
+    let lift = 2.0_f64.powi(SUBNORMAL_LIFT);
+    for x in samples {
+        assert!(x.abs() < f64::MIN_POSITIVE && x != 0.0);
+        let b = big(x);
+        assert_eq!(
+            to_f64(&b).to_bits(),
+            x.to_bits(),
+            "{x:e} does not round-trip"
+        );
+        let scaled = b.mul(&BigFloat::from_f64(lift, P), P, RM);
+        assert_eq!(
+            scaled.cmp(&BigFloat::from_f64(x * lift, P)),
+            Some(0),
+            "{x:e} is not held exactly"
+        );
+    }
 }
 
 /// Verifies: NUM-002, NUM-003
@@ -969,7 +1028,7 @@ fn dd_hyperbolic_within_engineering_bounds() {
 /// The double-double inverse hyperbolic functions are within their relative bounds: `asinh` on
 /// `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰`, `acosh` on `1 ≤ x ≤ 2¹⁰⁰⁰` (log-uniform, and `1 + d` for
 /// `2⁻¹⁰⁰ ≤ d < 1`), `atanh` on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (log-uniform, and `±(1 − d)` for
-/// `2⁻⁹⁹ ≤ d < ½`).
+/// `2⁻¹⁰⁰ ≤ d < ½`, keeping only inputs with `1 − |x| ≥ 2⁻¹⁰⁰` exactly).
 ///
 /// Verifies: NUM-005, NUM-002
 #[test]
@@ -987,6 +1046,7 @@ fn dd_inverse_hyperbolic_within_engineering_bounds() {
         let exact = big_dd(x).atanh(P, RM, &mut cc.borrow_mut());
         rel_u2(&big_dd(x.atanh()), &exact)
     };
+    let atanh_gap_min = 2.0_f64.powi(-100); // lint: allow-literal(1 - |x| >= 2^-100, the domain of REAL-DD-ATANH-REL-ERR)
     check(
         "REAL-DD-ASINH-REL-ERR",
         ELEMENTARY_CASES,
@@ -1020,11 +1080,15 @@ fn dd_inverse_hyperbolic_within_engineering_bounds() {
     check(
         "REAL-DD-ATANH-REL-ERR",
         ELEMENTARY_CASES,
-        (any::<bool>(), dd_log(-99, -1)).prop_map(|(neg, d)| {
-            // lint: allow-literal(1 - |x| = d >= 2^-99 > 2^-100)
-            let x = DoubleDouble::ONE - d.abs();
-            if neg { -x } else { x }
-        }),
+        (any::<bool>(), dd_log(-100, -1)) // lint: allow-literal(offsets 2^-100 <= d < 1/2, the edge of the domain of REAL-DD-ATANH-REL-ERR)
+            .prop_map(|(neg, d)| {
+                let x = DoubleDouble::ONE - d.abs();
+                if neg { -x } else { x }
+            })
+            .prop_filter("1 - |x| >= 2^-100 exactly", move |x| {
+                let gap = big(1.0).sub(&big_dd(x.abs()), P, RM);
+                gap.cmp(&big(atanh_gap_min)).is_some_and(|c| c >= 0)
+            }),
         atanh,
     );
 }
@@ -1119,6 +1183,7 @@ fn f64_cbrt_exp2_log2_log10_within_preregistered_ulp_bounds() {
         cbrt,
     );
     check("REAL-F64-CBRT-ULP", ELEMENTARY_CASES, -8.0..=8.0, cbrt);
+    check("REAL-F64-CBRT-ULP", ELEMENTARY_CASES, subnormals(), cbrt);
     let exp2 = |x: f64| {
         let exact = big_exp2(&big(x), prec_for(x), &mut cc.borrow_mut());
         ulp_err(Real::exp2(x), &exact)
@@ -1286,4 +1351,74 @@ fn cbrt_exp2_log_special_values() {
     let bound = common::Bound::load("REAL-DD-LOG10-REL-ERR");
     let e = to_f64(&err) / U2;
     assert!(e <= bound.allowed(), "log10(10) - 1 = {e} u^2");
+}
+
+/// Subnormal arguments where a pre-registered f64 domain includes them and the result is in the
+/// normal range: `cos`, `exp`, `cosh` (result 1), `acos` (result π/2), `atan2` with a subnormal
+/// argument and a normal result, and `hypot` with one subnormal and one normal argument. (Odd
+/// functions of a subnormal, `exp_m1` and `ln_1p` have subnormal results, outside "results in the
+/// normal range"; `ln`, `log2`, `log10`, `exp2` and `powf` domains exclude subnormals. `cbrt` is in
+/// its own test.)
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_subnormal_arguments_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    check("REAL-F64-COS-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::cos(x), &big(x).cos(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-EXP-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::exp(x), &big(x).exp(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::cosh(x), &big(x).cosh(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-ACOS-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::acos(x), &big(x).acos(P, RM, &mut cc.borrow_mut()))
+    });
+    let atan2 = |(y, x): (f64, f64)| {
+        let mut cc = cc.borrow_mut();
+        let base = big(y).div(&big(x), P, RM).atan(P, RM, &mut cc);
+        let pi = cc.pi(P, RM);
+        let exact = if x > 0.0 {
+            base
+        } else if y.is_sign_positive() {
+            base.add(&pi, P, RM)
+        } else {
+            base.sub(&pi, P, RM)
+        };
+        ulp_err(Real::atan2(y, x), &exact)
+    };
+    let normal = |(y, x): &(f64, f64)| (y / x).abs() >= 2.0 * f64::MIN_POSITIVE;
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (f64s(all_exponents()), subnormals()),
+        atan2,
+    );
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), subnormals()).prop_filter("normal result", normal),
+        atan2,
+    );
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), f64s(f64::MIN_EXP - 1..=0)).prop_filter("normal result", normal),
+        atan2,
+    );
+    check(
+        "REAL-F64-HYPOT-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), f64s(f64::MIN_EXP - 1..=f64::MAX_EXP - 3)),
+        |(x, y)| {
+            let (bx, by) = (big(x), big(y));
+            let exact = bx
+                .mul(&bx, P, RM)
+                .add(&by.mul(&by, P, RM), P, RM)
+                .sqrt(P, RM);
+            ulp_err(Real::hypot(x, y), &exact)
+        },
+    );
 }
