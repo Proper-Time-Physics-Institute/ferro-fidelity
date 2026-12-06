@@ -34,7 +34,13 @@
 //!
 //! **Input rules** (API-004): `a > b` integrates over `[b, a]` and negates the value bitwise, from
 //! the same evaluation points; `a == b` gives `+0` without evaluating `f`; a NaN end gives NaN
-//! without evaluating `f`; `f` is never evaluated at a finite end or at an infinite abscissa.
+//! without evaluating `f`; `f` is never evaluated at a finite end in distance terms (both
+//! distances are positive) nor at an infinite abscissa. A plain closure only sees abscissae
+//! distinct from the ends, so nodes within half an ulp of a finite end are not used: near a large
+//! finite end (a ray `[10¹⁴, ∞)` in f64, or an interval a few ulps wide) a plain closure gets
+//! [`Termination::IntervalResolution`] instead of a result, and the point closure
+//! [`WithDistances`] is the remedy (its abscissa may round to the end; its distances stay
+//! positive and exact).
 //!
 //! **Determinism** (NUM-020): the reproducibility rules of NUM-006 (round to nearest, no fused
 //! operation that is not written, a fixed order of operations and of evaluation points), so the

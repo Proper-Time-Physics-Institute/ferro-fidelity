@@ -175,8 +175,13 @@ pre-0.1 policy).
 **Input rules.** a > b integrates over [b, a] and negates the value (the result for (b, a) is the
 bitwise negation of the result for (a, b), with the same evaluation points); a == b (including two
 equal infinities) returns +0 with estimate 0, `Converged` and no evaluation; a NaN end returns
-`InvalidInput` with value NaN and no evaluation. f is never evaluated at a finite end or at an
-infinite abscissa: every node is strictly inside. Tolerances: abs′ = max(abs, 2⁻¹⁰²²), rel′ =
+`InvalidInput` with value NaN and no evaluation. f is never evaluated at a finite end in
+distance terms nor at an infinite abscissa: every node is strictly inside, with both distances to
+the ends positive. A plain closure sees only x, so its nodes must also be distinct from the ends as
+numbers (a node whose x rounds to a finite end is not used, see Resolution below); a point closure
+may receive an x that rounds to a finite end, with its distance to that end positive and exact
+(in f64 on [1, 1 + EPSILON], 8 of the 15 nodes of G7K15 have x = 1.0; clarified in the review of
+ROADMAP 6.3). Tolerances: abs′ = max(abs, 2⁻¹⁰²²), rel′ =
 max(rel, 4·EPSILON), with EPSILON = `Real::EPSILON` (2⁻⁵² f64, 2⁻¹⁰⁴ double-double); negative or
 NaN tolerances are raised to the floors, +∞ lowered to `f64::MAX` (as ADR-0009 and API-003); τ =
 abs′ + rel′·|Î|. The relative floor is 4·EPSILON, not EPSILON, because the value is a sum: the
@@ -282,14 +287,20 @@ Section 2.4): apply the pair to the whole interval (or to each piece of an infin
 repeatedly bisect the segment with the largest error estimate, until the summed estimate is at most
 τ or a limit is reached. Each step: (1) Î = ∑ I_i and Ê = ∑ E_i by Neumaier summation over the
 segments in workspace order (recomputed from scratch each step, so no running update drifts);
-(2) Ê ≤ τ: `Converged`; (3) the worst segment (heap top; ties broken by piece, then by end, then by
-offset, so the order is fixed) has |K − G| ≤ ρ: `RoundoffLimited`; (4) it cannot be bisected
+(2) Ê ≤ τ: `Converged`; (3) the worst segment (heap top; on equal estimates the lower piece goes
+first, then the segment whose offsets are measured from the lower end of its piece (a, or s = 0
+on a ray; the whole piece before either), then the smaller offset, so the order is total;
+decided explicitly in the review of ROADMAP 6.3) has |K − G| ≤ ρ: `RoundoffLimited`; (4) it cannot be bisected
 (below): `IntervalResolution`; (5) no free segment: `CapacityExhausted`; (6) the two children would
 exceed max_evals: `EvaluationBudget`; (7) otherwise evaluate both children and replace the parent.
 A NaN or infinite value stops the run at once (`NanEncountered`, `NonFiniteValue`), reporting the
 totals of the last complete state (before the failing split; value NaN and estimate +∞ if the first
 rule application failed) and the offending abscissa in `last_x`. Within a rule the nodes are
-evaluated in ascending table order (x from −1 to 1).
+evaluated in ascending table order (x from −1 to 1). **Overflow of the sums (review of ROADMAP
+6.3):** when every segment is finite but Î or Ê is not (an overflow, for example two spikes each
+holding more than half of the largest finite number), the run stops at step (1) with
+`NonFiniteValue`, reporting the non-finite sum (an Ê that is NaN as +∞); bisection cannot make
+the sum finite, and without this test a value of +∞ would meet τ = +∞ and report `Converged`.
 
 **Segment estimate (D1).** E = |K − G| + ρ (Piessens' 1973 estimate, eq. (24) of Gonnet 2010,
 also used by Matlab's quadgk according to Gonnet), with ρ = (m + 2)·EPSILON·hw·∑|w_k f(x_k)| (m = number of
@@ -347,7 +358,11 @@ segment is not bisected once hw ≤ 2¹²·EPSILON·max(|x_lo|, |x_hi|): in f64 
 be distinct binary64 numbers; in double-double they stay distinct double-words (the low word holds
 the offset), but the offset reaches the closure only to 53 bits, so the limit is kept as a policy
 that bounds the work rather than as a representability limit. With a point closure the limit is
-hw ≤ 2¹²·EPSILON·u0 (u0 > 0), and always hw < 2⁻⁹⁶⁰. This is the decisive point for apsidal
+hw ≤ 2¹²·EPSILON·u0 (u0 > 0), and always hw < 2⁻⁹⁶⁰; its x may then round to the end (the
+distances do not), as stated in the input rules. With a plain closure a node whose x would round
+to a finite end is never used: a half with such a node is not bisected (`IntervalResolution`),
+which on a ray from a large finite end can happen in the first application (f64,
+∫ from 10¹⁴ to ∞ of x⁻²: no evaluation) or after it ([4·10¹³, ∞): one application). This is the decisive point for apsidal
 integrals. **In f64** a plain closure cannot see the integrand closer than one ulp of a non-zero
 end, where an inverse-square-root singularity still holds a mass of order √ulp (about 10⁻⁸); the
 plain rows of APSIDAL1 and BJL07 register that the driver stops with `IntervalResolution` and an

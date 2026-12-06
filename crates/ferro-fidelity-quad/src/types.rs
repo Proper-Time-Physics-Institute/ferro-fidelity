@@ -261,6 +261,14 @@ pub struct Point<T> {
 ///
 /// The ends `a`, `b` of [`Point`] are those of the interval as the caller passed it, after
 /// ordering (`a < b`); for reversed ends the rule runs on `(b, a)`.
+///
+/// **Plain closures** see only the abscissa, so they are never evaluated at an abscissa that
+/// rounds to a finite end: nodes within half an ulp of a finite end cannot be used. Near a large
+/// finite end this ends a run early with
+/// [`Termination::IntervalResolution`](crate::Termination::IntervalResolution) (in f64,
+/// `∫_(10¹⁴)^∞ x⁻² dx` with no evaluation at all), never with a silent result. Integrands
+/// singular at a non-zero end, rays from large finite ends and intervals only a few ulps wide
+/// should use [`WithDistances`], which receives the exact offsets from the ends.
 pub trait Integrand<T> {
     /// True for a point closure, which reads the distances of [`Point`].
     const USES_DISTANCES: bool;

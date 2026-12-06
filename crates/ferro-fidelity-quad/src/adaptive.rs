@@ -690,6 +690,17 @@ fn drive<T: Real, I: Integrand<T>>(
             estimate.add(s.estimate);
         }
         let (value, estimate) = (value.total(), estimate.total());
+        // Finite segments whose sum overflows (to ±∞, or NaN in double-double): no further
+        // bisection can make the sum finite, so the run stops (never `Converged` with a
+        // non-finite value; ADR-0010 as amended in review of ROADMAP 6.3).
+        if !(Real::is_finite(value) && Real::is_finite(estimate)) {
+            let estimate = if Real::is_nan(estimate) {
+                inf
+            } else {
+                estimate
+            };
+            return result(value, estimate, &counter, used, Termination::NonFiniteValue);
+        }
         let stop = |t| result(value, estimate, &counter, used, t);
         if estimate <= o.tol.tau(value) {
             return stop(Termination::Converged);
@@ -766,17 +777,32 @@ fn termination_of(fault: Fault) -> Termination {
 /// never exceeds the budget in force.
 ///
 /// **Non-finite values.** A NaN or `±∞` from `f` stops the run at once with
-/// [`Termination::NanEncountered`] or [`Termination::NonFiniteValue`] (as is an overflow of a
+/// [`Termination::NanEncountered`] or [`Termination::NonFiniteValue`] (as does an overflow of a
 /// segment's sums), reporting the totals of the last complete state (value NaN and estimate `+∞`
-/// if the first application failed) and the abscissa in `last_x`. A workspace shorter than the
+/// if the first application failed) and the abscissa in `last_x`. When the segments are finite
+/// but their sum `Î` or `Ê` is not (an overflow, for example two spikes each holding more than
+/// half of `f64::MAX`), the run stops with [`Termination::NonFiniteValue`], reporting that
+/// non-finite sum (an estimate that is NaN as `+∞`), instead of bisecting on. A workspace shorter than the
 /// number of pieces gives [`Termination::CapacityExhausted`], a budget below the first
 /// application [`Termination::EvaluationBudget`], both with no evaluation.
 ///
 /// **Input rules** (API-004): `a > b` integrates over `[b, a]` from the same points and negates
 /// the value bitwise (every other field unchanged); `a == b` gives `+0`, estimate 0 and
 /// [`Termination::Converged`] with no evaluation; a NaN end gives [`Termination::InvalidInput`],
-/// value NaN, with no evaluation. `f` is never evaluated at a finite end with a plain closure, nor
-/// at an infinite abscissa.
+/// value NaN, with no evaluation. `f` is never evaluated at a finite end in distance terms (both
+/// distances are positive) nor at an infinite abscissa. A plain closure only sees abscissae
+/// distinct from the ends; with a point closure the abscissa `x` may round to a finite end (for
+/// example on `[1, 1 + EPSILON]`), its distances still positive.
+///
+/// **Plain closures near a large finite end.** A plain closure is never evaluated at an abscissa
+/// that rounds to a finite end, so nodes closer to an end than half an ulp of it cannot be used.
+/// On a ray from a large finite end this happens at once: in f64, `∫_(10¹⁴)^∞ x⁻² dx` with a plain
+/// closure stops with [`Termination::IntervalResolution`], value NaN and no evaluation (the
+/// nodes near `s = 1` round to `a`), and `[4·10¹³, ∞)` stops with `IntervalResolution` after one
+/// application with an estimate far above `τ`. The same happens on a finite interval whose
+/// width is a few ulps of its ends. Such runs are reported, never `Converged`; pass the
+/// integrand as a point closure ([`WithDistances`](crate::WithDistances)), which receives the
+/// offset from the end exactly and is evaluated there.
 ///
 /// After the run the first [`QuadResult::subintervals`] entries of `ws` are the segments in use
 /// (a max-heap); `Î` and `Ê` are their Neumaier sums in that order. Same inputs, same `f`: the

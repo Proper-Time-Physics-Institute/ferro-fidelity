@@ -291,7 +291,18 @@ fn measure<R: Real>(
     } else {
         (f64::NAN, f64::NAN)
     };
+    // Which rows a run must have (no silent skip): an -ERR row for every run registered as
+    // converging, an -EST row for every run except DISC (no estimate cover at a jump, Gonnet 2010).
+    let evals_id = format!("{id}-EVALS");
+    let expected = expected_termination(&evals_id);
     let err_id = format!("{id}-ERR");
+    let need_err = expected == Termination::Converged;
+    if has(&err_id) != need_err {
+        failures.push(format!(
+            "{err_id}: row present = {}, expected {need_err}",
+            has(&err_id)
+        ));
+    }
     if has(&err_id) {
         let b = Bound::load(&err_id);
         if err_over_tau.is_nan() || err_over_tau > b.abs {
@@ -299,13 +310,19 @@ fn measure<R: Real>(
         }
     }
     let est_id = format!("{id}-EST");
+    let need_est = case.name != "DISC";
+    if has(&est_id) != need_est {
+        failures.push(format!(
+            "{est_id}: row present = {}, expected {need_est}",
+            has(&est_id)
+        ));
+    }
     if has(&est_id) {
         let b = Bound::load(&est_id);
         if err_over_est.is_nan() || err_over_est > b.abs {
             failures.push(format!("{est_id}: err/est {err_over_est:.3} > {}", b.abs));
         }
     }
-    let evals_id = format!("{id}-EVALS");
     let b = Bound::load(&evals_id);
     if b.abs == 0.0 && b.rel == 0.0 {
         if r.evaluations != b.count() {
@@ -314,7 +331,6 @@ fn measure<R: Real>(
     } else if f64::from(r.evaluations) > b.abs {
         failures.push(format!("{evals_id}: {} > {}", r.evaluations, b.abs));
     }
-    let expected = expected_termination(&evals_id);
     let termination_mismatch = r.termination != expected;
     if termination_mismatch {
         failures.push(format!(

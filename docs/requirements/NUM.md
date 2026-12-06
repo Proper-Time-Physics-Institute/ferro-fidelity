@@ -969,7 +969,10 @@ notes: >-
   QUAD-DD-APSIDAL1-GKPLAIN (11315 evaluations against the model's 11253:
   the model breaks the final tie between the two equal end segments by
   list order, the implementation by ADR-0010's total tie-break, lower end
-  first, and the lower end can still be bisected once).
+  first, and the lower end can still be bisected once). ADR-0010 now states
+  that order explicitly; with it the model gives 11315 evaluations and 183
+  segments on that run and is unchanged on every other GK run (the model
+  and the rows that pin its hash change together, in a golden-change PR).
 ```
 
 ### NUM-018 — Tanh–sinh with level refinement

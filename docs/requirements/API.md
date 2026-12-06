@@ -228,5 +228,13 @@ notes: >-
   +inf and no evaluation; an overflow of a segment's sums from finite
   values of f stops the run as NonFiniteValue; on a ray the Jacobian 1/s^2
   is applied as two divisions, so that f = 0 stays 0 where 1/s^2
-  overflows; InvalidInput reports estimate +inf.
+  overflows; InvalidInput reports estimate +inf. Review of 6.3: when every
+  segment is finite but the sum I_hat or E_hat is not (an overflow), the
+  run stops with NonFiniteValue and reports that sum (a NaN E_hat as
+  +inf), instead of bisecting on (a value of +inf would otherwise meet
+  tau = +inf); a plain closure is never evaluated at an x that rounds to a
+  finite end, so near a large finite end (f64: the ray from 1e14) it stops
+  with IntervalResolution, even with no evaluation, and the documentation
+  recommends WithDistances; a point closure may receive x equal to a
+  finite end, its distances positive.
 ```

@@ -11,6 +11,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
+    clippy::too_many_lines,
     reason = "test file: a failed unwrap or an out-of-range index is a test failure"
 )]
 
@@ -269,6 +270,77 @@ fn divergent_integral_never_converges() {
     assert_eq!(bad, Bound::load("QUAD-DIVERGENT-CONVERGED-RUNS").count());
 }
 
+/// A plain closure on a ray from a large finite end (f64): the nodes near the end round to it and
+/// are not used, so `∫_(10¹⁴)^∞ x⁻²` stops with `IntervalResolution` and no evaluation, and
+/// `[4·10¹³, ∞)` after one application with an estimate above `τ`; never `Converged`. The point
+/// closure, which receives the offset from the end, converges on both.
+///
+/// Verifies: NUM-019, API-004
+#[test]
+fn plain_closure_on_a_ray_from_a_large_end_is_reported() {
+    let o = options::<f64>();
+    let a = Real::powi(10.0, 14);
+    let inverse_square = |x: f64| 1.0 / (x * x);
+    let r = integrate(inverse_square, a, f64::INFINITY, &o);
+    assert_eq!(r.termination, Termination::IntervalResolution);
+    assert_eq!(r.evaluations, 0);
+    assert!(r.value.is_nan());
+    let a2 = 4.0 * Real::powi(10.0, 13);
+    let r = integrate(inverse_square, a2, f64::INFINITY, &o);
+    eprintln!("[4e13, inf) plain: {r:?}");
+    assert_eq!(r.termination, Termination::IntervalResolution);
+    assert_eq!(r.evaluations as usize, KronrodPair::G7K15.kronrod_points());
+    assert!(r.error_estimate > r.tolerance);
+    for a in [a, a2] {
+        let p = integrate(
+            WithDistances(|p: &Point<f64>| 1.0 / (p.x * p.x)),
+            a,
+            f64::INFINITY,
+            &o,
+        );
+        assert_eq!(p.termination, Termination::Converged, "{a}");
+        assert!((p.value - 1.0 / a).abs() <= p.error_estimate, "{a} {p:?}");
+    }
+}
+
+/// Finite segments whose sum overflows stop the run with `NonFiniteValue` and a non-finite
+/// value, never `Converged`, in both precisions. Two narrow spikes on `[−L, L]`, `L = 10³⁰⁰`,
+/// sit between the nodes of the first application (which sees almost nothing of them) and on a
+/// Kronrod-only node of each half (which sees each as more than half of `f64::MAX`), so both
+/// halves are finite and their sum is not.
+///
+/// Verifies: NUM-019, NUM-017
+#[test]
+fn overflow_of_the_global_sum_stops_the_run() {
+    fn check<R: Real>(height: i32) {
+        let pair = options::<R>().pair_in_force();
+        let table = pair.table();
+        let m = pair.kronrod_points();
+        // The Kronrod-only node just left of the centre (even index), as a complement 1 − |x|.
+        let c = table.complements[m / 2 - 1].0;
+        let ten = R::from_i32(10);
+        let l = Real::powi(ten, 300);
+        let centre = l * R::from_f64(Real::mul_add(-0.5, c, 1.0));
+        let w = l / R::from_i32(200);
+        let h = R::from_i32(height) * Real::powi(ten, 8);
+        let spikes = move |x: R| {
+            let (p, q) = ((x - centre) / w, (x + centre) / w);
+            h * (Real::exp(-(p * p)) + Real::exp(-(q * q)))
+        };
+        let r = integrate(spikes, -l, l, &options::<R>());
+        eprintln!("{}: {r:?}", R::NAME);
+        assert_eq!(r.termination, Termination::NonFiniteValue);
+        assert!(!Real::is_finite(r.value));
+        assert!(!r.converged());
+        // The first application and both halves succeeded: the stop came from the sum.
+        assert_eq!(r.evaluations as usize, 3 * m);
+        assert_eq!(r.subintervals, 2);
+    }
+    // Heights such that each half holds between MAX/2 and MAX (0.102 and 0.050 of h·L).
+    check::<f64>(12);
+    check::<DoubleDouble>(24);
+}
+
 /// A workspace shorter than the pieces gives `CapacityExhausted` without evaluation; one
 /// segment allows the first application only.
 ///
@@ -419,12 +491,28 @@ fn property_run<R: Real>(
             estimate.add(s.error_estimate());
             prop_assert!(s.error_estimate() >= s.difference());
         }
-        prop_assert_eq!(r.value.to_parts(), sign(value.total()).to_parts());
-        prop_assert_eq!(r.error_estimate.to_parts(), estimate.total().to_parts());
+        let bits = |v: R| {
+            let (h, l) = v.to_parts();
+            (h.to_bits(), l.to_bits())
+        };
+        prop_assert_eq!(bits(r.value), bits(sign(value.total())));
+        // A non-finite sum stops the run (NonFiniteValue), reporting an estimate that is NaN as
+        // +inf.
+        let e = estimate.total();
+        if Real::is_nan(e) {
+            prop_assert_eq!(r.termination, Termination::NonFiniteValue);
+            prop_assert!(r.error_estimate == R::from_f64(f64::INFINITY));
+        } else {
+            prop_assert_eq!(bits(r.error_estimate), bits(e));
+        }
+        if !Real::is_finite(value.total()) || !Real::is_finite(e) {
+            prop_assert_eq!(r.termination, Termination::NonFiniteValue);
+        }
     }
+    // Honest termination: never `Converged` with an estimate above tau or a non-finite value.
     if r.converged() {
         prop_assert!(r.error_estimate <= r.tolerance);
-        prop_assert!(Real::is_finite(r.value));
+        prop_assert!(Real::is_finite(r.value) && Real::is_finite(r.error_estimate));
     }
     Ok(())
 }
@@ -438,15 +526,52 @@ fn kinds() -> impl Strategy<Value = Kind> {
     ]
 }
 
-/// An end: finite in `[−8, 8]` scaled by `2^e`, or infinite.
+/// The binary64 number `k` steps above `x` (`k ≥ 0`, through zero and the subnormals).
+fn steps_up(x: f64, k: u32) -> f64 {
+    let mut y = x;
+    for _ in 0..k {
+        y = if y == 0.0 {
+            f64::from_bits(1)
+        } else if y > 0.0 {
+            f64::from_bits(y.to_bits() + 1)
+        } else {
+            f64::from_bits(y.to_bits() - 1)
+        };
+    }
+    y
+}
+
+/// Ends of the property tests: moderate and huge finite ends (up to about `1e300`, and beyond
+/// `f64::MAX` to `±∞`), intervals a few ulps wide anywhere (subnormal widths near 0), and rays
+/// from small to huge finite ends, in either order.
 fn ends() -> impl Strategy<Value = (f64, f64)> {
-    let finite = (-8.0..8.0_f64, -40_i32..8).prop_map(|(x, e)| x * Real::powi(2.0, e));
+    let finite = (-8.0..8.0_f64, -1074_i32..1021).prop_map(|(x, e)| x * Real::powi(2.0, e)); // lint: allow-literal(the binary64 exponent range)
+    let moderate = (-8.0..8.0_f64, -40_i32..8).prop_map(|(x, e)| x * Real::powi(2.0, e));
     let end = prop_oneof![
-        6 => finite,
+        3 => moderate.clone(),
+        3 => finite.clone(),
         1 => Just(f64::INFINITY),
         1 => Just(f64::NEG_INFINITY),
     ];
-    (end.clone(), end)
+    let narrow = (finite.clone(), 1_u32..64).prop_map(|(a, k)| (a, steps_up(a, k)));
+    let subnormal = (0_u64..64, 1_u32..64).prop_map(|(i, k)| {
+        let a = f64::from_bits(i);
+        (a, steps_up(a, k))
+    });
+    let ray = (finite, any::<bool>()).prop_map(|(a, up)| {
+        if up {
+            (a, f64::INFINITY)
+        } else {
+            (a, f64::NEG_INFINITY)
+        }
+    });
+    prop_oneof![
+        4 => (end.clone(), end),
+        2 => narrow,
+        1 => subnormal,
+        2 => ray,
+    ]
+    .prop_flat_map(|(a, b)| prop_oneof![Just((a, b)), Just((b, a))])
 }
 
 proptest! {
