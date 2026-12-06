@@ -12,12 +12,12 @@ use ferro_fidelity_real::Real;
 const BISECT_CAP_EXTRA: u32 = 4;
 
 /// NaN of the backend.
-fn nan<T: Real>() -> T {
+pub(crate) fn nan<T: Real>() -> T {
     T::from_f64(f64::NAN)
 }
 
 /// `x̂`: the end with the smaller `|f|` (ties: `lo`).
-fn best<T: Real>(br: &Bracket<T>) -> (T, T) {
+pub(crate) fn best<T: Real>(br: &Bracket<T>) -> (T, T) {
     if Real::abs(br.f_lo) <= Real::abs(br.f_hi) {
         (br.lo, br.f_lo)
     } else {
@@ -26,30 +26,36 @@ fn best<T: Real>(br: &Bracket<T>) -> (T, T) {
 }
 
 /// A run in progress: the closure, the counters and the stopping rules.
-struct Run<'o, T, F> {
-    f: F,
-    opts: &'o Options<T>,
-    evaluations: u32,
-    cap: u32,
-    last_x: T,
+pub(crate) struct Run<'o, T, F> {
+    pub(crate) f: F,
+    pub(crate) opts: &'o Options<T>,
+    pub(crate) evaluations: u32,
+    pub(crate) cap: u32,
+    pub(crate) last_x: T,
 }
 
 impl<T: Real, F: FnMut(T) -> T> Run<'_, T, F> {
-    fn eval(&mut self, x: T) -> T {
+    pub(crate) fn eval(&mut self, x: T) -> T {
         self.evaluations += 1;
         self.last_x = x;
         (self.f)(x)
     }
 
-    fn cap_reached(&self) -> bool {
+    pub(crate) fn cap_reached(&self) -> bool {
         self.evaluations >= self.cap
     }
 
-    fn residual_met(&self, v: T) -> bool {
+    pub(crate) fn residual_met(&self, v: T) -> bool {
         self.opts.f_tol > T::ZERO && Real::abs(v) <= self.opts.f_tol
     }
 
-    fn result(&self, root: T, f_root: T, bracket: Bracket<T>, why: Termination) -> RootResult<T> {
+    pub(crate) fn result(
+        &self,
+        root: T,
+        f_root: T,
+        bracket: Bracket<T>,
+        why: Termination,
+    ) -> RootResult<T> {
         RootResult {
             root,
             f_root,
@@ -62,18 +68,18 @@ impl<T: Real, F: FnMut(T) -> T> Run<'_, T, F> {
     }
 
     /// No estimate: `x̂ = f(x̂) = NaN`, the bracket as given.
-    fn without_root(&self, bracket: Bracket<T>, why: Termination) -> RootResult<T> {
+    pub(crate) fn without_root(&self, bracket: Bracket<T>, why: Termination) -> RootResult<T> {
         self.result(nan(), nan(), bracket, why)
     }
 
     /// `x̂` the end of `bracket` with the smaller `|f|`.
-    fn at_best(&self, bracket: Bracket<T>, why: Termination) -> RootResult<T> {
+    pub(crate) fn at_best(&self, bracket: Bracket<T>, why: Termination) -> RootResult<T> {
         let (root, f_root) = best(&bracket);
         self.result(root, f_root, bracket, why)
     }
 
     /// An exact zero at `x`: the bracket `[x, x]`.
-    fn exact_zero(&self, x: T, v: T) -> RootResult<T> {
+    pub(crate) fn exact_zero(&self, x: T, v: T) -> RootResult<T> {
         let bracket = Bracket {
             lo: x,
             hi: x,
@@ -85,7 +91,7 @@ impl<T: Real, F: FnMut(T) -> T> Run<'_, T, F> {
 }
 
 /// The input bracket ordered `lo ≤ hi`, with `f(a) = fa` and `f(b) = fb` placed at their ends.
-fn ordered<T: Real>(a: T, b: T, fa: T, fb: T) -> Bracket<T> {
+pub(crate) fn ordered<T: Real>(a: T, b: T, fa: T, fb: T) -> Bracket<T> {
     if b < a {
         Bracket {
             lo: b,
@@ -105,7 +111,7 @@ fn ordered<T: Real>(a: T, b: T, fa: T, fb: T) -> Bracket<T> {
 
 /// The outcome of evaluating the two ends: a finished result, or a valid bracket (a sign change of
 /// the computed `f`) to refine.
-enum Ends<T> {
+pub(crate) enum Ends<T> {
     Done(RootResult<T>),
     Bracket(Bracket<T>),
 }
@@ -113,7 +119,11 @@ enum Ends<T> {
 /// Validate `[a, b]` and evaluate `f(a)`, then `f(b)`, with the stopping rules of ADR-0009 on each
 /// evaluation (NaN, exact zero, residual, then the cap); end values without a sign change, and
 /// `a == b` with `f(a) ≠ 0`, give [`Termination::InvalidBracket`].
-fn evaluate_ends<T: Real, F: FnMut(T) -> T>(run: &mut Run<'_, T, F>, a: T, b: T) -> Ends<T> {
+pub(crate) fn evaluate_ends<T: Real, F: FnMut(T) -> T>(
+    run: &mut Run<'_, T, F>,
+    a: T,
+    b: T,
+) -> Ends<T> {
     let none = nan();
     let fa = run.eval(a);
     let after_a = ordered(a, b, fa, none);
@@ -152,10 +162,16 @@ fn evaluate_ends<T: Real, F: FnMut(T) -> T>(run: &mut Run<'_, T, F>, a: T, b: T)
     Ends::Bracket(both)
 }
 
-/// The cap in force: the caller's, or `default_extra` above N̂ for the bracket `[lo, hi]`.
-fn cap_in_force<T: Real>(lo: T, hi: T, opts: &Options<T>, default_extra: u32) -> u32 {
+/// The cap in force: the caller's, or the solver's guaranteed bound `default(N̂)` for the bracket
+/// `[lo, hi]`.
+pub(crate) fn cap_in_force<T: Real>(
+    lo: T,
+    hi: T,
+    opts: &Options<T>,
+    default: impl FnOnce(u32) -> u32,
+) -> u32 {
     opts.max_evals
-        .unwrap_or_else(|| halvings(lo, hi, &opts.tol) + default_extra)
+        .unwrap_or_else(|| default(halvings(lo, hi, &opts.tol)))
 }
 
 /// Find a sign change of `f` in the bracket `[a, b]` by bisection (ADR-0009; NUM-012, NUM-014,
@@ -220,7 +236,7 @@ pub fn bisect<T: Real, F: FnMut(T) -> T>(f: F, a: T, b: T, opts: &Options<T>) ->
         return run.without_root(ordered(a, b, nan(), nan()), Termination::InvalidBracket);
     }
     let (lo, hi) = if b < a { (b, a) } else { (a, b) };
-    run.cap = cap_in_force(lo, hi, opts, BISECT_CAP_EXTRA);
+    run.cap = cap_in_force(lo, hi, opts, |n| n + BISECT_CAP_EXTRA);
     if run.cap_reached() {
         return run.without_root(ordered(a, b, nan(), nan()), Termination::IterationCap);
     }

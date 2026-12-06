@@ -14,6 +14,7 @@
     clippy::indexing_slicing,
     clippy::doc_markdown,
     clippy::panic,
+    clippy::too_many_lines,
     unreachable_pub,
     dead_code,
     reason = "test helper: a missing or malformed vector or table is a test failure; each test \
@@ -21,7 +22,7 @@
 )]
 
 use astro_float::{BigFloat, Consts, Radix, RoundingMode, Sign};
-use ferro_fidelity_roots::{Real, RootResult, Termination, Tolerance};
+use ferro_fidelity_roots::{DoubleDouble, Options, Real, RootResult, Termination, Tolerance};
 use std::path::PathBuf;
 
 /// Oracle working precision (bits) of the error measures: far beyond the 106 of a double-double.
@@ -38,6 +39,11 @@ pub fn root() -> PathBuf {
 
 /// The table of vector `id`, from whichever file of `tests/vectors/` has it.
 pub fn vector(id: &str) -> toml::Table {
+    try_vector(id).unwrap_or_else(|| panic!("no vector {id} in tests/vectors"))
+}
+
+/// The table of vector `id`, if a file of `tests/vectors/` has it.
+pub fn try_vector(id: &str) -> Option<toml::Table> {
     let dir = root().join("tests/vectors");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap()
@@ -54,10 +60,10 @@ pub fn vector(id: &str) -> toml::Table {
             .find(|v| v["id"].as_str() == Some(id))
             .and_then(toml::Value::as_table);
         if let Some(v) = found {
-            return v.clone();
+            return Some(v.clone());
         }
     }
-    panic!("no vector {id} in {}", dir.display());
+    None
 }
 
 /// A numeric TOML value, or a decimal string that is a binary64 number exactly (checked by the
@@ -524,4 +530,498 @@ pub fn summary<R: Real>(r: &RootResult<R>) -> String {
         r.bracket.lo.to_parts(),
         r.bracket.hi.to_parts()
     )
+}
+
+// --- the runs of the vector file -----------------------------------------------------------------
+
+/// How a row measures the error.
+#[derive(Clone, Copy)]
+pub enum Unit {
+    /// `|x̂ − x*| / δ(x*)`.
+    Delta,
+    /// `|x̂ − x*|`.
+    Absolute,
+}
+
+/// One bisection run of the vector file.
+pub struct Case<R: Real> {
+    /// The `-ERR` row.
+    pub id: &'static str,
+    pub f: fn(R) -> R,
+    pub a: R,
+    pub b: R,
+    pub tol: Tolerance<R>,
+    pub root: RootRef,
+    pub unit: Unit,
+    /// The termination reasons the row accepts.
+    pub expect: &'static [Termination],
+}
+
+/// Bracket end 1.5 of APS 1995 problem 5 (ROOTS-*-APS-P05-ERR).
+pub const END_1_5: f64 = 1.5; // lint: allow-literal(bracket [0, 1.5] of ROOTS-*-APS-P05-ERR)
+/// Bracket end 2.5 of the cubic and pole stress rows (ROOTS-*-CUBIC-*-ERR, ROOTS-*-POLE-ERR).
+pub const END_2_5: f64 = 2.5; // lint: allow-literal(bracket [0, 2.5] of the ROOTS-*-CUBIC-* and ROOTS-*-POLE-ERR rows)
+
+/// `[−1e4, x]`, the brackets of problems 14 and 15.
+pub fn minus_1e4<R: Real>() -> R {
+    R::from_f64(-1e4) // lint: allow-literal(bracket end -1e4 of APS 1995 problems 14 and 15, rows ROOTS-*-APS-P14*/P15*-ERR)
+}
+
+/// The f64 runs: the APS suite (ROOTS-F64-APS-*-ERR) and the f64 stress rows.
+pub fn f64_cases() -> Vec<Case<f64>> {
+    use RootRef::{ClosedForm, Exact, Golden, Third};
+    use Unit::{Absolute, Delta};
+    let aps = aps_tol_f64();
+    let st = stress_tol_f64();
+    let lo2 = 4.0 + 1e-9; // lint: allow-literal(bracket [4 + 1e-9, 9 - 1e-9] of ROOTS-F64-APS-P02N2-ERR)
+    let hi2 = 9.0 - 1e-9; // lint: allow-literal(bracket [4 + 1e-9, 9 - 1e-9] of ROOTS-F64-APS-P02N2-ERR)
+    let p15_hi = 1e-4; // lint: allow-literal(bracket end 1e-4 of ROOTS-*-APS-P15*-ERR)
+    let p11_lo = 0.01; // lint: allow-literal(bracket end 0.01 of ROOTS-*-APS-P11N20-ERR)
+    let c = |id, f, a, b, tol, root, unit, expect| Case {
+        id,
+        f,
+        a,
+        b,
+        tol,
+        root,
+        unit,
+        expect,
+    };
+    vec![
+        c(
+            "ROOTS-F64-APS-P01-ERR",
+            p01,
+            f64::FRAC_PI_2,
+            f64::PI,
+            aps,
+            Golden("P01"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P02N2-ERR",
+            p02n2,
+            lo2,
+            hi2,
+            aps,
+            Golden("P02N2"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P03-ERR",
+            p03,
+            -9.0,
+            int(31),
+            aps,
+            ClosedForm("ROOTS-APS-P03-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P04N4-ERR",
+            p04n4,
+            0.0,
+            5.0,
+            aps,
+            ClosedForm("ROOTS-APS-P04N4-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P05-ERR",
+            p05,
+            0.0,
+            END_1_5,
+            aps,
+            ClosedForm("ROOTS-APS-P05-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P06N20-ERR",
+            p06n20,
+            0.0,
+            1.0,
+            aps,
+            Golden("P06N20"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P07N10-ERR",
+            p07n10,
+            0.0,
+            1.0,
+            aps,
+            ClosedForm("ROOTS-APS-P07N10-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P08N10-ERR",
+            p08n10,
+            0.0,
+            1.0,
+            aps,
+            Golden("P08N10"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P09N1-ERR",
+            p09n1,
+            0.0,
+            1.0,
+            aps,
+            Golden("P09N1"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P10N5-ERR",
+            p10n5,
+            0.0,
+            1.0,
+            aps,
+            Golden("P10N5"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P11N20-ERR",
+            p11n20,
+            p11_lo,
+            1.0,
+            aps,
+            ClosedForm("ROOTS-APS-P11N20-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P12N3-ERR",
+            p12n3,
+            1.0,
+            int(100),
+            aps,
+            ClosedForm("ROOTS-APS-P12N3-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P14N10-ERR",
+            |x| p14(10, x),
+            minus_1e4(),
+            f64::FRAC_PI_2,
+            aps,
+            Golden("P14N10"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P14N30-ERR",
+            |x| p14(30, x),
+            minus_1e4(),
+            f64::FRAC_PI_2,
+            aps,
+            Golden("P14N30"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P15N30-ERR",
+            |x| p15(30, x),
+            minus_1e4(),
+            p15_hi,
+            aps,
+            ClosedForm("ROOTS-APS-P15N30-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P15N500-ERR",
+            |x| p15(500, x),
+            minus_1e4(),
+            p15_hi,
+            aps,
+            ClosedForm("ROOTS-APS-P15N500-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-APS-P13-ERR",
+            p13,
+            -1.0,
+            4.0,
+            aps,
+            ClosedForm("ROOTS-APS-P13-ROOT"),
+            Absolute,
+            ZERO_ONLY,
+        ),
+        c(
+            "ROOTS-F64-CUBIC-EXPANDED-ERR",
+            cubic_expanded,
+            0.0,
+            END_2_5,
+            st,
+            Exact(1.0),
+            Absolute,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-CUBIC-FACTORED-ERR",
+            cubic_factored,
+            0.0,
+            END_2_5,
+            st,
+            Exact(1.0),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-F64-POLE-ERR",
+            pole,
+            0.0,
+            END_2_5,
+            st,
+            Exact(1.0),
+            Delta,
+            WIDTH_ONLY,
+        ),
+        c(
+            "ROOTS-F64-TINY-SCALE-ERR",
+            tiny_scale,
+            0.0,
+            1.0,
+            st,
+            Third,
+            Delta,
+            WIDTH_ONLY,
+        ),
+    ]
+}
+
+/// The double-double runs: the APS rows with closed-form roots (ROOTS-DD-APS-*-ERR) and the
+/// double-double stress rows.
+pub fn dd_cases() -> Vec<Case<DoubleDouble>> {
+    use RootRef::{ClosedForm, Exact, OnePlus2Pow80, Third};
+    use Unit::{Absolute, Delta};
+    let t = dd_tol::<DoubleDouble>();
+    let p15_hi = DoubleDouble::from_f64(1e-4); // lint: allow-literal(bracket end 1e-4 of ROOTS-*-APS-P15*-ERR)
+    let p11_lo = DoubleDouble::from_f64(0.01); // lint: allow-literal(bracket end 0.01 of ROOTS-*-APS-P11N20-ERR)
+    let c = |id, f, a, b, root, unit, expect| Case {
+        id,
+        f,
+        a,
+        b,
+        tol: t,
+        root,
+        unit,
+        expect,
+    };
+    let d = |x: f64| DoubleDouble::from_f64(x);
+    vec![
+        c(
+            "ROOTS-DD-APS-P03-ERR",
+            p03,
+            d(-9.0),
+            int(31),
+            ClosedForm("ROOTS-APS-P03-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P04N4-ERR",
+            p04n4,
+            d(0.0),
+            d(5.0),
+            ClosedForm("ROOTS-APS-P04N4-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P05-ERR",
+            p05,
+            d(0.0),
+            d(END_1_5),
+            ClosedForm("ROOTS-APS-P05-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P07N10-ERR",
+            p07n10,
+            d(0.0),
+            d(1.0),
+            ClosedForm("ROOTS-APS-P07N10-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P11N20-ERR",
+            p11n20,
+            p11_lo,
+            d(1.0),
+            ClosedForm("ROOTS-APS-P11N20-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P12N3-ERR",
+            p12n3,
+            d(1.0),
+            int(100),
+            ClosedForm("ROOTS-APS-P12N3-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P15N30-ERR",
+            |x| p15(30, x),
+            minus_1e4(),
+            p15_hi,
+            ClosedForm("ROOTS-APS-P15N30-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P15N500-ERR",
+            |x| p15(500, x),
+            minus_1e4(),
+            p15_hi,
+            ClosedForm("ROOTS-APS-P15N500-ROOT"),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-APS-P13-ERR",
+            p13,
+            d(-1.0),
+            d(4.0),
+            ClosedForm("ROOTS-APS-P13-ROOT"),
+            Absolute,
+            ZERO_ONLY,
+        ),
+        c(
+            "ROOTS-DD-CUBIC-EXPANDED-ERR",
+            cubic_expanded,
+            d(0.0),
+            d(END_2_5),
+            Exact(1.0),
+            Absolute,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-CUBIC-FACTORED-ERR",
+            cubic_factored,
+            d(0.0),
+            d(END_2_5),
+            Exact(1.0),
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+        c(
+            "ROOTS-DD-POLE-ERR",
+            pole,
+            d(0.0),
+            d(END_2_5),
+            Exact(1.0),
+            Delta,
+            WIDTH_ONLY,
+        ),
+        c(
+            "ROOTS-DD-TINY-SCALE-ERR",
+            tiny_scale,
+            d(0.0),
+            d(1.0),
+            Third,
+            Delta,
+            WIDTH_ONLY,
+        ),
+        c(
+            "ROOTS-DD-RESOLUTION-ERR",
+            resolution,
+            d(1.0),
+            d(2.0),
+            OnePlus2Pow80,
+            Delta,
+            WIDTH_OR_ZERO,
+        ),
+    ]
+}
+
+/// NUM-012: a run that ends by bracket width reports end values of opposite signs that are f at
+/// the reported ends, and x̂ is the end with the smaller |f|.
+pub fn check_sign_change<R: Real>(case: &Case<R>, r: &RootResult<R>) {
+    let b = r.bracket;
+    assert!(b.lo < b.hi, "{}: {}", case.id, summary(r));
+    assert_eq!((case.f)(b.lo).to_parts(), b.f_lo.to_parts(), "{}", case.id);
+    assert_eq!((case.f)(b.hi).to_parts(), b.f_hi.to_parts(), "{}", case.id);
+    let opposite = (b.f_lo < R::ZERO && b.f_hi > R::ZERO) || (b.f_lo > R::ZERO && b.f_hi < R::ZERO);
+    assert!(opposite, "{}: {}", case.id, summary(r));
+    let expect = if Real::abs(b.f_lo) <= Real::abs(b.f_hi) {
+        b.lo
+    } else {
+        b.hi
+    };
+    assert_eq!(r.root.to_parts(), expect.to_parts(), "{}", case.id);
+}
+
+/// A solver of this crate, as a function pointer over the case functions.
+pub type Solver<R> = fn(fn(R) -> R, R, R, &Options<R>) -> RootResult<R>;
+
+/// What a run of the vector file measured.
+pub struct Outcome {
+    pub id: &'static str,
+    pub err: f64,
+    /// Evaluations above the solver's guaranteed bound with the exact N (ROOTS-BOUND-*-EVALS), as a
+    /// signed number.
+    pub excess: i64,
+    /// Evaluations used.
+    pub evaluations: u32,
+    /// The termination reason is one the row accepts.
+    pub termination_ok: bool,
+    pub result: String,
+}
+
+/// Run `case` with `solve` and the default cap and measure it: the error in the row's unit, the
+/// excess over `bound(N)` with the exact N of ADR-0009 (the default cap must be `bound(N̂)` with
+/// `N ≤ N̂ ≤ N + 1`), the termination reason, and for a run ending by bracket width the sign change
+/// at the reported ends (NUM-012).
+pub fn measure<R: Real>(
+    case: &Case<R>,
+    solve: Solver<R>,
+    bound: fn(u32) -> u32,
+) -> (Outcome, RootResult<R>) {
+    let mut cc = consts();
+    let exact: BigFloat = case.root.exact(&mut cc);
+    let opts = Options {
+        tol: case.tol,
+        ..Options::default()
+    };
+    let r = solve(case.f, case.a, case.b, &opts);
+    let err = match case.unit {
+        Unit::Delta => err_in_delta(r.root, &exact, &case.tol),
+        Unit::Absolute => err_abs(r.root, &exact),
+    };
+    let n = exact_n(case.a, case.b, &case.tol);
+    // The default cap is bound(N̂), and N̂ over-estimates N by at most 1 (ADR-0009).
+    assert!(
+        bound(n) <= r.cap && r.cap <= bound(n + 1),
+        "{}: N = {n}, cap = {}",
+        case.id,
+        r.cap
+    );
+    if r.termination == Termination::BracketWidth {
+        check_sign_change(case, &r);
+    }
+    let outcome = Outcome {
+        id: case.id,
+        err,
+        excess: i64::from(r.evaluations) - i64::from(bound(n)),
+        evaluations: r.evaluations,
+        termination_ok: case.expect.contains(&r.termination),
+        result: summary(&r),
+    };
+    (outcome, r)
 }
