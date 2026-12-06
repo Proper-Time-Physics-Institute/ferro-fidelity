@@ -1,0 +1,244 @@
+// SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+// SPDX-License-Identifier: Apache-2.0
+//! NUM-006: the reproducibility digest of ferro-fidelity-special. Every f64 and double-double
+//! function of the crate is evaluated on one fixed grid of inputs, the output bits are hashed with
+//! SHA-256, and each digest is compared with the value committed in
+//! `tests/vectors/reproducibility-digest.toml` (stored as the digest read as a big-endian unsigned
+//! decimal integer, so that the ratchet compares it exactly and any change takes the
+//! golden-change route, TST-003).
+//!
+//! Digest set CARLSON (vectors `SPECIAL-F64-REPRO-DIGEST-CARLSON`,
+//! `SPECIAL-DD-REPRO-DIGEST-CARLSON`) holds R_F, R_C, R_D and R_J (ROADMAP sub-step 4.6, first
+//! half). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
+//! set with its own new vectors, so a pin changes only when an output it covers changes.
+//!
+//! The grid follows `ferro-fidelity-real`'s digest test: `SplitMix64` (Steele, Lea & Flood 2014,
+//! "Fast splittable pseudorandom number generators", OOPSLA, doi:10.1145/2660193.2660195) from a
+//! fixed seed, so it does not depend on any dependency's version: special values, raw 64-bit
+//! patterns (every exponent, subnormals, infinities, NaNs, negative numbers), uniform values in
+//! [−1, 1) and in [−2¹⁰, 2¹⁰). The arguments of each call are consecutive grid values, once as
+//! drawn (mostly outside the domain: negative, NaN, infinite) and once as absolute values (mostly
+//! inside the mathematical domain). NaN results are hashed as one canonical NaN.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::doc_markdown,
+    reason = "test file: a failed unwrap is a test failure; R_F etc. are mathematical names"
+)]
+
+mod common;
+
+use ferro_fidelity_special::{DoubleDouble, Real, Special, rc, rd, rf, rj};
+use sha2::{Digest, Sha256};
+
+/// Inputs drawn per family (raw bits, unit interval, moderate range).
+const PER_FAMILY: usize = 64;
+/// Seed of the grid of digest set CARLSON.
+const SEED: u64 = 4;
+
+/// `SplitMix64`, the generator of the input grid (constants from Steele, Lea & Flood 2014).
+struct SplitMix64(u64);
+
+impl SplitMix64 {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15); // lint: allow-literal(SplitMix64 increment, Steele et al. 2014)
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9); // lint: allow-literal(SplitMix64 mixer, Steele et al. 2014)
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb); // lint: allow-literal(SplitMix64 mixer, Steele et al. 2014)
+        z ^ (z >> 31)
+    }
+
+    /// Uniform in [0, 1) with 52 random fraction bits.
+    fn unit(&mut self) -> f64 {
+        f64::from_bits(1.0_f64.to_bits() | (self.next() >> 12)) - 1.0
+    }
+
+    /// Uniform in [−1, 1).
+    fn signed_unit(&mut self) -> f64 {
+        2.0f64.mul_add(self.unit(), -1.0)
+    }
+}
+
+/// Special values every function sees.
+fn specials() -> Vec<f64> {
+    use core::f64::consts::{E, PI};
+    vec![
+        0.0,
+        -0.0,
+        1.0,
+        -1.0,
+        0.5,
+        2.0,
+        PI,
+        E,
+        f64::EPSILON,
+        f64::MIN_POSITIVE,
+        f64::from_bits(1),
+        f64::MAX,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+    ]
+}
+
+/// The binary64 grid: specials, raw bit patterns, [−1, 1) and [−2¹⁰, 2¹⁰).
+fn grid(rng: &mut SplitMix64) -> Vec<f64> {
+    let moderate = f64::from(1_u32 << 10);
+    let mut xs = specials();
+    xs.extend((0..PER_FAMILY).map(|_| f64::from_bits(rng.next())));
+    xs.extend((0..PER_FAMILY).map(|_| rng.signed_unit()));
+    xs.extend((0..PER_FAMILY).map(|_| rng.signed_unit() * moderate));
+    xs
+}
+
+/// Hashes output words, NaNs canonicalised, and counts them.
+struct Hasher {
+    sha: Sha256,
+    words: usize,
+}
+
+impl Hasher {
+    fn section(&mut self, name: &str) {
+        self.sha.update(name.as_bytes());
+    }
+
+    fn real<R: Real>(&mut self, x: R) {
+        let (hi, lo) = x.to_parts();
+        for w in [hi, lo] {
+            let bits = if w.is_nan() {
+                f64::NAN.to_bits()
+            } else {
+                w.to_bits()
+            };
+            self.sha.update(bits.to_le_bytes());
+            self.words += 1;
+        }
+    }
+}
+
+/// Digest set CARLSON: R_F, R_C, R_D, R_J on argument tuples of consecutive grid values, as drawn
+/// and as absolute values. `lo_scale` sets the trailing word of the inputs (`0` for f64, `ε/2`
+/// for double-double). Frozen once pinned.
+fn hash_carlson<R: Special>(h: &mut Hasher, lo_scale: f64) {
+    let mut rng = SplitMix64(SEED);
+    let xs = grid(&mut rng);
+    let a: Vec<R> = xs
+        .iter()
+        .map(|&x| {
+            let t = rng.signed_unit();
+            if x.is_finite() {
+                R::from_parts(x, x * t * lo_scale)
+            } else {
+                R::from_f64(x)
+            }
+        })
+        .collect();
+    let n = a.len();
+    let at = |i: usize| a[i % n];
+    for (name, map) in [("drawn", (|x| x) as fn(R) -> R), ("abs", R::abs)] {
+        h.section(name);
+        h.section("rf");
+        for i in 0..n {
+            h.real(rf(map(at(i)), map(at(i + 1)), map(at(i + 2))));
+        }
+        h.section("rc");
+        for i in 0..n {
+            h.real(rc(map(at(i)), map(at(i + 1))));
+        }
+        h.section("rd");
+        for i in 0..n {
+            h.real(rd(map(at(i)), map(at(i + 1)), map(at(i + 2))));
+        }
+        h.section("rj");
+        for i in 0..n {
+            h.real(rj(
+                map(at(i)),
+                map(at(i + 1)),
+                map(at(i + 2)),
+                map(at(i + 3)),
+            ));
+        }
+    }
+}
+
+/// The digest as a big-endian unsigned decimal integer.
+fn decimal(bytes: &[u8]) -> String {
+    let mut n = bytes.to_vec();
+    let mut digits = Vec::new();
+    while n.iter().any(|&b| b != 0) {
+        let mut rem = 0_u32;
+        for b in &mut n {
+            let cur = rem * 256 + u32::from(*b);
+            *b = u8::try_from(cur / 10).unwrap();
+            rem = cur % 10;
+        }
+        digits.push(char::from_digit(rem, 10).unwrap());
+    }
+    if digits.is_empty() {
+        digits.push('0');
+    }
+    digits.iter().rev().collect()
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(String::new(), |mut s, b| {
+        write!(s, "{b:02x}").unwrap();
+        s
+    })
+}
+
+/// Compute a digest and compare it with vector `id`.
+fn check_digest(id: &str, feed: impl FnOnce(&mut Hasher)) {
+    let mut h = Hasher {
+        sha: Sha256::new(),
+        words: 0,
+    };
+    feed(&mut h);
+    let words = h.words;
+    let bytes = h.sha.finalize();
+    let got = decimal(&bytes);
+    let v = common::vector(id);
+    let expected = v["value"]
+        .as_str()
+        .expect("digest value is a decimal string");
+    println!(
+        "{id}: {words} output words, SHA-256 {} = {got} (expected {})",
+        hex(&bytes),
+        expected.trim()
+    );
+    assert_eq!(got, expected.trim(), "{id}: reproducibility digest changed");
+}
+
+/// The SHA-256 digest of the f64 Carlson integrals on the fixed grid equals the committed value
+/// (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-007
+#[test]
+fn f64_carlson_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-F64-REPRO-DIGEST-CARLSON", |h| {
+        hash_carlson::<f64>(h, 0.0);
+    });
+}
+
+/// The SHA-256 digest of the double-double Carlson integrals on the fixed grid equals the
+/// committed value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-007
+#[test]
+fn dd_carlson_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-DD-REPRO-DIGEST-CARLSON", |h| {
+        hash_carlson::<DoubleDouble>(h, f64::EPSILON / 2.0);
+    });
+}
+
+/// The decimal conversion of the digest is right on values whose decimal form is known by
+/// construction.
+#[test]
+fn digest_decimal_conversion() {
+    assert_eq!(decimal(&[0, 0]), "0");
+    assert_eq!(decimal(&[1, 0]), (u32::from(u8::MAX) + 1).to_string());
+    assert_eq!(decimal(&[u8::MAX; 8]), u64::MAX.to_string());
+}

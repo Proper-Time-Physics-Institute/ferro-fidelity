@@ -67,5 +67,14 @@ notes: >-
   Outside the stated domain but inside the mathematical domain a function
   returns a value with no stated bound, documented as such. For the
   double-double sin, cos and tan of ferro-fidelity-real (|x| > 10⁴) the
-  same rustdoc rule applies (maintainer answer of 2026-12-05).
+  same rustdoc rule applies (maintainer answer of 2026-12-05). In
+  ferro-fidelity-special the trait is the sealed `Special` (implemented for
+  f64 and DoubleDouble only, so methods can be added without a breaking
+  change), with free generic functions `rf`, `rc`, `rd`, `rj`; tests in
+  crates/ferro-fidelity-special/tests/num007_carlson.rs
+  (special_values_in_both_precisions,
+  f64_is_the_double_double_result_rounded_once) and one doc test per
+  function. Beyond ADR-0008's list: an infinite argument of a convergent
+  integral gives +0, and an infinite argument together with a divergence
+  (∞ · 0) gives NaN.
 ```

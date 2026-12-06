@@ -77,7 +77,11 @@ related: [DEP-005]
 notes: >-
   Gate evidence. The job lists ferro-fidelity-real, the only L0/L1 crate
   today; that a new L0/L1 crate is added to the job is checked by review
-  (ci.yml is on the meta surface).
+  (ci.yml is on the meta surface). Since ROADMAP sub-step 4.6 the job also
+  builds ferro-fidelity-special (L1), and
+  tools/tests/test_repo_meta.py::
+  test_wasm32_job_builds_every_l0_and_l1_crate_in_both_feature_sets checks
+  that every present L0/L1 crate is in both commands.
 verified_by_gate: "ci/wasm32"
 ```
 
@@ -216,5 +220,9 @@ source: >-
 parent: DEP-005
 related: [DEP-003, NUM-007]
 notes: >-
-  Arbitrary-precision crates (astro-float) are dev-dependencies only.
+  Arbitrary-precision crates (astro-float) are dev-dependencies only. The
+  crate landed with ROADMAP sub-step 4.6 with ferro-fidelity-real as its
+  only dependency (no libm needed); the Cargo.toml check is
+  tools/tests/test_repo_meta.py::
+  test_special_crate_depends_only_on_real_and_libm_and_has_the_real_features.
 ```

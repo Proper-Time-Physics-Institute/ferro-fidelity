@@ -116,13 +116,13 @@ jobs:
       # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
       # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001).
       - name: Build for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real --no-default-features --features libm --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special --no-default-features --features libm --target wasm32-unknown-unknown
 
-  # NUM-006: the reproducibility digest on a second architecture. The digest test hashes the output
-  # bits of every f64 and double-double function and compares them with the values pinned in
-  # tests/vectors/reproducibility-digest.toml; here it runs on a GitHub-hosted Arm runner, where
+  # NUM-006: the reproducibility digest on a second architecture. The digest tests (one per L0/L1
+  # crate) hash the output bits of every f64 and double-double function and compare them with the
+  # values pinned in tests/vectors/reproducibility-digest.toml; here it runs on a GitHub-hosted Arm runner, where
   # libm takes other code paths (NEON sqrt/fma) than on x86_64. Not a required check yet.
   digest-aarch64:
     name: digest (aarch64)
@@ -136,7 +136,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Run the reproducibility digest test
-        run: cargo test -p ferro-fidelity-real --test reproducibility_digest -- --nocapture
+        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-special --test reproducibility_digest -- --nocapture
 
   python:
     name: python (ruff, mypy, pytest, trace, layers)

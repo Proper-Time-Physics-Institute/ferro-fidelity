@@ -114,6 +114,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-fidelity-special"
+version = "0.0.0"
+dependencies = [
+ "astro-float",
+ "ferro-fidelity-real",
+ "proptest",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
