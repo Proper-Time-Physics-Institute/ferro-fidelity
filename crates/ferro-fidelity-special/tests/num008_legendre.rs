@@ -18,7 +18,8 @@
 //!   the integral at φ₁ is taken as twice the complete integral minus the integral at π − φ₁
 //!   (DLMF 19.2.10; for Π from the even, π-periodic integrand of 19.2.7), with the complete
 //!   integrals from the AGM, DLMF 19.8.5–19.8.8. The test `landen_oracle_matches_golden_tables`
-//!   checks this oracle against every row of the three golden tables.
+//!   checks this oracle against a deterministic subset of the three golden tables (every edge
+//!   row, the head of each stratum, every fourth remaining row).
 //!
 //! Error units: `u² = 2⁻¹⁰⁶` relative for double-double (for E(φ, k): error divided by F(φ, k),
 //! as the vector states); ulp of the exact result for f64.
@@ -534,13 +535,76 @@ fn pi_f64_against_golden_table() {
 
 // --- F, E(φ, k), Π against the Landen oracle ----------------------------------------------------
 
-/// The oracle itself: the Landen recursion reproduces every row of the three golden tables to
-/// far below every bound (2⁻¹⁴⁰ relative; the tables carry 45 digits, about 2⁻¹⁴⁹).
+/// Rows of the oracle check taken from the head of each sampling stratum.
+const STRATUM_HEAD: usize = 4;
+/// Of the remaining sampled rows, every `SUBSET_STEP`-th is checked.
+const SUBSET_STEP: usize = 4;
+
+/// The deterministic subset of golden table `name` checked against the Landen oracle in the PR
+/// tier: every edge row, the first [`STRATUM_HEAD`] rows of each sampling stratum, and every
+/// [`SUBSET_STEP`]-th of the remaining rows. The table header gives the edge-row count
+/// (`# rows: N (E edge rows ...`) and each stratum's row count in order (`# stratum (C rows)`),
+/// and the generator writes the edge rows first, then the strata in that order
+/// (tools/vectors_gen/golden.py, `sample`).
+fn oracle_subset(name: &str, arity: usize) -> Vec<Row> {
+    let path = common::root()
+        .join("tests/vectors/golden")
+        .join(format!("{name}.csv"));
+    let text = std::fs::read_to_string(path).unwrap();
+    let count = |line: &str, prefix: &str| -> usize {
+        line.strip_prefix(prefix)
+            .and_then(|r| r.split_whitespace().next())
+            .and_then(|n| n.parse().ok())
+            .unwrap()
+    };
+    let mut edges = 0;
+    let mut strata = Vec::new();
+    for line in text.lines().filter(|l| l.starts_with('#')) {
+        if let Some(rest) = line.strip_prefix("# rows: ") {
+            edges = count(rest.split_once('(').unwrap().1, "");
+        } else if line.starts_with("# stratum (") {
+            strata.push(count(line, "# stratum ("));
+        }
+    }
+    let rows = golden(name, arity);
+    assert_eq!(
+        edges + strata.iter().sum::<usize>(),
+        rows.len(),
+        "{name}: header counts"
+    );
+    let mut keep = vec![false; rows.len()];
+    keep[..edges].fill(true);
+    let mut start = edges;
+    for c in strata {
+        let mut rest = 0;
+        for (j, k) in keep[start..start + c].iter_mut().enumerate() {
+            if j < STRATUM_HEAD {
+                *k = true;
+            } else {
+                *k = rest % SUBSET_STEP == 0;
+                rest += 1;
+            }
+        }
+        start += c;
+    }
+    rows.into_iter()
+        .zip(keep)
+        .filter_map(|(r, k)| k.then_some(r))
+        .collect()
+}
+
+/// The oracle itself: the Landen recursion reproduces the golden tables to far below every bound
+/// (2⁻¹⁴⁰ relative; the tables carry 45 digits, about 2⁻¹⁴⁹). In the PR tier it checks the
+/// deterministic subset of [`oracle_subset`] (every edge row, the head of each stratum and every
+/// fourth remaining row), so that it stays well under a minute in a debug build; every row of
+/// the three tables is covered by the golden-table tests themselves, which compare the
+/// implementation with the tables directly.
 #[test]
 fn landen_oracle_matches_golden_tables() {
     let mut cc = consts();
     let limit = 2.0_f64.powi(-140) / common::U2; // lint: allow-literal(oracle agreement 2^-140, far below every bound)
     let mut worst = 0.0_f64;
+    let mut n = 0;
     let mut check = |rows: Vec<Row>, pick: &dyn Fn(&[Dd], &mut Consts) -> BigFloat| {
         for row in rows {
             let exact = parse_dec(&row.reference, &mut cc);
@@ -548,18 +612,19 @@ fn landen_oracle_matches_golden_tables() {
             let e = rel_u2(&got, &exact);
             assert!(e <= limit, "Landen oracle off by {e} u^2 at {:?}", row.args);
             worst = worst.max(e);
+            n += 1;
         }
     };
-    check(golden("ellip_f", 2), &|a, cc| {
+    check(oracle_subset("ellip_f", 2), &|a, cc| {
         legendre_exact(a[0], Dd::ZERO, a[1], cc).f
     });
-    check(golden("ellip_einc", 2), &|a, cc| {
+    check(oracle_subset("ellip_einc", 2), &|a, cc| {
         legendre_exact(a[0], Dd::ZERO, a[1], cc).e
     });
-    check(golden("ellip_pi", 3), &|a, cc| {
+    check(oracle_subset("ellip_pi", 3), &|a, cc| {
         legendre_exact(a[0], a[1], a[2], cc).p
     });
-    println!("Landen oracle against the golden tables: max {worst} u^2 (limit {limit})");
+    println!("Landen oracle against {n} golden rows: max {worst} u^2 (limit {limit})");
 }
 
 /// Double-double F, E(φ, k) and Π against the Landen oracle on random inputs over the whole

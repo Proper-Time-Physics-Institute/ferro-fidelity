@@ -207,10 +207,16 @@ pub(crate) fn powi_by_squaring<R: Real>(x: R, n: i32) -> R {
     if n < 0 { acc.recip() } else { acc }
 }
 
-/// `π/2` to three binary64 words `[c₀, c₁, c₂]` (about 160 bits; `c₀` is the binary64 nearest
-/// `π/2`, which lies below it), for argument reduction: `x − k·π/2` is formed as
-/// `((x − k·c₀) − k·c₁) − k·c₂` with each product exact. Public so that higher layers form
-/// `π/2 − φ` the same way (ADR-0008: `cos φ = sin(π/2 − φ)` near `π/2`).
+/// `π/2` as three binary64 words `[c₀, c₁, c₂]`, `π/2 ≈ c₀ + c₁ + c₂` to about 160 bits: `c₀` is
+/// the binary64 nearest `π/2` (just below it), `c₁` the binary64 nearest `π/2 − c₀`, and `c₂` the
+/// binary64 nearest `π/2 − c₀ − c₁`; the words do not overlap, and `(c₀, c₁)` is
+/// `DoubleDouble::FRAC_PI_2`. Used for argument reduction, `x − k·π/2` formed as
+/// `((x − k·c₀) − k·c₁) − k·c₂` with each product exact, and public so that higher layers form
+/// `π/2 − φ` the same way (ADR-0008: `cos φ = sin(π/2 − φ)` near `π/2` in ferro-fidelity-special).
+///
+/// **The value is fixed.** The sine, cosine and tangent of `DoubleDouble` and the Legendre
+/// integrals of ferro-fidelity-special depend on its exact bits, so changing it changes pinned
+/// results and reproducibility digests: it is a golden change (TST-003, NUM-006).
 pub const FRAC_PI_2_3: [f64; 3] = [
     core::f64::consts::FRAC_PI_2,
     6.123_233_995_736_766e-17,
