@@ -849,3 +849,246 @@ notes: >-
   step without std. The set is frozen: a solver or case added later gets
   a new set with new vectors.
 ```
+
+### NUM-016 — Gauss–Legendre and Gauss–Kronrod nodes and weights
+
+```yaml
+id: NUM-016
+title: "Gauss–Kronrod tables within 2^-106 of their references, and run-time Gauss–Legendre nodes and weights within the pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-quad SHALL provide the Gauss–Kronrod pairs G7K15, G10K21,
+  G15K31, G20K41, G25K51 and G30K61 on [-1, 1] as committed tables (nodes
+  in ascending order, their complements 1 - |x|, Kronrod and Gauss
+  weights), each entry the normalised double-word pair nearest to a
+  45-digit reference produced by a generator under tools/vectors_gen/
+  merged before the tables (TST-006), and SHALL compute Gauss–Legendre
+  nodes and weights for any n at run time, generic over Real, by
+  Newton's method on P_n with the three-term recurrence, reporting any
+  node whose Newton iteration did not meet its stopping test. Tables and
+  run-time rules SHALL meet the bounds pre-registered in
+  tests/vectors/quadrature.toml.
+acceptance: >-
+  QUAD-GK-TABLE-ROUNDING (every table entry within 2^-106 relative of the
+  generator's 45-digit reference); QUAD-F64-GK-EXACTNESS and
+  QUAD-DD-GK-EXACTNESS (each pair integrates x^k exactly up to degree
+  3n + 1 (Kronrod) and 2n - 1 (Gauss) within (m + 4) EPSILON sum|w x^k|);
+  QUAD-F64-GL-NODES-ERR, QUAD-DD-GL-NODES-ERR, QUAD-F64-GL-WEIGHTS-ERR and
+  QUAD-DD-GL-WEIGHTS-ERR (run-time nodes and weights for n in {5, 10, 20,
+  40, 64, 100, 128} against the reference table, and for n in {7, 10, 15,
+  20, 25, 30} against the Gauss nodes of the Kronrod tables); the rule
+  rows QUAD-*-POLY-GL*-ERR, QUAD-*-POLY-K*-ERR and QUAD-*-BJL0[1-4]-GL*-ERR.
+source: >-
+  Bailey, D. H., Jeyabalan, K. & Li, X. S. 2005, Experimental Mathematics
+  14(3), 317-329, doi:10.1080/10586458.2005.10128931 (Section 3: Newton
+  on P_n, the starting values, the derivative formula); Gonnet, P. 2010,
+  arXiv:1003.4629 (Section 2.4: degrees of G_n and K_(2n+1)); ADR-0010.
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [NUM-017, NUM-018, TST-006, DEP-010]
+notes: >-
+  The Kronrod generator (ROADMAP sub-step 6.1) solves the orthogonality
+  conditions of the Stieltjes polynomial exactly in rational arithmetic,
+  refines its roots and those of P_n at 256 and 384 bits (same 45
+  digits required), and solves the exactness conditions for the weights
+  at both precisions; Kronrod 1965 and Laurie 1997 were not opened and
+  their methods are not used. The run-time weight bound grows like n^2
+  because a weight's sensitivity to its node does; the bounds are
+  engineering targets calibrated on the binary64 part of the calibration
+  model tools/quad_calibration.py (--gauss-legendre; ADR-0010).
+  1 - x^2 is formed as (1 - x)(1 + x).
+```
+
+### NUM-017 — Adaptive Gauss–Kronrod driver
+
+```yaml
+id: NUM-017
+title: "The globally adaptive Gauss–Kronrod driver meets the pre-registered error, estimate and evaluation bounds on the test suite"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-quad SHALL provide, generic over Real and tested in f64
+  and double-double, a globally adaptive Gauss–Kronrod integrator that
+  bisects the segment with the largest error estimate E = |K - G| + rho,
+  rho = (m + 2) EPSILON hw sum|w_k f(x_k)| (no further scaling), until the
+  Neumaier sum of the estimates is at most tau = abs' + rel' |I_hat| with
+  abs' = max(abs, 2^-1022) and rel' = max(rel, 4 EPSILON), storing its
+  segments in a caller-supplied slice (a max-heap with a total tie-break)
+  or an internal array of 256 segments, as offsets from the nearer end of
+  the original interval. On infinite intervals it SHALL use the map
+  x = a + (1 - s)/s formed from the distance 1 - s. Each run SHALL meet
+  the error, estimate and evaluation rows of tests/vectors/quadrature.toml
+  that name the Gauss–Kronrod driver (GK, GKPLAIN, GK256).
+acceptance: >-
+  For every GK run of tests/vectors/quadrature.toml (Bailey, Jeyabalan &
+  Li 2005 problems 1-14, APSIDAL1-3, PEAK, OSC, RUNGE, GAUSS2, DISC, in
+  f64 with G7K15 and in double-double with G15K31, rel = 1e-12 and 1e-28,
+  abs = 0): |I_hat - I| is at most the -ERR row's bound in units of tau;
+  where an -EST row exists, |I_hat - I| <= E_hat; the evaluations are at
+  most the -EVALS row; the termination is the one registered there
+  (QUAD-TERMINATION-MISMATCHES); the plain-closure rows (GKPLAIN) end
+  with interval resolution and an estimate covering the error; the
+  capacity row QUAD-DD-APSIDAL1-GK256-EVALS ends with capacity exhausted
+  after exactly 15841 evaluations.
+source: >-
+  Gonnet, P. 2010, arXiv:1003.4629 (Section 2.4: Piessens' estimate
+  |G - K|, QUADPACK's scaling and why it is not used; Section 5);
+  Bailey, Jeyabalan & Li 2005 (Section 6: test problems and the map
+  s = 1/(t + 1)); ADR-0010.
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [NUM-016, NUM-019, NUM-020, API-004]
+notes: >-
+  For a black-box f no estimate is a bound; the rows register per case
+  whether the estimate must cover the true error (not for DISC, where
+  Gonnet 2010 reports false positives at discontinuities). The error
+  bound B = 1 + R/tau has R = 64 EPSILON int|f| (f64) or 256 EPSILON
+  int|f| (double-double) for f's own evaluation error. Evaluation targets
+  are engineering targets calibrated on the model tools/quad_calibration.py
+  (about twice its counts plus one rule application; each row records the
+  model's SHA-256, command, count and termination, and
+  tools/tests/test_quad_calibration.py checks the hash and re-runs a
+  subset), not published counts. The internal default stays at 256
+  segments (no_std and wasm32 stacks); double-double runs on
+  endpoint-singular cases pass a caller-supplied slice of 1024 segments,
+  and with 256 segments the two-sided inverse-square-root case exhausts
+  the capacity (registered). The double-double OSC run is registered as
+  roundoff limited (tau below the rounding floor at int|f|/|I| = 80).
+```
+
+### NUM-018 — Tanh–sinh with level refinement
+
+```yaml
+id: NUM-018
+title: "Tanh–sinh quadrature with nested levels, complements from exp and a conservative level-difference estimate meets the pre-registered bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-quad SHALL provide, generic over Real and tested in f64
+  and double-double, tanh–sinh quadrature x = tanh((pi/2) sinh t) with
+  nodes t = k 2^-m at level m (odd k only for m > 0), each node's
+  complement 1 - |x| = 2q/(1 + q) and weight from q = exp(-pi sinh|t|),
+  nodes used while q >= EPSILON^2, a Neumaier sum in the order center,
+  right side outwards, left side outwards, and the estimate E_m =
+  |S_m - S_(m-1)| + the outermost terms + 64 EPSILON h hw sum|terms|, with
+  convergence allowed from level 3 and default maximum level 8 (f64) and
+  10 (double-double). With a plain closure a node whose abscissa is not
+  distinct from an end (f64: the binary64 a + d or b - d equals the end;
+  double-double: the double-word end +- d formed by exact two_sum
+  equals the end, tested as that equality, never as a threshold on d)
+  SHALL end
+  the sweep on that side, and a run that then does
+  not converge SHALL report interval resolution when the outermost terms
+  of a cut side alone exceed tau, and level limit otherwise. Each run SHALL meet the
+  rows of tests/vectors/quadrature.toml that name tanh–sinh (TS, TSPLAIN).
+acceptance: >-
+  For every TS run: |I_hat - I| within the -ERR row (converged runs),
+  |I_hat - I| <= E_hat where an -EST row exists, evaluations within the
+  -EVALS row and the registered termination (converged on Bailey,
+  Jeyabalan & Li 2005 problems 1-14, APSIDAL1-3 with distances, RUNGE and
+  GAUSS2; level limit on PEAK, OSC and DISC; on the TSPLAIN rows
+  interval resolution in f64 and level limit in double-double); QUAD-BOUND-TS-EVALS; the calibration model
+  tools/quad_calibration.py reproduces the recorded counts
+  (tools/tests/test_quad_calibration.py).
+source: >-
+  Bailey, Jeyabalan & Li 2005, Sections 3-5 (tanh–sinh, h = 2^-k levels,
+  the complement 1 - x_j, the secondary epsilon, the estimate of Section
+  5, which is not used for the reported estimate); Takahasi & Mori 1974
+  (origin; not opened); ADR-0010.
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [NUM-019, NUM-020, API-004]
+notes: >-
+  Nodes are computed at run time from two exp calls each, not tabulated.
+  Level counts per finite piece are 1 + 2 floor(t_max 2^m) with t_max =
+  3.8268 (f64) and 4.5196 (double-double). The level-difference estimate
+  overestimates the error of S_m for double-exponential convergence; it
+  costs one level. Tanh–sinh is not adaptive in x: interior peaks and
+  jumps end with level limit (and, for PEAK and DISC, an estimate that
+  need not cover the error).
+```
+
+### NUM-019 — Quadrature termination is always reported; no silent budget
+
+```yaml
+id: NUM-019
+title: "Every integrator reports the estimate, error estimate, evaluations, subintervals or level and why it stopped, under a budget justified by its guaranteed bound"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every integrator of ferro-fidelity-quad SHALL return, for every input, a
+  result holding the value, the error estimate, the tolerance in force,
+  the evaluations used, the evaluation budget in force, the segments or
+  pieces in use, the last level completed, the last abscissa evaluated
+  and one termination reason of: converged, evaluation budget, capacity
+  exhausted, level limit, interval resolution, roundoff limited, NaN
+  encountered, non-finite value, invalid input. It SHALL report converged
+  only when the error estimate is at most tau. The default budget SHALL
+  be the method's guaranteed bound (Gauss–Kronrod m(2C - 1) for m Kronrod
+  nodes and capacity C; tanh–sinh the node count of the maximum level per
+  piece); a step that would exceed a lower caller budget SHALL not be
+  started and SHALL be reported as evaluation budget. A NaN or infinite
+  value of f SHALL stop the run with NaN encountered or non-finite value
+  and its abscissa; f SHALL never be evaluated at a finite end.
+acceptance: >-
+  QUAD-TERMINATION-MISMATCHES; QUAD-BOUND-GK-EVALS and QUAD-BOUND-TS-EVALS;
+  the exact behaviour rows QUAD-*-NAN-*-EVALS, QUAD-*-INF-*-EVALS,
+  QUAD-INVALID-NAN-END-EVALS, QUAD-EQUAL-ENDS-EVALS,
+  QUAD-REVERSED-MISMATCHES, QUAD-DIVERGENT-CONVERGED-RUNS,
+  QUAD-*-BUDGET-*-EVALS, QUAD-*-BLIND-BUMP-*-EVALS and
+  QUAD-DD-APSIDAL1-GK256-EVALS; a property test that, for random budgets
+  below the default, every run either converges within the budget or
+  reports evaluation budget with evaluations at most the budget.
+source: >-
+  ADR-0010; ADR-0009 (the same rule for root finding); issue #21 ("an
+  honest report of the estimate reached and why it stopped, never failing
+  silently").
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [NUM-014, NUM-017, NUM-018, API-004]
+notes: >-
+  The blind-bump rows register a known false convergence (value 0,
+  estimate 0, converged, true integral 2^-20 sqrt(2 pi)): converged means
+  E_hat <= tau, never |I_hat - I| <= tau for a black-box f.
+```
+
+### NUM-020 — Deterministic quadrature on every target
+
+```yaml
+id: NUM-020
+title: "Same inputs, same f and pinned commit give the same evaluation points and result bits on every supported target"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-quad SHALL follow the reproducibility rules of NUM-006
+  (round-to-nearest-even only, no fast-math, no reassociation, FMA only
+  where written, fixed evaluation and summation order, no run-time
+  CPU-feature dispatch, constants as exact binary64 values or normalised
+  double-word pairs). For the same inputs, the same deterministic f and
+  the same pinned commit, every integrator and rule SHALL evaluate f at
+  the same sequence of points and return a bit-identical result on every
+  supported target, in f64 and double-double.
+acceptance: >-
+  A digest test (set QUAD) runs every integrator and rule on the cases of
+  tests/vectors/quadrature.toml in f64 and double-double, hashes the
+  evaluation points in order and every result field (SHA-256, NaN
+  canonicalised and the sign of zero kept as in NUM-006) and compares with
+  digest vectors pinned when the crate lands; it passes natively on
+  x86_64 Linux and in the digest (aarch64) job.
+source: >-
+  NUM-006, NUM-015 and ADR-0008 (reproducibility rules); ADR-0010.
+  Consumer requirement, issue #21 (consumer:ferroastro).
+parent: null
+related: [NUM-006, NUM-015, NUM-017, NUM-018]
+notes: >-
+  The heap's tie-break (piece, origin end, offset) and the recomputed
+  Neumaier sums make the order of segment processing a function of the
+  computed values only. The digest pins are regression pins set when the
+  crate lands (ROADMAP sub-step 6.6).
+```

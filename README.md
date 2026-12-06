@@ -40,8 +40,15 @@ Current work is package B, generic root finding in L2 (`ferro-fidelity-roots`: T
 Brent and safeguarded Newton, each reporting the bracket, residual and reason it stopped), is
 designed in [ADR-0009](docs/adr/0009-root-finding.md) (proposed) with its vectors pre-registered in
 `tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13). The crate,
-bisection, TOMS 748, Brent and safeguarded Newton have landed (ROADMAP 5.2-5.5); the ROOTS digest
-set (5.6) follows.
+bisection, TOMS 748, Brent and safeguarded Newton have landed (ROADMAP 5.2-5.5), with the ROOTS
+digest set (5.6).
+
+Next is package C, quadrature in L2 (`ferro-fidelity-quad`: Gauss–Legendre and Gauss–Kronrod
+rules, a globally adaptive Gauss–Kronrod driver and tanh–sinh for endpoint singularities, each
+reporting the value, error estimate, evaluations and reason it stopped), designed in
+[ADR-0010](docs/adr/0010-quadrature.md) (proposed) with its vectors pre-registered in
+`tests/vectors/quadrature.toml`, on FerroAstro's consumer requirement (issue #21). Nothing of it is
+implemented yet; the node-table generator (ROADMAP 6.1) lands first.
 
 ## Consumers
 
