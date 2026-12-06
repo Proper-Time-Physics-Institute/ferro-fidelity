@@ -78,12 +78,12 @@ fn bad_modulus<R: Real>(k: R) -> bool {
 /// which `cos²φ` cannot show, so the caller reflects instead (`F(φ) = 2K − F(π − φ)`).
 fn sin_cos_first_quadrant<R: Real>(phi: R) -> (R, R, bool) {
     if phi.to_parts().0 <= FRAC_PI_4 {
-        let (s, c) = phi.sin_cos();
+        let (s, c) = Real::sin_cos(phi);
         (s, c, false)
     } else {
         let [c0, c1, c2] = FRAC_PI_2_3;
         let t = ((R::from_f64(c0) - phi) + R::from_f64(c1)) + R::from_f64(c2);
-        let (st, ct) = t.sin_cos();
+        let (st, ct) = Real::sin_cos(t);
         // sin(π − φ) = sin φ and |cos(π − φ)| = |cos φ|: for t < 0 these are the sine and cosine
         // of π − φ = π/2 + |t| ≤ π/2 as well.
         (ct, st.abs(), t < R::ZERO)
@@ -97,7 +97,7 @@ fn reduce_phi<R: Real>(phi: R) -> (f64, R) {
     if h.abs() <= c0 {
         return (0.0, phi);
     }
-    let m = R::from_f64(h / core::f64::consts::PI).round().to_f64();
+    let m = Real::round(R::from_f64(h / core::f64::consts::PI)).to_f64();
     let mut r = phi;
     for ci in [c0, c1, c2] {
         // m·(2cᵢ) exactly: 2cᵢ is exact and two_prod returns the exact product as two words.

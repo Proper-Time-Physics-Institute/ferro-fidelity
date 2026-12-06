@@ -251,7 +251,26 @@ notes: >-
   LEGENDRE (SPECIAL-F64-REPRO-DIGEST-LEGENDRE and
   SPECIAL-DD-REPRO-DIGEST-LEGENDRE: K, E(k), F, E(φ, k), Π, grid seed 5),
   pinned when Legendre's integrals landed (ROADMAP sub-step 4.6, second
-  half).
+  half), and digest set ERF (SPECIAL-F64-REPRO-DIGEST-ERF and
+  SPECIAL-DD-REPRO-DIGEST-ERF: erf, erfc, Φ, Φ⁻¹, grid seed 6, with Φ⁻¹
+  inputs in both tails), pinned when those functions landed (ROADMAP
+  sub-step 4.7). Because ferro-fidelity-special links the standard library
+  under its `std` feature, an inherent f64 method such as `x.ln()` would be
+  the platform's libm there and the pinned `libm` crate only without it;
+  crates/ferro-fidelity-special/tests/num006_source_scan.rs therefore
+  requires path syntax (`Real::ln(x)`) for every rounding method in the
+  crate's sources (the banned forms and normalisation of
+  ferro-fidelity-real's NUM-004 scan), with a negative test. Found by
+  review before merge: the binary64 seed of Φ⁻¹ called the inherent ln and
+  sqrt, so the trailing word of some tail results depended on the feature
+  set; fixed before merge, and the ERF digest is identical with default
+  features and with --no-default-features --features libm. The rust job
+  of .github/workflows/ci.yml runs the digest tests of both crates a second
+  time with --no-default-features --features libm against the same pins.
+  ferro-fidelity-special no longer declares `extern crate std` (nothing
+  needed it), but that alone does not hide the inherent f64 methods, since
+  std stays in the crate graph through ferro-fidelity-real's std feature,
+  which the nightly f128 backend needs for its std f128 methods.
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
@@ -418,6 +437,25 @@ notes: >-
   Engineering bounds. The tail bound grows because x² formed in double-word
   arithmetic (≤ 5 u², JMP 2017 Thm 5.4) is amplified by the condition
   number ≈ x² of exp(−x²); erfc(25.25) ≈ 2⁻⁹¹⁶ is the format limit.
+  Implemented in crates/ferro-fidelity-special/src/erf.rs (ROADMAP
+  sub-step 4.7) as erf and erfc (trait methods error_fn, error_fn_c);
+  tested by crates/ferro-fidelity-special/tests/num009_num010_erf_normal.rs
+  against the golden tables erf and erfc (pins SPECIAL-GOLDEN-ERF-ROWS and
+  SPECIAL-GOLDEN-ERFC-ROWS in tests/vectors/special-references.toml), with
+  the identities erf(−x) = −erf(x) (bit for bit) and erf + erfc = 1.
+  Largest errors measured when the functions landed (x86_64): double-double
+  erf 4.2 u², erfc 4.9 u² (x ≤ 6) and 3.7 u² (6 < x ≤ 25); f64 at most
+  0.5 ulp for each. Choices not spelled out in ADR-0008: e^(−x²) is formed
+  as e^(−p)·e^(−(e + l(2h + l))) from the exact square h² = p + e of the
+  leading word h (two_prod), so the rounding of x² is not amplified by x²
+  (the tail budget assumed it is); the series is summed by Horner's rule
+  until the term is below 2⁻¹¹⁰ with ratio ≤ ½ (49 terms at |x| = 2); the
+  number of terms of DLMF 7.9.2 comes from a binary64 bound on the
+  difference of consecutive convergents of DLMF 7.9.1 (of which 7.9.2 is
+  the even part), 1764 terms just above x = 0.476936, 402 at x = 1, 21 at
+  x = 6, 8 at x = 25, truncation at most 2⁻¹¹¹·⁸ on 20 checked points
+  (mpmath 1.4.1); for x < −2, 1 + erf|x| is written 2 − erfc|x|; erfc is
+  +0 for x ≥ 27.3 (erfc < 2⁻¹⁰⁸⁰) and erf ±1 for |x| ≥ 27.3.
 ```
 
 ### NUM-010 — Normal distribution function and its inverse
@@ -452,7 +490,26 @@ related: [API-002, TST-006]
 notes: >-
   Engineering bounds. The seed of the Newton iteration does not enter the
   bound. Wichura's AS 241 was considered and not opened; no claim rests on
-  it.
+  it. Implemented in crates/ferro-fidelity-special/src/erf.rs (ROADMAP
+  sub-step 4.7) as norm_cdf and norm_inv (trait methods normal_cdf,
+  normal_inv); tested by
+  crates/ferro-fidelity-special/tests/num009_num010_erf_normal.rs against
+  the golden tables ncdf and ncdf_inv (pins SPECIAL-GOLDEN-NCDF-ROWS and
+  SPECIAL-GOLDEN-NCDF-INV-ROWS; the ncdf_inv table reaches min(p, 1 − p) =
+  2⁻⁸⁹⁰ in the lower tail and 1.4·10⁻²⁶⁸ ≈ 2⁻⁸⁸⁹·⁸ in the upper one, as
+  the double words (1, −q)), with the round trip Φ(Φ⁻¹(p)) = p within the allowance
+  derived from the registered bounds and Φ⁻¹(1 − p) = −Φ⁻¹(p) bit for bit.
+  Largest errors measured when the functions landed (x86_64): double-double
+  Φ 70 u² (x ≥ −8) and 1689 u² (−35 ≤ x < −8), Φ⁻¹ 4.3 u² (relative in x);
+  f64 at most 0.5 ulp for each. Choices not spelled out in ADR-0008: the
+  central equation is used for q = min(p, 1 − p) ≥ 1/8 (roots |x| ≤ 1.15)
+  and the tail equation below; the binary64 seed is the root of the same
+  equation found with these algorithms instantiated in binary64, every
+  binary64 function through Real and so the pinned libm crate (the tail
+  one as ln Φ(x) = ln q from −√(−2 ln q), which approaches the root
+  monotonically from the left); the double-double iteration stops after a
+  step of at most 2⁻⁹⁰ |x| (at most eight steps); Φ is 0 for x < −64 and 1
+  for x > 64.
 ```
 
 ### NUM-011 — Gamma and log-gamma

@@ -3,7 +3,7 @@
 #
 # PR gates: the AGENTS.md command list, plus MSRV (DEP-004), the wasm32 and no_std + libm builds
 # (DEP-003), the f128 backend on a pinned nightly (DEP-007), the reproducibility digest on aarch64
-# (NUM-006) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
+# and without the std feature (NUM-006) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
 # Adapted from FerroAstro's .github/workflows/ci.yml at commit 2dafac1: the real-data, long-run,
 # orbit-viewer, SIMD and JPL-product steps are dropped; action pins are FerroAstro's.
 #
@@ -55,6 +55,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: cargo nextest + doctests
         run: cargo nextest run --workspace && cargo test --doc --workspace
+      # NUM-006 ("no feature changes a result"): the digest tests again without the std feature,
+      # against the same pins, so that a result that depends on the feature set fails here.
+      - name: reproducibility digests without std (libm)
+        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-special --no-default-features --features libm --test reproducibility_digest
       - name: cargo deny check
         run: cargo deny check
       - name: cargo doc

@@ -126,3 +126,31 @@ retrieved = "2026-12-06"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-F64-REPRO-DIGEST-ERF"
+requirement = ["NUM-006", "NUM-009", "NUM-010"]
+quantity = "SHA-256 digest of the output bits of the f64 erf, erfc, Phi and Phi^-1 of ferro-fidelity-special (digest set ERF, ROADMAP sub-step 4.7) on the fixed SplitMix64 input grid of seed 6 of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (each grid value as drawn and as its absolute value; Phi^-1 also on |x|/(1 + |x|) and on q and 1 - q for q = 2^-e (1 + u), e = 3, 10, ..., 885, in both tails), NaN results hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "51844368005340622167500457302424892185588440063637347324583075863029789004199"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds erf, erfc, Phi and Phi^-1 (ROADMAP sub-step 4.7), before merge, and re-pinned on the same branch, before merge, when the binary64 seed of Phi^-1 was routed through the pinned libm path (Real::ln, Real::sqrt instead of the inherent f64 methods, which are the platform's libm under the std feature) and the tail inputs were added; reproduced identically with default features, with --no-default-features --features libm and in a release build; not pre-registered, because the digest is only known after running the code. A new digest set for new functions, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). Each f64 result is the double-double result rounded once (ADR-0008 option C1), and the double-double arithmetic uses only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-DD-REPRO-DIGEST-ERF"
+requirement = ["NUM-006", "NUM-009", "NUM-010"]
+quantity = "SHA-256 digest of the output bits (leading and trailing words) of the double-double erf, erfc, Phi and Phi^-1 of ferro-fidelity-special (digest set ERF, ROADMAP sub-step 4.7) on the fixed SplitMix64 input grid of seed 6 of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (each grid value as drawn and as its absolute value; Phi^-1 also on |x|/(1 + |x|) and on q and 1 - q for q = 2^-e (1 + u), e = 3, 10, ..., 885, in both tails), NaN words hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "37694885074612069861464784770503429585251761538995812562925492751781165687483"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds erf, erfc, Phi and Phi^-1 (ROADMAP sub-step 4.7), before merge, and re-pinned on the same branch, before merge, when the binary64 seed of Phi^-1 was routed through the pinned libm path (Real::ln, Real::sqrt instead of the inherent f64 methods, which are the platform's libm under the std feature) and the tail inputs were added; reproduced identically with default features, with --no-default-features --features libm and in a release build; not pre-registered, because the digest is only known after running the code. A new digest set for new functions, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."

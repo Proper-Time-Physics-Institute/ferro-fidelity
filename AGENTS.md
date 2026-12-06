@@ -19,7 +19,7 @@ are FerroAstro and a closed downstream; neither owns it. Scope and layering:
 Pre-0.1. Two crates: `ferro-fidelity-real` (L0: the `Real` trait with f64, double-double
 and nightly f128 backends, error-free transformations, compensated summation), imported with its
 history from FerroAstro ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)), and
-`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J and Legendre's K, E, F, E(φ, k), Π, ADR-0008). Every ADR is
+`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J, Legendre's K, E, F, E(φ, k), Π, and erf, erfc, Φ, Φ⁻¹, ADR-0008). Every ADR is
 `proposed` and every requirement `draft`.
 
 ## Commands (all must pass before a PR)

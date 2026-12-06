@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "ferro-fidelity-special"
-description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J and Legendre's K, E, F, E(phi, k), Pi"
+description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J, Legendre's K, E, F, E(phi, k), Pi, erf, erfc and the normal distribution function and its inverse"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -19,8 +19,9 @@ name = "ferro_fidelity_special"
 [features]
 default = ["std"]
 # The same features as ferro-fidelity-real (DEP-008), forwarded to it. No feature changes a result
-# (ADR-0008 option B2): `std` only links the standard library, `libm` is kept so that the DEP-003
-# command `--no-default-features --features libm` works.
+# (ADR-0008 option B2): `std` only forwards to ferro-fidelity-real/std (this crate itself never
+# links the standard library), `libm` is kept so that the DEP-003 command
+# `--no-default-features --features libm` works.
 std = ["ferro-fidelity-real/std"]
 libm = ["ferro-fidelity-real/libm"]
 
@@ -31,7 +32,7 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 [dev-dependencies]
 # astro-float (MIT): the arbitrary-precision oracle of R_C, R_F(0, y, 1), R_D(0, y, 1), K, E (AGM) and
 # of F, E(phi, k), Pi (Landen transformation), and the
-# parser of the golden tables' decimal references (ADR-0008 option D1). Dev-dependency only.
+# parser of the golden tables' decimal references (also those of erf, erfc, Phi, Phi^-1) (ADR-0008 option D1). Dev-dependency only.
 astro-float.workspace = true
 proptest.workspace = true
 # SHA-256 of the reproducibility digest (tests/reproducibility_digest.rs, NUM-006).
