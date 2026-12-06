@@ -1026,7 +1026,16 @@ notes: >-
   overestimates the error of S_m for double-exponential convergence; it
   costs one level. Tanh–sinh is not adaptive in x: interior peaks and
   jumps end with level limit (and, for PEAK and DISC, an estimate that
-  need not cover the error).
+  need not cover the error). Measured with the implementation of ROADMAP
+  6.4 (2026-12-06): every TS and TSPLAIN row passes in f64 and
+  double-double; largest |I_hat - I|/tau 3.3e-4 (f64) and 9.4e-4
+  (double-double) on the converging runs, largest |I_hat - I|/E_hat 0.021
+  on the runs with an -EST row; the termination, evaluations and level
+  equal the calibration model's on all 48 runs and on the behaviour rows.
+  The test integrand of BJL14 is written to return +0 where
+  e^(-t) underflows: the double-double cos has no stated bound beyond
+  |t| = 1e4 and returns NaN at t of about 1e37, which the outermost
+  level-0 node on the ray reaches (the model's e^(-t) cos t is 0 there).
 ```
 
 ### NUM-019 — Quadrature termination is always reported; no silent budget
