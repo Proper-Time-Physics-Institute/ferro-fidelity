@@ -53,7 +53,9 @@ assert!(b.converged() && b.evaluations > r.evaluations);
 * **Brent counts**: Brent's `tol = 2·macheps·|b| + t` is δ(x̂) with rel_tol = 2·macheps and
   abs_tol = t, and its stop |m| ≤ tol is the width test (Brent 1971 Section 6, APS criterion
   (25)). Under the same tolerances the f64 runs use the published counts of the BR column of APS
-  1995 Tables IV-VI or fewer (problem 13 stops on the underflow plateau after 18); the
+  1995 Tables IV-VI or fewer (problem 13 stops on the underflow plateau after 18; problem 6
+  takes 12 against 13 because of the documented tie rule, which on |f(0)| = |f(1)| keeps the
+  lower end as b, while the paper's literal order takes 13); the
   double-double runs at full resolution need at most two evaluations more than those counts.
 * **Determinism** (NUM-015): fixed evaluation order and no platform logarithm, so the same inputs
   and a deterministic f give the same evaluation points and result bits on every target.
