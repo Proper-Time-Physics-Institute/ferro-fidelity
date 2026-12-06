@@ -659,7 +659,10 @@ notes: >-
   rows' tolerances, so each row's maximum is now over the bisection, Brent
   and TOMS 748 runs; its two tiny-scale runs also end with an exact zero
   at the first secant point, so they are left out of its check against
-  ROOTS-TERMINATION-MISMATCHES, which covers its other runs. The f64 TOMS 748 counts
+  ROOTS-TERMINATION-MISMATCHES, which covers its other runs. The -ERR
+  rows that name the safeguarded-Newton run (sub-step 5.5) also bound
+  the Newton runs (NUM-013), tested in
+  crates/ferro-fidelity-roots/tests/num013_num014_newton.rs. The f64 TOMS 748 counts
   are measured with the rows' tolerances (abs_tol = 1e-15, rel_tol = 2 x
   1.9073486328e-16), for which delta is the paper's tole and the width
   test its criterion (25). The two tiny-scale TOMS 748 runs end with an
@@ -708,6 +711,22 @@ notes: >-
   Newton without a bracket, Halley's and higher-order methods, and
   polishing of multiple roots are out of scope (ADR-0009). The derivative
   is the caller's; its error enters only the speed, never the bracket.
+  Implemented as newton_bracketed (sub-step 5.5): one call of the closure
+  returning (f, f') is one evaluation; the seed is evaluated after the
+  ends (ignored when not finite or not strictly inside) and starts the
+  first Newton step, later steps start from the best end; a zero, NaN or
+  infinite f' is a bisection, not an error. Tests:
+  crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (the -ERR
+  rows that name the Newton run, without a seed and, for the two
+  -EVALS-NEWTON rows, from their seeds; ROOTS-BOUND-NEWTON-EVALS;
+  ROOTS-TERMINATION-MISMATCHES) and api003_num014_newton_behaviour.rs
+  (derivative cases, behaviour rows, property tests with lying
+  derivatives that also check the 4-iteration window rule on the points
+  evaluated). The vector file states f' for problems 4 and 5 and the
+  stress rows only; for problems 7, 11, 12 and 15 the tests derive f'
+  analytically. The seeded run of ROOTS-DD-APS-P05-EVALS-NEWTON ends with
+  an exact zero after 7 evaluations where that row states bracket width;
+  that one termination check awaits a decision on the row.
 ```
 
 ### NUM-014 — Termination is always reported; no silent iteration cap
@@ -765,9 +784,10 @@ notes: >-
   the behaviour rows) and the property tests on random brackets and caps
   are in crates/ferro-fidelity-roots/tests/, with TOMS 748 and Brent
   counterparts (api003_num014_toms748_behaviour.rs,
-  api003_num014_brent_behaviour.rs; ROOTS-BOUND-TOMS748-EVALS and
-  ROOTS-BOUND-BRENT-EVALS in num012_num014_toms748.rs and
-  num012_num014_brent.rs).
+  api003_num014_brent_behaviour.rs, api003_num014_newton_behaviour.rs;
+  ROOTS-BOUND-TOMS748-EVALS, ROOTS-BOUND-BRENT-EVALS and
+  ROOTS-BOUND-NEWTON-EVALS in num012_num014_toms748.rs,
+  num012_num014_brent.rs and num013_num014_newton.rs).
 ```
 
 ### NUM-015 — Deterministic iterates on every target

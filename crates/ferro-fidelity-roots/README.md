@@ -6,12 +6,13 @@
 Generic root finding over the `Real` trait, in `f64` and double-double (layer L2 of
 ferro-fidelity; [ADR-0009](../../docs/adr/0009-root-finding.md)). Not published yet (pre-0.1).
 
-**Contents so far** (ROADMAP sub-steps 5.2-5.4): the result and option types, **bisection**
+**Contents so far** (ROADMAP sub-steps 5.2-5.5): the result and option types, **bisection**
 (`bisect`), **TOMS 748** (`toms748`, also the default `find_root`): Algorithm 4.2 of Alefeld,
 Potra & Shi 1995 with μ = 0.5 and the modified bracket subroutine of its Section 6 (λ = 0.7),
 implemented from the paper, and **Brent's method** (`brent`): the procedure `zero` of Brent 1971
 (linear and inverse quadratic interpolation, the 3/4 acceptance test and the forced bisection),
-implemented from the paper. Safeguarded Newton on a bracket follows in a later sub-step.
+implemented from the paper, and **safeguarded Newton on a bracket** (`newton_bracketed`), ADR-0009's
+design, for a closure returning `(f(x), f′(x))` and an optional seed.
 
 ```rust
 use ferro_fidelity_roots::{Options, Termination, bisect, find_root};
@@ -38,7 +39,8 @@ assert!(b.converged() && b.evaluations > r.evaluations);
 * **Cap**: the default is the guaranteed bound, N + 4 evaluations for bisection, 4(N + 2) + 3
   for TOMS 748 (each iteration at least halves the bracket with at most 4 evaluations, APS 1995
   Sections 4-5) and 2(N + 1)² + 2 for Brent (a bisection at least once in every 2 log₂(|b − c|/δ)
-  steps, Brent 1971 Section 3; loose, a backstop), with
+  steps, Brent 1971 Section 3; loose, a backstop) and 5(N + 2) + 4 for safeguarded Newton (every
+  window of 5 iterations halves the bracket, plus the ends, the seed and 1 of slack), with
   N = ⌈log₂((b − a)/(2δ_min))⌉ computed from binary exponents (N ≤ 2046 for every finite bracket),
   so reaching it means the bound failed; a caller may set a lower cap, which is reported as
   `IterationCap` with the bracket reached.
@@ -57,6 +59,19 @@ assert!(b.converged() && b.evaluations > r.evaluations);
   takes 12 against 13 because of the documented tie rule, which on |f(0)| = |f(1)| keeps the
   lower end as b, while the paper's literal order takes 13); the
   double-double runs at full resolution need at most two evaluations more than those counts.
+* **Safeguarded Newton** (NUM-013): after f(a), f(b) and the seed (evaluated only when finite and
+  strictly inside), each step is the Newton point from the seed (first step) or the best end,
+  accepted only when it is finite and strictly inside the bracket, f and f′ at the base are finite
+  with f′ ≠ 0, the step is at most half the step before last (Brent 1971 Section 3's rule) and the
+  bracket is at most half as wide as 4 iterations earlier; otherwise a bisection. A step shorter
+  than δ is replaced by the closing evaluation at δ from the iterate towards the far end. One call
+  of the closure is one evaluation, and every evaluation after the ends and the seed is an
+  iteration (closing evaluations included), so in any 5 consecutive iterations either the first 4
+  halve the bracket or the 5th is a bisection. A zero, NaN or infinite f′, or one of the wrong
+  sign, only turns steps into bisections: the bracket is kept by f's signs alone. On the APS rows
+  that name it, the runs are within the error rows in f64 and double-double; from the registered
+  seeds the double-double runs take 7 (problem 5, from 0.5) and 11 (problem 4, from 1.25)
+  evaluations against the targets 12 and 15.
 * **Determinism** (NUM-015): fixed evaluation order and no platform logarithm, so the same inputs
   and a deterministic f give the same evaluation points and result bits on every target.
 * `no_std` without `alloc`, features `std` (default) and `libm` as in `ferro-fidelity-real`

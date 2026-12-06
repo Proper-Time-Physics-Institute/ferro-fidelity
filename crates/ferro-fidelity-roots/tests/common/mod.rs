@@ -993,13 +993,23 @@ pub fn measure<R: Real>(
     solve: Solver<R>,
     bound: fn(u32) -> u32,
 ) -> (Outcome, RootResult<R>) {
+    measure_with(case, |opts| solve(case.f, case.a, case.b, opts), bound)
+}
+
+/// As [`measure`], with the run made by `solve` from the options of the row (the default cap): for
+/// solvers that take more than `f` (safeguarded Newton takes `(f, f′)` and a seed).
+pub fn measure_with<R: Real>(
+    case: &Case<R>,
+    solve: impl FnOnce(&Options<R>) -> RootResult<R>,
+    bound: fn(u32) -> u32,
+) -> (Outcome, RootResult<R>) {
     let mut cc = consts();
     let exact: BigFloat = case.root.exact(&mut cc);
     let opts = Options {
         tol: case.tol,
         ..Options::default()
     };
-    let r = solve(case.f, case.a, case.b, &opts);
+    let r = solve(&opts);
     let err = match case.unit {
         Unit::Delta => err_in_delta(r.root, &exact, &case.tol),
         Unit::Absolute => err_abs(r.root, &exact),

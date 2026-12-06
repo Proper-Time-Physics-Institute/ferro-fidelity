@@ -13,7 +13,8 @@
 //! This release holds **bisection** ([`bisect`]; ROADMAP sub-step 5.2), **TOMS 748**
 //! ([`toms748`], Alefeld, Potra & Shi 1995, Algorithm 4.2), the default solver [`find_root`]
 //! (sub-step 5.3), and **Brent's method** ([`brent`], the procedure `zero` of Brent 1971;
-//! sub-step 5.4). Safeguarded Newton follows in a later sub-step (ADR-0009).
+//! sub-step 5.4), and **safeguarded Newton on a bracket** ([`newton_bracketed`], ADR-0009's
+//! design; sub-step 5.5), which takes a closure returning `(f(x), f′(x))`.
 //!
 //! **Tolerance** ([`Tolerance`]): `δ(x) = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·|x|`, with
 //! `EPSILON` = [`Real::EPSILON`] (`2⁻⁵²` for `f64`, `2⁻¹⁰⁴` for double-double); a run converges by
@@ -63,11 +64,13 @@
 mod bisect;
 mod brent;
 mod cap;
+mod newton;
 mod toms748;
 mod types;
 
 pub use bisect::bisect;
 pub use brent::brent;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
+pub use newton::newton_bracketed;
 pub use toms748::{find_root, toms748};
 pub use types::{ABS_TOL_FLOOR, Bracket, Options, RootResult, TOL_MAX, Termination, Tolerance};
