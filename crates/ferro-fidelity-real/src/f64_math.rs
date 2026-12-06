@@ -45,6 +45,10 @@ unary! {
     ln => log;
     /// `ln(1 + x)` (within 1 ulp on (−1, 2¹⁰⁰⁰], vector `REAL-F64-LN1P-ULP`).
     ln_1p => log1p;
+    /// Tangent (within 1 ulp on all finite x, vector `REAL-F64-TAN-ULP`).
+    tan => tan;
+    /// Arc tangent (within 2 ulp on all finite x, vector `REAL-F64-ATAN-ULP`).
+    atan => atan;
     /// Largest integer ≤ x (exact).
     floor => floor;
     /// Nearest integer, ties away from zero (exact).

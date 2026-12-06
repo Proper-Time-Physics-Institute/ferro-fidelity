@@ -16,9 +16,11 @@
 //!   degree 33/32.
 //! * `atan2(y, x)`: one Newton step from the binary64 `atan2` on `sin`/`cos`
 //!   (quadratic convergence: 53 → 106 bits). `asin`, `acos` via `atan2` with `√((1−x)(1+x))`.
+//! * `atan(x) = atan2(x, 1)`; `tan = sin/cos` from one reduction (ADR-0008 table (a), row 2).
 //!
 //! Error bounds are engineering bounds from operation counts, pre-registered (before the first
-//! measurement) in `tests/vectors/real-backends.toml` and checked against `astro-float` by the
+//! measurement) in `tests/vectors/real-backends.toml` (and, for the functions added by ADR-0008,
+//! `tests/vectors/elementary-functions.toml`) and checked against `astro-float` by the
 //! NUM-002 property tests.
 
 use crate::dd::{DoubleDouble, FRAC_PI_2_3, LN_2_3};
@@ -249,6 +251,48 @@ pub(crate) fn atan2(y: Dd, x: Dd) -> Dd {
     } else {
         z0 - (xx - c) / s
     }
+}
+
+/// Above `2^ATAN_SCALE_EXP` in magnitude, [`atan`] scales both arguments of [`atan2`] by
+/// `2^−ATAN_SHIFT` (exact), so that `x²` in the norm `√(x² + 1)` of `atan2` cannot overflow; the
+/// quotient, and so the angle, is unchanged.
+const ATAN_SCALE_EXP: i32 = 500;
+const ATAN_SHIFT: i32 = 600;
+
+/// `atan(x) = atan2(x, 1)` (ADR-0008 table (a), row 2): the existing Newton step on `sin`/`cos`
+/// from the binary64 seed of the portable `libm` path. Near 0 the step uses the unreduced
+/// small-argument series (`REAL-DD-SIN-SMALL-REL-ERR`) and `y/r = x`, so the error stays relative
+/// (budget of `REAL-DD-ATAN-REL-ERR`).
+pub(crate) fn atan(x: Dd) -> Dd {
+    if x.is_nan() || x.hi() == 0.0 {
+        // NaN in, NaN out; ±0 keeps its sign.
+        return x;
+    }
+    if !x.is_finite() {
+        return if x.hi() > 0.0 {
+            Dd::FRAC_PI_2
+        } else {
+            -Dd::FRAC_PI_2
+        };
+    }
+    if x.abs().hi() > m::ldexp(1.0, ATAN_SCALE_EXP) {
+        atan2(x.ldexp(-ATAN_SHIFT), Dd::ONE.ldexp(-ATAN_SHIFT))
+    } else {
+        atan2(x, Dd::ONE)
+    }
+}
+
+/// `tan(x) = sin(x)/cos(x)` from one three-word `π/2` reduction (the existing [`sin_cos`]
+/// kernel) and one double-word division (ADR-0008 table (a), row 2). The derivative of `tan` is
+/// `1 + tan²`, so the absolute error of the reduced argument makes the error proportional to
+/// `1 + tan² x` near the poles; `REAL-DD-TAN-NORM-ERR` bounds the error normalised by it.
+pub(crate) fn tan(x: Dd) -> Dd {
+    if x.hi() == 0.0 {
+        // ±0 keeps its sign.
+        return x;
+    }
+    let (s, c) = sin_cos(x);
+    s / c
 }
 
 /// `√((1 − x)(1 + x))`, accurate near `|x| = 1`.

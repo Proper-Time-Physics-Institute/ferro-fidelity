@@ -164,6 +164,14 @@ impl Real for f64 {
     fn powf(self, y: Self) -> Self {
         m::powf(self, y)
     }
+    #[inline]
+    fn tan(self) -> Self {
+        m::tan(self)
+    }
+    #[inline]
+    fn atan(self) -> Self {
+        m::atan(self)
+    }
 }
 
 #[cfg(test)]

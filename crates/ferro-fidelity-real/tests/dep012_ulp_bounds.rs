@@ -671,3 +671,152 @@ fn f64_powf_hypot_within_preregistered_ulp_bounds() {
         hypot,
     );
 }
+
+/// The f64 tangent and arc tangent, from the pinned `libm` crate, are within their pre-registered
+/// ulp bounds on all finite arguments: uniform and log-uniform over the whole normal range (the
+/// oracle carries `P + |e|` bits, enough for the argument reduction of `tan`).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_tan_atan_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let tan = |x: f64| {
+        let exact = big(x).tan(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::tan(x), &exact)
+    };
+    let atan = |x: f64| {
+        let exact = big(x).atan(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::atan(x), &exact)
+    };
+    let uniform = -1.0e4..1.0e4; // lint: allow-literal(uniform test range, as for the f64 sine)
+    check("REAL-F64-TAN-ULP", ELEMENTARY_CASES, uniform.clone(), tan);
+    check(
+        "REAL-F64-TAN-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        tan,
+    );
+    check("REAL-F64-ATAN-ULP", ELEMENTARY_CASES, uniform, atan);
+    check(
+        "REAL-F64-ATAN-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        atan,
+    );
+}
+
+/// The unreduced double-double sine kernel is accurate in the relative sense on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ π/4` (uniform and log-uniform), the property the `atan` budget and several L1
+/// budgets rely on.
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_sin_small_within_relative_bound() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sin = |x: DoubleDouble| {
+        let exact = big_dd(x).sin(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.sin()), &exact)
+    };
+    let quarter = core::f64::consts::FRAC_PI_4;
+    check(
+        "REAL-DD-SIN-SMALL-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-quarter, quarter),
+        sin,
+    );
+    check(
+        "REAL-DD-SIN-SMALL-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, -1), // lint: allow-literal(2^-900 <= |x| < 2^-1, the domain of REAL-DD-SIN-SMALL-REL-ERR)
+        sin,
+    );
+}
+
+/// The double-double tangent's absolute error divided by `1 + tan² x` is within its bound on
+/// `|x| ≤ 10⁴` (uniform and log-uniform), and the arc tangent's relative error is within its
+/// bound on `2⁻⁹⁰⁰ ≤ |x| ≤ max finite` (log-uniform over the whole range and uniform near 0).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_tan_atan_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let tan = |x: DoubleDouble| {
+        let exact = big_dd(x).tan(P, RM, &mut cc.borrow_mut());
+        let norm = exact.mul(&exact, P, RM).add(&big(1.0), P, RM);
+        let d = big_dd(x.tan()).sub(&exact, P, RM).abs();
+        to_f64(&d.div(&norm, P, RM)) / U2
+    };
+    let tan_max = 1.0e4; // lint: allow-literal(|x| <= 1e4, the domain of REAL-DD-TAN-NORM-ERR)
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-tan_max, tan_max),
+        tan,
+    );
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 13).prop_filter("inside |x| <= 1e4", move |x| x.abs().hi() <= tan_max), // lint: allow-literal(2^13 > 1e4, filtered to the domain)
+        tan,
+    );
+    // Near the poles (k + 1/2)π, where 1 + tan² is large: offsets log-uniform in [2^-60, 2^-1).
+    let poles = 3000_i32; // lint: allow-literal(number of poles drawn from, (k + 1/2)pi < 1e4)
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        (-poles..poles, dd_log(-60, -1)).prop_map(|(k, d)| {
+            DoubleDouble::PI * (DoubleDouble::from_i32(k) + DoubleDouble::HALF) + d
+        }),
+        tan,
+    );
+    let atan = |x: DoubleDouble| {
+        let exact = big_dd(x).atan(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.atan()), &exact)
+    };
+    check(
+        "REAL-DD-ATAN-REL-ERR",
+        ELEMENTARY_CASES,
+        dd(-900..=f64::MAX_EXP - 1), // lint: allow-literal(2^-900 <= |x| <= max finite, the domain of REAL-DD-ATAN-REL-ERR)
+        atan,
+    );
+    check(
+        "REAL-DD-ATAN-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-4.0, 4.0),
+        atan,
+    );
+}
+
+/// Special values of the new functions (NUM-005 acceptance: `tan 0 = 0`), checked exactly: signs
+/// of zeros are kept by the odd functions, `atan(±∞) = ±π/2`, NaN in gives NaN out.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn tan_atan_special_values() {
+    let dd_zero = DoubleDouble::ZERO;
+    for z in [dd_zero, -dd_zero] {
+        assert_eq!(z.tan().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(z.atan().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(
+            z.sin().hi(),
+            0.0,
+            "sin 0 = 0 (REAL-DD-SIN-SMALL-REL-ERR, x = 0)"
+        );
+    }
+    for z in [0.0_f64, -0.0] {
+        assert_eq!(Real::tan(z).to_bits(), z.to_bits());
+        assert_eq!(Real::atan(z).to_bits(), z.to_bits());
+    }
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    assert_eq!(inf.atan(), DoubleDouble::FRAC_PI_2);
+    assert_eq!((-inf).atan(), -DoubleDouble::FRAC_PI_2);
+    assert!(inf.tan().is_nan());
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    assert!(nan.tan().is_nan() && nan.atan().is_nan());
+    assert_eq!(Real::atan(f64::INFINITY), core::f64::consts::FRAC_PI_2);
+    assert!(Real::tan(f64::INFINITY).is_nan());
+}

@@ -419,6 +419,12 @@ impl Real for DoubleDouble {
     fn powf(self, y: Self) -> Self {
         (y * self.ln()).exp()
     }
+    fn tan(self) -> Self {
+        dd_math::tan(self)
+    }
+    fn atan(self) -> Self {
+        dd_math::atan(self)
+    }
 }
 
 #[cfg(test)]

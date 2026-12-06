@@ -120,4 +120,10 @@ impl Real for f128 {
     fn powf(self, y: Self) -> Self {
         f128::powf(self, y)
     }
+    fn tan(self) -> Self {
+        f128::tan(self)
+    }
+    fn atan(self) -> Self {
+        f128::atan(self)
+    }
 }

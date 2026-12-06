@@ -203,4 +203,24 @@ pub trait Real:
     /// `self^y` for `self > 0`.
     #[must_use]
     fn powf(self, y: Self) -> Self;
+
+    /// Tangent.
+    ///
+    /// Special values: `tan(±0) = ±0`; NaN for NaN and ±∞.
+    ///
+    /// Bounds (engineering targets, `tests/vectors/elementary-functions.toml`): f64 within 1 ulp
+    /// on all finite `x` (`REAL-F64-TAN-ULP`); double-double absolute error within
+    /// `256 u² · (1 + tan² x)` on `|x| ≤ 10⁴` (`REAL-DD-TAN-NORM-ERR`; `sin/cos` from one
+    /// three-word `π/2` reduction). Outside `|x| ≤ 10⁴` the double-double result is that of the
+    /// same algorithm with **no stated bound** (no large-argument reduction).
+    #[must_use]
+    fn tan(self) -> Self;
+    /// Arc tangent, in `[−π/2, π/2]`.
+    ///
+    /// Special values: `atan(±0) = ±0`, `atan(±∞) = ±π/2`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-ATAN-ULP`); double-double relative
+    /// error within 256 u² for `x = 0` or `2⁻⁹⁰⁰ ≤ |x|` (`REAL-DD-ATAN-REL-ERR`).
+    #[must_use]
+    fn atan(self) -> Self;
 }
