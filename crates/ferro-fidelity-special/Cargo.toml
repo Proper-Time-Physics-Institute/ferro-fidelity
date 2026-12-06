@@ -19,8 +19,9 @@ name = "ferro_fidelity_special"
 [features]
 default = ["std"]
 # The same features as ferro-fidelity-real (DEP-008), forwarded to it. No feature changes a result
-# (ADR-0008 option B2): `std` only links the standard library, `libm` is kept so that the DEP-003
-# command `--no-default-features --features libm` works.
+# (ADR-0008 option B2): `std` only forwards to ferro-fidelity-real/std (this crate itself never
+# links the standard library), `libm` is kept so that the DEP-003 command
+# `--no-default-features --features libm` works.
 std = ["ferro-fidelity-real/std"]
 libm = ["ferro-fidelity-real/libm"]
 

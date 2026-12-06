@@ -71,8 +71,12 @@
     reason = "the mathematical names R_F, R_C, R_D, R_J, A_m, e_m are notation, not code"
 )]
 
-#[cfg(feature = "std")]
-extern crate std;
+// No `extern crate std`: nothing in this crate needs the standard library, and the `std` feature
+// only forwards to `ferro-fidelity-real/std`, changing no result. This alone does not hide the
+// inherent `f64` math methods (the platform's libm): they belong to `std`, and `std` is in the
+// crate graph whenever `ferro-fidelity-real` links it (its `std` feature, on by default), so
+// `tests/num006_source_scan.rs` enforces the rule instead: every rounding method is called with
+// path syntax (`Real::ln(x)`), which always means the trait method (NUM-006).
 
 mod carlson;
 mod erf;

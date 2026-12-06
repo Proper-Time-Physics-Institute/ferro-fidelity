@@ -264,7 +264,13 @@ notes: >-
   review before merge: the binary64 seed of Φ⁻¹ called the inherent ln and
   sqrt, so the trailing word of some tail results depended on the feature
   set; fixed before merge, and the ERF digest is identical with default
-  features and with --no-default-features --features libm.
+  features and with --no-default-features --features libm. The rust job
+  of .github/workflows/ci.yml runs the digest tests of both crates a second
+  time with --no-default-features --features libm against the same pins.
+  ferro-fidelity-special no longer declares `extern crate std` (nothing
+  needed it), but that alone does not hide the inherent f64 methods, since
+  std stays in the crate graph through ferro-fidelity-real's std feature,
+  which the nightly f128 backend needs for its std f128 methods.
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
