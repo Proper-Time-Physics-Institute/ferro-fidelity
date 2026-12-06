@@ -10,8 +10,9 @@
 //! bound, so reaching it means that bound failed, and a caller's lower cap is reported as
 //! [`Termination::IterationCap`] with the bracket reached (NUM-014, API-003).
 //!
-//! This release holds **bisection** ([`bisect`]; ROADMAP sub-step 5.2). TOMS 748 (the default,
-//! `find_root`), Brent's method and safeguarded Newton follow in later sub-steps (ADR-0009).
+//! This release holds **bisection** ([`bisect`]; ROADMAP sub-step 5.2) and **TOMS 748**
+//! ([`toms748`], Alefeld, Potra & Shi 1995, Algorithm 4.2), the default solver [`find_root`]
+//! (sub-step 5.3). Brent's method and safeguarded Newton follow in later sub-steps (ADR-0009).
 //!
 //! **Tolerance** ([`Tolerance`]): `δ(x) = max(abs, 2⁻¹⁰²²) + max(rel, EPSILON)·|x|`, with
 //! `EPSILON` = [`Real::EPSILON`] (`2⁻⁵²` for `f64`, `2⁻¹⁰⁴` for double-double); a run converges by
@@ -60,8 +61,10 @@
 
 mod bisect;
 mod cap;
+mod toms748;
 mod types;
 
 pub use bisect::bisect;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
+pub use toms748::{find_root, toms748};
 pub use types::{ABS_TOL_FLOOR, Bracket, Options, RootResult, TOL_MAX, Termination, Tolerance};

@@ -13,7 +13,7 @@ kept from getting worse.
 |---|---|---|
 | `ferro-fidelity-real` | L0 | The `Real` trait with f64, double-double and nightly-only f128 backends; error-free transformations; Neumaier compensated summation. Error bounds pre-registered in `tests/vectors/real-backends.toml` and property-tested against astro-float. |
 | `ferro-fidelity-special` | L1 | Special functions with stated, tested bounds in f64 and double-double; so far Carlson's R_F, R_C, R_D, R_J (ADR-0008, NUM-007). Bounds pre-registered in `tests/vectors/special-functions.toml`, checked against mpmath golden tables and astro-float. |
-| `ferro-fidelity-roots` | L2 | Generic root finding over `Real`; so far bisection (ADR-0009, ROADMAP 5.2), returning the bracket, residual, evaluations and reason it stopped under a cap justified by its guaranteed bound. Bounds pre-registered in `tests/vectors/root-finding.toml`, checked against closed-form roots and an mpmath golden table. |
+| `ferro-fidelity-roots` | L2 | Generic root finding over `Real`; so far bisection and TOMS 748, the default `find_root` (ADR-0009, ROADMAP 5.2-5.3), returning the bracket, residual, evaluations and reason it stopped under a cap justified by its guaranteed bound. Bounds pre-registered in `tests/vectors/root-finding.toml`, checked against closed-form roots and an mpmath golden table. |
 
 `ferro-fidelity-real` was moved here from FerroAstro with its history
 ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
@@ -39,8 +39,8 @@ apart from the f64 benchmark of ROADMAP 4.1b; its bounds are pre-registered in
 Current work is package B, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,
 Brent and safeguarded Newton, each reporting the bracket, residual and reason it stopped), is
 designed in [ADR-0009](docs/adr/0009-root-finding.md) (proposed) with its vectors pre-registered in
-`tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13). The crate and
-bisection have landed (ROADMAP 5.2); TOMS 748, Brent and safeguarded Newton follow.
+`tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13). The crate,
+bisection and TOMS 748 have landed (ROADMAP 5.2-5.3); Brent and safeguarded Newton follow.
 
 ## Consumers
 

@@ -646,9 +646,19 @@ notes: >-
   is committed as tests/vectors/golden/aps_roots.csv (8 rows), pinned by
   ROOTS-GOLDEN-APS-ROOTS-ROWS in tests/vectors/roots-references.toml.
   Bisection (sub-step 5.2) is tested against every -ERR row in
-  crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs; until
-  Brent and TOMS 748 land, each row's maximum is over the bisection run
-  alone.
+  crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs. TOMS 748
+  (sub-step 5.3, find_root) is tested against every -ERR row and every
+  -EVALS-TOMS748 row in
+  crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs; each run
+  must meet a row's bound on its own, so the row's maximum is over the
+  bisection and TOMS 748 runs until Brent lands. The f64 TOMS 748 counts
+  are measured with the rows' tolerances (abs_tol = 1e-15, rel_tol = 2 x
+  1.9073486328e-16), for which delta is the paper's tole and the width
+  test its criterion (25). The two tiny-scale TOMS 748 runs end with an
+  exact zero of the computed f (the first secant point is the number
+  nearest 1/3, where 2^-700 (3x - 1) evaluates to 0), while their rows
+  register termination by bracket width only; their check against
+  ROOTS-TERMINATION-MISMATCHES awaits a decision on that registration.
 ```
 
 ### NUM-013 — Safeguarded Newton on a bracket
