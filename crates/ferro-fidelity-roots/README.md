@@ -6,7 +6,7 @@
 Generic root finding over the `Real` trait, in `f64` and double-double (layer L2 of
 ferro-fidelity; [ADR-0009](../../docs/adr/0009-root-finding.md)). Not published yet (pre-0.1).
 
-**Contents so far** (ROADMAP sub-steps 5.2-5.5): the result and option types, **bisection**
+**Contents** (ROADMAP sub-steps 5.2-5.6): the result and option types, **bisection**
 (`bisect`), **TOMS 748** (`toms748`, also the default `find_root`): Algorithm 4.2 of Alefeld,
 Potra & Shi 1995 with μ = 0.5 and the modified bracket subroutine of its Section 6 (λ = 0.7),
 implemented from the paper, and **Brent's method** (`brent`): the procedure `zero` of Brent 1971
@@ -73,7 +73,15 @@ assert!(b.converged() && b.evaluations > r.evaluations);
   seeds the double-double runs take 7 (problem 5, from 0.5) and 11 (problem 4, from 1.25)
   evaluations against the targets 12 and 15.
 * **Determinism** (NUM-015): fixed evaluation order and no platform logarithm, so the same inputs
-  and a deterministic f give the same evaluation points and result bits on every target.
+  and a deterministic f give the same evaluation points and result bits on every target. The
+  digest test `tests/reproducibility_digest.rs` (digest set ROOTS, ROADMAP sub-step 5.6) runs every
+  solver (Newton unseeded and seeded) on the APS and stress cases of
+  `tests/vectors/root-finding.toml` and on behaviour cases (even root, exact zero, NaN at an end
+  and inside, infinite end, reversed ends, a = b, a caller's cap, a residual tolerance), hashes
+  every evaluation point and every result field with SHA-256, and compares with the regression
+  pins ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST of
+  `tests/vectors/reproducibility-digest.toml`; CI runs it on x86_64 with both feature sets and in
+  the `digest (aarch64)` job.
 * `no_std` without `alloc`, features `std` (default) and `libm` as in `ferro-fidelity-real`
   (neither changes a result); builds for wasm32. Its only dependency is `ferro-fidelity-real`
   (DEP-009).

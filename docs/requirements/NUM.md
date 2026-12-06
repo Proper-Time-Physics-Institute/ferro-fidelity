@@ -272,6 +272,10 @@ notes: >-
   features and with --no-default-features --features libm. The rust job
   of .github/workflows/ci.yml runs the digest tests of both crates a second
   time with --no-default-features --features libm against the same pins.
+  ferro-fidelity-roots has its own digest test
+  (crates/ferro-fidelity-roots/tests/reproducibility_digest.rs, digest set
+  ROOTS, vectors ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST; NUM-015),
+  run by the same digest (aarch64) job and the same step without std.
   ferro-fidelity-special no longer declares `extern crate std` (nothing
   needed it), but that alone does not hide the inherent f64 methods, since
   std stays in the crate graph through ferro-fidelity-real's std feature,
@@ -825,4 +829,23 @@ notes: >-
   that uses only + - x / and Real methods of the pinned crates is
   deterministic by NUM-006. The digest pins are regression pins, set when
   the crate lands, and change only through the golden-change route.
+  Implemented by crates/ferro-fidelity-roots/tests/reproducibility_digest.rs
+  (digest set ROOTS, ROADMAP sub-step 5.6): bisect, toms748, find_root,
+  brent and newton_bracketed (unseeded and seeded at (2a + b)/3, with the
+  analytic derivative where one is stated or derived and otherwise the
+  chord slope of the input bracket) on every f64 and double-double case of
+  the APS and stress rows of tests/vectors/root-finding.toml and on
+  behaviour cases (even root, exact zero at an end, NaN at an end and
+  inside, infinite end, reversed ends, a = b, a caller's cap, a residual
+  tolerance, a loose absolute tolerance); per run the names, every
+  evaluation point in order, their count and every RootResult field (the
+  termination as a stable code) are hashed as little-endian words with
+  SHA-256, NaN canonicalised and the sign of zero kept as in NUM-006. The
+  vectors ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST
+  (tests/vectors/reproducibility-digest.toml) are regression pins set
+  before merge, identical on x86_64 Linux in debug and release, with
+  -C target-cpu=native and with --no-default-features --features libm;
+  the test runs in the digest (aarch64) job and in the rust job's digest
+  step without std. The set is frozen: a solver or case added later gets
+  a new set with new vectors.
 ```
