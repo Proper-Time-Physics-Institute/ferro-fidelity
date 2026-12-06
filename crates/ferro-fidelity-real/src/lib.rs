@@ -56,7 +56,7 @@ mod f64_impl;
 pub mod f64_math;
 
 pub use compensated::Neumaier;
-pub use dd::DoubleDouble;
+pub use dd::{DoubleDouble, FRAC_PI_2_3};
 
 use core::cmp::Ordering;
 use core::fmt::Debug;

@@ -207,8 +207,11 @@ pub(crate) fn powi_by_squaring<R: Real>(x: R, n: i32) -> R {
     if n < 0 { acc.recip() } else { acc }
 }
 
-/// `π/2` to three binary64 words (for argument reduction).
-pub(crate) const FRAC_PI_2_3: [f64; 3] = [
+/// `π/2` to three binary64 words `[c₀, c₁, c₂]` (about 160 bits; `c₀` is the binary64 nearest
+/// `π/2`, which lies below it), for argument reduction: `x − k·π/2` is formed as
+/// `((x − k·c₀) − k·c₁) − k·c₂` with each product exact. Public so that higher layers form
+/// `π/2 − φ` the same way (ADR-0008: `cos φ = sin(π/2 − φ)` near `π/2`).
+pub const FRAC_PI_2_3: [f64; 3] = [
     core::f64::consts::FRAC_PI_2,
     6.123_233_995_736_766e-17,
     -1.497_384_904_859_169_8e-33,
