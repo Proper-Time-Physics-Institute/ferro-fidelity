@@ -188,8 +188,16 @@ global sum's own rounding is a few EPSILON·∑|I_i|.
   n (P_(n−1) − x P_n)/((1 − x)(1 + x)) and the starting values cos(π (j − 1/4)/(n + 1/2)), all as
   stated in Bailey, Jeyabalan & Li 2005, Section 3 (QUADGS); 1 − x² is formed as (1 − x)(1 + x).
   Weights w_j = 2/((1 − x_j)(1 + x_j) P_n′(x_j)²). Newton stops when the correction is at most
-  2·EPSILON·|x|, then takes one more step; at most 100 steps per node, and a node that has not
-  met the test is reported (`NodeReport`), never hidden. Cost O(n²) per rule; the caller supplies
+  2·EPSILON·max(|x|, 1/8), then takes one more step; at most 100 steps per node, and a node that
+  has not met the test is reported (`NodeReport`), never hidden. **Correction (maintainer
+  decision of 2026-12-06, ROADMAP 6.2):** this ADR first stated the purely relative test
+  2·EPSILON·|x|, which a node near 0 cannot meet (its Newton correction stalls at the absolute
+  rounding level of P_n/P_n′; in f64, n = 124 had such a node at x ≈ 0.0126, and 47 orders up to
+  n = 1000 did). Below |x| = 1/8 the test is now absolute, EPSILON/4: eight times tighter than
+  the absolute f64 accuracy claim below, measured to need a scale of at most 0.04 (f64, n ≤ 1000;
+  none in double-double, n ≤ 256), and a power of two (a scale ∝ 1/n would not do: the need
+  reaches 7.9/n). With it no order reports a stalled node for n ≤ 1000 (f64) and n ≤ 256
+  (double-double), and the measured node and weight errors are unchanged. Cost O(n²) per rule; the caller supplies
   the buffers (no allocation). **Accuracy claim (engineering target):** for n ≤ 128, nodes within
   2·EPSILON (f64) and 4·EPSILON (double-double) absolute, weights within (n²/4 + 16)·EPSILON (f64)
   and (n²/2 + 16)·EPSILON (double-double) relative, against the reference table of ROADMAP 6.1.

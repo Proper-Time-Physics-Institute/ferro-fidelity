@@ -430,6 +430,71 @@ def test_rust_tables_are_the_nearest_double_words(gk_text: str, tmp_path: Path) 
     assert golden.main(["rust-kronrod", str(ref), "--check", str(rs)]) == 1
 
 
+# Verifies: NUM-016, TST-006
+def test_committed_rust_tables_are_regenerated_from_the_committed_reference() -> None:
+    """The crate's ``kronrod_tables.rs`` is ``rust-kronrod`` of the committed reference table
+    (``--check``: byte for byte except the generator hash line)."""
+    root = TOOLS.parent
+    ref = root / kronrod_rust.REFERENCE_REL
+    rs = root / kronrod_rust.RUST_OUT_REL
+    assert kronrod_rust.check(ref, rs, golden.source_sha256()) == []
+    assert f"sha256:{golden.file_sha256(ref)}" in rs.read_text(encoding="utf-8")
+
+
+# Verifies: TST-006
+def test_legendre_subset_check_compares_the_header_and_the_chosen_orders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Negative controls of the fast pin check of ``gauss_legendre``
+    (``golden.check_legendre_subset``), on a small table."""
+    monkeypatch.setattr(q, "LEGENDRE_N", SMALL_GL)
+    path = tmp_path / f"{GL}.csv"
+    text = golden.generate(golden.Params(GL))
+    path.write_bytes(text.encode("utf-8"))
+    assert golden.check_legendre_subset(path, (5, 7)) == []
+    assert golden.check_legendre_subset(path, SMALL_GL) == []
+    # An edited row of a checked order, or of the header, is found.
+    path.write_bytes(text.replace("\n7,4,", "\n7,5,", 1).encode("utf-8"))
+    assert golden.check_legendre_subset(path, (5, 7)) != []
+    path.write_bytes(text.replace("# seed: none", "# seed: 1", 1).encode("utf-8"))
+    assert golden.check_legendre_subset(path, (5,)) != []
+    # A dropped row of a checked order is found; an order outside the subset is not checked
+    # (the SHA-256 pin and the full `vectors_gen check` cover it).
+    lines = text.splitlines(keepends=True)
+    path.write_bytes("".join(ln for ln in lines if not ln.startswith("7,4,")).encode("utf-8"))
+    assert golden.check_legendre_subset(path, (7,)) != []
+    assert golden.check_legendre_subset(path, (5, 6, 8)) == []
+    assert golden.check_table(path) != []
+    with pytest.raises(golden.GoldenError, match="not in the table"):
+        golden.check_legendre_subset(path, (4,))
+    (tmp_path / "other").mkdir()
+    other = tmp_path / "other" / f"{GK}.csv"
+    other.write_bytes(golden.generate(golden.Params(golden.ROOTS_TABLE)).encode("utf-8"))
+    with pytest.raises(golden.GoldenError, match="subset check"):
+        golden.check_legendre_subset(other, (5,))
+    # The pin check uses the subset for the named file only.
+    path.write_bytes(text.encode("utf-8"))
+    pin = {
+        "id": "X-PIN",
+        "source": f"tests/vectors/golden/{path.name} sha256:{golden.file_sha256(path)}",
+        "value": golden.data_rows(text),
+    }
+    subsets = {path.name: (5,)}
+    assert golden.pin_findings(tmp_path, [[pin]], subsets=subsets) == []
+    path.write_bytes(text.replace("\n5,3,", "\n5,9,", 1).encode("utf-8"))
+    pin["source"] = f"tests/vectors/golden/{path.name} sha256:{golden.file_sha256(path)}"
+    assert golden.pin_findings(tmp_path, [[pin]], subsets=subsets) != []
+
+
+# Verifies: TST-006
+def test_legendre_check_orders_cover_small_and_the_largest_orders() -> None:
+    orders = golden.LEGENDRE_CHECK_ORDERS
+    assert set(orders) <= set(q.LEGENDRE_N)
+    assert q.LEGENDRE_N[0] in orders
+    assert q.LEGENDRE_N[-1] in orders
+    assert len(orders) < len(q.LEGENDRE_N) // 2
+
+
 def test_rust_reference_parser_rejects_malformed_tables(gk_text: str) -> None:
     with pytest.raises(kronrod_rust.RustTableError):
         kronrod_rust.parse_reference("a,b\n1,2\n")

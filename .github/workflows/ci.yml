@@ -119,12 +119,12 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
       # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001). DEP-009
-      # extends the rule to the L2 crate ferro-fidelity-roots (the job keeps its name, a required
-      # check).
+      # and DEP-010 extend the rule to the L2 crates ferro-fidelity-roots and ferro-fidelity-quad
+      # (the job keeps its name, a required check).
       - name: Build for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --no-default-features --features libm --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad --no-default-features --features libm --target wasm32-unknown-unknown
 
   # NUM-006, NUM-015: the reproducibility digest on a second architecture. The digest tests (one
   # per crate) hash the output bits of every f64 and double-double function (and, for the roots
@@ -166,6 +166,11 @@ jobs:
         run: (cd tools && uv run python license_guard.py)
       - name: pytest (STD-004)
         run: (cd tools && uv run pytest)
+      # TST-006: pytest regenerates the header and the orders n <= 32, 64 and 128 of the golden
+      # table gauss_legendre (the whole table takes about a minute); this step regenerates the
+      # whole file and compares it byte for byte. Its SHA-256 pin is checked by pytest.
+      - name: golden table gauss_legendre, full regeneration (TST-006)
+        run: (cd tools && uv run python -m vectors_gen check ../tests/vectors/golden/gauss_legendre.csv)
       - name: check_layers.py (DEP-005)
         run: (cd tools && uv run python check_layers.py)
       - name: trace.py --check (AGENTS.md)

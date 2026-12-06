@@ -15,7 +15,7 @@ dependency of a library crate. It also produces the reference roots of the root-
 [ADR-0010](../../docs/adr/0010-quadrature.md) (tables `gauss_kronrod` and `gauss_legendre`,
 ROADMAP sub-step 6.1; see [below](#the-quadrature-tables-gauss_kronrod-and-gauss_legendre)).
 
-**This directory landed before any table it produces** (TST-006). A table is added in a later PR.
+**This directory landed before any table it produces** (TST-006); each table was added in a later PR.
 
 ## Tables
 
@@ -152,7 +152,13 @@ uv run python -m vectors_gen closed-forms
   2n + 1 nodes ascending (220 rows), the complement 1 − |x| computed at the working precision, the
   Gauss weight on the odd indices (the Gauss nodes) and empty elsewhere. `gauss_legendre`: columns
   `n, index, node, weight`, the nodes x ≥ 0 only (index = position in the full ascending rule;
-  4154 rows). Pinned like every table (one `computed-reference` row each, in the PR that commits it).
+  4154 rows). Pinned like every table, in `tests/vectors/quad-references.toml`
+  (QUAD-GOLDEN-GAUSS-KRONROD-ROWS, QUAD-GOLDEN-GAUSS-LEGENDRE-ROWS; ROADMAP 6.2).
+* **Fast pin check of `gauss_legendre`.** Regenerating the whole table takes about a minute, so
+  the pytest pin check (`test_committed_golden_tables_are_pinned_and_reproducible`) regenerates
+  its header and the orders `LEGENDRE_CHECK_ORDERS` (n = 5..32, 64 and 128) only
+  (`golden.check_legendre_subset`) and compares those lines byte for byte; the SHA-256 pin still
+  covers every byte, and the python CI job runs the full `vectors_gen check` on the file.
 * **Rust tables.** `rust-kronrod` reads the committed reference table and writes, per pair,
   `G<n>K<2n+1>_NODES`, `_COMPLEMENTS`, `_KRONROD_WEIGHTS` and `_GAUSS_WEIGHTS` as `(hi, lo)` pairs:
   each 45-digit decimal read as an exact `Fraction`, `hi` the nearest binary64, `lo` the nearest

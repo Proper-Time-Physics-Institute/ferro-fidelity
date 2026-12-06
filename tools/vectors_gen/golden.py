@@ -55,7 +55,7 @@ import io
 import re
 import shlex
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -95,6 +95,10 @@ ROOTS_TABLE = "aps_roots"
 ROOTS_EPS_LOG2 = -146
 GK_TABLE = "gauss_kronrod"
 GL_TABLE = "gauss_legendre"
+# The orders of ``gauss_legendre`` that the pytest pin check regenerates (n <= 32, 64 and 128):
+# the whole table takes about a minute, so pytest checks this subset and CI also runs the full
+# byte-for-byte ``vectors_gen check`` on the file (TST-006).
+LEGENDRE_CHECK_ORDERS: tuple[int, ...] = (*range(5, 33), 64, 128)
 # Tables with one row per mathematical object and no sampled inputs: no --rows, no --seed.
 UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE)
 TABLES = (*sorted(SPECS), *UNSAMPLED)
@@ -484,6 +488,15 @@ def generate_kronrod(params: Params) -> str:
 
 def generate_legendre(params: Params) -> str:
     """Return the complete ``gauss_legendre`` reference table text (ADR-0010, ROADMAP 6.1)."""
+    return _legendre_text(params, quadrature.LEGENDRE_N)
+
+
+def _legendre_text(params: Params, orders: Sequence[int]) -> str:
+    """Return the ``gauss_legendre`` header (that of the full table) and the rows of ``orders``.
+
+    With ``orders = quadrature.LEGENDRE_N`` this is the complete table; with a subset it is the
+    part that :func:`check_legendre_subset` compares.
+    """
     first, last = quadrature.LEGENDRE_N[0], quadrature.LEGENDRE_N[-1]
     rows = sum((n + 1) // 2 for n in quadrature.LEGENDRE_N)
     out = io.StringIO()
@@ -516,7 +529,7 @@ def generate_legendre(params: Params) -> str:
     w(f"# command: {params.command()}\n")
     w("n,index,node,weight\n")
     try:
-        for n in quadrature.LEGENDRE_N:
+        for n in orders:
             work = quadrature.gauss_legendre(n, params.prec)
             check = quadrature.gauss_legendre(n, params.check_prec)
             nodes = _same_digits(
@@ -580,6 +593,40 @@ def check_table(path: Path) -> list[str]:
     return [f"{path}: committed {len(old)} lines, regenerated {len(new)}"]
 
 
+def check_legendre_subset(path: Path, orders: Sequence[int]) -> list[str]:
+    """Regenerate the ``gauss_legendre`` header and the rows of ``orders`` only; compare them.
+
+    The fast form of :func:`check_table` for the pytest pin check (TST-006): the header, column
+    line included, is compared byte for byte (except the generator hash line, as there) and so
+    are the committed rows of each order in ``orders``, which must be orders of the table. The
+    full byte-for-byte check stays ``vectors_gen check`` on the file, which CI runs separately.
+    """
+    text = path.read_bytes().decode("utf-8")
+    params = params_from_table(text)
+    if params.table != GL_TABLE:
+        msg = f"{path.name}: the subset check applies to {GL_TABLE} only, not {params.table}"
+        raise GoldenError(msg)
+    unknown = sorted(set(orders) - set(quadrature.LEGENDRE_N))
+    if unknown:
+        msg = f"{path.name}: orders {unknown} are not in the table"
+        raise GoldenError(msg)
+    fresh = _legendre_text(params, orders)
+    recorded = SOURCE_HASH_RE.search(text)
+    if recorded is not None:
+        fresh = SOURCE_HASH_RE.sub(lambda _m: recorded.group(0), fresh, count=1)
+    wanted = {str(n) for n in orders}
+    lines = text.splitlines(keepends=True)
+    split = next(i for i, ln in enumerate(lines) if not ln.startswith("#")) + 1
+    committed = lines[:split] + [ln for ln in lines[split:] if ln.split(",", 1)[0] in wanted]
+    old, new = committed, fresh.splitlines(keepends=True)
+    if old == new:
+        return []
+    for a, b in zip(old, new, strict=False):
+        if a != b:
+            return [f"{path}: committed {a!r} != regenerated {b!r}"]
+    return [f"{path}: committed {len(old)} lines of the subset, regenerated {len(new)}"]
+
+
 def find_pins(
     vector_files: Sequence[list[dict[str, Any]]],
 ) -> dict[str, list[tuple[str, str, Any]]]:
@@ -600,13 +647,17 @@ def pin_findings(
     vector_files: Sequence[list[dict[str, Any]]],
     *,
     regenerate: bool = True,
+    subsets: Mapping[str, Sequence[int]] | None = None,
 ) -> list[str]:
     """TST-006 acceptance: every table is pinned once, by hash and row count, and reproducible.
 
     Checks that each ``*.csv`` under ``golden_dir`` is named by exactly one pinning vector whose
     SHA-256 matches the file's bytes and whose ``value`` is its row count, that every pin names an
     existing table, and (``regenerate``) that re-running the recorded command reproduces the file
-    byte for byte (:func:`check_table`).
+    byte for byte (:func:`check_table`). ``subsets`` maps a file name of the ``gauss_legendre``
+    table to the orders whose rows are regenerated instead of the whole file
+    (:func:`check_legendre_subset`); the hash pin still covers every byte, and the full
+    regeneration is ``vectors_gen check``.
     """
     pins = find_pins(vector_files)
     tables = sorted(golden_dir.glob("*.csv")) if golden_dir.is_dir() else []
@@ -625,7 +676,10 @@ def pin_findings(
             findings.append(f"{path.name}: {vid} value {value!r} != row count {rows}")
         if regenerate:
             try:
-                findings += check_table(path)
+                if subsets is not None and path.name in subsets:
+                    findings += check_legendre_subset(path, subsets[path.name])
+                else:
+                    findings += check_table(path)
             except GoldenError as exc:
                 findings.append(f"{path.name}: {exc}")
     names = {p.name for p in tables}

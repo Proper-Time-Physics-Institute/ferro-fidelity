@@ -204,5 +204,14 @@ notes: >-
   no_std and wasm32 (maintainer decision of 2026-12-06); cases that need
   more (the double-double two-sided inverse-square-root case needs 1024)
   use integrate_with_workspace with the caller's slice, so a std caller
-  may pass a Vec's slice.
+  may pass a Vec's slice. The fixed rule (gauss_legendre_rule, ROADMAP
+  6.2; choices accepted by maintainer decision of 2026-12-06) maps an
+  infinite interval by the F1 map of ADR-0010 (x = a + (1 - s)/s,
+  (-inf, inf) split at 0, 2n evaluations); slices of different lengths,
+  or a node whose abscissa is not strictly inside the interval (plain
+  closure: x equal to a finite end; point closure: a distance not
+  positive; either: x not finite), give value and abs_sum NaN with no
+  evaluation; a NaN or infinite value of f propagates into the value as
+  NaN or another non-finite value (an infinity becomes NaN through the
+  Neumaier sum), since a rule sum has no termination reason.
 ```

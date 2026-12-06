@@ -7,13 +7,14 @@ The shared open numerics foundation of the Proper Time Physics Institute (PTPI):
 functions and algorithms whose error bounds are stated, tested against independent oracles, and
 kept from getting worse.
 
-**Status: pre-0.1.** The repository holds the governance, the CI gates and three crates:
+**Status: pre-0.1.** The repository holds the governance, the CI gates and four crates:
 
 | Crate | Layer | Contents |
 |---|---|---|
 | `ferro-fidelity-real` | L0 | The `Real` trait with f64, double-double and nightly-only f128 backends; error-free transformations; Neumaier compensated summation. Error bounds pre-registered in `tests/vectors/real-backends.toml` and property-tested against astro-float. |
 | `ferro-fidelity-special` | L1 | Special functions with stated, tested bounds in f64 and double-double; so far Carlson's R_F, R_C, R_D, R_J (ADR-0008, NUM-007). Bounds pre-registered in `tests/vectors/special-functions.toml`, checked against mpmath golden tables and astro-float. |
 | `ferro-fidelity-roots` | L2 | Generic root finding over `Real`; so far bisection, TOMS 748 (the default `find_root`), Brent's method and safeguarded Newton on a bracket (ADR-0009, ROADMAP 5.2-5.5), returning the bracket, residual, evaluations and reason it stopped under a cap justified by its guaranteed bound. Bounds pre-registered in `tests/vectors/root-finding.toml`, checked against closed-form roots and an mpmath golden table. |
+| `ferro-fidelity-quad` | L2 | Quadrature over `Real`; so far the result, option and closure types (ADR-0010), Gauss–Legendre nodes and weights computed at run time by Newton's method on P_n for any n, the fixed Gauss–Legendre rule, and the Gauss–Kronrod pairs G7K15 to G30K61 as committed double-word tables (ROADMAP 6.2). Bounds pre-registered in `tests/vectors/quadrature.toml`, checked against mpmath golden tables of the nodes and weights and against closed forms. |
 
 `ferro-fidelity-real` was moved here from FerroAstro with its history
 ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
@@ -24,7 +25,7 @@ kept from getting worse.
 |---|---|---|
 | **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
 | **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | **`ferro-fidelity-special`** |
-| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, `-quad`, `-lsq`, `-fft`, `-rng` |
+| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, **`-quad`**, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
 A crate depends only on crates in its own or lower layers, never upward, and the graph has no
@@ -47,8 +48,10 @@ Next is package C, quadrature in L2 (`ferro-fidelity-quad`: Gauss–Legendre and
 rules, a globally adaptive Gauss–Kronrod driver and tanh–sinh for endpoint singularities, each
 reporting the value, error estimate, evaluations and reason it stopped), designed in
 [ADR-0010](docs/adr/0010-quadrature.md) (proposed) with its vectors pre-registered in
-`tests/vectors/quadrature.toml`, on FerroAstro's consumer requirement (issue #21). Nothing of it is
-implemented yet; the node-table generator (ROADMAP 6.1) lands first.
+`tests/vectors/quadrature.toml`, on FerroAstro's consumer requirement (issue #21). The node-table
+generator (ROADMAP 6.1) and the crate with its result types, the run-time Gauss–Legendre rule and
+the committed Gauss–Kronrod tables (6.2) have landed; the adaptive driver (6.3) and tanh–sinh
+(6.4) follow.
 
 ## Consumers
 

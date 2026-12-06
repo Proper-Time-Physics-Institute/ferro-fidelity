@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-quad"
+description = "Quadrature (L2) over the Real trait: Gauss-Legendre rules with run-time nodes, committed Gauss-Kronrod tables, and result types that always report the estimate, the evaluations and why a run stopped"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_quad"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-010), forwarded to it. No feature changes a result
+# (NUM-020): `std` only forwards to ferro-fidelity-real/std (this crate itself never links the
+# standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-010, ADR-0010): no root finder and no special function.
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the arbitrary-precision measure of node, weight and rule errors against the
+# decimal references (the golden tables gauss_legendre and gauss_kronrod, and the closed forms of
+# tests/vectors/quadrature.toml). Dev-dependency only.
+astro-float.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true
