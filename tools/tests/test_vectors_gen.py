@@ -240,6 +240,66 @@ def test_legendre_integrals_special_values() -> None:
         assert close(ev("ellip_pi", mp.mpf(1), 0, k), ev("ellip_f", mp.mpf(1), k))
 
 
+# Verifies: TST-006
+def test_off_diagonal_conventions_against_quadrature() -> None:
+    """Conventions a closed form at a special point cannot see, checked against an independent
+    mpmath quadrature of the defining integral: E(phi, k) at k != 0 (modulus k, not m = k^2;
+    DLMF 19.2.5), Pi at alpha^2 < 0 and 0 < alpha^2 < 1 (the sign of the characteristic; DLMF
+    19.2.7), R_D and R_J at distinct arguments (which argument is distinguished; DLMF 19.16.5,
+    19.16.2, with t = s^2 for the infinite range)."""
+    phi, k = mp.mpf(1), mp.mpf(9) / 10
+    e_int = mp.quad(lambda t: mp.sqrt(1 - k**2 * mp.sin(t) ** 2), [0, phi])
+    assert close(ev("ellip_einc", phi, k), e_int)
+    k = mp.mpf(1) / 2
+    for alpha2 in (-mp.mpf(1) / 2, mp.mpf(1) / 2):
+
+        def pi_integrand(t: Any, a2: Any = alpha2) -> Any:
+            s2 = mp.sin(t) ** 2
+            return 1 / (mp.sqrt(1 - k**2 * s2) * (1 - a2 * s2))
+
+        assert close(ev("ellip_pi", phi, alpha2, k), mp.quad(pi_integrand, [0, phi]))
+
+    x, y, z, p = mp.mpf(1), mp.mpf(2), mp.mpf(4), mp.mpf(3)
+
+    def rd_integrand(s: Any) -> Any:
+        t = s * s
+        return 2 * s / (mp.sqrt((t + x) * (t + y)) * (t + z) ** (mp.mpf(3) / 2))
+
+    def rj_integrand(s: Any) -> Any:
+        t = s * s
+        return 2 * s / (mp.sqrt((t + x) * (t + y) * (t + z)) * (t + p))
+
+    three_halves = mp.mpf(3) / 2
+    assert close(ev("carlson_rd", x, y, z), three_halves * mp.quad(rd_integrand, [0, 1, mp.inf]))
+    assert close(ev("carlson_rj", x, y, z, p), three_halves * mp.quad(rj_integrand, [0, 1, mp.inf]))
+    # Control: the permuted arguments give a different value, so the checks above are sensitive.
+    assert not close(ev("carlson_rd", z, y, x), ev("carlson_rd", x, y, z))
+    assert not close(ev("carlson_rj", x, y, p, z), ev("carlson_rj", x, y, z, p))
+    assert not close(ev("ellip_einc", phi, k * k), ev("ellip_einc", phi, k))
+
+
+# Verifies: TST-006
+def test_phi_inverse_upper_tail_double_words() -> None:
+    """Phi^-1 at p = 1 - q given as the double word (1, -q), down to q = 2^-890: 1 - p is formed
+    exactly, so Phi^-1(1 - q) = -Phi^-1(q) holds to full precision."""
+    spec = SPECS["ncdf_inv"]
+    for e in (-60, -300, -890):
+        q = math.ldexp(1.0, e)
+        upper = golden.reference(spec, ((1.0, -q),), golden.DEFAULT_PREC, golden.DEFAULT_DIGITS)
+        lower = golden.reference(spec, ((q, 0.0),), golden.DEFAULT_PREC, golden.DEFAULT_DIGITS)
+        assert upper == lower.removeprefix("-")
+    rows = golden.sample(spec, 256, golden.DEFAULT_SEED)
+    deep = [lo for ((hi, lo),) in rows if hi == 1.0 and lo < 0 and -lo < math.ldexp(1.0, -500)]
+    assert deep  # the stratum reaches far below the binary64 spacing at 1
+
+
+# Verifies: TST-006
+def test_ln_gamma_samples_the_stirling_region() -> None:
+    rows = golden.sample(SPECS["lngamma"], golden.DEFAULT_ROWS, golden.DEFAULT_SEED)
+    stirling = [hi for ((hi, _),) in rows if 20 <= hi < math.ldexp(1.0, 20)]
+    assert len(stirling) >= golden.DEFAULT_ROWS // 16
+
+
 # --- pinning (TST-006 acceptance) -------------------------------------------------------------
 
 

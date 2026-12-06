@@ -155,7 +155,13 @@ def sample(spec: Spec, rows: int, seed: int) -> list[tuple[DD, ...]]:
         for _ in range(count):
             with_lo = bool(rng.getrandbits(1))
             for _ in range(MAX_TRIES):
-                row = to_dd(rng, stratum.draw(rng), with_lo=with_lo)
+                if stratum.draw_dd is not None:
+                    row = stratum.draw_dd(rng)
+                elif stratum.draw is not None:
+                    row = to_dd(rng, stratum.draw(rng), with_lo=with_lo)
+                else:
+                    msg = f"{spec.name}: stratum {stratum.text!r} has no draw"
+                    raise GoldenError(msg)
                 if spec.in_domain(_exact(row)):
                     out.append(row)
                     break
@@ -180,7 +186,8 @@ def format_value(v: MpReal, digits: int) -> str:
 def reference(spec: Spec, row: tuple[DD, ...], prec: int, digits: int) -> str:
     """Evaluate ``spec`` at the exact inputs ``row`` with ``prec`` bits; return the digits."""
     with mp.workprec(prec):
-        args = [mp.mpf(hi) + mp.mpf(lo) for hi, lo in row]  # exact: <= 160 significant bits
+        # Exact sums, kept at full length even where hi and lo are far apart (p = 1 - 2^-890).
+        args = [mp.fadd(hi, lo, exact=True) for hi, lo in row]
         return format_value(spec.evaluate(args), digits)
 
 

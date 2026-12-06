@@ -23,12 +23,13 @@ from typing import Any
 
 from mpmath import mp
 
-from vectors_gen.sampling import below, log_uniform, signed, uniform
+from vectors_gen.sampling import DD, below, log_uniform, signed, uniform
 
 Exact = tuple[Fraction, ...]
 # An mpmath real (mpmath.mpf). mpmath has no type information, so this is Any to mypy.
 MpReal = Any
 Draw = Callable[[random.Random], tuple[float, ...]]
+DrawDD = Callable[[random.Random], tuple[DD, ...]]
 
 TWO = Fraction(2)
 HALF_PI_F64 = math.pi / 2  # the binary64 nearest pi/2, which is below pi/2
@@ -38,11 +39,17 @@ PI_N_MAX = 1.0 - math.ldexp(1.0, -20)  # Pi: alpha^2 <= 1 - 2^-20
 
 @dataclass(frozen=True)
 class Stratum:
-    """A sampling region: its weight in the sampled rows, a description and a draw."""
+    """A sampling region: its weight in the sampled rows, a description and a draw.
+
+    ``draw`` returns high words (low words are attached by the sampler); ``draw_dd``, when set,
+    returns complete double-word pairs instead and ``draw`` is None.
+    """
 
     weight: int
     text: str
-    draw: Draw
+    draw: Draw | None
+    # A draw that returns complete double-word pairs (its own low words) instead of high words.
+    draw_dd: DrawDD | None = None
 
 
 @dataclass(frozen=True)
@@ -112,7 +119,7 @@ def _ncdf_inv(p: MpReal) -> MpReal:
     half = mp.mpf(1) / 2
     if p == half:
         return mp.zero
-    q = p if p < half else 1 - p  # exact: inputs have at most 160 significant bits
+    q = p if p < half else mp.fsub(1, p, exact=True)  # exact: p near 1 may need ~950 bits
     target = mp.log(q)
     x = -mp.sqrt(-2 * target)
     tol = mp.ldexp(1, 8 - mp.prec)
@@ -232,8 +239,14 @@ def _legendre_draws(with_n: bool) -> tuple[Stratum, ...]:
     return tuple(strata)
 
 
-def _gamma_draws(x_max_exp: int, x_hi: float, neg_min: int) -> tuple[Stratum, ...]:
-    """Strata for ln Gamma / Gamma: positive range up to ``x_hi``, negative down to ``-neg_min``."""
+def _gamma_draws(
+    x_max_exp: int, x_hi: float, neg_min: int, *, stirling_log: bool
+) -> tuple[Stratum, ...]:
+    """Strata for ln Gamma / Gamma: positive range up to ``x_hi``, negative down to ``-neg_min``.
+
+    ``stirling_log`` adds a log-uniform stratum on [20, 2^20], where ln Gamma uses the Stirling
+    series and the uniform and wide log-uniform strata put few points.
+    """
 
     def pos_log(rng: random.Random) -> tuple[float, ...]:
         return (log_uniform(rng, -1000, x_max_exp),)
@@ -261,7 +274,19 @@ def _gamma_draws(x_max_exp: int, x_hi: float, neg_min: int) -> tuple[Stratum, ..
     def neg_small(rng: random.Random) -> tuple[float, ...]:
         return (-log_uniform(rng, -60, -1),)
 
+    def stirling(rng: random.Random) -> tuple[float, ...]:
+        while True:  # rejection keeps the draw exact: log-uniform on [2^4, 2^20), x >= 20
+            x = log_uniform(rng, 4, 19)
+            if x >= 20.0:
+                return (x,)
+
+    extra = (
+        (Stratum(2, "x log-uniform in [20, 2^20) (Stirling region)", stirling),)
+        if stirling_log
+        else ()
+    )
     return (
+        *extra,
         Stratum(
             3, f"x log-uniform in [2^-1000, 2^{x_max_exp + 1}), clipped to the domain", pos_log
         ),
@@ -408,6 +433,11 @@ def _ncdf_specs() -> list[Spec]:
     def p_high(rng: random.Random) -> tuple[float, ...]:
         return (1.0 - log_uniform(rng, -53, -2),)
 
+    def p_tail_high(rng: random.Random) -> tuple[DD, ...]:
+        # p = 1 - q as the double word (1, -q), q in [2^-890, 2^-55): |lo| < ulp(1)/4, so the
+        # pair is normalised, and 1 - p = q exactly, down to the lower tail's depth.
+        return ((1.0, -log_uniform(rng, -890, -56)),)
+
     def p_mid(rng: random.Random) -> tuple[float, ...]:
         return (0.5 + signed(rng, log_uniform(rng, -53, -3)),)
 
@@ -473,6 +503,12 @@ def _ncdf_specs() -> list[Spec]:
                 Stratum(3, "p uniform in [0, 1)", p_any),
                 Stratum(2, "p = 1 - d, d log-uniform in [2^-53, 2^-1)", p_high),
                 Stratum(1, "p = 1/2 + d, |d| log-uniform in [2^-53, 2^-2)", p_mid),
+                Stratum(
+                    2,
+                    "p = 1 - q as the double word (1, -q), q log-uniform in [2^-890, 2^-55)",
+                    None,
+                    draw_dd=p_tail_high,
+                ),
             ),
             in_domain=p_ok,
             evaluate=lambda a: _ncdf_inv(a[0]),
@@ -521,7 +557,7 @@ def _gamma_specs() -> list[Spec]:
                 (-1.0 - near,),
                 (-999.0 - near,),
             ),
-            strata=_gamma_draws(999, math.ldexp(1.0, 1000), 1000),
+            strata=_gamma_draws(999, math.ldexp(1.0, 1000), 1000, stirling_log=True),
             in_domain=lngamma_ok,
             evaluate=lambda a: _ln_abs_gamma(a[0]),
         ),
@@ -550,7 +586,7 @@ def _gamma_specs() -> list[Spec]:
                 (-1.0 - near,),
                 (-149.0 - near,),
             ),
-            strata=_gamma_draws(7, 169.0, 150),
+            strata=_gamma_draws(7, 169.0, 150, stirling_log=False),
             in_domain=gamma_ok,
             evaluate=lambda a: mp.gamma(a[0]),
         ),
