@@ -509,7 +509,8 @@ pub fn erf<T: Special>(x: T) -> T {
 /// 2 − erfc|x| for x < −2); for 0 ≤ x ≤ 0.476936 (where erfc ≥ ½), 1 − erf(x) with erf by the
 /// series DLMF 7.6.2; for x > 0.476936 the continued fraction DLMF 7.9.2 directly, evaluated
 /// backwards with as many terms as its truncation below 2⁻¹¹⁰ relative needs (1764 terms just
-/// above 0.476936, 402 at x = 1, 21 at x = 6).
+/// above 0.476936, 402 at x = 1, 21 at x = 6). Run time, measured once on x86_64 (release
+/// build): up to about 90 µs near x = 0.477, under 4 µs from x = 3 on.
 ///
 /// **Bound** (engineering target, NUM-009): double-double relative error at most **512 u²** for
 /// x ≤ 6 (`SPECIAL-DD-ERFC-REL-ERR`) and **8192 u²** for 6 < x ≤ 25
@@ -567,7 +568,8 @@ pub fn norm_cdf<T: Special>(x: T) -> T {
 /// method on ½ erf(x/√2) = p − ½ (p − ½ formed from the exact input) for q ≥ 1/8, and on
 /// Φ(x) = q in the tails, q < 1/8, with Φ⁻¹(1 − q) = −Φ⁻¹(q); the iteration starts from a
 /// binary64 root of the same equation and runs until a step is at most 2⁻⁹⁰ of |x|, so the seed
-/// does not enter the bound.
+/// does not enter the bound. Run time, measured once on x86_64 (release build): up to about
+/// 45 µs (for min(p, 1 − p) just below 1/8), 3 to 15 µs elsewhere.
 ///
 /// **Bound** (engineering target, NUM-010): double-double relative error in x at most
 /// **4096 u²** (`SPECIAL-DD-NCDFINV-REL-ERR`); f64 at most **1 ulp** of the exact result, results

@@ -38,8 +38,13 @@
 //! against mpmath 1.4.1 at 400 bits on 20 points of `[0.476937, 27]`: the truncation is at most
 //! `2⁻¹¹¹·⁸`. The number of terms grows towards the lower end of the branch: 1764 at
 //! `x = 0.476937`, 402 at `x = 1`, 108 at `x = 2`, 21 at `x = 6` and 8 at `x = 25`; a cost, not an
-//! accuracy question
-//! (ADR-0008, SPECIAL-DD-ERFC-REL-ERR).
+//! accuracy question (ADR-0008, SPECIAL-DD-ERFC-REL-ERR).
+//!
+//! **Run time** (measured once on one x86_64 machine, rustc 1.99.0; not a requirement): erfc, and
+//! so Φ, takes up to about 90 µs in a release build (about 225 µs unoptimised) near `x = 0.477`,
+//! 13 µs at `x = 1` and under 4 µs from `x = 3` on; Φ⁻¹ takes up to about 45 µs in a release build
+//! (about 150 µs unoptimised), the most for `min(p, 1 − p)` just below 1/8, and 3 to 15 µs
+//! elsewhere.
 //!
 //! **e^(−x²).** With `x = h + l`, `h² = p + e` exactly (`two_prod`), and
 //! `e^(−x²) = e^(−p) · e^(−(e + l(2h + l)))`: the argument of the first factor is an exact binary64
@@ -60,6 +65,12 @@
 //! `ln Φ` concave), computed with these algorithms instantiated in binary64; the double-double
 //! iteration stops when a Newton step is at most `2⁻⁹⁰` of `|x|` (after applying it, the error
 //! left is of the order of the square of that step), so the seed does not enter the bound.
+//!
+//! **Binary64 operations.** The binary64 seed calls `ln` and `sqrt` on `f64` values through the
+//! [`Real`] trait (`Real::ln(x)`, never `x.ln()`): with the `std` feature the inherent `f64`
+//! methods would be the platform's libm and could change the seed's last bits, and through it the
+//! trailing word of a result, between feature sets and platforms (NUM-006). Every method of
+//! [`Real`] in this crate is called with path syntax, which `tests/num006_source_scan.rs` checks.
 //!
 //! **Domains and special values** (API-002): NaN gives NaN; `erf(±0) = ±0`, `erf(±∞) = ±1`,
 //! `erfc(−∞) = 2`, `erfc(+∞) = +0`; erfc is `+0` for `x ≥ 27.3`, where `erfc x < 2⁻¹⁰⁸⁰` lies
@@ -119,7 +130,7 @@ fn exp_neg_sq<R: Real>(x: R) -> R {
     let (h, l) = x.to_parts();
     let (p, e) = two_prod(h, h);
     let rest = R::from_f64(e) + R::from_f64(l) * (R::from_f64(2.0 * h) + R::from_f64(l));
-    R::from_f64(-p).exp() * (-rest).exp()
+    Real::exp(R::from_f64(-p)) * Real::exp(-rest)
 }
 
 /// erf by the series DLMF 7.6.2, for `|x| ≤ 2` (odd in `x`).
@@ -155,7 +166,7 @@ fn cf_terms(x: f64, tol: f64) -> u32 {
         let a = f64::from(m) * 0.5;
         let q = x + a / q_prev;
         r = r * a / (q * q_prev);
-        if m % 2 == 0 && r <= tol {
+        if m & 1 == 0 && r <= tol {
             return m / 2;
         }
         q_prev = q;
@@ -280,8 +291,8 @@ fn norm_inv_central<R: Real>(c: R) -> R {
 
 /// The root `x < 0` of `Φ(x) = q` for `0 < q < 1/8`.
 fn norm_inv_tail<R: Real>(q: R) -> R {
-    let lq = q.to_f64().ln();
-    let mut x = -(-2.0 * lq).sqrt();
+    let lq = Real::ln(q.to_f64());
+    let mut x = -Real::sqrt(-2.0 * lq);
     if !x.is_finite() {
         x = TAIL_FLOOR;
     }
@@ -291,7 +302,7 @@ fn norm_inv_tail<R: Real>(q: R) -> R {
         if cdf <= 0.0 {
             break;
         }
-        let d = (cdf.ln() - lq) * cdf / norm_pdf(x);
+        let d = (Real::ln(cdf) - lq) * cdf / norm_pdf(x);
         if !d.is_finite() {
             break;
         }

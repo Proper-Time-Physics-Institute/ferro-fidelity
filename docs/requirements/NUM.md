@@ -252,8 +252,19 @@ notes: >-
   SPECIAL-DD-REPRO-DIGEST-LEGENDRE: K, E(k), F, E(φ, k), Π, grid seed 5),
   pinned when Legendre's integrals landed (ROADMAP sub-step 4.6, second
   half), and digest set ERF (SPECIAL-F64-REPRO-DIGEST-ERF and
-  SPECIAL-DD-REPRO-DIGEST-ERF: erf, erfc, Φ, Φ⁻¹, grid seed 6), pinned
-  when those functions landed (ROADMAP sub-step 4.7).
+  SPECIAL-DD-REPRO-DIGEST-ERF: erf, erfc, Φ, Φ⁻¹, grid seed 6, with Φ⁻¹
+  inputs in both tails), pinned when those functions landed (ROADMAP
+  sub-step 4.7). Because ferro-fidelity-special links the standard library
+  under its `std` feature, an inherent f64 method such as `x.ln()` would be
+  the platform's libm there and the pinned `libm` crate only without it;
+  crates/ferro-fidelity-special/tests/num006_source_scan.rs therefore
+  requires path syntax (`Real::ln(x)`) for every rounding method in the
+  crate's sources (the banned forms and normalisation of
+  ferro-fidelity-real's NUM-004 scan), with a negative test. Found by
+  review before merge: the binary64 seed of Φ⁻¹ called the inherent ln and
+  sqrt, so the trailing word of some tail results depended on the feature
+  set; fixed before merge, and the ERF digest is identical with default
+  features and with --no-default-features --features libm.
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
@@ -487,7 +498,8 @@ notes: >-
   f64 at most 0.5 ulp for each. Choices not spelled out in ADR-0008: the
   central equation is used for q = min(p, 1 − p) ≥ 1/8 (roots |x| ≤ 1.15)
   and the tail equation below; the binary64 seed is the root of the same
-  equation found with these algorithms instantiated in binary64 (the tail
+  equation found with these algorithms instantiated in binary64, every
+  binary64 function through Real and so the pinned libm crate (the tail
   one as ln Φ(x) = ln q from −√(−2 ln q), which approaches the root
   monotonically from the left); the double-double iteration stops after a
   step of at most 2⁻⁹⁰ |x| (at most eight steps); Φ is 0 for x < −64 and 1

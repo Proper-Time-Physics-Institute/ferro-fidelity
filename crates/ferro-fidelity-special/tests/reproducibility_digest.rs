@@ -48,6 +48,11 @@ const SEED: u64 = 4;
 const SEED_LEGENDRE: u64 = 5;
 /// Seed of the grid of digest set ERF.
 const SEED_ERF: u64 = 6;
+/// Exponents of the Φ⁻¹ tail inputs of digest set ERF (`q = 2^−e (1 + u)`, inside the domain
+/// `q ≥ 2⁻⁸⁹⁰`).
+const TAIL_EXP_MIN: i32 = 3;
+const TAIL_EXP_MAX: i32 = 885;
+const TAIL_EXP_STEP: usize = 7;
 
 /// `SplitMix64`, the generator of the input grid (constants from Steele, Lea & Flood 2014).
 struct SplitMix64(u64);
@@ -225,7 +230,8 @@ fn hash_legendre<R: Special>(h: &mut Hasher, lo_scale: f64) {
 }
 
 /// Digest set ERF: erf, erfc, Φ and Φ⁻¹ on the grid values, as drawn and as absolute values; Φ⁻¹
-/// also on `|x|/(1 + |x|)`, which maps the grid into `[0, 1]`. Frozen once pinned.
+/// also on `|x|/(1 + |x|)`, which maps the grid into `[0, 1]`, and on probabilities in both tails
+/// down to `2⁻⁸⁸⁵`. Frozen once pinned.
 fn hash_erf<R: Special>(h: &mut Hasher, lo_scale: f64) {
     let a: Vec<R> = grid_args(SEED_ERF, lo_scale);
     for (name, map) in [("drawn", (|x| x) as fn(R) -> R), ("abs", R::abs)] {
@@ -251,6 +257,17 @@ fn hash_erf<R: Special>(h: &mut Hasher, lo_scale: f64) {
     for &x in &a {
         let m = x.abs();
         h.real(norm_inv(m / (R::ONE + m)));
+    }
+    // Both tails of Φ⁻¹ through the binary64 seed (whose ln and sqrt must not depend on the
+    // feature set): q = 2^−e (1 + u), e = 3, 10, …, 885, as p = q and p = 1 − q.
+    h.section("norm_inv_tails");
+    let mut rng = SplitMix64(SEED_ERF);
+    for e in (TAIL_EXP_MIN..=TAIL_EXP_MAX).step_by(TAIL_EXP_STEP) {
+        let q = R::from_f64(f64::from_bits(
+            (u64::try_from(f64::MAX_EXP - 1 - e).unwrap() << 52) | (rng.next() >> 12), // lint: allow-literal(binary64 fraction width)
+        ));
+        h.real(norm_inv(q));
+        h.real(norm_inv(R::ONE - q));
     }
 }
 
