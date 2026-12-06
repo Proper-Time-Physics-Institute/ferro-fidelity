@@ -282,6 +282,8 @@ statement: >-
   characteristic α², DLMF notation), in f64 and double-double, through
   DLMF 19.25.1, 19.25.5, 19.25.9 and 19.25.14 written by homogeneity with
   arguments cos²φ, cos²φ + k′² sin²φ (formed without subtraction) and 1,
+  and for Π the fourth argument of R_J formed as cos²φ + (1 − α²) sin²φ
+  (never 1 − α² sin²φ), with 1 − α² from the exact input α²,
   with cos φ = sin(π/2 − φ) for φ > π/4 (E(k) as
   k′²[R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)], from Carlson 1995 eq. (7),
   which has no cancellation), meeting the bounds and domains
