@@ -32,7 +32,9 @@
 //! default options (both tolerance floors), a budget of 45 evaluations; for the Gauss–Kronrod
 //! driver also the pair G30K61 and a workspace of 4 segments on PEAK (capacity exhausted), for
 //! tanh–sinh also a budget of 100 and a maximum level of 2. In each backend the runs end with
-//! every one of the nine termination reasons, converging and non-converging.
+//! every one of the nine termination reasons, converging and non-converging; the test asserts
+//! that each termination code occurs at least once per backend (a tally kept beside the hash, not
+//! hashed).
 //!
 //! **Excluded on purpose** (open defects of the double-double backend, whose fixes must not move
 //! this frozen set): no run passes a value through the double-double reciprocal or division of
@@ -40,8 +42,9 @@
 //! comes near `±f64::MAX` (issue #26; the largest abscissae are tanh–sinh's outermost ray nodes,
 //! about 4·10⁶² in double-double, and no integrand squares more than that), and no `sin` or `cos`
 //! is evaluated at an argument above 10⁴ in magnitude (issue #28; BJL14 calls `cos` only where
-//! `e^(−t)` is non-zero, t < 746 in both backends, and OSC's argument is at most 100). The test enforces the first: every value of `f` is finite except in the NaN and `+∞`
-//! behaviour runs, so a NaN from a division by zero would fail it.
+//! `e^(−t)` is non-zero, t < 746 in both backends, and OSC's argument is at most 100). The test
+//! enforces the first: every value of `f` is finite except in the NaN and `+∞` behaviour runs, so
+//! a NaN from a division by zero would fail it.
 //!
 //! **Bytes hashed** per run, in order: the run's name (UTF-8); every point passed to `f`, in
 //! order, as the abscissa and, for a point closure, its distances `to_a` and `to_b`; the number of
@@ -99,6 +102,8 @@ const LOW_LEVEL: u32 = 2;
 struct Hasher {
     sha: Sha256,
     words: usize,
+    /// How many driver runs ended with each termination code 1-9 (not hashed).
+    terminations: [u32; 9],
 }
 
 impl Hasher {
@@ -272,7 +277,9 @@ fn hash_result<R: Real>(h: &mut Hasher, rec: &Recorder<R>, r: &QuadResult<R>) {
     for c in [r.evaluations, r.max_evals, r.subintervals, r.level] {
         h.count(c);
     }
-    h.count(termination_code(r.termination));
+    let code = termination_code(r.termination);
+    h.count(code);
+    h.terminations[usize::try_from(code - 1).unwrap()] += 1;
 }
 
 fn hash_segments<R: Real>(h: &mut Hasher, r: &QuadResult<R>, ws: &[Segment<R>]) {
@@ -615,8 +622,15 @@ fn check_digest(id: &str, feed: impl FnOnce(&mut Hasher)) {
     let mut h = Hasher {
         sha: Sha256::new(),
         words: 0,
+        terminations: [0; 9],
     };
     feed(&mut h);
+    println!("{id}: termination tally (codes 1-9) {:?}", h.terminations);
+    assert!(
+        h.terminations.iter().all(|&n| n > 0),
+        "{id}: not every termination reason occurs: {:?}",
+        h.terminations
+    );
     let words = h.words;
     let bytes = h.sha.finalize();
     let got = decimal(&bytes);
