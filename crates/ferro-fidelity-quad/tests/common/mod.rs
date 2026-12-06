@@ -13,6 +13,7 @@
     clippy::indexing_slicing,
     clippy::doc_markdown,
     clippy::panic,
+    clippy::too_many_lines,
     unreachable_pub,
     dead_code,
     reason = "test helper: a missing or malformed vector or table is a test failure; each test \
@@ -20,7 +21,7 @@
 )]
 
 use astro_float::{BigFloat, Consts, Radix, RoundingMode, Sign};
-use ferro_fidelity_quad::Real;
+use ferro_fidelity_quad::{Point, Real, Termination};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -303,4 +304,213 @@ impl Worst {
             self.at = at();
         }
     }
+}
+
+// --- the test integrals of the GK and TS rows ----------------------------------------------
+
+/// The requested relative tolerance of every run (stated in each row's quantity).
+pub fn requested_rel<R: Real>() -> R {
+    if R::EPSILON.to_f64() >= f64::EPSILON {
+        R::from_f64(1e-12) // lint: allow-literal(rel = 1e-12 of every f64 row's quantity)
+    } else {
+        R::from_f64(1e-28) // lint: allow-literal(rel = 1e-28 of every double-double row's quantity)
+    }
+}
+
+/// A test integral of quadrature.toml: ends, the plain closure and the point closure if the
+/// registered runs use one.
+pub struct Case<R> {
+    pub name: &'static str,
+    pub a: R,
+    pub b: R,
+    pub plain: fn(R) -> R,
+    pub point: Option<fn(&Point<R>) -> R>,
+}
+
+pub fn int<R: Real>(n: i32) -> R {
+    R::from_i32(n)
+}
+
+/// The cases of the GK and TS rows, as in `tools/quad_calibration.py` and the rows' quantities.
+pub fn cases<R: Real>() -> Vec<Case<R>> {
+    let inf = R::from_f64(f64::INFINITY);
+    let (zero, one, half_pi) = (R::ZERO, R::ONE, R::FRAC_PI_2);
+    let c = |name, a, b, plain, point| Case {
+        name,
+        a,
+        b,
+        plain,
+        point,
+    };
+    vec![
+        c("BJL01", zero, one, |t: R| t * Real::ln_1p(t), None),
+        c("BJL02", zero, one, |t: R| t * t * Real::atan(t), None),
+        c(
+            "BJL03",
+            zero,
+            half_pi,
+            |t: R| Real::exp(t) * Real::cos(t),
+            None,
+        ),
+        c(
+            "BJL04",
+            zero,
+            one,
+            |t: R| {
+                let r = Real::sqrt(R::TWO + t * t);
+                Real::atan(r) / ((R::ONE + t * t) * r)
+            },
+            None,
+        ),
+        c("BJL05", zero, one, |t: R| Real::sqrt(t) * Real::ln(t), None),
+        c(
+            "BJL06",
+            zero,
+            one,
+            |t: R| Real::sqrt((R::ONE - t) * (R::ONE + t)),
+            Some(|p: &Point<R>| Real::sqrt(p.to_b * (R::ONE + p.x))),
+        ),
+        c(
+            "BJL07",
+            zero,
+            one,
+            |t: R| Real::sqrt(t) / Real::sqrt((R::ONE - t) * (R::ONE + t)),
+            Some(|p: &Point<R>| Real::sqrt(p.x) / Real::sqrt(p.to_b * (R::ONE + p.x))),
+        ),
+        c(
+            "BJL08",
+            zero,
+            one,
+            |t: R| {
+                let l = Real::ln(t);
+                l * l
+            },
+            None,
+        ),
+        c("BJL09", zero, half_pi, |u: R| Real::ln(Real::sin(u)), None),
+        c(
+            "BJL10",
+            zero,
+            half_pi,
+            |u: R| Real::sqrt(Real::cos(u) / Real::sin(u)),
+            None,
+        ),
+        c("BJL11", zero, inf, |t: R| R::ONE / (R::ONE + t * t), None),
+        c(
+            "BJL12",
+            zero,
+            inf,
+            |t: R| Real::exp(-t) / Real::sqrt(t),
+            None,
+        ),
+        c(
+            "BJL13",
+            zero,
+            inf,
+            |t: R| Real::exp(-Real::scale(t * t, 0.5)),
+            None,
+        ),
+        c(
+            "BJL14",
+            zero,
+            inf,
+            // e^(−t) cos t is +0 once e^(−t) underflows (t > 745): written out, because the
+            // double-double cos has no stated bound beyond |t| = 1e4 and returns NaN for
+            // t ≈ 1e37, which tanh–sinh's outermost level-0 node on the ray reaches.
+            |t: R| {
+                let e = Real::exp(-t);
+                if e == R::ZERO {
+                    R::ZERO
+                } else {
+                    e * Real::cos(t)
+                }
+            },
+            None,
+        ),
+        c(
+            "APSIDAL1",
+            one,
+            int(3),
+            |x: R| R::ONE / Real::sqrt((x - R::ONE) * (int::<R>(3) - x)),
+            Some(|p: &Point<R>| R::ONE / Real::sqrt(p.to_a * p.to_b)),
+        ),
+        c(
+            "APSIDAL2",
+            one,
+            int(3),
+            |x: R| R::ONE / (x * Real::sqrt((x - R::ONE) * (int::<R>(3) - x))),
+            Some(|p: &Point<R>| R::ONE / (p.x * Real::sqrt(p.to_a * p.to_b))),
+        ),
+        c(
+            "APSIDAL3",
+            one,
+            one + Real::powi(R::TWO, -20),
+            |x: R| {
+                let b = R::ONE + Real::powi(R::TWO, -20);
+                R::ONE / (x * Real::sqrt((x - R::ONE) * (b - x)))
+            },
+            Some(|p: &Point<R>| R::ONE / (p.x * Real::sqrt(p.to_a * p.to_b))),
+        ),
+        c(
+            "PEAK",
+            zero,
+            one,
+            |x: R| {
+                let d = x - int::<R>(5) / int::<R>(16);
+                R::ONE / (d * d + Real::powi(R::TWO, -20))
+            },
+            None,
+        ),
+        c(
+            "OSC",
+            zero,
+            one,
+            |x: R| Real::exp(x) * Real::cos(int::<R>(100) * x),
+            None,
+        ),
+        c(
+            "RUNGE",
+            -one,
+            one,
+            |x: R| R::ONE / (R::ONE + int::<R>(25) * x * x),
+            None,
+        ),
+        c("GAUSS2", -inf, inf, |x: R| Real::exp(-(x * x)), None),
+        c(
+            "DISC",
+            zero,
+            one,
+            // The jump at the binary64 number nearest 1/3 (exact in both precisions).
+            |x: R| {
+                if x >= R::from_f64(1.0 / 3.0) {
+                    R::ONE
+                } else {
+                    R::ZERO
+                }
+            },
+            None,
+        ),
+    ]
+}
+
+/// The termination named by "expected termination: …" in a row's quantity.
+pub fn expected_termination(id: &str) -> Termination {
+    let v = vector(id);
+    let q = v["quantity"].as_str().unwrap();
+    let rest = q.split("expected termination: ").nth(1).unwrap();
+    let name = rest.split([';', ',', '(']).next().unwrap().trim();
+    match name {
+        "converged" => Termination::Converged,
+        "interval resolution" => Termination::IntervalResolution,
+        "capacity exhausted" => Termination::CapacityExhausted,
+        "roundoff limited" => Termination::RoundoffLimited,
+        "evaluation budget" => Termination::EvaluationBudget,
+        "level limit" => Termination::LevelLimit,
+        other => panic!("{id}: unknown termination {other}"),
+    }
+}
+
+/// True when the vector `id` exists.
+pub fn has(id: &str) -> bool {
+    find_vector(id).is_some()
 }

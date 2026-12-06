@@ -236,5 +236,41 @@ notes: >-
   finite end, so near a large finite end (f64: the ray from 1e14) it stops
   with IntervalResolution, even with no evaluation, and the documentation
   recommends WithDistances; a point closure may receive x equal to a
-  finite end, its distances positive.
+  finite end, its distances positive. Choices of tanh-sinh (ROADMAP 6.4)
+  that ADR-0010 leaves open: the nodes of each level are fixed before f
+  is called, once per run: K, the last k with q >= EPSILON^2 at the top
+  level min(max_level, 29), is found by bisection, and level m uses the k
+  <= K >> (top - m) (the per-node q test whenever q is monotone in t, so
+  the default budget, the node count of max_level times the pieces, is
+  exact); per side the last node strictly inside is found the same way
+  (the end test is monotone in the distance) and every node is checked
+  again before f is called, a refused node ending that side; the
+  outermost term of the estimate is the one of the outermost node
+  evaluated on each side at that level (as the calibration model); the
+  interval-resolution test after max_level sums the outermost terms of the
+  cut sides only; S_m = h (hw T_m) per piece, the pieces added by
+  Neumaier summation, (-inf, 0] first; level 0 has no estimate, so a stop
+  after it reports estimate +inf; a stop before level 0 completes reports
+  value NaN, estimate +inf and level 0; the order of the tests is budget
+  (a level that does not fit is not started), then a piece center that is
+  not strictly inside (IntervalResolution, no evaluation), NaN or +-inf
+  from f (the last completed level is reported, last_x the point), an
+  overflow of S_m or E_m (NonFiniteValue at that level), convergence from
+  level 3; by an implementation limit a level above 29 is never started:
+  it is counted as more nodes than any u32 budget, whatever its end cuts
+  (without cuts level 30 has more than u32::MAX nodes; with heavy cuts it
+  might fit), so it ends the run as EvaluationBudget, and the default
+  budget saturates; an overflow reported as NonFiniteValue may carry the
+  value NaN rather than +-inf (an infinite term inside a Neumaier sum, for
+  example f = 1 on [-MAX, MAX]); with a plain closure the end test also
+  applies to the finite end of a ray (the model tests finite pieces only;
+  no registered run differs); subintervals is the number of pieces, 0 for
+  equal ends. The calibration model tools/quad_calibration.py differs from
+  the implementation on two of these choices: the interval-resolution test
+  after max_level (the model sums the outermost terms of every side, the
+  implementation of the cut sides only; for x^-0.999 on [0, 1] with a plain
+  closure in f64 the implementation reports LevelLimit, the model
+  IntervalResolution) and the estimate after level 0 alone (+inf here, 0 in
+  the model). No registered row is affected; the model will be aligned in
+  a golden-change PR.
 ```
