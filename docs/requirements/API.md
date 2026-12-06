@@ -25,7 +25,7 @@ acceptance: >-
   crate under crates/ has `[lints] workspace = true`; clippy -D warnings
   (STD-002) then enforces them.
 source: >-
-  FerroAstro AGENTS.md rule 5, docs/standards/rust.md, API-002.
+  FerroAstro AGENTS.md rule 5, docs/standards/rust.md, FerroAstro API-002.
 parent: null
 related: [STD-002, NUM-001]
 notes: >-
@@ -48,7 +48,11 @@ statement: >-
   vector), SHALL return NaN for an argument outside its mathematical domain
   or a NaN argument and never panic, and SHALL return the special values
   listed in ADR-0008. Each f64 result SHALL be the double-double result
-  rounded once to nearest.
+  rounded once to nearest. Where a function's stated domain is narrower
+  than its mathematical domain (for example the double-double sin, cos and
+  tan, bounded only for |x| ≤ 10⁴), its rustdoc SHALL say explicitly that
+  results outside the stated domain carry no stated bound, while NaN and
+  infinity behaviour stays as documented.
 acceptance: >-
   Unit tests check the special values of ADR-0008 exactly in both
   precisions; a property test checks that, for random inputs in each
@@ -56,9 +60,12 @@ acceptance: >-
   nearest; a doc test per function shows the bound and domain text.
 source: >-
   ADR-0008 (options A1, C1); AGENTS.md rules 3 and 5.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [API-001, NUM-007, NUM-008, NUM-009, NUM-010, NUM-011]
 notes: >-
   Outside the stated domain but inside the mathematical domain a function
-  returns a value with no stated bound, documented as such.
+  returns a value with no stated bound, documented as such. For the
+  double-double sin, cos and tan of ferro-fidelity-real (|x| > 10⁴) the
+  same rustdoc rule applies (maintainer answer of 2026-12-05).
 ```

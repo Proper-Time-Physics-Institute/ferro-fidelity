@@ -8,7 +8,8 @@ decision-makers: ferro-fidelity maintainer
 # Elementary and special functions
 
 ## Context and Problem Statement
-The maintainer's decision record of 2026-12-06 (issue #2) makes elementary and special functions
+The maintainer's decision record of 2026-12-06 (issue #2), with FerroAstro's consumer requirement
+(issue #3, `consumer:ferroastro`), makes elementary and special functions
 the first numerics package after the move of `ferro-fidelity-real` (ROADMAP step 4, package A of
 FerroAstro's solvers scoping proposal). It fixes three things this ADR builds on: (1) tighten and
 extend the double-double functions, add special functions with stated bounds, and remove the
@@ -123,7 +124,8 @@ an engineering bound from an operation count over the proved double-word operati
 Muller & Popescu 2017, JMP; ≤ 5 u² for a product, 9.8 u² for a quotient) and the existing 128 u²
 elementary bounds, with about a factor of two to spare, as for the existing functions. The sine,
 cosine and tangent keep the tested domain \|x\| ≤ 10⁴ of today's three-word π/2 reduction; outside
-it the functions return the same algorithm's result with no stated bound, documented in rustdoc. A
+it the functions return the same algorithm's result with no stated bound, and the rustdoc says so
+explicitly (API-002); NaN and infinity behaviour stays as documented. A
 large-argument reduction (Payne and Hanek 1983, not opened) is left to a later ADR.
 
 (b) **Special** (L1, f64 and double-double, f64 by C1):
@@ -265,7 +267,9 @@ computed at run time from a platform function; the `libm` version pinned exactly
 Bessel functions, hypergeometric functions, the Riemann zeta function, complex arguments
 (including Carlson's complex case, whose bounds Carlson 1995 calls not rigorous), Cauchy principal
 values of R_J and R_C and Π with α² > 1, the incomplete gamma and beta functions, large-argument
-reduction for the double-double trigonometric functions, and f128 bounds.
+reduction for the double-double trigonometric functions, f128 bounds, and an alternative
+parameter m = k² for the elliptic integrals (possible later addition; the first release uses the
+modulus k only).
 
 ### Consequences
 * Good: f64 results become bit-identical across supported targets; every new function has a
@@ -278,8 +282,15 @@ reduction for the double-double trigonometric functions, and f128 bounds.
 * Bad: all double-double bounds are engineering bounds until proofs arrive; several are normalised
   or split by domain, which makes them harder to read.
 * Bad: golden tables add a file format beside the vector schema; a table edit that keeps its row
-  count changes only the `source` hash, which the ratchet does not treat as a golden change unless
-  `tests/vectors/golden/` is put on the ORG-008 meta surface (an open question for the maintainer).
+  count changes only the `source` hash, which the ratchet does not treat as a golden change.
+  Therefore `tests/vectors/golden/` is added to the CODEOWNERS meta surface (ORG-008) **in the PR
+  that lands the generator** (not in this PR), so that every table change needs maintainer review.
+* Bad: NUM-003's statement ("the f64 backend SHALL compile to the inherent f64 operations") reads
+  wider than what holds after this ADR: the inherent property covers + − × ÷ only, while sqrt, fma
+  and the elementary functions come from the pinned `libm` crate (NUM-004). NUM-003's notes say so;
+  its statement is to be amended when maintainer approval through the ratchet is available.
+* Bad: the speed of the `libm` f64 path is accepted pending measurement; a benchmark against the
+  platform libm runs before the first tagged release (ROADMAP step 4.1b).
 
 ### Confirmation
 Today, review: this ADR, the requirements and both vector files land before any implementation
@@ -347,6 +358,6 @@ doi:10.2307/2347330 (inverse normal); Cody 1969, Math. Comp. 23, doi:10.1090/S00
 Payne & Hanek 1983, SIGNUM Newsletter 18(1), doi:10.1145/1057600.1057602 (argument reduction);
 Carlson 1979, Numer. Math. 33 (ref. [5] of Carlson 1995, the real-variable error analysis).
 
-Related: ADR-0001 (layers, refined here), ADR-0002 (`Real`), ADR-0003 (vectors), ADR-0004 (clean
+Related: issues #2 (maintainer decisions) and #3 (consumer requirement); ADR-0001 (layers, refined here), ADR-0002 (`Real`), ADR-0003 (vectors), ADR-0004 (clean
 room), ADR-0005 (ratchet), ADR-0006 (pinning); ROADMAP step 4; requirements NUM-004 to NUM-011,
 API-002, DEP-008, TST-006.

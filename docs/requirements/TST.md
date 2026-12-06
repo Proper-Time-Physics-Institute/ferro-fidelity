@@ -317,6 +317,7 @@ source: >-
   Maintainer decision record, issue #2 (point 2); ADR-0008 (option D1);
   ADR-0003; FerroAstro's rule that a generator lands before the golden it
   produces.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: TST-002
 related: [TST-003, NUM-007, NUM-008, NUM-009, NUM-010, NUM-011]
 notes: >-

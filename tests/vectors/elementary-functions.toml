@@ -8,6 +8,9 @@
 # kind = "defined": every bound here is an engineering target stated by this repository, not a
 # proved bound; a proved bound later changes kind to "analytic" (ADR-0008, "Adding a proved bound
 # later"). Schema: ADR-0003 (tests/vectors/schema.json).
+#
+# The bounds and domains were set by hand as engineering targets (ADR-0008); no generator script
+# produced them.
 schema_version = 1
 
 [[vector]]
@@ -345,6 +348,7 @@ retrieved = "2026-12-05"
 tolerance = { abs = 256.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
 verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+notes = "Outside |x| <= 1e4 the double-double tan (like sin and cos, REAL-DD-SIN-ABS-ERR, REAL-DD-COS-ABS-ERR) returns the same algorithm's result with no stated bound, said explicitly in its rustdoc (API-002); NaN for non-finite x."
 
 [[vector]]
 id = "REAL-DD-ATAN-REL-ERR"

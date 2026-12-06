@@ -105,7 +105,14 @@ notes: >-
   FerroAstro keeps the rest of NUM-006: its f64-path benchmark band
   (NUM006-F64-BENCH-RATIO) and the tests in its other crates that cite it.
   Test file names keep their FerroAstro names (num006_backends.rs,
-  dep012_ulp_bounds.rs) so that history follows them.
+  dep012_ulp_bounds.rs) so that history follows them. Scope of "zero-cost
+  f64" since ADR-0008: the inherent-f64 property holds for + − × ÷ only;
+  sqrt, fma and the f64 elementary functions come from the pinned pure-Rust
+  libm crate (ADR-0008 option B2, NUM-004; sqrt and fma are correctly
+  rounded, so their bits do not change, and libm maps them to the hardware
+  instruction on SSE2, AArch64 and wasm32). The statement is therefore
+  narrower than its current text reads and is to be amended when maintainer
+  approval through the ratchet is available.
 ```
 
 ### NUM-004 — Portable f64 elementary functions
@@ -136,6 +143,7 @@ source: >-
   accuracy statements in the header comments of libm 0.2.16 (exp, log,
   log1p, exp2, sin, cos, tan, pow, tanh, asinh, acosh, atanh), as listed in
   ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [NUM-002, NUM-003, NUM-006, DEP-003]
 notes: >-
@@ -175,6 +183,7 @@ source: >-
   ADR-0008, first-release table (a); maintainer decision record, issue #2;
   double-word operation bounds of Joldes, Muller & Popescu 2017,
   doi:10.1145/3121432, as recorded in tests/vectors/real-backends.toml.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: NUM-002
 related: [NUM-004, NUM-006]
 notes: >-
@@ -211,6 +220,7 @@ source: >-
   ADR-0008 (reproducibility rules); NUM-001 notes ("the reproducibility
   contract itself becomes a NUM requirement with ferro-fidelity-real");
   FerroAstro docs/validation/float-reproducibility.md at commit 2dafac1.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [NUM-001, NUM-004, DEP-003]
 notes: >-
@@ -247,6 +257,7 @@ source: >-
   integrals, Numerical Algorithms, doi:10.1007/BF02198293
   (arXiv:math/9409227v1), eqs. (9)–(14), (16), (25), (35) and Section 3;
   DLMF §19.36(i); ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [NUM-008, API-002, DEP-008, TST-006]
 notes: >-
@@ -286,6 +297,7 @@ acceptance: >-
 source: >-
   NIST DLMF §19.25 (19.25.1, 19.25.5, 19.25.9, 19.25.14) and §19.8;
   Carlson 1995, doi:10.1007/BF02198293, eq. (7); ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: NUM-007
 related: [API-002, TST-006]
 notes: >-
@@ -319,6 +331,7 @@ acceptance: >-
   erf(±∞) = ±1, erfc(−∞) = 2, erfc(+∞) = +0.
 source: >-
   NIST DLMF §§7.2, 7.6 (7.6.2), 7.9 (7.9.2), 7.12(i); ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [NUM-010, API-002, TST-006]
 notes: >-
@@ -351,6 +364,7 @@ acceptance: >-
   Φ⁻¹(0) = −∞, Φ⁻¹(1) = +∞, NaN outside [0, 1].
 source: >-
   NIST DLMF 7.2.2 (Φ by the substitution t = −s/√2); ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: NUM-009
 related: [API-002, TST-006]
 notes: >-
@@ -385,6 +399,7 @@ acceptance: >-
   NaN at negative integers.
 source: >-
   NIST DLMF §5.5 (5.5.1, 5.5.3) and §5.11 (5.11.1, 5.11(ii)); ADR-0008.
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: null
 related: [API-002, TST-006]
 notes: >-

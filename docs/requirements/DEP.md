@@ -212,6 +212,7 @@ acceptance: >-
 source: >-
   ADR-0008 (option A1); ADR-0001 (layers; the name is pre-placed in
   LAYERS).
+  Consumer requirement, issue #3 (consumer:ferroastro).
 parent: DEP-005
 related: [DEP-003, NUM-007]
 notes: >-

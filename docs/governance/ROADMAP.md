@@ -6,7 +6,7 @@
 Nothing here is scheduled until a consumer files a requirement or the maintainer decides it
 (ADR-0001: L1 and L2 grow only on filed requirements, and no crate is added without a requirement
 and a pre-registered vector file). **Current work: step 4, package A**, by the maintainer's decision
-record of 2026-12-06 (issue #2), designed in
+record of 2026-12-06 (issue #2) and FerroAstro's consumer requirement (issue #3), designed in
 [ADR-0008](../adr/0008-elementary-and-special-functions.md). The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
 packages A–D, split as decided in the design review (revision 2, 2026-11-23). Package E (jets and the Taylor integrator, NUM-025
 there) stays in FerroAstro.
@@ -37,6 +37,7 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
 | 4.1 | Portable f64 path: every f64 function from the pinned pure-Rust `libm` crate; the reproducibility digest test | `ferro-fidelity-real` | NUM-004, NUM-006 |
+| 4.1b | Benchmark the `libm` f64 path against the platform libm, before the crate's first tagged release (speed accepted pending this measurement; no requirement yet) | `ferro-fidelity-real` | — |
 | 4.2 | Double-double `atan`, `tan` | `ferro-fidelity-real` | NUM-005 |
 | 4.3 | Double-double `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` | `ferro-fidelity-real` | NUM-005 |
 | 4.4 | Double-double `cbrt`, `exp2`, `log2`, `log10` | `ferro-fidelity-real` | NUM-005 |
