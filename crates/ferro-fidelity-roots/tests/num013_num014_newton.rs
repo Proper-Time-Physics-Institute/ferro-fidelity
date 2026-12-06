@@ -36,7 +36,10 @@
 
 mod common;
 
-use common::{Bound, Case, Outcome, Worst, dd_cases, f64_cases, measure_with, summary, vector};
+use common::{
+    Bound, Case, Outcome, WIDTH_ONLY, WIDTH_OR_ZERO, Worst, dd_cases, f64_cases, measure_with,
+    summary, vector,
+};
 use ferro_fidelity_roots::{DoubleDouble, Real, RootResult, Termination, newton_bracketed};
 
 type Dd = DoubleDouble;
@@ -285,15 +288,15 @@ fn newton_terminations_as_registered() {
     Bound::load("ROOTS-TERMINATION-MISMATCHES").check(f64::from(u32::try_from(bad.len()).unwrap()));
 }
 
-/// The seeded run of ROOTS-DD-APS-P05-EVALS-NEWTON lands on a point at which the computed
-/// sin x − 0.5 is exactly zero and ends with an exact zero after 7 evaluations, where that row
-/// states "expected termination: converged by bracket width" (its `-ERR` row and
-/// ROOTS-TERMINATION-MISMATCHES accept an exact zero for the APS cases). As for the tiny-scale
-/// rows of TOMS 748 and Brent, this run is left out of the check below until the row is decided.
-const EXACT_ZERO_PENDING: &[&str] = &["ROOTS-DD-APS-P05-EVALS-NEWTON"];
+/// The `-EVALS-NEWTON` rows whose expected termination is bracket width or exact zero. The seeded
+/// run of ROOTS-DD-APS-P05-EVALS-NEWTON lands on a point at which the computed sin x − 0.5 is
+/// exactly zero and ends with an exact zero after 7 evaluations; the row accepts that (post-hoc
+/// correction of 2026-12-06, maintainer decision). Every other `-EVALS-NEWTON` row states bracket
+/// width only.
+const WIDTH_OR_ZERO_COUNT_ROWS: &[&str] = &["ROOTS-DD-APS-P05-EVALS-NEWTON"];
 
-/// The seeded runs of the `-EVALS-NEWTON` rows end by bracket width, as those rows state, apart
-/// from the run awaiting a decision (see [`EXACT_ZERO_PENDING`]).
+/// The seeded runs of the `-EVALS-NEWTON` rows end as those rows state: bracket width, or bracket
+/// width or exact zero for the rows of [`WIDTH_OR_ZERO_COUNT_ROWS`].
 ///
 /// Verifies: NUM-013, NUM-014
 #[test]
@@ -303,13 +306,15 @@ fn newton_seeded_runs_end_as_their_count_rows_state() {
         let Some(id) = r.evals_row else {
             continue;
         };
-        if EXACT_ZERO_PENDING.contains(&id) {
-            continue;
-        }
-        assert_eq!(
+        let expected = if WIDTH_OR_ZERO_COUNT_ROWS.contains(&id) {
+            WIDTH_OR_ZERO
+        } else {
+            WIDTH_ONLY
+        };
+        assert!(
+            expected.contains(&r.termination),
+            "{id}: {:?} not in {expected:?}: {}",
             r.termination,
-            Termination::BracketWidth,
-            "{id}: {}",
             r.outcome.result
         );
         checked += 1;

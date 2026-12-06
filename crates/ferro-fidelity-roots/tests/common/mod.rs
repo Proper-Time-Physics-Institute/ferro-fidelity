@@ -796,7 +796,7 @@ pub fn f64_cases() -> Vec<Case<f64>> {
             st,
             Third,
             Delta,
-            WIDTH_ONLY,
+            WIDTH_OR_ZERO,
         ),
     ]
 }
@@ -936,7 +936,7 @@ pub fn dd_cases() -> Vec<Case<DoubleDouble>> {
             d(1.0),
             Third,
             Delta,
-            WIDTH_ONLY,
+            WIDTH_OR_ZERO,
         ),
         c(
             "ROOTS-DD-RESOLUTION-ERR",

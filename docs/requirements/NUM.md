@@ -661,19 +661,19 @@ notes: >-
   -EVALS-BRENT row in
   crates/ferro-fidelity-roots/tests/num012_num014_brent.rs, with the same
   rows' tolerances, so each row's maximum is now over the bisection, Brent
-  and TOMS 748 runs; its two tiny-scale runs also end with an exact zero
-  at the first secant point, so they are left out of its check against
-  ROOTS-TERMINATION-MISMATCHES, which covers its other runs. The -ERR
+  and TOMS 748 runs, and all its runs are checked against
+  ROOTS-TERMINATION-MISMATCHES. The -ERR
   rows that name the safeguarded-Newton run (sub-step 5.5) also bound
   the Newton runs (NUM-013), tested in
   crates/ferro-fidelity-roots/tests/num013_num014_newton.rs. The f64 TOMS 748 counts
   are measured with the rows' tolerances (abs_tol = 1e-15, rel_tol = 2 x
   1.9073486328e-16), for which delta is the paper's tole and the width
-  test its criterion (25). The two tiny-scale TOMS 748 runs end with an
-  exact zero of the computed f (the first secant point is the number
-  nearest 1/3, where 2^-700 (3x - 1) evaluates to 0), while their rows
-  register termination by bracket width only; their check against
-  ROOTS-TERMINATION-MISMATCHES awaits a decision on that registration.
+  test its criterion (25). The two tiny-scale TOMS 748 and Brent runs end
+  with an exact zero of the computed f (the first secant point is the
+  number nearest 1/3, where 2^-700 (3x - 1) evaluates to 0); by
+  maintainer decision of 2026-12-06 their rows were corrected post hoc to
+  accept bracket width or exact zero (bounds unchanged), and every TOMS
+  748 and Brent run is checked against ROOTS-TERMINATION-MISMATCHES.
 ```
 
 ### NUM-013 — Safeguarded Newton on a bracket
@@ -729,8 +729,9 @@ notes: >-
   evaluated). The vector file states f' for problems 4 and 5 and the
   stress rows only; for problems 7, 11, 12 and 15 the tests derive f'
   analytically. The seeded run of ROOTS-DD-APS-P05-EVALS-NEWTON ends with
-  an exact zero after 7 evaluations where that row states bracket width;
-  that one termination check awaits a decision on the row.
+  an exact zero after 7 evaluations; by maintainer decision of 2026-12-06
+  that row was corrected post hoc to accept bracket width or exact zero
+  (bounds unchanged), and the termination check covers it.
 ```
 
 ### NUM-014 — Termination is always reported; no silent iteration cap
