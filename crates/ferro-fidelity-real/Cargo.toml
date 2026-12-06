@@ -32,6 +32,8 @@ libm.workspace = true
 [dev-dependencies]
 astro-float.workspace = true
 proptest.workspace = true
+# SHA-256 of the reproducibility digest (tests/reproducibility_digest.rs, NUM-006).
+sha2.workspace = true
 # The tests read tests/vectors/real-backends.toml themselves (tests/common/mod.rs) instead of
 # using a vector-harness crate, so this L0 crate has no dev-dependency on L3 test support.
 toml.workspace = true

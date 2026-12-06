@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! Minimal reader of the vector files `tests/vectors/real-backends.toml` and
-//! `tests/vectors/elementary-functions.toml` for this crate's tests.
+//! Minimal reader of the vector files `tests/vectors/real-backends.toml`,
+//! `tests/vectors/elementary-functions.toml` and `tests/vectors/reproducibility-digest.toml` for
+//! this crate's tests.
 //!
 //! This L0 crate does not depend on a vector-harness crate. This reader applies the ADR-0003
 //! rule — a measured value `x` passes when `|x − value| ≤ max(abs, rel·|value|)` — always to the
@@ -69,9 +70,10 @@ impl Bound {
 }
 
 /// The vector files this crate's tests read, relative to the workspace root.
-const FILES: [&str; 2] = [
+const FILES: [&str; 3] = [
     "tests/vectors/real-backends.toml",
     "tests/vectors/elementary-functions.toml",
+    "tests/vectors/reproducibility-digest.toml",
 ];
 
 /// The table of vector `id`, from the first of [`FILES`] that has it.
