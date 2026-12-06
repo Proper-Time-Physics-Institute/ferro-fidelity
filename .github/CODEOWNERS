@@ -34,6 +34,9 @@
 # The golden-table generator and its pin check (TST-006)
 /tools/vectors_gen/             @temoTxt
 /tools/tests/test_vectors_gen.py @temoTxt
+/tools/gamma_coeffs.py          @temoTxt
+/tools/tests/test_gamma_coeffs.py @temoTxt
+/crates/ferro-fidelity-special/src/gamma_coeffs.rs @temoTxt
 /tools/pyproject.toml           @temoTxt
 /tools/uv.lock                  @temoTxt
 # pytest configuration files at any depth under tools/ (also a ratchet finding, TST-004)

@@ -93,5 +93,16 @@ notes: >-
   f64_is_the_double_double_result_rounded_once); beyond ADR-0008's list:
   erfc(±0) = 1, Φ(0) = ½, Φ(−∞) = 0, Φ(+∞) = 1, Φ⁻¹(−0) = −∞, NaN in
   gives NaN, erfc is +0 from x = 27.3 on and Φ saturates at 0 and 1 beyond
-  |x| = 64.
+  |x| = 64. ln Γ and Γ (NUM-011) add the free functions ln_gamma,
+  ln_gamma_signed and gamma (trait methods ln_gamma_fn, ln_gamma_signed_fn,
+  gamma_fn, named so that they cannot collide with the unstable inherent
+  f64 methods gamma and ln_gamma of the standard library) with tests in
+  crates/ferro-fidelity-special/tests/num011_gamma.rs
+  (special_values_in_both_precisions,
+  outside_the_domains_results_are_finite_or_documented,
+  f64_is_the_double_double_result_rounded_once); beyond ADR-0008's list
+  (Γ(±0) = ±∞, Γ NaN at the negative integers and −∞, ln Γ +∞ at the
+  non-positive integers): ln |Γ(±0)| = +∞, ln Γ(+∞) = Γ(+∞) = +∞,
+  ln |Γ(−∞)| is NaN, the sign of Γ is −1 at −0 and NaN where Γ is NaN, Γ
+  overflows to +∞ from about x = 171.62 and for 0 < x < 1/f64::MAX.
 ```
