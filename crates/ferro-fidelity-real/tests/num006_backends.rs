@@ -11,7 +11,6 @@
 
 use ferro_fidelity_real::{DoubleDouble, Real};
 
-#[cfg(all(feature = "f128", ff_nightly))]
 mod common;
 
 /// Newton iteration for `x − c·sin x = m`, written once for every backend. Returns the root and
@@ -57,15 +56,31 @@ fn generic_newton_iteration_converges_in_each_backend() {
     assert_eq!(DoubleDouble::NAME, "double-double");
 }
 
-/// The nightly-only binary128 backend agrees with double-double to double-double precision.
+/// The nightly-only binary128 backend agrees with double-double to double-double precision, and
+/// the twelve methods of ROADMAP sub-steps 4.2 to 4.4 agree within the double-double bounds.
 ///
 /// Compiled out on stable; the `f128` job in `.github/workflows/ci.yml` runs it on a pinned
 /// nightly and fails if it is compiled out there (FerroAstro issue 37).
 ///
-/// Verifies: DEP-007, NUM-003
+/// Verifies: DEP-007, NUM-003, NUM-005
 #[cfg(all(feature = "f128", ff_nightly))]
 #[test]
 fn f128_backend_agrees_with_double_double() {
+    // The twelve methods added by ROADMAP sub-steps 4.2 to 4.4 (DEP-007, NUM-005): binary128
+    // (nightly `f128` methods, no stated bound) against double-double on a small fixed grid
+    // inside each double-double domain, within the double-double vector's bound plus one u² for
+    // the binary128 rounding (about 2⁻¹¹³ relative, 0.008 u²). Each entry: name, vector of the
+    // double-double bound, whether it is normalised by 1 + f(x)² (tan) instead of relative, the
+    // two implementations and the arguments.
+    type NewFunctionCheck = (
+        &'static str,
+        &'static str,
+        bool,
+        fn(f128) -> f128,
+        fn(DoubleDouble) -> DoubleDouble,
+        &'static [f64],
+    );
+    const U2: f64 = f64::EPSILON * f64::EPSILON / 4.0; // 2^-106
     let two = 2.0; // lint: allow-literal(test argument)
     let checks: [(
         &str,
@@ -89,34 +104,6 @@ fn f128_backend_agrees_with_double_double() {
         );
         assert!(Real::to_f64(diff) < 1.0e-30, "{name}"); // lint: allow-literal(double-double precision ~ 1e-32)
     }
-    assert!(ferro_fidelity_real::F128_AVAILABLE);
-}
-
-/// One f128-versus-double-double check: function name, vector of the double-double bound,
-/// whether that bound is normalised by `1 + f(x)²` (tan) instead of relative, the two
-/// implementations and the arguments.
-#[cfg(all(feature = "f128", ff_nightly))]
-type NewFunctionCheck = (
-    &'static str,
-    &'static str,
-    bool,
-    fn(f128) -> f128,
-    fn(DoubleDouble) -> DoubleDouble,
-    &'static [f64],
-);
-
-/// The twelve methods added by ROADMAP sub-steps 4.2 to 4.4 agree between the nightly-only
-/// binary128 backend (the nightly `f128` methods, no stated bound) and double-double, on a small
-/// fixed grid inside each double-double domain, within the double-double vector's bound plus one
-/// u² for the binary128 rounding (about 2⁻¹¹³ relative, 0.008 u²).
-///
-/// Compiled out on stable; run by the `f128` job in `.github/workflows/ci.yml`.
-///
-/// Verifies: DEP-007, NUM-005
-#[cfg(all(feature = "f128", ff_nightly))]
-#[test]
-fn f128_new_functions_agree_with_double_double() {
-    const U2: f64 = f64::EPSILON * f64::EPSILON / 4.0; // 2^-106
     let checks: [NewFunctionCheck; 12] = [
         (
             "tan",

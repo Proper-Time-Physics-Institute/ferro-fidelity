@@ -100,7 +100,7 @@ jobs:
         run: >-
           cargo +"$FF_F128_TOOLCHAIN" nextest run -p ferro-fidelity-real --features f128
           --no-tests=fail --success-output immediate
-          -E 'binary(num006_backends) & (test(=f128_backend_agrees_with_double_double) | test(=f128_new_functions_agree_with_double_double))'
+          -E 'binary(num006_backends) & test(=f128_backend_agrees_with_double_double)'
 
   wasm32:
     name: wasm32 (L0 and L1 crates, std and no_std + libm)
