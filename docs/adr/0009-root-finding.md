@@ -239,7 +239,10 @@ width (E_f)^(1/3) around a triple root, and the bound says so (ROOTS-DD-CUBIC-EX
 ### Guaranteed bounds and caps (NUM-014)
 N = ⌈log₂((b − a)/(2δ_min))⌉ with δ_min = abs′ + rel′·min over [a, b] of |x|; for any finite
 bracket N ≤ log₂(2¹⁰²⁵/2⁻¹⁰²¹) = 2046. N is computed from binary exponents (an over-estimate by at
-most 1), never with a platform logarithm (NUM-015). The default cap is the solver's guaranteed
+most 1, and by at most 2 only when δ_min is within 4 ulps above a power of two, where it is
+counted as the power below so that the rounding of δ_min can never make the estimate fall short
+of N; corrected on 2026-12-06 with the implementation, ROADMAP 5.2; over-counting only raises the
+caps, which stay upper bounds), never with a platform logarithm (NUM-015). The default cap is the solver's guaranteed
 bound:
 
 | Solver | Default cap (evaluations) | Justification | Class |
