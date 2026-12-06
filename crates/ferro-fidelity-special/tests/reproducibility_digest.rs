@@ -11,7 +11,9 @@
 //! `SPECIAL-DD-REPRO-DIGEST-CARLSON`) holds R_F, R_C, R_D and R_J (ROADMAP sub-step 4.6, first
 //! half). Digest set LEGENDRE (vectors `SPECIAL-F64-REPRO-DIGEST-LEGENDRE`,
 //! `SPECIAL-DD-REPRO-DIGEST-LEGENDRE`) holds K, E(k), F, E(φ, k) and Π (sub-step 4.6, second
-//! half), on its own grid (seed 5). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
+//! half), on its own grid (seed 5). Digest set ERF (vectors `SPECIAL-F64-REPRO-DIGEST-ERF`,
+//! `SPECIAL-DD-REPRO-DIGEST-ERF`) holds erf, erfc, Φ and Φ⁻¹ (sub-step 4.7), on its own grid
+//! (seed 6). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
 //! set with its own new vectors, so a pin changes only when an output it covers changes.
 //!
 //! The grid follows `ferro-fidelity-real`'s digest test: `SplitMix64` (Steele, Lea & Flood 2014,
@@ -33,7 +35,8 @@
 mod common;
 
 use ferro_fidelity_special::{
-    DoubleDouble, Real, Special, ellipe, ellipeinc, ellipf, ellipk, ellippi, rc, rd, rf, rj,
+    DoubleDouble, Real, Special, ellipe, ellipeinc, ellipf, ellipk, ellippi, erf, erfc, norm_cdf,
+    norm_inv, rc, rd, rf, rj,
 };
 use sha2::{Digest, Sha256};
 
@@ -43,6 +46,8 @@ const PER_FAMILY: usize = 64;
 const SEED: u64 = 4;
 /// Seed of the grid of digest set LEGENDRE.
 const SEED_LEGENDRE: u64 = 5;
+/// Seed of the grid of digest set ERF.
+const SEED_ERF: u64 = 6;
 
 /// `SplitMix64`, the generator of the input grid (constants from Steele, Lea & Flood 2014).
 struct SplitMix64(u64);
@@ -219,6 +224,36 @@ fn hash_legendre<R: Special>(h: &mut Hasher, lo_scale: f64) {
     }
 }
 
+/// Digest set ERF: erf, erfc, Φ and Φ⁻¹ on the grid values, as drawn and as absolute values; Φ⁻¹
+/// also on `|x|/(1 + |x|)`, which maps the grid into `[0, 1]`. Frozen once pinned.
+fn hash_erf<R: Special>(h: &mut Hasher, lo_scale: f64) {
+    let a: Vec<R> = grid_args(SEED_ERF, lo_scale);
+    for (name, map) in [("drawn", (|x| x) as fn(R) -> R), ("abs", R::abs)] {
+        h.section(name);
+        h.section("erf");
+        for &x in &a {
+            h.real(erf(map(x)));
+        }
+        h.section("erfc");
+        for &x in &a {
+            h.real(erfc(map(x)));
+        }
+        h.section("norm_cdf");
+        for &x in &a {
+            h.real(norm_cdf(map(x)));
+        }
+        h.section("norm_inv");
+        for &x in &a {
+            h.real(norm_inv(map(x)));
+        }
+    }
+    h.section("norm_inv_unit");
+    for &x in &a {
+        let m = x.abs();
+        h.real(norm_inv(m / (R::ONE + m)));
+    }
+}
+
 /// The digest as a big-endian unsigned decimal integer.
 fn decimal(bytes: &[u8]) -> String {
     let mut n = bytes.to_vec();
@@ -309,6 +344,28 @@ fn f64_legendre_outputs_match_reproducibility_digest() {
 fn dd_legendre_outputs_match_reproducibility_digest() {
     check_digest("SPECIAL-DD-REPRO-DIGEST-LEGENDRE", |h| {
         hash_legendre::<DoubleDouble>(h, f64::EPSILON / 2.0);
+    });
+}
+
+/// The SHA-256 digest of the f64 erf, erfc, Φ and Φ⁻¹ on the fixed grid equals the committed
+/// value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-009, NUM-010
+#[test]
+fn f64_erf_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-F64-REPRO-DIGEST-ERF", |h| {
+        hash_erf::<f64>(h, 0.0);
+    });
+}
+
+/// The SHA-256 digest of the double-double erf, erfc, Φ and Φ⁻¹ on the fixed grid equals the
+/// committed value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-009, NUM-010
+#[test]
+fn dd_erf_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-DD-REPRO-DIGEST-ERF", |h| {
+        hash_erf::<DoubleDouble>(h, f64::EPSILON / 2.0);
     });
 }
 

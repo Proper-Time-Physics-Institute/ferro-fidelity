@@ -9,8 +9,10 @@
 //! (arXiv:math/9409227); and Legendre's elliptic integrals built on them (NUM-008):
 //! [`ellipk`] = K(k), [`ellipe`] = E(k), [`ellipf`] = F(φ, k), [`ellipeinc`] = E(φ, k) and
 //! [`ellippi`] = Π(φ, α², k), with modulus `k` and characteristic `α²` as in DLMF 19.2(ii)
-//! (DLMF 19.25.1, 19.25.2, 19.25.5, 19.25.9, 19.25.14; ADR-0008). erf, Φ and Γ follow in later
-//! releases.
+//! (DLMF 19.25.1, 19.25.2, 19.25.5, 19.25.9, 19.25.14; ADR-0008); and the error functions and
+//! the normal distribution (NUM-009, NUM-010): [`erf`], [`erfc`] (DLMF 7.2.1, 7.2.2; series
+//! DLMF 7.6.2 and continued fraction DLMF 7.9.2), [`norm_cdf`] = Φ(x) = ½ erfc(−x/√2) and
+//! [`norm_inv`] = Φ⁻¹(p) by Newton's method. ln Γ and Γ follow in a later release.
 //!
 //! **One trait, two precisions (API-002).** Every function is a method of the sealed trait
 //! [`Special`], implemented for `f64` and [`DoubleDouble`], and a free generic function that calls
@@ -35,6 +37,10 @@
 //! | [`ellipf`] | 1024 u² | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
 //! | [`ellipeinc`] | 2048 u², error / F(φ, k) | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
 //! | [`ellippi`] | 2048 u² (−½ ≤ α² ≤ 1 − 2⁻²⁰), 4096 u² (−1 ≤ α² < −½) | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
+//! | [`erf`] | 256 u² | 1 ulp | x = 0 or \|x\| ≥ 2⁻⁹⁰⁰ |
+//! | [`erfc`] | 512 u² (x ≤ 6), 8192 u² (6 < x ≤ 25) | 1 ulp | x ≤ 25 |
+//! | [`norm_cdf`] | 2048 u² (x ≥ −8), 32768 u² (−35 ≤ x < −8) | 1 ulp | x ≥ −35 |
+//! | [`norm_inv`] | 4096 u², relative in x | 1 ulp | min(p, 1 − p) ≥ 2⁻⁸⁹⁰ |
 //!
 //! (For binary64 inputs the f64 domains read |k| < 1, and |k| ≤ 1 for E(k).) Outside these
 //! domains, but inside the mathematical domain (for Carlson's integrals: non-negative arguments,
@@ -43,7 +49,8 @@
 //! Carlson's integrals:** a NaN or negative argument gives NaN (Cauchy principal values are out of
 //! scope, ADR-0008); a divergent integral (for example R_F with two zero arguments) gives `+∞`; an
 //! infinite argument otherwise gives `+0`; an infinite argument together with a divergence gives
-//! NaN. **Of Legendre's integrals:** see each function; a NaN argument gives NaN. Nothing panics.
+//! NaN. **Of Legendre's integrals, the error functions and the normal distribution:** see each
+//! function; a NaN argument gives NaN. Nothing panics.
 //!
 //! The crate is `no_std` with the same `std` and `libm` features as `ferro-fidelity-real`, neither
 //! of which changes a result, and builds for wasm32 (DEP-003, DEP-008).
@@ -68,6 +75,7 @@
 extern crate std;
 
 mod carlson;
+mod erf;
 mod legendre;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
@@ -84,8 +92,10 @@ mod sealed {
 ///
 /// Sealed: implemented only for `f64` and [`DoubleDouble`]. Each `f64` method returns the
 /// [`DoubleDouble`] result rounded once to nearest (API-002). The free functions [`rf`], [`rc`],
-/// [`rd`], [`rj`], [`ellipk`], [`ellipe`], [`ellipf`], [`ellipeinc`] and [`ellippi`] call these
-/// methods; their documentation states each bound and domain.
+/// [`rd`], [`rj`], [`ellipk`], [`ellipe`], [`ellipf`], [`ellipeinc`], [`ellippi`], [`erf`],
+/// [`erfc`], [`norm_cdf`] and [`norm_inv`] call these methods; their documentation states each
+/// bound and domain. (The methods of the error functions are named `error_fn` and `error_fn_c`
+/// so that they cannot collide with inherent `f64` methods.)
 pub trait Special: Real + sealed::Sealed {
     /// Carlson's R_F(x, y, z); see [`rf`].
     #[must_use]
@@ -114,6 +124,18 @@ pub trait Special: Real + sealed::Sealed {
     /// Legendre's incomplete integral of the third kind Π(φ, α², k); see [`ellippi`].
     #[must_use]
     fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self;
+    /// The error function erf(x); see [`erf`].
+    #[must_use]
+    fn error_fn(x: Self) -> Self;
+    /// The complementary error function erfc(x); see [`erfc`].
+    #[must_use]
+    fn error_fn_c(x: Self) -> Self;
+    /// The standard normal distribution function Φ(x); see [`norm_cdf`].
+    #[must_use]
+    fn normal_cdf(x: Self) -> Self;
+    /// The inverse Φ⁻¹(p) of the standard normal distribution function; see [`norm_inv`].
+    #[must_use]
+    fn normal_inv(p: Self) -> Self;
 }
 
 impl Special for DoubleDouble {
@@ -143,6 +165,18 @@ impl Special for DoubleDouble {
     }
     fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self {
         legendre::ellip_pi(phi, alpha2, k)
+    }
+    fn error_fn(x: Self) -> Self {
+        erf::erf(x)
+    }
+    fn error_fn_c(x: Self) -> Self {
+        erf::erfc(x)
+    }
+    fn normal_cdf(x: Self) -> Self {
+        erf::norm_cdf(x)
+    }
+    fn normal_inv(p: Self) -> Self {
+        erf::norm_inv(p)
     }
 }
 
@@ -178,6 +212,18 @@ impl Special for f64 {
     }
     fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self {
         legendre::ellip_pi(dd(phi), dd(alpha2), dd(k)).to_f64()
+    }
+    fn error_fn(x: Self) -> Self {
+        erf::erf(dd(x)).to_f64()
+    }
+    fn error_fn_c(x: Self) -> Self {
+        erf::erfc(dd(x)).to_f64()
+    }
+    fn normal_cdf(x: Self) -> Self {
+        erf::norm_cdf(dd(x)).to_f64()
+    }
+    fn normal_inv(p: Self) -> Self {
+        erf::norm_inv(dd(p)).to_f64()
     }
 }
 
@@ -428,4 +474,119 @@ pub fn ellipeinc<T: Special>(phi: T, k: T) -> T {
 #[must_use]
 pub fn ellippi<T: Special>(phi: T, alpha2: T, k: T) -> T {
     T::ellip_pi(phi, alpha2, k)
+}
+
+/// The error function erf(x) = (2/√π) ∫₀ˣ e^(−t²) dt (DLMF 7.2.1).
+///
+/// Algorithm (ADR-0008): for |x| ≤ 2 the series DLMF 7.6.2 (positive terms, no cancellation),
+/// truncated below 2⁻¹¹⁰ relative; for |x| > 2, sign(x)(1 − erfc|x|), with erfc as in [`erfc`]
+/// (erfc/erf ≤ 0.0047 there, so the error of erfc is damped). e^(−x²) is formed from the exact
+/// square of the leading word, so the rounding of x² is not amplified.
+///
+/// **Bound** (engineering target, NUM-009): double-double relative error at most **256 u²**
+/// (`SPECIAL-DD-ERF-REL-ERR`); f64 at most **1 ulp** of the exact result, results in the normal
+/// range (`SPECIAL-F64-ERF-ULP`), the double-double result rounded once. **Domain** of the bound:
+/// x = 0 or 2⁻⁹⁰⁰ ≤ |x| (every finite x up to the largest binary64). Smaller nonzero |x| give a
+/// result with **no stated bound**.
+///
+/// Special values: erf(±0) = ±0, erf(±∞) = ±1 (and ±1 for |x| ≥ 27.3), NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::erf;
+/// assert_eq!(erf(0.0_f64), 0.0);
+/// assert_eq!(erf(f64::NEG_INFINITY), -1.0);
+/// // erf is odd (DLMF 7.4.1).
+/// assert_eq!(erf(-0.5_f64), -erf(0.5_f64));
+/// ```
+#[must_use]
+pub fn erf<T: Special>(x: T) -> T {
+    T::error_fn(x)
+}
+
+/// The complementary error function erfc(x) = 1 − erf(x) = (2/√π) ∫ₓ^∞ e^(−t²) dt (DLMF 7.2.2).
+///
+/// Algorithm (ADR-0008): never 1 − erf where erfc < ½. For x < 0, 1 + erf|x| (positive terms;
+/// 2 − erfc|x| for x < −2); for 0 ≤ x ≤ 0.476936 (where erfc ≥ ½), 1 − erf(x) with erf by the
+/// series DLMF 7.6.2; for x > 0.476936 the continued fraction DLMF 7.9.2 directly, evaluated
+/// backwards with as many terms as its truncation below 2⁻¹¹⁰ relative needs (1764 terms just
+/// above 0.476936, 402 at x = 1, 21 at x = 6).
+///
+/// **Bound** (engineering target, NUM-009): double-double relative error at most **512 u²** for
+/// x ≤ 6 (`SPECIAL-DD-ERFC-REL-ERR`) and **8192 u²** for 6 < x ≤ 25
+/// (`SPECIAL-DD-ERFC-TAIL-REL-ERR`); f64 at most **1 ulp** of the exact result, results in the
+/// normal range (`SPECIAL-F64-ERFC-ULP`). **Domain** of the bound: x ≤ 25 (erfc(25.25) ≈ 2⁻⁹¹⁶ is
+/// where the trailing word of a double word becomes subnormal). Larger x give a result with **no
+/// stated bound**; the result underflows to `+0` from x = 27.3 on (erfc(27.3) < 2⁻¹⁰⁸⁰).
+///
+/// Special values: erfc(−∞) = 2, erfc(+∞) = +0, erfc(±0) = 1, NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::{erf, erfc};
+/// assert_eq!(erfc(0.0_f64), 1.0);
+/// assert_eq!(erfc(f64::NEG_INFINITY), 2.0);
+/// assert_eq!(erfc(30.0_f64), 0.0);
+/// // erf + erfc = 1 (DLMF 7.2.2).
+/// assert!((erf(0.3_f64) + erfc(0.3_f64) - 1.0).abs() <= f64::EPSILON);
+/// ```
+#[must_use]
+pub fn erfc<T: Special>(x: T) -> T {
+    T::error_fn_c(x)
+}
+
+/// The standard normal distribution function Φ(x) = (2π)^(−1/2) ∫₋∞ˣ e^(−s²/2) ds.
+///
+/// Algorithm (ADR-0008): Φ(x) = ½ erfc(−x/√2), which follows from the definition and DLMF 7.2.2 by
+/// the substitution s = −√2 t, with −x/√2 formed as x times a double-word 1/√2 and erfc as in
+/// [`erfc`].
+///
+/// **Bound** (engineering target, NUM-010): double-double relative error at most **2048 u²** for
+/// x ≥ −8 (`SPECIAL-DD-NCDF-REL-ERR`) and **32768 u²** for −35 ≤ x < −8
+/// (`SPECIAL-DD-NCDF-TAIL-REL-ERR`; the error of −x/√2 is amplified by the condition number
+/// ≤ 2t² + 1 of erfc at t = −x/√2); f64 at most **1 ulp** of the exact result, results in the
+/// normal range (`SPECIAL-F64-NCDF-ULP`). **Domain** of the bound: x ≥ −35 (Φ(−35.5) ≈ 2⁻⁹¹⁶).
+/// Smaller x give a result with **no stated bound**; Φ is `+0` for x < −64 and 1 for x > 64.
+///
+/// Special values: Φ(−∞) = 0, Φ(0) = ½, Φ(+∞) = 1, NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::norm_cdf;
+/// assert_eq!(norm_cdf(0.0_f64), 0.5);
+/// assert_eq!(norm_cdf(f64::INFINITY), 1.0);
+/// // Φ(x) + Φ(−x) = 1.
+/// assert!((norm_cdf(1.5_f64) + norm_cdf(-1.5_f64) - 1.0).abs() <= f64::EPSILON);
+/// ```
+#[must_use]
+pub fn norm_cdf<T: Special>(x: T) -> T {
+    T::normal_cdf(x)
+}
+
+/// The inverse Φ⁻¹(p) of the standard normal distribution function [`norm_cdf`], for
+/// 0 ≤ p ≤ 1.
+///
+/// Algorithm (ADR-0008): with q = min(p, 1 − p) (1 − p formed from the exact input), Newton's
+/// method on ½ erf(x/√2) = p − ½ (p − ½ formed from the exact input) for q ≥ 1/8, and on
+/// Φ(x) = q in the tails, q < 1/8, with Φ⁻¹(1 − q) = −Φ⁻¹(q); the iteration starts from a
+/// binary64 root of the same equation and runs until a step is at most 2⁻⁹⁰ of |x|, so the seed
+/// does not enter the bound.
+///
+/// **Bound** (engineering target, NUM-010): double-double relative error in x at most
+/// **4096 u²** (`SPECIAL-DD-NCDFINV-REL-ERR`); f64 at most **1 ulp** of the exact result, results
+/// in the normal range (`SPECIAL-F64-NCDFINV-ULP`). **Domain** of the bound: min(p, 1 − p) ≥ 2⁻⁸⁹⁰
+/// (roots in |x| ≤ 35, inside the domain of [`norm_cdf`]). Smaller nonzero min(p, 1 − p) give a
+/// result with **no stated bound**.
+///
+/// Special values: Φ⁻¹(0) = −∞, Φ⁻¹(½) = 0 exactly, Φ⁻¹(1) = +∞; p outside [0, 1] or NaN gives
+/// NaN.
+///
+/// ```
+/// use ferro_fidelity_special::{norm_cdf, norm_inv};
+/// assert_eq!(norm_inv(0.5_f64), 0.0);
+/// assert_eq!(norm_inv(0.0_f64), f64::NEG_INFINITY);
+/// assert!(norm_inv(1.5_f64).is_nan());
+/// let x: f64 = norm_inv(0.975);
+/// assert!((norm_cdf(x) - 0.975).abs() <= f64::EPSILON);
+/// ```
+#[must_use]
+pub fn norm_inv<T: Special>(p: T) -> T {
+    T::normal_inv(p)
 }

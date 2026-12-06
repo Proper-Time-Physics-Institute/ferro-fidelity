@@ -83,5 +83,15 @@ notes: >-
   f64_is_the_double_double_result_rounded_once); beyond ADR-0008's list
   (K(±1) = +∞, E(±1) = 1): K(0) = E(0) = π/2, F, E(φ, k) and Π at φ = ±0
   are ±0, and |k| > 1, α² > 1 (principal value) and an infinite φ or α²
-  give NaN.
+  give NaN. erf, erfc, Φ and Φ⁻¹ (NUM-009, NUM-010) add the free functions
+  erf, erfc, norm_cdf and norm_inv (trait methods error_fn, error_fn_c,
+  normal_cdf, normal_inv, named so that they cannot collide with inherent
+  f64 methods) with tests in
+  crates/ferro-fidelity-special/tests/num009_num010_erf_normal.rs
+  (special_values_in_both_precisions,
+  outside_the_domains_results_are_finite_or_documented,
+  f64_is_the_double_double_result_rounded_once); beyond ADR-0008's list:
+  erfc(±0) = 1, Φ(0) = ½, Φ(−∞) = 0, Φ(+∞) = 1, Φ⁻¹(−0) = −∞, NaN in
+  gives NaN, erfc is +0 from x = 27.3 on and Φ saturates at 0 and 1 beyond
+  |x| = 64.
 ```

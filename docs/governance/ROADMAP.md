@@ -43,7 +43,7 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | 4.4 | Double-double `cbrt`, `exp2`, `log2`, `log10` | `ferro-fidelity-real` | NUM-005 |
 | 4.5 | Golden-table generator (mpmath) under `tools/vectors_gen/`, merged before any table it produces | `tools/` | TST-006 |
 | 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π. Status: first half (the crate, Carlson's integrals, their golden tables and digest set CARLSON) implemented; second half (Legendre's integrals, golden tables ellip_f, ellip_einc, ellip_pi and digest set LEGENDRE) implemented | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
-| 4.7 | erf, erfc, then Φ and Φ⁻¹ | `ferro-fidelity-special` | NUM-009, NUM-010 |
+| 4.7 | erf, erfc, then Φ and Φ⁻¹. Status: implemented (erf, erfc, norm_cdf, norm_inv; golden tables erf, erfc, ncdf, ncdf_inv and digest set ERF) | `ferro-fidelity-special` | NUM-009, NUM-010 |
 | 4.8 | ln Γ and Γ | `ferro-fidelity-special` | NUM-011 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
