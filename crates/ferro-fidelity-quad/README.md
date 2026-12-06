@@ -63,7 +63,8 @@ assert_eq!(s.evaluations, 20);
   2¹²·EPSILON·|x| for plain closures) or rounding (`RoundoffLimited`); NaN or ±∞ from f stops it
   at once. Every GK, GKPLAIN and GK256 row of `tests/vectors/quadrature.toml` passes in f64 and
   double-double (largest |Î − I|/τ 0.16 on the converging runs); the evaluation counts match the
-  calibration model `tools/quad_calibration.py` on every registered run but one (a tie-break).
+  calibration model `tools/quad_calibration.py` on every registered run (the model's heap tie-break
+  was aligned with ADR-0010 on 2026-12-06).
   `gauss_kronrod_rule` is one application of a pair, returning K (as a `RuleSum`) and G.
 
 ```rust

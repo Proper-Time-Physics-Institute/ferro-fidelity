@@ -265,12 +265,9 @@ notes: >-
   example f = 1 on [-MAX, MAX]); with a plain closure the end test also
   applies to the finite end of a ray (the model tests finite pieces only;
   no registered run differs); subintervals is the number of pieces, 0 for
-  equal ends. The calibration model tools/quad_calibration.py differs from
-  the implementation on two of these choices: the interval-resolution test
-  after max_level (the model sums the outermost terms of every side, the
-  implementation of the cut sides only; for x^-0.999 on [0, 1] with a plain
-  closure in f64 the implementation reports LevelLimit, the model
-  IntervalResolution) and the estimate after level 0 alone (+inf here, 0 in
-  the model). No registered row is affected; the model will be aligned in
-  a golden-change PR.
+  equal ends. The calibration model tools/quad_calibration.py follows the
+  implementation on two of these choices since the golden-change PR of
+  2026-12-06 (maintainer decision): the interval-resolution test after
+  max_level sums the outermost terms of the cut sides only, and the
+  estimate after level 0 alone is +inf. No registered row changed.
 ```
