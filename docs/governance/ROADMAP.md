@@ -5,9 +5,11 @@
 
 Nothing here is scheduled until a consumer files a requirement or the maintainer decides it
 (ADR-0001: L1 and L2 grow only on filed requirements, and no crate is added without a requirement
-and a pre-registered vector file). **Current work: step 5, package B** (generic root finding), on
-FerroAstro's consumer requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md);
-it follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
+and a pre-registered vector file). **Next: step 6, package C** (quadrature), on FerroAstro's
+consumer requirement (issue #21), designed in [ADR-0010](../adr/0010-quadrature.md) (proposed;
+sub-steps 6.1-6.6 below). Step 5, package B (generic root finding), on FerroAstro's consumer
+requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md), is complete apart
+from one pending decision; it follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
 consumer requirement, issue #3, designed in
 [ADR-0008](../adr/0008-elementary-and-special-functions.md)), which is complete apart from 4.1b. The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
 packages A–D, split as decided in the design review (revision 2, 2026-11-23). Package E (jets and the Taylor integrator, NUM-025
@@ -21,13 +23,15 @@ there) stays in FerroAstro.
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A.** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
 | 5 | **B. (current)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
-| 6 | **C.** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis | L2 | `ferro-fidelity-quad` | step 4 |
+| 6 | **C. (next)** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis (deferred by ADR-0010). Designed in [ADR-0010](../adr/0010-quadrature.md) (sub-steps 6.1–6.6 below) | L2 | `ferro-fidelity-quad` | step 4 |
 | 7 | **D.** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. | L2 | `ferro-fidelity-lsq` | step 1 |
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
+ADR-0010 does not use that edge: turning points are the caller's, so `ferro-fidelity-quad` depends
+only on `ferro-fidelity-real` (DEP-010).
 
 ## Step 4 in detail (package A, ADR-0008)
 
@@ -69,6 +73,25 @@ alternative; Kepler's equation stays in FerroAstro.
 | 5.4 | Brent's method (Brent 1971) on the same suite. Status: implemented (`brent`, the procedure `zero` of Brent 1971; the Brent runs of the APS and stress rows in f64 and double-double within their error rows, the f64 published-count rows (APS 1995 column BR) and the double-double 2c + 8 rows, the guaranteed bound 2(N + 1)² + 2; behaviour and property tests). Open: as for TOMS 748, the two tiny-scale runs end with an exact zero where their rows register bracket width only, so they are left out of the Brent check against ROOTS-TERMINATION-MISMATCHES pending a decision on that registration | `ferro-fidelity-roots` | NUM-012, NUM-014 |
 | 5.5 | Safeguarded Newton on a bracket. Status: implemented (`newton_bracketed`, ADR-0009's safeguard: the Newton step from the seed, then from the best end, accepted only when finite, strictly inside, at most half the step before last and when the bracket has halved within 4 iterations, otherwise a bisection; the closing evaluation at δ; default cap 5(N + 2) + 4; the Newton runs of the APS and stress rows in f64 and double-double within their error rows, the two double-double -EVALS-NEWTON rows, the guaranteed bound; behaviour and property tests with lying derivatives). Open: the seeded run of ROOTS-DD-APS-P05-EVALS-NEWTON ends with an exact zero (within its count) where that row states bracket width, so that one termination assertion awaits a decision on the row | `ferro-fidelity-roots` | NUM-013, NUM-014 |
 | 5.6 | Digest set ROOTS (evaluation points and results, f64 and double-double), also in the `digest (aarch64)` job. Status: implemented (`crates/ferro-fidelity-roots/tests/reproducibility_digest.rs`: every solver, Newton unseeded and seeded, on the APS and stress cases and on behaviour cases, hashing every evaluation point and every result field; regression pins ROOTS-F64-REPRO-DIGEST and ROOTS-DD-REPRO-DIGEST set before merge, identical in debug and release, with `-C target-cpu=native` and with both feature sets; run in the `digest (aarch64)` job and in the rust job's digest step without std) | `ferro-fidelity-roots` | NUM-015 |
+
+## Step 6 in detail (package C, ADR-0010)
+
+Requirements NUM-016 to NUM-020, API-004 and DEP-010; error bounds, estimate flags, evaluation
+targets and termination reasons pre-registered in `tests/vectors/quadrature.toml` before any
+implementation, on FerroAstro's consumer requirement (issue #21, `consumer:ferroastro`,
+`layer:L2`). The test suite is Bailey, Jeyabalan & Li 2005's problems 1-14 plus integrals with
+closed forms chosen in ADR-0010 (apsidal-type inverse-square-root singularities at both ends, a
+peak, an oscillatory, Runge's function, a Gaussian on the line, a jump) and behaviour cases.
+**Status: designed (ADR-0010 proposed); nothing implemented.**
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 6.1 | Generator (mpmath) under `tools/vectors_gen/` for the Gauss–Kronrod tables (G7K15 to G30K61: the Stieltjes polynomial solved exactly in rational arithmetic, roots and weights at 256 and 384 bits, 45 digits) and the Gauss–Legendre reference nodes (n = 5 to 128), with numerical checks of every closed form of the vector file; merged before the tables it produces | `tools/` | TST-006, NUM-016 |
+| 6.2 | New crate; result types (`QuadResult`, `Termination`, `RuleSum`), options and tolerance floors, the point closure, run-time Gauss–Legendre nodes (Newton on P_n), the fixed Gauss–Legendre rule; the Kronrod tables committed and checked; behaviour rows | `ferro-fidelity-quad` | DEP-010, API-004, NUM-016, NUM-019 |
+| 6.3 | Gauss–Kronrod rule and the globally adaptive driver (heap in a caller slice, 256-segment default, end-relative offsets, infinite-interval map); the GK, GKPLAIN and GK256 rows in f64 and double-double | `ferro-fidelity-quad` | NUM-017, NUM-019 |
+| 6.4 | Tanh–sinh with level refinement, complements from `exp`, point and plain closures; the TS and TSPLAIN rows | `ferro-fidelity-quad` | NUM-018, NUM-019 |
+| 6.5 | Clenshaw–Curtis: **deferred** by ADR-0010 (no consumer need yet; run-time weights without allocation cost O(N²) cosines per level); a later ADR may reinstate it with its own vectors | — | — |
+| 6.6 | Digest set QUAD (evaluation points and every result field, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-quad` | NUM-020 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,
