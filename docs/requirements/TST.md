@@ -335,5 +335,9 @@ notes: >-
   test_committed_golden_tables_are_pinned_and_reproducible; its dry mode
   ignores only the recorded generator source hash). tests/vectors/golden/
   and tools/vectors_gen/ are on the ORG-008 meta surface (CODEOWNERS), as
-  ADR-0008 decided.
+  ADR-0008 decided. First tables (ROADMAP sub-step 4.6): carlson_rf,
+  carlson_rd and carlson_rj, generated with the README command (1024
+  sampled rows, seed 20261205) by the generator of commit 4a177fa and
+  pinned by SPECIAL-GOLDEN-CARLSON-RF/RD/RJ-ROWS in
+  tests/vectors/special-references.toml (generated_by names that commit).
 ```
