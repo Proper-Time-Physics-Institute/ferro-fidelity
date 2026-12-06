@@ -14,10 +14,11 @@
 //! needed.
 //!
 //! Every run also counts towards ROOTS-BOUND-TOMS748-EVALS (evaluations ≤ 4(N + 2) + 3 with the
-//! exact N of ADR-0009), and a run that ends by bracket width must report end values of opposite
-//! signs that are f at the reported ends (NUM-012). The check of the TOMS 748 runs against
-//! ROOTS-TERMINATION-MISMATCHES is not in this file yet: the two tiny-scale runs end with an exact
-//! zero where their rows register bracket width only, and that registration awaits a decision.
+//! exact N of ADR-0009) and ROOTS-TERMINATION-MISMATCHES, and a run that ends by bracket width
+//! must report end values of opposite signs that are f at the reported ends (NUM-012). The two
+//! tiny-scale runs end with an exact zero at the first secant point (the number nearest 1/3, where
+//! 2⁻⁷⁰⁰(3x − 1) evaluates to 0); their rows accept bracket width or exact zero (post-hoc
+//! correction of 2026-12-06, maintainer decision).
 
 #![allow(
     clippy::unwrap_used,
@@ -112,6 +113,22 @@ fn toms748_evaluations_within_the_guaranteed_bound() {
         worst.excess, worst.id, worst.result
     );
     Bound::load("ROOTS-BOUND-TOMS748-EVALS").check(f64::from(u32::try_from(excess).unwrap()));
+}
+
+/// ROOTS-TERMINATION-MISMATCHES: every TOMS 748 run ends with a reason its row accepts (never by
+/// residual with the default residual tolerance 0, never at the cap).
+///
+/// Verifies: NUM-014
+#[test]
+fn toms748_terminations_as_registered() {
+    let runs = all_runs();
+    let bad: Vec<String> = runs
+        .iter()
+        .filter(|o| !o.termination_ok)
+        .map(|o| format!("{}: {}", o.id, o.result))
+        .collect();
+    println!("{} runs, mismatches: {bad:#?}", runs.len());
+    Bound::load("ROOTS-TERMINATION-MISMATCHES").check(f64::from(u32::try_from(bad.len()).unwrap()));
 }
 
 /// ROOTS-*-POLE-ERR: the sign change at the pole is reported with a residual of at least

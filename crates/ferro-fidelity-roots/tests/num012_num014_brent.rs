@@ -14,10 +14,11 @@
 //! (Brent 1971 Section 6) and the width test is APS criterion (25) (ADR-0009).
 //!
 //! Every run also counts towards ROOTS-BOUND-BRENT-EVALS (evaluations ≤ 2(N + 1)² + 2 with the
-//! exact N of ADR-0009) and ROOTS-TERMINATION-MISMATCHES (apart from the two tiny-scale runs, which
-//! end with an exact zero where their rows register bracket width only; that registration awaits a
-//! decision), and a run that ends by bracket width must
-//! report end values of opposite signs that are f at the reported ends (NUM-012).
+//! exact N of ADR-0009) and ROOTS-TERMINATION-MISMATCHES, and a run that ends by bracket width must
+//! report end values of opposite signs that are f at the reported ends (NUM-012). The two
+//! tiny-scale runs end with an exact zero at the first secant point (the number nearest 1/3, where
+//! 2⁻⁷⁰⁰(3x − 1) evaluates to 0); their rows accept bracket width or exact zero (post-hoc
+//! correction of 2026-12-06, maintainer decision).
 
 #![allow(
     clippy::unwrap_used,
@@ -145,15 +146,11 @@ fn brent_pole_reports_a_large_residual() {
     );
 }
 
-/// The two tiny-scale rows, whose registration (bracket width only) awaits a maintainer decision:
-/// Brent's first secant point is the binary64 (or double-double) number nearest 1/3, at which the
-/// computed 2⁻⁷⁰⁰(3x − 1) is exactly zero, so these runs end with an exact zero after 3
-/// evaluations. They are left out of the check below until the rows are decided (as for TOMS 748).
-const TINY_SCALE: &[&str] = &["ROOTS-F64-TINY-SCALE-ERR", "ROOTS-DD-TINY-SCALE-ERR"];
-
-/// ROOTS-TERMINATION-MISMATCHES: every Brent run apart from the two tiny-scale runs ends with a
-/// reason its row accepts (never by residual with the default residual tolerance 0, never at the
-/// cap).
+/// ROOTS-TERMINATION-MISMATCHES: every Brent run ends with a reason its row accepts (never by
+/// residual with the default residual tolerance 0, never at the cap).
+///
+/// The name is kept from before the tiny-scale rows were amended (maintainer decision relayed
+/// 2026-12-06): the test now covers the tiny-scale runs too; renaming it would delete a test id.
 ///
 /// Verifies: NUM-014
 #[test]
@@ -161,7 +158,7 @@ fn brent_terminations_as_registered_apart_from_tiny_scale() {
     let runs = all_runs();
     let bad: Vec<String> = runs
         .iter()
-        .filter(|o| !TINY_SCALE.contains(&o.id) && !o.termination_ok)
+        .filter(|o| !o.termination_ok)
         .map(|o| format!("{}: {}", o.id, o.result))
         .collect();
     println!("{} runs, mismatches: {bad:#?}", runs.len());
