@@ -656,7 +656,9 @@ statement: >-
   with a sign change of the computed f; SHALL replace the Newton step by
   a bisection whenever the Newton point is not finite or not strictly
   inside the bracket, the step is longer than half the step before last,
-  or the bracket has not halved in the last 4 iterations; and, when a
+  or the bracket is wider than half its width 4 iterations earlier
+  (every evaluation after the ends and the seed, closing evaluations
+  included, counts as an iteration); and, when a
   Newton step is shorter than delta, SHALL evaluate f at delta from the
   iterate towards the far end so that the bracket can close to at most
   2 delta. It SHALL meet the error bounds of the rows of
@@ -667,7 +669,7 @@ acceptance: >-
   registered error bounds; ROOTS-DD-APS-P05-EVALS-NEWTON (at most 12
   evaluations from the seed 0.5) and ROOTS-DD-APS-P04N4-EVALS-NEWTON (at
   most 15 from the seed 1.25) hold; ROOTS-BOUND-NEWTON-EVALS
-  (5(N + 1) + 4) holds for every run.
+  (5(N + 2) + 4) holds for every run.
 source: >-
   ADR-0009 (the safeguard is this repository's design; the step-length
   rule is Brent 1971's Section 3 rule, applied to Newton steps).
@@ -695,8 +697,8 @@ statement: >-
   used, the cap in force and one termination reason of: converged by
   bracket width, converged by residual, exact zero, iteration cap reached,
   invalid bracket, NaN encountered. The default cap SHALL be the solver's
-  guaranteed bound (bisection N + 3, TOMS 748 4(N + 1) + 3, Brent
-  2(N + 1)^2 + 2, safeguarded Newton 5(N + 1) + 4, with N =
+  guaranteed bound (bisection N + 4, TOMS 748 4(N + 2) + 3, Brent
+  2(N + 1)^2 + 2, safeguarded Newton 5(N + 2) + 4, with N =
   ceil(log2((b - a)/(2 delta_min))) computed from binary exponents), a
   caller may lower it, and reaching it SHALL be reported as iteration cap
   reached with the bracket reached, never as convergence. A run SHALL

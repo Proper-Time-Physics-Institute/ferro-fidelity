@@ -145,7 +145,10 @@ one is replaced by a bisection.
 
 ### Algorithms (A3, B1)
 * **Bisection** (always available; NUM-012). Midpoint lo/2 + hi/2, which cannot overflow and has
-  at most one rounding (the halvings are exact unless they underflow).
+  at most one rounding (the halvings are exact unless they underflow). The width b − a overflows
+  for brackets wider than the largest finite value (for example [−MAX, MAX]), so every solver forms
+  the half width hi/2 − lo/2 instead and compares it with δ (the stopping test hi − lo ≤ 2δ
+  written as hi/2 − lo/2 ≤ δ); the cap's N is computed from the same half width.
 * **TOMS 748, the default** (`find_root`). Algorithm 4.2 of APS 1995 (Section 4) with μ = 0.5,
   the subroutines bracket, Newton-Quadratic and ipzero of its Sections 2-3, and the modified
   bracket subroutine of its Section 6 (with s = λ·tole, λ = 0.7: a bracket at most 4s wide is
@@ -160,10 +163,15 @@ one is replaced by a bisection.
 * **Safeguarded Newton** (NUM-013). From the current best end x_b (or the caller's seed, evaluated
   first), the Newton point x_b − f/f′ is accepted only when it is finite and strictly inside the
   bracket, the step is at most half the step before last (Brent's Section 3 rule applied to
-  Newton steps), and the bracket has halved at least once in the last 4 iterations; otherwise the
-  step is a bisection. One-sided Newton iterates shrink the bracket from one side only, so when a
-  Newton step is shorter than δ the next evaluation is at δ from the iterate towards the far end,
-  which closes the bracket to at most 2δ if the root is that close.
+  Newton steps), and the bracket is at most half as wide as it was 4 iterations earlier; otherwise
+  the step is a bisection. One-sided Newton iterates shrink the bracket from one side only, so when
+  a Newton step is shorter than δ the next evaluation is at δ from the iterate towards the far end,
+  which closes the bracket to at most 2δ if the root is that close. **An iteration is every
+  evaluation after the two ends and the seed**: Newton points, bisections and closing evaluations
+  alike all count in the 4-iteration window, so repeated closing evaluations cannot postpone a
+  forced bisection. Since widths never grow, in any 5 consecutive iterations either the first 4
+  halve the bracket or the 5th is a forced bisection, so w_(k+5) ≤ w_k/2 up to the midpoint
+  rounding (see the caps below).
 
 **Why A3.** TOMS 748 is the only option with a published bound on the *bracket* (not only on the
 iterate): for n ≥ 2 the bracket shrinks at least by μ₁ = max(μ, ½) per iteration (APS 1995,
@@ -205,7 +213,9 @@ that consumers often have.
   with E_f from the registered bounds of the functions f uses. In double-double w often dominates:
   for APS problem 12 the two `cbrt` calls (64 u² each) give w ≈ 15δ, so the registered bound is
   18.2δ, not 3δ (ROOTS-DD-APS-P12N3-ERR).
-* **Sign test.** Each value is compared with zero (`v > ZERO`, `v < ZERO`); for double-double the
+* **Sign test.** Each value is first checked for NaN (`is_nan`, giving `NanEncountered`); then the
+  zero test is `v == ZERO` (true for both signed zeros, giving `ExactZero`), and otherwise the sign
+  is `v > ZERO` or `v < ZERO`. For double-double the
   trait's ordering compares the leading word and, when it is zero, the trailing word, which is the
   sign of hi, or of lo when hi = 0 (for a normalised pair hi = 0 implies lo = 0, so the second case
   only guards unnormalised input). −0 and +0 are zero (exact zero). **No solver multiplies function
@@ -234,10 +244,20 @@ bound:
 
 | Solver | Default cap (evaluations) | Justification | Class |
 |---|---|---|---|
-| Bisection | N + 3 | halving per midpoint, rounding slack 1, 2 ends | published-derived (elementary; Brent 1971 §1) |
-| TOMS 748 | 4(N + 1) + 3 | bracket halves per iteration for n ≥ 2, ≤ 4 evaluations each, plus f(a), f(b) and the first secant point (APS 1995 §§4-5; the "four times bisection" statement of §1) | published-derived |
-| Brent | 2(N + 1)² + 2 | a bisection in every 2 log₂(\|b − c\|/δ) steps (Brent 1971 §3), "about (log₂((b − a)/δ))²" (§2) | engineering bound from the paper's rule |
-| Safeguarded Newton | 5(N + 1) + 4 | bracket halves at least once in every 5 iterations by construction, plus 2 ends, the seed and the closing evaluation | engineering bound by construction |
+| Bisection | N + 4 | N + 2 midpoints (one halving each, with the rounding factor 1.96 below), 2 ends | published-derived (elementary; Brent 1971 §1) |
+| TOMS 748 | 4(N + 2) + 3 | bracket halves per iteration for n ≥ 2 (N + 2 iterations with the rounding factor), ≤ 4 evaluations each, plus f(a), f(b) and the first secant point (APS 1995 §§4-5; the "four times bisection" statement of §1) | published-derived |
+| Brent | 2(N + 1)² + 2 | a bisection in every 2 log₂(\|b − c\|/δ) steps (Brent 1971 §3), "about (log₂((b − a)/δ))²" (§2); N + 1 bisections suffice since the rounding factor is below 2 | engineering bound from the paper's rule |
+| Safeguarded Newton | 5(N + 2) + 4 | w_(k+5) ≤ w_k/2 with every evaluation counted as an iteration (N + 2 windows with the rounding factor), plus 2 ends, the seed and 1 of slack | engineering bound by construction |
+
+**Rounding of the midpoint.** lo/2 + hi/2 has an absolute error of at most 3u²|x| in double-double
+(REAL-DD-ADD-REL-ERR: relative to |x|, not to the width) and u|x| in f64. While a run has not
+stopped, the width exceeds 2δ ≥ 2·EPSILON·|x| = 8u²|x| (double-double), so at the k-th halving
+before the end the error is at most 3/(4·2ᵏ) of the half width, and the widths exceed the ideal
+w₀·2⁻ʲ by at most ∏ₖ(1 + 3/(4·2ᵏ)) ≈ 1.96 (f64: ∏ₖ(1 + 1/2ᵏ⁺¹) ≈ 1.53). One halving more than N
+therefore leaves only about 2 % to spare (1.96 against 2), which is why the bisection, TOMS 748 and
+Newton caps allow N + 2 halvings (a factor of about 2 to spare). The first registration (N + 3,
+4(N + 1) + 3, 5(N + 1) + 4) was widened on 2026-12-06, before any implementation, after the
+referee's review; the ROOTS-BOUND rows record the old values.
 
 With the default cap, `IterationCap` is therefore unreachable unless a bound fails, and the
 ROOTS-BOUND-*-EVALS rows test exactly that. A caller may set a lower cap; reaching it returns
