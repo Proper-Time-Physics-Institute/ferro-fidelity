@@ -149,8 +149,9 @@ related: [NUM-002, NUM-003, NUM-006, DEP-003]
 notes: >-
   The bounds are engineering targets, not proofs: 1 ulp where the libm
   source claims less than 1 ulp or "nearly rounded" (and cbrt, a CORE-MATH
-  port), 2 ulp elsewhere. The implementation PR also measures the f64 cost
-  against the std path and reports it. The `std` feature no longer selects
+  port), 2 ulp elsewhere. The f64 cost against the std path is measured in
+  docs/validation/f64-libm-benchmark.md (ROADMAP 4.1b; decision on it
+  pending with the maintainer). The `std` feature no longer selects
   the math backend and the `libm` feature stays as an empty feature so the
   DEP-003 commands keep working. NUM-003's "zero-cost f64" wording is read
   as covering the basic operations; changing its text is left to the
