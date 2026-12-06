@@ -11,14 +11,16 @@ ln Γ, Γ, R_F, R_D, R_J on general arguments, F(φ, k), E(φ, k) and Π(φ, α�
 its source is not read (clean room, ADR-0004). The generator is a tools dependency only, never a
 dependency of a library crate. It also produces the reference roots of the root-finding tests of
 [ADR-0009](../../docs/adr/0009-root-finding.md) (table `aps_roots`, ROADMAP sub-step 5.1; see
-[below](#the-roots-table-aps_roots)).
+[below](#the-roots-table-aps_roots)), and the Gauss–Kronrod and Gauss–Legendre references of
+[ADR-0010](../../docs/adr/0010-quadrature.md) (tables `gauss_kronrod` and `gauss_legendre`,
+ROADMAP sub-step 6.1; see [below](#the-quadrature-tables-gauss_kronrod-and-gauss_legendre)).
 
 **This directory landed before any table it produces** (TST-006). A table is added in a later PR.
 
 ## Tables
 
 `uv run python -m vectors_gen list` (from `tools/`) prints the twelve special-function tables,
-their functions and domains, and the roots table. The domains are those of the pre-registered bounds in
+their functions and domains, the roots table and the two quadrature tables. The domains are those of the pre-registered bounds in
 [`tests/vectors/special-functions.toml`](../../tests/vectors/special-functions.toml).
 
 | Table | Function | mpmath call |
@@ -107,12 +109,89 @@ uv run python -m vectors_gen generate aps_roots --prec 256 --check-prec 384 --di
   awaiting an mpmath root; the solver reproducing every registered closed-form root (problems 3, 4,
   5, 7, 11, 12, 13, 15) to full precision; and negative controls for the verification.
 
+## The quadrature tables `gauss_kronrod` and `gauss_legendre`
+
+ADR-0010 (option B1) commits the Gauss–Kronrod pairs G7K15, G10K21, G15K31, G20K41, G25K51 and
+G30K61 to `ferro-fidelity-quad` as double-word tables, and tests the run-time Gauss–Legendre nodes
+against a reference table for n = 5..128 (NUM-016). The mathematics is in
+[`quadrature.py`](quadrature.py), the tables are written by `golden.py`:
+
+```sh
+uv run python -m vectors_gen generate gauss_kronrod --prec 256 --check-prec 384 --digits 45 \
+    --out ../tests/vectors/golden/gauss_kronrod.csv
+uv run python -m vectors_gen generate gauss_legendre --prec 256 --check-prec 384 --digits 45 \
+    --out ../tests/vectors/golden/gauss_legendre.csv      # about a minute
+uv run python -m vectors_gen rust-kronrod ../tests/vectors/golden/gauss_kronrod.csv \
+    --out ../crates/ferro-fidelity-quad/src/kronrod_tables.rs   # --check <file> compares
+uv run python -m vectors_gen closed-forms
+```
+
+* **Stieltjes polynomial, exactly.** E_(n+1) is orthogonal to x^k P_n for k = 0..n. It is written
+  in the Legendre basis, E = P_(n+1) + Σ a_j P_j (j < n + 1 of the parity of n + 1), and the
+  conditions ∫ E P_k P_n = 0 (odd k ≤ n; the others hold by parity) form a square rational system
+  whose coefficients ∫ P_j P_k P_n are exact (the product formula with factorials, the square of a
+  Wigner 3j symbol with zero projections, times 2). It is solved with `fractions.Fraction`; no
+  floating-point number enters until the roots.
+* **Nodes.** Gauss nodes by Newton's method on P_n (recurrence, starting values
+  cos(π(j − 1/4)/(n + 1/2)), as in Bailey, Jeyabalan & Li 2005, Section 3); Kronrod nodes by
+  safeguarded Newton in their interlacing brackets (g_i, g_(i+1)) and (g_last, 1), each of which
+  must show a sign change of E. Every root is verified by a sign change across x ± 2^(16 − prec);
+  n (Gauss) and n + 1 (Kronrod) verified roots are all the roots, so reality, interlacing and
+  completeness follow from the construction. Only x > 0 is computed; the rest by symmetry (0 for
+  odd degree), so the tables are exactly symmetric.
+* **Weights.** From the exactness conditions of ADR-0010, written in the Legendre basis
+  (Σ w_i P_k(x_i) = 2 δ_k0, k = 0..2n for Kronrod, k = 0..n − 1 for Gauss; the same conditions as
+  for x^k, far better conditioned), by LU at the working precision. Gauss–Legendre reference
+  weights: the closed form 2/((1 − x²) P_n′(x)²).
+* **Checks in the generator** (both precisions): strictly increasing nodes in (−1, 1), positive
+  weights, Kronrod exact for x^k up to k = 3n + 1 and Gauss up to 2n − 1 against the exact moments
+  2/(k + 1) within 2^(24 − prec) Σ|w x^k|, Gauss weights equal to the closed form. Each table is
+  computed at 256 bits and again from scratch at 384 bits; both must give the same 45 digits.
+* **Format.** `ferro-fidelity-golden-csv/1`, the provenance header as above, `seed: none`.
+  `gauss_kronrod`: columns `pair, n, index, node, complement, kronrod_weight, gauss_weight`, all
+  2n + 1 nodes ascending (220 rows), the complement 1 − |x| computed at the working precision, the
+  Gauss weight on the odd indices (the Gauss nodes) and empty elsewhere. `gauss_legendre`: columns
+  `n, index, node, weight`, the nodes x ≥ 0 only (index = position in the full ascending rule;
+  4154 rows). Pinned like every table (one `computed-reference` row each, in the PR that commits it).
+* **Rust tables.** `rust-kronrod` reads the committed reference table and writes, per pair,
+  `G<n>K<2n+1>_NODES`, `_COMPLEMENTS`, `_KRONROD_WEIGHTS` and `_GAUSS_WEIGHTS` as `(hi, lo)` pairs:
+  each 45-digit decimal read as an exact `Fraction`, `hi` the nearest binary64, `lo` the nearest
+  binary64 to the remainder, so each entry is the nearest normalised double word, within 2⁻¹⁰⁶ of
+  the reference (QUAD-GK-TABLE-ROUNDING). The header records the reference table's SHA-256, the
+  command and the generator hash; `--check` compares everything but the generator hash.
+* **Independent checks** (`tools/tests/test_vectors_gen_quadrature.py`): the triple products
+  against exact polynomial integration; E_(n+1) against its conditions in exact arithmetic and
+  against the calibration model's monomial-basis solve (`tools/quad_calibration.py`; equal as
+  rationals); the Gauss nodes against the eigenvalues of the Jacobi matrix (mpmath `eigsy`) and
+  against mpmath's own Gauss–Legendre nodes (n = 6, 12, 24, 48, 96); the pairs against the
+  calibration model's 80-digit tables (to 10⁻⁶⁰); exactness of the printed 45-digit values;
+  the degree being exactly 3n + 1 (the next even power is not integrated exactly); negative
+  controls of the verification; determinism (in process and in a fresh process), the header and
+  the dry-mode check; and G7K15 and G10K21 against the constants published in QUADPACK
+  (`qk15.f`, `qk21.f`, public domain, netlib.org/quadpack, retrieved 2026-12-06; only their data
+  statements were read): all 16-digit values equal ours rounded to 16 digits.
+* **Closed forms.** Every `-VALUE` row of `tests/vectors/quadrature.toml` has its integrand and
+  closed form in `quadrature.py`, with the row's quantity text verbatim (the test compares them).
+  `closed-forms` and the tests recompute each integral with `mpmath.quad` (tanh–sinh, 100 digits,
+  split at interior features; the inverse-square-root cases with distances to the ends) and
+  require 45 digits of agreement with the closed form; the closed form also matches the row's
+  printed value within its tolerance, and the calibration model's integrands and closed forms.
+* **Sources.** Kronrod 1965, Laurie 1997 and Monegato 1976/1982 were not opened: the method uses
+  only the defining orthogonality conditions and the interlacing of Gauss and Kronrod nodes, and
+  Laurie's Jacobi–Kronrod algorithm is not used. No QUADPACK code beyond the two data statements
+  was read; no GSL.
+* **Relation to the calibration model.** `tools/quad_calibration.py` builds its own Kronrod tables
+  (monomial-basis Stieltjes solve, `polyroots`, Vandermonde weights, 80 digits) and was not
+  changed, so the model hash pinned in the vector rows stays valid. The generator is the source of
+  the committed tables; the tests tie the two together (identical rational E_(n+1), nodes and
+  weights equal to 10⁻⁶⁰).
+
 ## Changing a table or the generator
 
 Tables never change by hand and never change without the **golden-change route** (TST-003): a PR
 with the regenerated table, its new pin (hash and row count), the maintainer's `golden-change`
-label and Code Owner review (`tests/vectors/golden/` and this directory are on the CODEOWNERS
-meta surface, ORG-008). The dry-mode check compares every byte except the recorded generator
+label and Code Owner review (`tests/vectors/golden/`, this directory and its tests are on the
+CODEOWNERS meta surface, ORG-008). The dry-mode check compares every byte except the recorded generator
 source hash, so an edit of the generator that leaves its output unchanged (a refactor) keeps the
 committed tables valid, and the hash in each header still names the revision that produced it. An
 edit that changes the output of an existing table makes the check fail for that table; land such

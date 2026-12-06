@@ -231,7 +231,10 @@ notes: >-
   for the maintainer. ln Γ (ROADMAP sub-step 4.8, NUM-011) adds, by the
   maintainer's decision, the coefficient generator tools/gamma_coeffs.py,
   its test tools/tests/test_gamma_coeffs.py and the generated table
-  crates/ferro-fidelity-special/src/gamma_coeffs.rs.
+  crates/ferro-fidelity-special/src/gamma_coeffs.rs. The quadrature
+  references of ROADMAP sub-step 6.1 (ADR-0010) add, inside
+  tools/vectors_gen/ already, their test
+  tools/tests/test_vectors_gen_quadrature.py.
 ```
 
 ### ORG-009 — Contributions from a consumer organisation

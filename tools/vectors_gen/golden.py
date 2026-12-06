@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 # SPDX-License-Identifier: Apache-2.0
-"""Golden-table generator for the special functions of ADR-0008 and the roots of ADR-0009 (TST-006).
+"""Golden-table generator for ADR-0008 (special functions), ADR-0009 (roots), ADR-0010 (TST-006).
 
 Produces, for one function of :data:`vectors_gen.specs.SPECS`, a deterministic table of exact
 inputs and mpmath reference values, as a CSV file with a ``#`` comment header that records its
@@ -35,6 +35,16 @@ one row per APS 1995 test problem without a closed form, with its bracket and it
 (:mod:`vectors_gen.roots`; :func:`generate_roots`). It takes no ``--rows`` or ``--seed``::
 
     uv run python -m vectors_gen generate aps_roots --out ../tests/vectors/golden/aps_roots.csv
+
+The tables ``gauss_kronrod`` and ``gauss_legendre`` (ADR-0010, ROADMAP sub-step 6.1) hold the
+45-digit references of the Gauss-Kronrod pairs and of the Gauss-Legendre rules n = 5..128
+(:mod:`vectors_gen.quadrature`; :func:`generate_kronrod`, :func:`generate_legendre`); they take no
+``--rows`` or ``--seed`` either. ``rust-kronrod`` turns the Kronrod reference table into the Rust
+double-word tables of ``ferro-fidelity-quad`` (:mod:`vectors_gen.kronrod_rust`), and
+``closed-forms`` recomputes every closed form of ``tests/vectors/quadrature.toml`` by quadrature::
+
+    uv run python -m vectors_gen generate gauss_kronrod --out gauss_kronrod.csv
+    uv run python -m vectors_gen closed-forms
 """
 
 from __future__ import annotations
@@ -54,7 +64,7 @@ from typing import Any
 import mpmath
 from mpmath import mp
 
-from vectors_gen import roots
+from vectors_gen import kronrod_rust, quadrature, roots
 from vectors_gen.sampling import DD, make_rng, to_dd
 from vectors_gen.specs import SPECS, MpReal, Spec
 
@@ -83,7 +93,11 @@ ROOTS_TABLE = "aps_roots"
 # (at most 5e-45 |d| < 2^-147.2 |d|), so the interval contains the unrounded root, and it is 2^-42
 # of the double-double resolution EPSILON |d| = 2^-104 |d| (ADR-0009).
 ROOTS_EPS_LOG2 = -146
-TABLES = (*sorted(SPECS), ROOTS_TABLE)
+GK_TABLE = "gauss_kronrod"
+GL_TABLE = "gauss_legendre"
+# Tables with one row per mathematical object and no sampled inputs: no --rows, no --seed.
+UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE)
+TABLES = (*sorted(SPECS), *UNSAMPLED)
 
 SOURCE_HASH_RE = re.compile(r"^# generator_source_sha256: [0-9a-f]{64}$", re.MULTILINE)
 
@@ -108,8 +122,8 @@ class Params:
         if self.table not in TABLES:
             msg = f"unknown table {self.table!r}; known: {', '.join(TABLES)}"
             raise GoldenError(msg)
-        if self.table == ROOTS_TABLE and (self.rows, self.seed) != (DEFAULT_ROWS, DEFAULT_SEED):
-            msg = f"{ROOTS_TABLE} has no sampled rows: --rows and --seed do not apply"
+        if self.table in UNSAMPLED and (self.rows, self.seed) != (DEFAULT_ROWS, DEFAULT_SEED):
+            msg = f"{self.table} has no sampled rows: --rows and --seed do not apply"
             raise GoldenError(msg)
         if self.rows < 0:
             msg = "rows must be non-negative"
@@ -126,7 +140,7 @@ class Params:
 
     def command(self) -> str:
         """Return the canonical command that reproduces the table (recorded in its header)."""
-        if self.table == ROOTS_TABLE:
+        if self.table in UNSAMPLED:
             return (
                 f"{COMMAND_PREFIX} generate {self.table} --prec {self.prec} "
                 f"--check-prec {self.check_prec} --digits {self.digits} "
@@ -228,6 +242,10 @@ def generate(params: Params) -> str:
     check_mpmath()
     if params.table == ROOTS_TABLE:
         return generate_roots(params)
+    if params.table == GK_TABLE:
+        return generate_kronrod(params)
+    if params.table == GL_TABLE:
+        return generate_legendre(params)
     spec = SPECS[params.table]
     rows = sample(spec, params.rows, params.seed)
     out = io.StringIO()
@@ -366,6 +384,154 @@ def generate_roots(params: Params) -> str:
     return out.getvalue()
 
 
+def _same_digits(
+    what: str, work: Sequence[MpReal], check: Sequence[MpReal], params: Params
+) -> list[str]:
+    """Format both precisions' values; fail unless they give the same digits."""
+    with mp.workprec(params.check_prec):
+        a = [format_value(mp.mpf(v), params.digits) for v in work]
+        b = [format_value(mp.mpf(v), params.digits) for v in check]
+    for i, (x, y) in enumerate(zip(a, b, strict=True)):
+        if x != y:
+            msg = (
+                f"{what}[{i}]: {params.prec} bits give {x}, {params.check_prec} bits give {y}; "
+                "raise the working precision"
+            )
+            raise GoldenError(msg)
+    return a
+
+
+def _quadrature_header(
+    w: Callable[[str], object], params: Params, table: str, lines: Sequence[str]
+) -> None:
+    _header_start(w)
+    w("# golden-change route and a new pin (TST-003, TST-006, ADR-0010).\n")
+    w(f"# format: {FORMAT}\n")
+    w(f"# table: {table}\n")
+    for line in lines:
+        w(f"# {line}\n")
+    w(f"# tool: mpmath {mpmath.__version__} (BSD-3-Clause), backend {mpmath.libmp.BACKEND}\n")
+    w(f"# working_precision_bits: {params.prec}\n")
+    w(
+        f"# check_precision_bits: {params.check_prec} (every rule recomputed from scratch; both "
+        "results round to the same digits)\n"
+    )
+    w(f"# digits: {params.digits} significant, rounded to nearest (mpmath.nstr)\n")
+    w("# seed: none (no sampling)\n")
+
+
+def generate_kronrod(params: Params) -> str:
+    """Return the complete ``gauss_kronrod`` table text (ADR-0010, ROADMAP 6.1)."""
+    pairs: list[tuple[quadrature.KronrodPair, quadrature.KronrodPair]] = []
+    try:
+        for n in quadrature.KRONROD_N:
+            pairs.append(
+                (
+                    quadrature.kronrod_pair(n, params.prec),
+                    quadrature.kronrod_pair(n, params.check_prec),
+                )
+            )
+    except quadrature.QuadratureError as exc:
+        raise GoldenError(str(exc)) from exc
+    out = io.StringIO()
+    w = out.write
+    _quadrature_header(
+        w,
+        params,
+        GK_TABLE,
+        [
+            "function: the Gauss-Kronrod pairs G_n K_(2n+1) on [-1, 1] of ADR-0010, n = "
+            + ", ".join(str(n) for n in quadrature.KRONROD_N),
+            "definition: the Gauss nodes are the roots of the Legendre polynomial P_n; the Kronrod"
+            " nodes add the n + 1 roots of the Stieltjes polynomial E_(n+1), orthogonal to x^k P_n"
+            " on [-1, 1] for k = 0..n; the weights make the Kronrod rule exact for x^k, k = 0..2n,"
+            " and the Gauss rule for k = 0..n - 1",
+            "reference: E_(n+1) solved exactly in rational arithmetic (fractions.Fraction) in the"
+            " Legendre basis, coefficients int P_j P_k P_n exact; Gauss nodes by Newton on P_n,"
+            " Kronrod nodes by safeguarded Newton in their interlacing brackets; each root verified"
+            " by a sign change across x +- 2^(16 - prec); weights from the exactness conditions in"
+            " the Legendre basis by LU (tools/vectors_gen/quadrature.py)",
+            "verification: at both precisions, nodes strictly increasing in (-1, 1) and"
+            " interlacing, all weights positive, Kronrod rule exact for x^k up to k = 3n + 1 and"
+            " Gauss rule up to k = 2n - 1 against the exact moments within 2^(24 - prec)"
+            " sum|w x^k|, Gauss weights equal to 2/((1 - x^2) P_n'(x)^2) within 2^(24 - prec)",
+            "vectors: tests/vectors/quadrature.toml QUAD-GK-TABLE-ROUNDING (the committed"
+            " double-word tables against these references), QUAD-F64-GL-NODES-ERR and"
+            " QUAD-DD-GL-NODES-ERR (the Gauss nodes for n = 7, 10, 15, 20, 25, 30)",
+            "domain: [-1, 1]",
+            "columns: pair (G<n>K<2n+1>), n, index (0-based, ascending nodes), node x, complement"
+            " 1 - |x|, kronrod_weight, gauss_weight (on the Gauss nodes, the odd indices; empty"
+            " on the other nodes)",
+            f"rows: {sum(2 * n + 1 for n in quadrature.KRONROD_N)} (2n + 1 per pair: "
+            + ", ".join(f"G{n}K{2 * n + 1} {2 * n + 1}" for n in quadrature.KRONROD_N)
+            + ")",
+        ],
+    )
+    w(f"# generator_source_sha256: {source_sha256()}\n")
+    w(f"# command: {params.command()}\n")
+    w("pair,n,index,node,complement,kronrod_weight,gauss_weight\n")
+    for work, check in pairs:
+        name = work.name
+        nodes = _same_digits(f"{name} node", work.nodes, check.nodes, params)
+        comp = _same_digits(f"{name} complement", work.complements, check.complements, params)
+        wk = _same_digits(f"{name} kronrod weight", work.kronrod, check.kronrod, params)
+        wg = _same_digits(f"{name} gauss weight", work.gauss, check.gauss, params)
+        for i in range(2 * work.n + 1):
+            gauss = wg[i // 2] if i % 2 else ""
+            w(f"{name},{work.n},{i},{nodes[i]},{comp[i]},{wk[i]},{gauss}\n")
+    return out.getvalue()
+
+
+def generate_legendre(params: Params) -> str:
+    """Return the complete ``gauss_legendre`` reference table text (ADR-0010, ROADMAP 6.1)."""
+    first, last = quadrature.LEGENDRE_N[0], quadrature.LEGENDRE_N[-1]
+    rows = sum((n + 1) // 2 for n in quadrature.LEGENDRE_N)
+    out = io.StringIO()
+    w = out.write
+    _quadrature_header(
+        w,
+        params,
+        GL_TABLE,
+        [
+            f"function: the n-point Gauss-Legendre rules on [-1, 1], n = {first}..{last}"
+            " (reference nodes and weights for the run-time rule of ADR-0010)",
+            "definition: nodes x_j the roots of the Legendre polynomial P_n, weights"
+            " w_j = 2/((1 - x_j^2) P_n'(x_j)^2)",
+            "reference: Newton's method on P_n (three-term recurrence, starting values"
+            " cos(pi (j - 1/4)/(n + 1/2)), Bailey, Jeyabalan & Li 2005, Section 3); each root"
+            " verified by a sign change across x +- 2^(16 - prec), n distinct roots; weights by the"
+            " closed form (tools/vectors_gen/quadrature.py)",
+            "verification: at both precisions, the rule exact for x^k, k = 0..2n - 1, against the"
+            " exact moments within 2^(24 - prec) sum|w x^k|",
+            "vectors: tests/vectors/quadrature.toml QUAD-F64-GL-NODES-ERR, QUAD-DD-GL-NODES-ERR,"
+            " QUAD-F64-GL-WEIGHTS-ERR, QUAD-DD-GL-WEIGHTS-ERR",
+            "domain: [0, 1): the nodes x >= 0 only; the rule is symmetric (node -x has the weight"
+            " of x), and for odd n the first row of each n is x = 0",
+            "columns: n, index (0-based position in the full ascending rule of n nodes), node x,"
+            " weight",
+            f"rows: {rows} (ceil(n/2) per n)",
+        ],
+    )
+    w(f"# generator_source_sha256: {source_sha256()}\n")
+    w(f"# command: {params.command()}\n")
+    w("n,index,node,weight\n")
+    try:
+        for n in quadrature.LEGENDRE_N:
+            work = quadrature.gauss_legendre(n, params.prec)
+            check = quadrature.gauss_legendre(n, params.check_prec)
+            nodes = _same_digits(
+                f"n = {n} node", [x for x, _ in work], [x for x, _ in check], params
+            )
+            weights = _same_digits(
+                f"n = {n} weight", [v for _, v in work], [v for _, v in check], params
+            )
+            for i, (x, v) in enumerate(zip(nodes, weights, strict=True)):
+                w(f"{n},{n // 2 + i},{x},{v}\n")
+    except quadrature.QuadratureError as exc:
+        raise GoldenError(str(exc)) from exc
+    return out.getvalue()
+
+
 def data_rows(text: str) -> int:
     """Count the data rows of a table: lines that are neither comments nor the column header."""
     lines = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
@@ -470,9 +636,31 @@ def pin_findings(
     return findings
 
 
+def closed_form_findings(*, verbose: bool = False) -> list[str]:
+    """Recompute every closed form of ``quadrature.toml`` by ``mpmath.quad`` (ADR-0010).
+
+    Each integral is evaluated by tanh-sinh at :data:`quadrature.CLOSED_FORM_DPS` digits and must
+    agree with its closed form to :data:`quadrature.CLOSED_FORM_DIGITS` significant digits.
+    """
+    findings: list[str] = []
+    for case in quadrature.closed_forms():
+        closed, numeric = quadrature.check_closed_form(case)
+        with mp.workdps(quadrature.CLOSED_FORM_DPS):
+            rel = abs(numeric - closed) / abs(closed)
+            ok = rel <= mp.mpf(10) ** -quadrature.CLOSED_FORM_DIGITS
+            if verbose:
+                print(f"{case.vector_id}: relative difference {mp.nstr(rel, 3)}")
+            if not ok:
+                findings.append(
+                    f"{case.vector_id}: closed form {mp.nstr(closed, 50)} != quadrature "
+                    f"{mp.nstr(numeric, 50)}"
+                )
+    return findings
+
+
 def _params(args: argparse.Namespace) -> Params:
-    if args.table == ROOTS_TABLE and (args.rows is not None or args.seed is not None):
-        msg = f"{ROOTS_TABLE} has no sampled rows: --rows and --seed do not apply"
+    if args.table in UNSAMPLED and (args.rows is not None or args.seed is not None):
+        msg = f"{args.table} has no sampled rows: --rows and --seed do not apply"
         raise GoldenError(msg)
     return Params(
         table=args.table,
@@ -492,16 +680,42 @@ def build_parser() -> argparse.ArgumentParser:
     gen = sub.add_parser("generate", help="generate one table")
     gen.add_argument("table", choices=TABLES)
     gen.add_argument(
-        "--rows", type=int, help=f"sampled rows, plus edges (default {DEFAULT_ROWS}; not for roots)"
+        "--rows",
+        type=int,
+        help=f"sampled rows, plus edges (default {DEFAULT_ROWS}; not for {', '.join(UNSAMPLED)})",
     )
-    gen.add_argument("--seed", type=int, help=f"base seed (default {DEFAULT_SEED}; not for roots)")
+    gen.add_argument(
+        "--seed", type=int, help=f"base seed (default {DEFAULT_SEED}; not for unsampled tables)"
+    )
     gen.add_argument("--prec", type=int, default=DEFAULT_PREC, help="working precision, bits")
     gen.add_argument("--check-prec", type=int, default=DEFAULT_CHECK_PREC, help="check, bits")
     gen.add_argument("--digits", type=int, default=DEFAULT_DIGITS, help="significant digits")
     gen.add_argument("--out", type=Path, help="output file (default: standard output)")
     chk = sub.add_parser("check", help="regenerate tables from their header and compare")
     chk.add_argument("paths", nargs="+", type=Path)
+    sub.add_parser(
+        "closed-forms", help="check every closed form of quadrature.toml by mpmath quadrature"
+    )
+    rust = sub.add_parser(
+        "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
+    )
+    rust.add_argument("reference", type=Path, help=f"the {GK_TABLE} reference table (CSV)")
+    dest = rust.add_mutually_exclusive_group()
+    dest.add_argument("--out", type=Path, help="output file (default: standard output)")
+    dest.add_argument("--check", type=Path, help="compare a committed Rust file (dry mode)")
     return parser
+
+
+def _rust_kronrod(args: argparse.Namespace) -> list[str]:
+    """Write (or, with ``--check``, compare) the Rust Kronrod tables; return the differences."""
+    if args.check is not None:
+        return kronrod_rust.check(args.reference, args.check, source_sha256())
+    text = kronrod_rust.render(args.reference.read_bytes().decode("utf-8"), source_sha256())
+    if args.out is None:
+        sys.stdout.write(text)
+    else:
+        args.out.write_bytes(text.encode("utf-8"))
+    return []
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -513,6 +727,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"{name}: {spec.function}; domain {spec.domain}")
             cases = ", ".join(c.case for c in roots.TABLE_CASES)
             print(f"{ROOTS_TABLE}: roots of APS 1995 Table I problems ({cases}); no sampling")
+            pairs = ", ".join(f"G{n}K{2 * n + 1}" for n in quadrature.KRONROD_N)
+            print(f"{GK_TABLE}: Gauss-Kronrod pairs {pairs} on [-1, 1]; no sampling")
+            first, last = quadrature.LEGENDRE_N[0], quadrature.LEGENDRE_N[-1]
+            print(f"{GL_TABLE}: Gauss-Legendre nodes and weights, n = {first}..{last}; no sampling")
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -521,8 +739,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 args.out.write_bytes(text.encode("utf-8"))
             return 0
-        findings = [f for p in args.paths for f in check_table(p)]
-    except GoldenError as exc:
+        if args.cmd == "closed-forms":
+            findings = closed_form_findings(verbose=True)
+        elif args.cmd == "rust-kronrod":
+            findings = _rust_kronrod(args)
+        else:
+            findings = [f for p in args.paths for f in check_table(p)]
+    except (GoldenError, kronrod_rust.RustTableError, OSError) as exc:
         print(f"vectors_gen: {exc}", file=sys.stderr)
         return 2
     for f in findings:
