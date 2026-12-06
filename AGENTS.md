@@ -33,6 +33,7 @@ cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-r
 cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --no-default-features --features libm --target wasm32-unknown-unknown
 (cd tools && uv run ruff check && uv run ruff format --check && uv run mypy .)
 (cd tools && uv run pytest)
+(cd tools && uv run python -m vectors_gen check ../tests/vectors/golden/gauss_legendre.csv)
 (cd tools && uv run python check_layers.py)
 (cd tools && uv run python trace.py --check)
 reuse lint
