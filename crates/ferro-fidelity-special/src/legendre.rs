@@ -31,9 +31,13 @@
 //! **Outside 0 ≤ φ ≤ π/2** (no stated bound): F, E(φ, k) and Π are odd in φ, and
 //! `F(φ + mπ, k) = 2mK(k) + F(φ, k)`, likewise with E(k) (DLMF 19.2.10) and with the complete Π
 //! (the integrand of DLMF 19.2.7 is even and π-periodic in θ). An
-//! argument with `|φ| > c₀` (the binary64 `π/2`, just below `π/2`) is reduced to
+//! argument with `|φ.hi| > c₀` (the binary64 `π/2`, just below `π/2`) is reduced to
 //! `r = φ − mπ`, `m = round(φ/π)`, with `mπ` formed exactly from the three words of `π/2`; `φ`
-//! with `|φ| ≤ c₀`, which includes the whole stated domain, is used unchanged.
+//! with `|φ.hi| ≤ c₀`, which includes the whole stated domain, is used unchanged. A double-word
+//! `|r|` can still exceed π/2 by up to about half an ulp of `c₀`; that is detected exactly by the
+//! sign of `t = ((c₀ − |r|) + c₁) + c₂` and handled by the reflection
+//! `F(|r|) = 2K − F(π − |r|)` (likewise E and Π), so that the functions are continuous and
+//! increasing across π/2.
 //!
 //! **Domains and special values** (API-002): a NaN argument, an infinite `φ` or `α²`, `|k| > 1`
 //! (`k² > 1` is not provided) or `α² > 1` (the Cauchy principal value is out of scope, ADR-0008)
@@ -67,16 +71,22 @@ fn bad_modulus<R: Real>(k: R) -> bool {
     k.is_nan() || k.abs() > R::ONE
 }
 
-/// `(sin φ, cos φ)` for `0 ≤ φ`, `φ.hi ≤ c₀` (and the few ulps above `c₀` a reduction can leave),
-/// each accurate in the relative sense (module documentation).
-fn sin_cos_first_quadrant<R: Real>(phi: R) -> (R, R) {
+/// `(sin φ, |cos φ|, beyond)` for `0 ≤ φ`, `φ.hi ≤ c₀` (and the few ulps above `c₀` a reduction
+/// can leave), each accurate in the relative sense (module documentation). `beyond` is true when
+/// `φ > π/2`, decided against the three-word π/2: `t = ((c₀ − φ) + c₁) + c₂ < 0`. A double-word
+/// `φ` can exceed π/2 by up to about half an ulp of `c₀` while `φ.hi ≤ c₀`; there `cos φ < 0`,
+/// which `cos²φ` cannot show, so the caller reflects instead (`F(φ) = 2K − F(π − φ)`).
+fn sin_cos_first_quadrant<R: Real>(phi: R) -> (R, R, bool) {
     if phi.to_parts().0 <= FRAC_PI_4 {
-        phi.sin_cos()
+        let (s, c) = phi.sin_cos();
+        (s, c, false)
     } else {
         let [c0, c1, c2] = FRAC_PI_2_3;
         let t = ((R::from_f64(c0) - phi) + R::from_f64(c1)) + R::from_f64(c2);
         let (st, ct) = t.sin_cos();
-        (ct, st)
+        // sin(π − φ) = sin φ and |cos(π − φ)| = |cos φ|: for t < 0 these are the sine and cosine
+        // of π − φ = π/2 + |t| ≤ π/2 as well.
+        (ct, st.abs(), t < R::ZERO)
     }
 }
 
@@ -105,12 +115,19 @@ fn xy<R: Real>(s: R, c: R, kp2: R) -> (R, R, R) {
 }
 
 /// Evaluate an odd, quasi-periodic incomplete integral: `core(sin r, cos r)` on `|r|` with the
-/// sign of `r`, plus `2m · complete()` (module documentation).
+/// sign of `r` (reflected about π/2 when `|r| > π/2`), plus `2m · complete()` (module
+/// documentation).
 fn incomplete<R: Real>(phi: R, core: impl Fn(R, R) -> R, complete: impl Fn() -> R) -> R {
     let (m, r) = reduce_phi(phi);
     let negative = r.to_parts().0.is_sign_negative();
-    let (s, c) = sin_cos_first_quadrant(r.abs());
-    let v = core(s, c);
+    let (s, c, beyond) = sin_cos_first_quadrant(r.abs());
+    // For π/2 < |r| (by at most a few ulps of c₀), (s, c) are those of π − |r| and the integral is
+    // 2·complete − core(π − |r|) (DLMF 19.2.10 with m = 1).
+    let v = if beyond {
+        complete().scale(2.0) - core(s, c)
+    } else {
+        core(s, c)
+    };
     let v = if negative { -v } else { v };
     if m == 0.0 {
         v

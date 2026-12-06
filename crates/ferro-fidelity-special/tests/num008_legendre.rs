@@ -226,8 +226,9 @@ fn landen(phi: &BigFloat, a2: &BigFloat, k: &BigFloat, kp: &BigFloat, cc: &mut C
     Legendre { f, e, p }
 }
 
-/// The exact `(F, E(φ, k), Π)` at double-double `(φ, α², k)` with `0 ≤ φ ≤ π/2`, `k² < 1`,
-/// `α² < 1`.
+/// The exact `(F, E(φ, k), Π)` at double-double `(φ, α², k)` with `0 ≤ φ < π`, `k² < 1`,
+/// `α² < 1`. For `φ > π/2` it uses `F(φ) = 2K − F(π − φ)` and likewise for E and Π (DLMF 19.2.10;
+/// for Π from the even, π-periodic integrand of 19.2.7), with the complete integrals by the AGM.
 fn legendre_exact(phi: Dd, a2: Dd, k: Dd, cc: &mut Consts) -> Legendre {
     let k = big_dd_p(k.abs(), PO);
     let one = bf(1);
@@ -235,7 +236,30 @@ fn legendre_exact(phi: Dd, a2: Dd, k: Dd, cc: &mut Consts) -> Legendre {
         .sub(&k, PO, RM)
         .mul(&one.add(&k, PO, RM), PO, RM)
         .sqrt(PO, RM);
-    landen(&big_dd_p(phi, PO), &big_dd_p(a2, PO), &k, &kp, cc)
+    let (phi, a2) = (big_dd_p(phi, PO), big_dd_p(a2, PO));
+    let pi = cc.pi(PO, RM);
+    let two = bf(2);
+    if phi.cmp(&pi.div(&two, PO, RM)).unwrap() > 0 {
+        let r = landen(&pi.sub(&phi, PO, RM), &a2, &k, &kp, cc);
+        let (kc, ec, pc) = agm_complete(&k, &kp, &a2, cc);
+        return Legendre {
+            f: kc.mul(&two, PO, RM).sub(&r.f, PO, RM),
+            e: ec.mul(&two, PO, RM).sub(&r.e, PO, RM),
+            p: pc.mul(&two, PO, RM).sub(&r.p, PO, RM),
+        };
+    }
+    landen(&phi, &a2, &k, &kp, cc)
+}
+
+/// The exact complete `(K, E, Π(α², k))` at double-double `(α², k)`.
+fn complete3_exact(a2: Dd, k: Dd, cc: &mut Consts) -> (BigFloat, BigFloat, BigFloat) {
+    let k = big_dd_p(k.abs(), PO);
+    let one = bf(1);
+    let kp = one
+        .sub(&k, PO, RM)
+        .mul(&one.add(&k, PO, RM), PO, RM)
+        .sqrt(PO, RM);
+    agm_complete(&k, &kp, &big_dd_p(a2, PO), cc)
 }
 
 /// The exact `(K, E)` at double-double `k` with `k² < 1`.
@@ -774,18 +798,135 @@ fn special_values_in_both_precisions() {
     special_values::<DoubleDouble>();
 }
 
-/// The double-double nearest π/2 (just above it) gives F ≈ K, E(φ, k) ≈ E(k), Π ≈ the complete Π
-/// within the registered bounds (a continuity check at the end of the φ domain).
+/// Moduli for the checks at φ ≈ π/2: one moderate, and two at the edge (1 − k = 2⁻⁸⁰, and
+/// 1 − k just above 2⁻¹⁰¹, where k² reaches 1 − 2⁻¹⁰⁰), where an error in φ near π/2 is amplified
+/// by 1/k′ up to 2⁵⁰.
+fn half_pi_moduli() -> [Dd; 3] {
+    let edge = Dd::ONE - Dd::from_f64(2.0_f64.powi(EDGE_EXP) * (1.0 + f64::EPSILON));
+    [
+        Dd::from_f64(0.75), // lint: allow-literal(an arbitrary moderate modulus)
+        Dd::ONE - Dd::from_f64(2.0_f64.powi(-80)), // lint: allow-literal(1 - k = 2^-80, a modulus near the edge)
+        edge,
+    ]
+}
+
+/// At φ = `Dd::FRAC_PI_2` (the double-double nearest π/2, which exceeds π/2 by about 2⁻¹⁰⁹),
+/// F, E(φ, k) and Π equal their exact values at that φ within the registered bounds, also at the
+/// edge of the modulus domain, and differ from K, E(k) and the complete Π by the exact
+/// increment (positive: φ > π/2), not by its negative. A φ just above π/2 with `φ.hi ≤ c₀` must
+/// not be folded back below π/2 by `cos²φ`.
 ///
 /// Verifies: NUM-008
 #[test]
 fn incomplete_at_half_pi_meets_complete() {
-    let k = Dd::from_f64(0.75); // lint: allow-literal(an arbitrary modulus for a continuity check)
-    let b = Bound::load("SPECIAL-DD-ELLIPF-REL-ERR").allowed();
-    let f = ellipf(Dd::FRAC_PI_2, k);
-    let e = rel_u2(&big_dd(f), &big_dd(ellipk(k)));
-    println!("F(pi/2, 3/4) vs K(3/4): {e} u^2");
-    assert!(e <= b);
+    let mut cc = consts();
+    let bf_ = Bound::load("SPECIAL-DD-ELLIPF-REL-ERR").allowed();
+    let be = Bound::load("SPECIAL-DD-ELLIPEINC-ERR").allowed();
+    let bp = Bound::load("SPECIAL-DD-ELLIPPI-REL-ERR").allowed();
+    let bk = Bound::load("SPECIAL-DD-ELLIPK-REL-ERR").allowed();
+    let a2 = Dd::from_f64(0.5); // lint: allow-literal(an arbitrary characteristic in the domain)
+    let phi = Dd::FRAC_PI_2;
+    for k in half_pi_moduli() {
+        let x = legendre_exact(phi, a2, k, &mut cc);
+        let (f, e, p) = (ellipf(phi, k), ellipeinc(phi, k), ellippi(phi, a2, k));
+        let ef = rel_u2(&big_dd(f), &x.f);
+        let ee = err_over_u2(e, &x.e, &x.f);
+        let ep = rel_u2(&big_dd(p), &x.p);
+        println!("phi = Dd::FRAC_PI_2, k = {k:?}: F {ef}, E {ee}, Pi {ep} u^2");
+        assert!(ef <= bf_ && ee <= be && ep <= bp, "k {k:?}: {ef} {ee} {ep}");
+        // F − K against the exact increment, within the F and K bounds (absolute, scaled by K).
+        let (kk, ek, pk) = complete3_exact(a2, k, &mut cc);
+        let tol = (bf_ + bk) * common::U2 * to_f64(&kk);
+        for (got, exact, complete) in [(f - ellipk(k), &x.f, &kk), (e - ellipe(k), &x.e, &ek)] {
+            let inc = exact.sub(complete, P, RM);
+            assert!(
+                (got.to_f64() - to_f64(&inc)).abs() <= tol,
+                "k {k:?}: increment {got:?} vs exact {}",
+                to_f64(&inc)
+            );
+        }
+        let inc = to_f64(&x.p.sub(&pk, P, RM));
+        assert!(
+            inc > 0.0,
+            "the exact Pi increment is positive at phi > pi/2"
+        );
+    }
+}
+
+/// F(π/2 ± δ, k) − K(k) for δ ∈ {2⁻¹⁰⁰, 2⁻⁸⁰, 2⁻⁶⁰} has the sign of ±δ and the exact magnitude
+/// (about δ/k′), checked against the Landen oracle extended by F(φ) = 2K − F(π − φ); F itself is
+/// within its bound of the exact value. φ = `Dd::FRAC_PI_2` ± δ (π/2 + about 2⁻¹⁰⁹ ± δ).
+///
+/// Verifies: NUM-008
+#[test]
+fn f_across_half_pi_has_the_right_increment() {
+    let mut cc = consts();
+    let bf_ = Bound::load("SPECIAL-DD-ELLIPF-REL-ERR").allowed();
+    let bk = Bound::load("SPECIAL-DD-ELLIPK-REL-ERR").allowed();
+    let deltas = [-100, -80, -60].map(|e| 2.0_f64.powi(e)); // lint: allow-literal(offsets 2^-100, 2^-80, 2^-60 from pi/2)
+    for k in half_pi_moduli() {
+        let kk = big_dd(ellipk(k));
+        let tol = (bf_ + bk) * common::U2 * to_f64(&kk);
+        for d in deltas {
+            for sign in [1.0, -1.0] {
+                let phi = Dd::FRAC_PI_2 + Dd::from_f64(sign * d);
+                let x = legendre_exact(phi, Dd::ZERO, k, &mut cc);
+                let f = ellipf(phi, k);
+                let e = rel_u2(&big_dd(f), &x.f);
+                assert!(e <= bf_, "F at pi/2 {sign} {d}, k {k:?}: {e} u^2");
+                let got = (f - ellipk(k)).to_f64();
+                let (exact, _, _) = complete3_exact(Dd::ZERO, k, &mut cc);
+                let inc = to_f64(&x.f.sub(&exact, P, RM));
+                assert!(
+                    (got - inc).abs() <= tol,
+                    "F - K at pi/2 {sign} {d}, k {k:?}: {got} vs exact {inc}"
+                );
+                if inc.abs() > tol {
+                    assert_eq!(got.signum(), sign, "sign of F - K at pi/2 {sign} {d}");
+                }
+            }
+        }
+    }
+}
+
+/// F, E(φ, k) and Π are non-decreasing in φ on fine double-double grids across π/2 (steps 2⁻¹⁰⁶,
+/// the spacing of the trailing word there, and 2⁻⁸⁰), for the moduli of
+/// [`half_pi_moduli`]. A function is checked on a grid only where the step changes it by more
+/// than 2⁻⁹⁰ (about h/k′ for F and Π, h·k′ for E near π/2): a smaller change is below the
+/// registered errors (a few u²), where rounding may order neighbours either way.
+///
+/// Verifies: NUM-008
+#[test]
+fn incomplete_integrals_are_monotone_across_half_pi() {
+    let a2 = Dd::from_f64(0.5); // lint: allow-literal(an arbitrary characteristic in the domain)
+    let steps = [-106, -80].map(|e| 2.0_f64.powi(e)); // lint: allow-literal(grid steps 2^-106 and 2^-80)
+    let n = 64; // lint: allow-literal(grid half-width, not physical)
+    let min_increment = 2.0_f64.powi(-90); // lint: allow-literal(smallest increment tested, far above the registered errors)
+    for k in half_pi_moduli() {
+        let a = k.abs();
+        let kp = ((Dd::ONE - a) * (Dd::ONE + a)).sqrt().to_f64();
+        for h in steps {
+            // dF/dφ and dΠ/dφ are about 1/k′ near π/2, dE/dφ about k′.
+            let (test_fp, test_e) = (h / kp >= min_increment, h * kp >= min_increment);
+            let mut prev: Option<(Dd, Dd, Dd)> = None;
+            for j in -n..=n {
+                let phi = Dd::FRAC_PI_2 + Dd::from_f64(f64::from(j) * h);
+                let cur = (ellipf(phi, k), ellipeinc(phi, k), ellippi(phi, a2, k));
+                if let Some(p) = prev {
+                    let fp = cur.0 >= p.0 && cur.2 >= p.2;
+                    assert!(
+                        !test_fp || fp,
+                        "F or Pi not monotone at {phi:?}, k {k:?}, step {h}"
+                    );
+                    assert!(
+                        !test_e || cur.1 >= p.1,
+                        "E not monotone at {phi:?}, k {k:?}, step {h}"
+                    );
+                }
+                prev = Some(cur);
+            }
+        }
+    }
 }
 
 /// For random binary64 inputs in each stated domain, the f64 result is the double-double result

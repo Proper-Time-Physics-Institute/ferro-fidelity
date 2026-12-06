@@ -375,7 +375,13 @@ notes: >-
   double-double π/2; Π(φ, 0, k) returns F(φ, k) bit for bit; outside the
   stated domain (no stated bound) negative φ uses oddness and |φ| above the
   binary64 π/2 the quasi-periodicity DLMF 19.2.10 (for Π with the complete
-  Π of DLMF 19.25.2); |k| > 1 and α² > 1 return NaN.
+  Π of DLMF 19.25.2); a double-word φ just above π/2 (up to half an ulp of
+  the binary64 π/2) is detected by the sign of ((c₀ − φ) + c₁) + c₂ and
+  reflected, F(φ) = 2K − F(π − φ) (likewise E and Π), so that the
+  functions stay continuous and increasing across π/2 (tests
+  incomplete_at_half_pi_meets_complete, f_across_half_pi_has_the_right_increment,
+  incomplete_integrals_are_monotone_across_half_pi); |k| > 1 and α² > 1
+  return NaN.
 ```
 
 ### NUM-009 — Error function and complementary error function
