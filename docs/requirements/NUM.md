@@ -247,7 +247,11 @@ notes: >-
   (crates/ferro-fidelity-special/tests/reproducibility_digest.rs, also run
   by the digest (aarch64) job) with digest set CARLSON
   (SPECIAL-F64-REPRO-DIGEST-CARLSON and SPECIAL-DD-REPRO-DIGEST-CARLSON:
-  R_F, R_C, R_D, R_J), pinned when the crate landed.
+  R_F, R_C, R_D, R_J), pinned when the crate landed, and digest set
+  LEGENDRE (SPECIAL-F64-REPRO-DIGEST-LEGENDRE and
+  SPECIAL-DD-REPRO-DIGEST-LEGENDRE: K, E(k), F, E(φ, k), Π, grid seed 5),
+  pinned when Legendre's integrals landed (ROADMAP sub-step 4.6, second
+  half).
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
@@ -350,6 +354,34 @@ notes: >-
   elementary bounds). Π with α² > 1 (principal value) is out of scope.
   Whether the API also offers the parameter m = k² is an open question in
   ADR-0008's PR.
+  Implemented in crates/ferro-fidelity-special/src/legendre.rs (ROADMAP
+  sub-step 4.6, second half) as ellipk, ellipe, ellipf, ellipeinc and
+  ellippi (modulus k, characteristic α²; no entry point for m = k²);
+  tested by crates/ferro-fidelity-special/tests/num008_legendre.rs against
+  astro-float (K and E by the AGM, DLMF 19.8.5–19.8.6), the golden tables
+  ellip_f, ellip_einc and ellip_pi (pins SPECIAL-GOLDEN-ELLIP-F/EINC/PI-ROWS
+  in tests/vectors/special-references.toml), and an astro-float oracle by
+  the descending Landen transformation (DLMF 19.8.11–19.8.15, with the
+  complete integrals by DLMF 19.8.5–19.8.8), which reaches the edge
+  k² → 1 − 2⁻¹⁰⁰ that no golden row reaches and is itself checked against
+  every golden row (agreement better than 10⁻¹² u²). Largest errors
+  measured when the functions landed (x86_64): double-double K 5.6 u²,
+  E 7.7 u², F 5.8 u², E(φ, k) 6.6 u² (error / F), Π 6.3 u²
+  (−½ ≤ α² ≤ 1 − 2⁻²⁰) and 10.4 u² (−1 ≤ α² < −½); f64 at most 0.5 ulp
+  for each. Choices not spelled out in ADR-0008: π/2 − φ uses the
+  three-word constant FRAC_PI_2_3, made public in ferro-fidelity-real for
+  this; for φ ≤ π/4 sin φ and cos φ come from the unreduced kernel, for
+  φ > π/4 from t = π/2 − φ as cos t and sin t; K(0) = E(0) return the
+  double-double π/2; Π(φ, 0, k) returns F(φ, k) bit for bit; outside the
+  stated domain (no stated bound) negative φ uses oddness and |φ| above the
+  binary64 π/2 the quasi-periodicity DLMF 19.2.10 (for Π with the complete
+  Π of DLMF 19.25.2); a double-word φ just above π/2 (up to half an ulp of
+  the binary64 π/2) is detected by the sign of ((c₀ − φ) + c₁) + c₂ and
+  reflected, F(φ) = 2K − F(π − φ) (likewise E and Π), so that the
+  functions stay continuous and increasing across π/2 (tests
+  incomplete_at_half_pi_meets_complete, f_across_half_pi_has_the_right_increment,
+  incomplete_integrals_are_monotone_across_half_pi); |k| > 1 and α² > 1
+  return NaN.
 ```
 
 ### NUM-009 — Error function and complementary error function

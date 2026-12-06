@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "ferro-fidelity-special"
-description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J"
+description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J and Legendre's K, E, F, E(phi, k), Pi"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -29,7 +29,8 @@ libm = ["ferro-fidelity-real/libm"]
 ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
 
 [dev-dependencies]
-# astro-float (MIT): the arbitrary-precision oracle of R_C, R_F(0, y, 1) and R_D(0, y, 1), and the
+# astro-float (MIT): the arbitrary-precision oracle of R_C, R_F(0, y, 1), R_D(0, y, 1), K, E (AGM) and
+# of F, E(phi, k), Pi (Landen transformation), and the
 # parser of the golden tables' decimal references (ADR-0008 option D1). Dev-dependency only.
 astro-float.workspace = true
 proptest.workspace = true

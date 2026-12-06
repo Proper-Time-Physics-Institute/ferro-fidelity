@@ -76,5 +76,12 @@ notes: >-
   f64_is_the_double_double_result_rounded_once) and one doc test per
   function. Beyond ADR-0008's list: an infinite argument of a convergent
   integral gives +0, and an infinite argument together with a divergence
-  (∞ · 0) gives NaN.
+  (∞ · 0) gives NaN. Legendre's integrals (NUM-008) add ellipk, ellipe,
+  ellipf, ellipeinc and ellippi with tests in
+  crates/ferro-fidelity-special/tests/num008_legendre.rs
+  (special_values_in_both_precisions,
+  f64_is_the_double_double_result_rounded_once); beyond ADR-0008's list
+  (K(±1) = +∞, E(±1) = 1): K(0) = E(0) = π/2, F, E(φ, k) and Π at φ = ±0
+  are ±0, and |k| > 1, α² > 1 (principal value) and an infinite φ or α²
+  give NaN.
 ```

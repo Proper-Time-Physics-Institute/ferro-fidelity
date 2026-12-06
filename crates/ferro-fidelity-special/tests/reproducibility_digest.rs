@@ -9,7 +9,9 @@
 //!
 //! Digest set CARLSON (vectors `SPECIAL-F64-REPRO-DIGEST-CARLSON`,
 //! `SPECIAL-DD-REPRO-DIGEST-CARLSON`) holds R_F, R_C, R_D and R_J (ROADMAP sub-step 4.6, first
-//! half). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
+//! half). Digest set LEGENDRE (vectors `SPECIAL-F64-REPRO-DIGEST-LEGENDRE`,
+//! `SPECIAL-DD-REPRO-DIGEST-LEGENDRE`) holds K, E(k), F, E(φ, k) and Π (sub-step 4.6, second
+//! half), on its own grid (seed 5). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
 //! set with its own new vectors, so a pin changes only when an output it covers changes.
 //!
 //! The grid follows `ferro-fidelity-real`'s digest test: `SplitMix64` (Steele, Lea & Flood 2014,
@@ -30,13 +32,17 @@
 
 mod common;
 
-use ferro_fidelity_special::{DoubleDouble, Real, Special, rc, rd, rf, rj};
+use ferro_fidelity_special::{
+    DoubleDouble, Real, Special, ellipe, ellipeinc, ellipf, ellipk, ellippi, rc, rd, rf, rj,
+};
 use sha2::{Digest, Sha256};
 
 /// Inputs drawn per family (raw bits, unit interval, moderate range).
 const PER_FAMILY: usize = 64;
 /// Seed of the grid of digest set CARLSON.
 const SEED: u64 = 4;
+/// Seed of the grid of digest set LEGENDRE.
+const SEED_LEGENDRE: u64 = 5;
 
 /// `SplitMix64`, the generator of the input grid (constants from Steele, Lea & Flood 2014).
 struct SplitMix64(u64);
@@ -163,6 +169,56 @@ fn hash_carlson<R: Special>(h: &mut Hasher, lo_scale: f64) {
     }
 }
 
+/// The arguments of a digest set: the grid of `seed` with trailing words `x · t · lo_scale`.
+fn grid_args<R: Real>(seed: u64, lo_scale: f64) -> Vec<R> {
+    let mut rng = SplitMix64(seed);
+    let xs = grid(&mut rng);
+    xs.iter()
+        .map(|&x| {
+            let t = rng.signed_unit();
+            if x.is_finite() {
+                R::from_parts(x, x * t * lo_scale)
+            } else {
+                R::from_f64(x)
+            }
+        })
+        .collect()
+}
+
+/// Digest set LEGENDRE: K, E(k), F, E(φ, k), Π on argument tuples of consecutive grid values,
+/// as drawn and as absolute values (for Π also with the characteristic negated, so that both
+/// signs of α² inside the domain occur). Frozen once pinned.
+fn hash_legendre<R: Special>(h: &mut Hasher, lo_scale: f64) {
+    let a: Vec<R> = grid_args(SEED_LEGENDRE, lo_scale);
+    let n = a.len();
+    let at = |i: usize| a[i % n];
+    for (name, map) in [("drawn", (|x| x) as fn(R) -> R), ("abs", R::abs)] {
+        h.section(name);
+        h.section("ellipk");
+        for i in 0..n {
+            h.real(ellipk(map(at(i))));
+        }
+        h.section("ellipe");
+        for i in 0..n {
+            h.real(ellipe(map(at(i))));
+        }
+        h.section("ellipf");
+        for i in 0..n {
+            h.real(ellipf(map(at(i)), map(at(i + 1))));
+        }
+        h.section("ellipeinc");
+        for i in 0..n {
+            h.real(ellipeinc(map(at(i)), map(at(i + 1))));
+        }
+        h.section("ellippi");
+        for i in 0..n {
+            let (phi, a2, k) = (map(at(i)), map(at(i + 1)), map(at(i + 2)));
+            h.real(ellippi(phi, a2, k));
+            h.real(ellippi(phi, -a2, k));
+        }
+    }
+}
+
 /// The digest as a big-endian unsigned decimal integer.
 fn decimal(bytes: &[u8]) -> String {
     let mut n = bytes.to_vec();
@@ -231,6 +287,28 @@ fn f64_carlson_outputs_match_reproducibility_digest() {
 fn dd_carlson_outputs_match_reproducibility_digest() {
     check_digest("SPECIAL-DD-REPRO-DIGEST-CARLSON", |h| {
         hash_carlson::<DoubleDouble>(h, f64::EPSILON / 2.0);
+    });
+}
+
+/// The SHA-256 digest of the f64 Legendre integrals on the fixed grid equals the committed value
+/// (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-008
+#[test]
+fn f64_legendre_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-F64-REPRO-DIGEST-LEGENDRE", |h| {
+        hash_legendre::<f64>(h, 0.0);
+    });
+}
+
+/// The SHA-256 digest of the double-double Legendre integrals on the fixed grid equals the
+/// committed value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-008
+#[test]
+fn dd_legendre_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-DD-REPRO-DIGEST-LEGENDRE", |h| {
+        hash_legendre::<DoubleDouble>(h, f64::EPSILON / 2.0);
     });
 }
 
