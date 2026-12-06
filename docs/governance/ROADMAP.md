@@ -60,7 +60,7 @@ alternative; Kepler's equation stays in FerroAstro.
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
 | 5.1 | Golden-table generator (mpmath) for the roots without a closed form (APS 1995 problems 1, 2, 6, 8, 9, 10, 14) under `tools/vectors_gen/`, merged before the table it produces | `tools/` | TST-006, NUM-012 |
-| 5.2 | New crate; result types (`RootResult`, `Bracket`, `Termination`), options, tolerance floors, the cap N from binary exponents, bisection; the behaviour rows (even root, exact zero, NaN, cap, invalid end) | `ferro-fidelity-roots` | DEP-009, API-003, NUM-014 |
+| 5.2 | New crate; result types (`RootResult`, `Bracket`, `Termination`), options, tolerance floors, the cap N from binary exponents, bisection; the behaviour rows (even root, exact zero, NaN, cap, invalid end). Status: implemented (crate, `bisect`, the behaviour rows and the bisection runs of the APS and stress rows in f64 and double-double; golden table aps_roots generated and pinned) | `ferro-fidelity-roots` | DEP-009, API-003, NUM-014 |
 | 5.3 | TOMS 748 (`find_root`), with the APS 1995 suite in f64 (published counts) and double-double | `ferro-fidelity-roots` | NUM-012, NUM-014 |
 | 5.4 | Brent's method (Brent 1971) on the same suite | `ferro-fidelity-roots` | NUM-012, NUM-014 |
 | 5.5 | Safeguarded Newton on a bracket | `ferro-fidelity-roots` | NUM-013, NUM-014 |

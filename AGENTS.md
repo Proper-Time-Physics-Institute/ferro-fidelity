@@ -16,10 +16,10 @@ are FerroAstro and a closed downstream; neither owns it. Scope and layering:
 [ADR-0001](docs/adr/0001-charter-scope-and-layering.md).
 
 ## Status
-Pre-0.1. Two crates: `ferro-fidelity-real` (L0: the `Real` trait with f64, double-double
+Pre-0.1. Three crates: `ferro-fidelity-real` (L0: the `Real` trait with f64, double-double
 and nightly f128 backends, error-free transformations, compensated summation), imported with its
 history from FerroAstro ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)), and
-`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J, Legendre's K, E, F, E(φ, k), Π, erf, erfc, Φ, Φ⁻¹, and ln Γ, Γ, ADR-0008; package A is complete apart from the f64 benchmark of ROADMAP 4.1b). Every ADR is
+`ferro-fidelity-special` (L1: special functions; so far Carlson's R_F, R_C, R_D, R_J, Legendre's K, E, F, E(φ, k), Π, erf, erfc, Φ, Φ⁻¹, and ln Γ, Γ, ADR-0008; package A is complete apart from the f64 benchmark of ROADMAP 4.1b), and `ferro-fidelity-roots` (L2: generic root finding, ADR-0009; so far the result types, options and bisection of ROADMAP 5.2). Every ADR is
 `proposed` and every requirement `draft`.
 
 ## Commands (all must pass before a PR)
@@ -29,8 +29,8 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo nextest run --workspace && cargo test --doc --workspace
 cargo deny check
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-cargo build -p ferro-fidelity-real -p ferro-fidelity-special --target wasm32-unknown-unknown
-cargo build -p ferro-fidelity-real -p ferro-fidelity-special --no-default-features --features libm --target wasm32-unknown-unknown
+cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --target wasm32-unknown-unknown
+cargo build -p ferro-fidelity-real -p ferro-fidelity-special -p ferro-fidelity-roots --no-default-features --features libm --target wasm32-unknown-unknown
 (cd tools && uv run ruff check && uv run ruff format --check && uv run mypy .)
 (cd tools && uv run pytest)
 (cd tools && uv run python check_layers.py)
