@@ -226,3 +226,35 @@ notes: >-
   tools/tests/test_repo_meta.py::
   test_special_crate_depends_only_on_real_and_libm_and_has_the_real_features.
 ```
+
+### DEP-009 — ferro-fidelity-roots is an L2 crate on ferro-fidelity-real only
+
+```yaml
+id: DEP-009
+title: "ferro-fidelity-roots sits in L2, depends at run time only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-roots SHALL be placed in layer L2, SHALL have
+  ferro-fidelity-real as its only run-time dependency, SHALL be no_std
+  without the alloc crate, with the same `std` and `libm` features as
+  ferro-fidelity-real, and SHALL build for wasm32-unknown-unknown in both
+  feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 2); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds only ferro-fidelity-real
+  under [dependencies] and no `extern crate alloc` in its sources; the
+  wasm32 job lists the crate in both build commands.
+source: >-
+  ADR-0009; ADR-0001 (layers; L2 may depend on L0, L1 and L2).
+  No consumer requirement names root finding yet (ADR-0009, Context).
+parent: DEP-005
+related: [DEP-003, DEP-008, API-003]
+notes: >-
+  DEP-003 covers L0 and L1 only; this requirement extends the wasm32 and
+  no_std rule to this L2 crate. ferro-fidelity-special is not a run-time
+  dependency (the solvers need no special function); the test suite may
+  use it, and astro-float or mpmath tables, as dev-dependencies or data.
+```
