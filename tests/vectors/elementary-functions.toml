@@ -351,13 +351,28 @@ verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementa
 notes = "Outside |x| <= 1e4 the double-double tan (like sin and cos, REAL-DD-SIN-ABS-ERR, REAL-DD-COS-ABS-ERR) returns the same algorithm's result with no stated bound, said explicitly in its rustdoc (API-002); NaN for non-finite x."
 
 [[vector]]
+id = "REAL-DD-SIN-SMALL-REL-ERR"
+requirement = ["NUM-005", "NUM-002"]
+quantity = "largest relative error of the double-double sin over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = 0 or 2^-900 <= |x| <= pi/4 (no quadrant reduction: the reduction index is 0)"
+value = 0.0
+unit = "u^2 (2^-106) relative"
+kind = "defined"
+source = "ferro-fidelity-real algorithm (no published bound): the existing sin_cos_small kernel of src/dd_math.rs on an unreduced argument (k = 0, so reduce() subtracts nothing): t = -r^2 (5 u^2, JMP 2017 Thm 5.4), Horner in t over the table 1/(2k + 1)!, k = 0..16 (normalised double-word constants), then times r. Budget: |t| <= 0.617 and the sum lies in [0.9, 1] with alternating terms whose partial sums stay within [0.9, 1.2]; each Horner step costs a product (5 u^2) and an addition (3 u^2) on the scale of its partial sum, damped by |t| for earlier steps, so about 8 + 8 x 0.12 + ... ~ 10 u^2 from the last steps, plus the relative error of t (5 u^2) times the condition of the sum in t (at most 0.12), plus the final product (5 u^2) and the table roundings (below 1 u^2): about 20 u^2. Subtractions of nearly equal quantities: none (the alternating sum stays above 0.9). The result is relative to sin r = r x sum. 64 u^2 leaves a factor of about three."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
+retrieved = "2026-12-06"
+tolerance = { abs = 64.0 }
+tolerance_rationale = "Pre-registered engineering target (written before any measurement of this property); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
+verified_by = "Registered on 2026-12-06 (ADR-0008, maintainer decision on the referee's round-3 items) before any measurement of the kernel's relative error; not yet measured."
+notes = "Unlike the other entries of this file, the kernel itself already exists (imported with ferro-fidelity-real); what is pre-registered here is the relative bound on |x| <= pi/4, which no test has measured. It is the dependency named by REAL-DD-ATAN-REL-ERR, SPECIAL-DD-ELLIPF-REL-ERR, SPECIAL-DD-ELLIPEINC-ERR, SPECIAL-DD-ELLIPPI-REL-ERR, SPECIAL-DD-ELLIPPI-NEG-REL-ERR, SPECIAL-DD-LNGAMMA-NEG-ERR and SPECIAL-DD-GAMMA-NEG-NORM-ERR."
+
+[[vector]]
 id = "REAL-DD-ATAN-REL-ERR"
 requirement = ["NUM-005", "NUM-002"]
 quantity = "largest relative error of the double-double atan over the property-test inputs drawn from the domain (uniform and log-uniform); domain x = 0 or 2^-900 <= |x| <= max finite"
 value = 0.0
 unit = "u^2 (2^-106) relative"
 kind = "defined"
-source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): atan(x) = atan2(x, 1): one Newton step on sin/cos from the binary64 atan2 seed (now from the portable libm path). Near 0 the small-argument sin/cos series and the normalisation y/r keep the error relative. Operation count over the existing atan2 kernel (128 u^2 absolute bound, REAL-DD-ATAN2-ABS-ERR) and double-word operations; 256 u^2 relative. Budget: seed error enters quadratically (< 1 u^2); the Newton correction (yy - s)/c (or (xx - c)/s) subtracts nearly equal quantities, but its error is absolute on the scale of |yy|: normalisation y/r about 15 u^2 |yy| and the error of s. For z >= pi/4 the registered absolute atan2 bound 128 u^2 (REAL-DD-ATAN2-ABS-ERR) gives <= 163 u^2 relative; for small z the relative error of s = sin z0 is needed. NOT CLOSED with registered bounds: this budget relies on the relative accuracy of the double-double sin/cos Taylor kernel on an unreduced argument |r| <= pi/4, which no vector registers (REAL-DD-SIN-ABS-ERR and REAL-DD-COS-ABS-ERR are absolute); flagged for the maintainer (ADR-0008, 'Budgets that do not close')."
+source = "ferro-fidelity-real algorithm (no published bound), ADR-0008 table (a): atan(x) = atan2(x, 1): one Newton step on sin/cos from the binary64 atan2 seed (now from the portable libm path). Near 0 the small-argument sin/cos series and the normalisation y/r keep the error relative. Operation count over the existing atan2 kernel (128 u^2 absolute bound, REAL-DD-ATAN2-ABS-ERR) and double-word operations; 256 u^2 relative. Budget: seed error enters quadratically (< 1 u^2); the Newton correction (yy - s)/c (or (xx - c)/s) subtracts nearly equal quantities, but its error is absolute on the scale of |yy|: normalisation y/r about 15 u^2 |yy| and the error of s. For z >= pi/4 the registered absolute atan2 bound 128 u^2 (REAL-DD-ATAN2-ABS-ERR) gives <= 163 u^2 relative; for small z the relative error of s = sin z0 is needed. For small z the relative error of s = sin z0 (|z0| <= pi/4, no reduction) is REAL-DD-SIN-SMALL-REL-ERR (64 u^2), which keeps the error relative: about 15 + 64 + 13 u^2 ~ 92 u^2. Closes."
 citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous error bounds for basic building blocks of double-word arithmetic, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (as recorded in tests/vectors/real-backends.toml); docs/adr/0008-elementary-and-special-functions.md"
 retrieved = "2026-12-05"
 tolerance = { abs = 256.0 }

@@ -177,7 +177,9 @@ acceptance: >-
   REAL-DD-*-ERR of tests/vectors/elementary-functions.toml at its bound
   (u² = 2⁻¹⁰⁶; 256 u² relative for atan, the hyperbolic and inverse
   hyperbolic functions, exp2, log2 and log10; 64 u² for cbrt; 256 u² for tan
-  normalised by 1 + tan²x on |x| ≤ 10⁴); special values (tan 0 = 0,
+  normalised by 1 + tan²x on |x| ≤ 10⁴; and 64 u² relative for sin on
+  |x| ≤ π/4, REAL-DD-SIN-SMALL-REL-ERR, the dependency of several L1
+  budgets); special values (tan 0 = 0,
   atanh(±1) = ±∞, acosh 1 = 0, cbrt(−x) = −cbrt x) are checked exactly.
 source: >-
   ADR-0008, first-release table (a); maintainer decision record, issue #2;
@@ -291,10 +293,13 @@ statement: >-
   which has no cancellation), meeting the bounds and domains
   pre-registered in tests/vectors/special-functions.toml.
 acceptance: >-
-  Double-double relative error at most 512 u² (K, E), 1024 u² (F) and
-  2048 u² (Π), and error of E(φ, k) divided by F(φ, k) at most 1024 u²
-  (the subtraction in 19.25.9 cancels as k² → 1), for 0 ≤ φ ≤ π/2,
-  k² ≤ 1 − 2⁻¹⁰⁰ (E also at k² = 1) and, for Π, −1 ≤ α² ≤ 1 − 2⁻²⁰; f64:
+  Double-double relative error at most 512 u² (K), 1024 u² (E and F),
+  2048 u² (Π for −½ ≤ α² ≤ 1 − 2⁻²⁰) and 4096 u² (Π for −1 ≤ α² < −½),
+  and error of E(φ, k) divided by F(φ, k) at most 2048 u² (the subtraction
+  in 19.25.9 cancels as k² → 1), for 0 ≤ φ ≤ π/2 and k² ≤ 1 − 2⁻¹⁰⁰ (E
+  also at k² = 1); the E, E(φ, k) and Π-split values were corrected on
+  2026-12-06, before implementation, because the written budgets did not
+  close; f64:
   1 ulp relative on the same domains (vectors SPECIAL-DD-ELLIP*,
   SPECIAL-F64-ELLIP*-ULP). Oracles: astro-float
   AGM for K and E (DLMF 19.8.5–19.8.6); mpmath golden tables for F, E(φ, k)
