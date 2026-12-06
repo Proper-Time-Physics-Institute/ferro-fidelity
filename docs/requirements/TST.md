@@ -340,4 +340,7 @@ notes: >-
   sampled rows, seed 20261205) by the generator of commit 4a177fa and
   pinned by SPECIAL-GOLDEN-CARLSON-RF/RD/RJ-ROWS in
   tests/vectors/special-references.toml (generated_by names that commit).
+  Second tables (sub-step 4.6, second half): ellip_f, ellip_einc and
+  ellip_pi, same command form and seed, pinned by
+  SPECIAL-GOLDEN-ELLIP-F/EINC/PI-ROWS.
 ```

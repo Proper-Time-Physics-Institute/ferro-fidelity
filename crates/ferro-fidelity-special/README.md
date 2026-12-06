@@ -9,8 +9,10 @@ published yet (pre-0.1).
 
 **Contents so far:** Carlson's symmetric elliptic integrals of real arguments, R_F, R_C, R_D and
 R_J (`rf`, `rc`, `rd`, `rj`; requirement NUM-007), by the duplication algorithms of Carlson 1995
-(arXiv:math/9409227) with truncation tolerance u²/16. Legendre's integrals, erf, Φ and Γ follow
-(ROADMAP step 4).
+(arXiv:math/9409227) with truncation tolerance u²/16; and Legendre's elliptic integrals K(k),
+E(k), F(φ, k), E(φ, k) and Π(φ, α², k) (`ellipk`, `ellipe`, `ellipf`, `ellipeinc`, `ellippi`;
+modulus k, characteristic α²; NUM-008), from Carlson's integrals by DLMF 19.25 written with
+arguments formed without subtraction (ADR-0008). erf, Φ and Γ follow (ROADMAP step 4).
 
 ```rust
 use ferro_fidelity_special::{DoubleDouble, rf};
@@ -23,11 +25,14 @@ assert_eq!(f, dd.to_f64()); // the f64 result is the double-double result rounde
 * **API** (API-002): one sealed trait `Special` for `f64` and `DoubleDouble`, and free generic
   functions. Each f64 result is the double-double result rounded once to nearest.
 * **Bounds** (engineering targets, `tests/vectors/special-functions.toml`): double-double relative
-  error ≤ 256 u² (R_F, R_C) and ≤ 512 u² (R_D, R_J), u² = 2⁻¹⁰⁶; f64 ≤ 1 ulp; for arguments in
-  {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] as each function's rustdoc states. Checked against mpmath golden tables
-  (`tests/vectors/golden/`) and astro-float.
+  error ≤ 256 u² (R_F, R_C) and ≤ 512 u² (R_D, R_J), u² = 2⁻¹⁰⁶, for arguments in
+  {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰]; ≤ 512 u² (K), 1024 u² (E, F), 2048 u² (Π, −½ ≤ α² ≤ 1 − 2⁻²⁰) and
+  4096 u² (Π, −1 ≤ α² < −½), and E(φ, k) with error / F(φ, k) ≤ 2048 u², for 0 ≤ φ ≤ π/2 and
+  k² ≤ 1 − 2⁻¹⁰⁰ (E also at k² = 1); f64 ≤ 1 ulp; as each function's rustdoc states. Checked
+  against mpmath golden tables (`tests/vectors/golden/`) and astro-float (R_C closed forms; the
+  AGM for K and E; the Landen transformation for F, E(φ, k) and Π near k² = 1).
 * **Domain errors** return NaN, divergent integrals `+∞`; nothing panics. Cauchy principal values
-  and complex arguments are out of scope.
+  (also Π with α² > 1), k² > 1 and complex arguments are out of scope.
 * `no_std`, features `std` (default) and `libm` as in `ferro-fidelity-real` (neither changes a
   result); builds for wasm32. Its only dependency is `ferro-fidelity-real` (DEP-008).
 

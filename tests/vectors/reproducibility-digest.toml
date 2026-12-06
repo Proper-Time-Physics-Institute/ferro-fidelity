@@ -98,3 +98,31 @@ retrieved = "2026-12-05"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release builds); checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-F64-REPRO-DIGEST-LEGENDRE"
+requirement = ["NUM-006", "NUM-008"]
+quantity = "SHA-256 digest of the output bits of the f64 Legendre integrals of ferro-fidelity-special (digest set LEGENDRE: K, E(k), F(phi, k), E(phi, k), Pi(phi, alpha^2, k), ROADMAP sub-step 4.6, second half) on the fixed SplitMix64 input grid of seed 5 of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (argument tuples of consecutive grid values, as drawn and as absolute values; Pi also with the characteristic negated), NaN results hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "42048005577023106420295798290354894522511174308280996119777501436393786792040"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds Legendre's integrals (ROADMAP sub-step 4.6, second half), before merge; not pre-registered, because the digest is only known after running the code. A new digest set for new functions, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). Each f64 result is the double-double result rounded once (ADR-0008 option C1), and the double-double arithmetic uses only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-DD-REPRO-DIGEST-LEGENDRE"
+requirement = ["NUM-006", "NUM-008"]
+quantity = "SHA-256 digest of the output bits (leading and trailing words) of the double-double Legendre integrals of ferro-fidelity-special (digest set LEGENDRE: K, E(k), F(phi, k), E(phi, k), Pi(phi, alpha^2, k), ROADMAP sub-step 4.6, second half) on the fixed SplitMix64 input grid of seed 5 of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (argument tuples of consecutive grid values, as drawn and as absolute values; Pi also with the characteristic negated), NaN words hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "98964623124693506650624740260472909786460868786725749965709233254856424006037"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds Legendre's integrals (ROADMAP sub-step 4.6, second half), before merge; not pre-registered, because the digest is only known after running the code. A new digest set for new functions, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-06"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release builds); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."

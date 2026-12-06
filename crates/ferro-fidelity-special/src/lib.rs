@@ -6,7 +6,11 @@
 //! This release holds Carlson's symmetric elliptic integrals of real arguments (NUM-007):
 //! [`rf`] = R_F(x, y, z), [`rc`] = R_C(x, y), [`rd`] = R_D(x, y, z) and [`rj`] = R_J(x, y, z, p)
 //! (DLMF 19.16.1, 19.2.17, 19.16.5, 19.16.2), by the duplication algorithms of Carlson 1995
-//! (arXiv:math/9409227). Legendre's integrals, erf, Φ and Γ follow in later releases.
+//! (arXiv:math/9409227); and Legendre's elliptic integrals built on them (NUM-008):
+//! [`ellipk`] = K(k), [`ellipe`] = E(k), [`ellipf`] = F(φ, k), [`ellipeinc`] = E(φ, k) and
+//! [`ellippi`] = Π(φ, α², k), with modulus `k` and characteristic `α²` as in DLMF 19.2(ii)
+//! (DLMF 19.25.1, 19.25.2, 19.25.5, 19.25.9, 19.25.14; ADR-0008). erf, Φ and Γ follow in later
+//! releases.
 //!
 //! **One trait, two precisions (API-002).** Every function is a method of the sealed trait
 //! [`Special`], implemented for `f64` and [`DoubleDouble`], and a free generic function that calls
@@ -26,13 +30,20 @@
 //! | [`rc`] | 256 u² | 1 ulp | x ∈ {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰], y ∈ [2⁻¹⁰⁰, 2¹⁰⁰] |
 //! | [`rd`] | 512 u² | 1 ulp | x, y ∈ {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] with at most one zero, z ∈ [2⁻¹⁰⁰, 2¹⁰⁰] |
 //! | [`rj`] | 512 u² | 1 ulp | x, y, z ∈ {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] with at most one zero, p ∈ [2⁻¹⁰⁰, 2¹⁰⁰] |
+//! | [`ellipk`] | 512 u² | 1 ulp | k² ≤ 1 − 2⁻¹⁰⁰ |
+//! | [`ellipe`] | 1024 u² | 1 ulp | k² ≤ 1 − 2⁻¹⁰⁰, and k² = 1 |
+//! | [`ellipf`] | 1024 u² | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
+//! | [`ellipeinc`] | 2048 u², error / F(φ, k) | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
+//! | [`ellippi`] | 2048 u² (−½ ≤ α² ≤ 1 − 2⁻²⁰), 4096 u² (−1 ≤ α² < −½) | 1 ulp | 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ |
 //!
-//! Outside these domains, but inside the mathematical domain (non-negative arguments, the integral
-//! convergent), a result carries **no stated bound**; NaN and infinity behaviour stays as
-//! documented. **Special values:** a NaN or negative argument gives NaN (Cauchy principal values
-//! are out of scope, ADR-0008); a divergent integral (for example R_F with two zero arguments)
-//! gives `+∞`; an infinite argument otherwise gives `+0`; an infinite argument together with a
-//! divergence gives NaN. Nothing panics.
+//! (For binary64 inputs the f64 domains read |k| < 1, and |k| ≤ 1 for E(k).) Outside these
+//! domains, but inside the mathematical domain (for Carlson's integrals: non-negative arguments,
+//! the integral convergent; for Legendre's: any finite φ, |k| ≤ 1, α² ≤ 1), a result carries
+//! **no stated bound**; NaN and infinity behaviour stays as documented. **Special values of
+//! Carlson's integrals:** a NaN or negative argument gives NaN (Cauchy principal values are out of
+//! scope, ADR-0008); a divergent integral (for example R_F with two zero arguments) gives `+∞`; an
+//! infinite argument otherwise gives `+0`; an infinite argument together with a divergence gives
+//! NaN. **Of Legendre's integrals:** see each function; a NaN argument gives NaN. Nothing panics.
 //!
 //! The crate is `no_std` with the same `std` and `libm` features as `ferro-fidelity-real`, neither
 //! of which changes a result, and builds for wasm32 (DEP-003, DEP-008).
@@ -57,6 +68,7 @@
 extern crate std;
 
 mod carlson;
+mod legendre;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
 
@@ -72,7 +84,8 @@ mod sealed {
 ///
 /// Sealed: implemented only for `f64` and [`DoubleDouble`]. Each `f64` method returns the
 /// [`DoubleDouble`] result rounded once to nearest (API-002). The free functions [`rf`], [`rc`],
-/// [`rd`] and [`rj`] call these methods; their documentation states each bound and domain.
+/// [`rd`], [`rj`], [`ellipk`], [`ellipe`], [`ellipf`], [`ellipeinc`] and [`ellippi`] call these
+/// methods; their documentation states each bound and domain.
 pub trait Special: Real + sealed::Sealed {
     /// Carlson's R_F(x, y, z); see [`rf`].
     #[must_use]
@@ -86,6 +99,21 @@ pub trait Special: Real + sealed::Sealed {
     /// Carlson's R_J(x, y, z, p); see [`rj`].
     #[must_use]
     fn carlson_rj(x: Self, y: Self, z: Self, p: Self) -> Self;
+    /// Legendre's complete integral of the first kind K(k); see [`ellipk`].
+    #[must_use]
+    fn ellip_k(k: Self) -> Self;
+    /// Legendre's complete integral of the second kind E(k); see [`ellipe`].
+    #[must_use]
+    fn ellip_e(k: Self) -> Self;
+    /// Legendre's incomplete integral of the first kind F(φ, k); see [`ellipf`].
+    #[must_use]
+    fn ellip_f(phi: Self, k: Self) -> Self;
+    /// Legendre's incomplete integral of the second kind E(φ, k); see [`ellipeinc`].
+    #[must_use]
+    fn ellip_einc(phi: Self, k: Self) -> Self;
+    /// Legendre's incomplete integral of the third kind Π(φ, α², k); see [`ellippi`].
+    #[must_use]
+    fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self;
 }
 
 impl Special for DoubleDouble {
@@ -100,6 +128,21 @@ impl Special for DoubleDouble {
     }
     fn carlson_rj(x: Self, y: Self, z: Self, p: Self) -> Self {
         carlson::rj(x, y, z, p)
+    }
+    fn ellip_k(k: Self) -> Self {
+        legendre::ellip_k(k)
+    }
+    fn ellip_e(k: Self) -> Self {
+        legendre::ellip_e(k)
+    }
+    fn ellip_f(phi: Self, k: Self) -> Self {
+        legendre::ellip_f(phi, k)
+    }
+    fn ellip_einc(phi: Self, k: Self) -> Self {
+        legendre::ellip_einc(phi, k)
+    }
+    fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self {
+        legendre::ellip_pi(phi, alpha2, k)
     }
 }
 
@@ -120,6 +163,21 @@ impl Special for f64 {
     }
     fn carlson_rj(x: Self, y: Self, z: Self, p: Self) -> Self {
         carlson::rj(dd(x), dd(y), dd(z), dd(p)).to_f64()
+    }
+    fn ellip_k(k: Self) -> Self {
+        legendre::ellip_k(dd(k)).to_f64()
+    }
+    fn ellip_e(k: Self) -> Self {
+        legendre::ellip_e(dd(k)).to_f64()
+    }
+    fn ellip_f(phi: Self, k: Self) -> Self {
+        legendre::ellip_f(dd(phi), dd(k)).to_f64()
+    }
+    fn ellip_einc(phi: Self, k: Self) -> Self {
+        legendre::ellip_einc(dd(phi), dd(k)).to_f64()
+    }
+    fn ellip_pi(phi: Self, alpha2: Self, k: Self) -> Self {
+        legendre::ellip_pi(dd(phi), dd(alpha2), dd(k)).to_f64()
     }
 }
 
@@ -227,4 +285,147 @@ pub fn rd<T: Special>(x: T, y: T, z: T) -> T {
 #[must_use]
 pub fn rj<T: Special>(x: T, y: T, z: T, p: T) -> T {
     T::carlson_rj(x, y, z, p)
+}
+
+/// Legendre's complete elliptic integral of the first kind,
+/// K(k) = ∫₀^{π/2} (1 − k² sin²θ)^(−1/2) dθ (DLMF 19.2(ii)), modulus `k`.
+///
+/// Algorithm: K(k) = R_F(0, k′², 1) (DLMF 19.25.1) with k′² = (1 − |k|)(1 + |k|) from the exact
+/// input, R_F as in [`rf`].
+///
+/// **Bound** (engineering target, NUM-008): double-double relative error at most **512 u²**
+/// (`SPECIAL-DD-ELLIPK-REL-ERR`); f64 at most **1 ulp** of the exact result
+/// (`SPECIAL-F64-ELLIPK-ULP`). **Domain** of the bound: k² ≤ 1 − 2⁻¹⁰⁰ (every binary64 |k| < 1).
+/// Other k with k² < 1 give a result with **no stated bound**.
+///
+/// Special values: K(0) = π/2 (the double-double π/2); K(±1) = +∞; |k| > 1 (not provided) or
+/// NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::ellipk;
+/// // K(0) = π/2, K(1) = +∞.
+/// assert_eq!(ellipk(0.0), core::f64::consts::FRAC_PI_2);
+/// assert_eq!(ellipk(1.0_f64), f64::INFINITY);
+/// assert!(ellipk(1.5_f64).is_nan());
+/// ```
+#[must_use]
+pub fn ellipk<T: Special>(k: T) -> T {
+    T::ellip_k(k)
+}
+
+/// Legendre's complete elliptic integral of the second kind,
+/// E(k) = ∫₀^{π/2} (1 − k² sin²θ)^(1/2) dθ (DLMF 19.2(ii)), modulus `k`.
+///
+/// Algorithm: E(k) = k′² [R_F(0, 1, k′²) + (k²/3) R_D(0, 1, k′²)] (Carlson 1995 eq. (7) with the
+/// arguments permuted; all terms non-negative, so no cancellation as k² → 1), with
+/// k′² = (1 − |k|)(1 + |k|) from the exact input.
+///
+/// **Bound** (engineering target, NUM-008): double-double relative error at most **1024 u²**
+/// (`SPECIAL-DD-ELLIPE-REL-ERR`); f64 at most **1 ulp** of the exact result
+/// (`SPECIAL-F64-ELLIPE-ULP`). **Domain** of the bound: k² ≤ 1 − 2⁻¹⁰⁰, and k² = 1 (every
+/// binary64 |k| ≤ 1). Other k with k² < 1 give a result with **no stated bound**.
+///
+/// Special values: E(0) = π/2 (the double-double π/2); E(±1) = 1; |k| > 1 (not provided) or
+/// NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::ellipe;
+/// assert_eq!(ellipe(0.0), core::f64::consts::FRAC_PI_2);
+/// assert_eq!(ellipe(-1.0_f64), 1.0);
+/// // E(k) lies between 1 and π/2.
+/// let e: f64 = ellipe(0.5);
+/// assert!(e > 1.0 && e < core::f64::consts::FRAC_PI_2);
+/// ```
+#[must_use]
+pub fn ellipe<T: Special>(k: T) -> T {
+    T::ellip_e(k)
+}
+
+/// Legendre's incomplete elliptic integral of the first kind,
+/// F(φ, k) = ∫₀^φ (1 − k² sin²θ)^(−1/2) dθ (DLMF 19.2.4), modulus `k`.
+///
+/// Algorithm: F(φ, k) = sin φ · R_F(cos²φ, cos²φ + k′² sin²φ, 1) (DLMF 19.25.5 by the homogeneity
+/// of R_F), the second argument formed without subtraction, k′² = (1 − |k|)(1 + |k|) from the
+/// exact input; sin φ and cos φ each accurate in the relative sense (cos φ = sin(π/2 − φ) for
+/// φ > π/4, with π/2 − φ formed from the three words of
+/// [`ferro_fidelity_real::FRAC_PI_2_3`]).
+///
+/// **Bound** (engineering target, NUM-008): double-double relative error at most **1024 u²**
+/// (`SPECIAL-DD-ELLIPF-REL-ERR`); f64 at most **1 ulp** of the exact result
+/// (`SPECIAL-F64-ELLIPF-ULP`). **Domain** of the bound: 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ (binary64:
+/// |k| < 1). Other finite φ (F is odd, and F(φ + mπ, k) = 2mK(k) + F(φ, k), DLMF 19.2.10) and
+/// |k| ≤ 1 give a result with **no stated bound**.
+///
+/// Special values: F(±0, k) = ±0; an infinite φ, |k| > 1 (not provided) or NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::{ellipf, ellipk};
+/// // F(φ, 0) = φ; F(φ, k) ≤ K(k) on [0, π/2].
+/// assert!((ellipf(0.5, 0.0) - 0.5_f64).abs() <= f64::EPSILON);
+/// assert!(ellipf(1.5, 0.9) < ellipk(0.9_f64));
+/// assert!(ellipf(f64::INFINITY, 0.5).is_nan());
+/// ```
+#[must_use]
+pub fn ellipf<T: Special>(phi: T, k: T) -> T {
+    T::ellip_f(phi, k)
+}
+
+/// Legendre's incomplete elliptic integral of the second kind,
+/// E(φ, k) = ∫₀^φ (1 − k² sin²θ)^(1/2) dθ (DLMF 19.2.5), modulus `k`.
+///
+/// Algorithm: E(φ, k) = F(φ, k) − (k²/3) sin³φ · R_D(cos²φ, cos²φ + k′² sin²φ, 1) (DLMF 19.25.9
+/// by homogeneity), with the arguments, sin φ and cos φ formed as for [`ellipf`].
+///
+/// **Bound** (engineering target, NUM-008): the double-double error **divided by F(φ, k)** is at
+/// most **2048 u²** (`SPECIAL-DD-ELLIPEINC-ERR`; the subtraction cancels as φ → π/2 and k² → 1,
+/// where E ≈ 1 while F ≈ ln(4/k′)); f64 at most **1 ulp** of the exact result
+/// (`SPECIAL-F64-ELLIPEINC-ULP`). **Domain** of the bound: 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰
+/// (binary64: |k| < 1). Other finite φ (E(φ + mπ, k) = 2mE(k) + E(φ, k), DLMF 19.2.10) and
+/// |k| ≤ 1 give a result with **no stated bound**.
+///
+/// Special values: E(±0, k) = ±0; an infinite φ, |k| > 1 (not provided) or NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::{ellipe, ellipeinc};
+/// // E(φ, 0) = φ; E(φ, k) ≤ E(k) on [0, π/2].
+/// assert!((ellipeinc(0.5, 0.0) - 0.5_f64).abs() <= f64::EPSILON);
+/// assert!(ellipeinc(1.5, 0.9) < ellipe(0.9_f64));
+/// ```
+#[must_use]
+pub fn ellipeinc<T: Special>(phi: T, k: T) -> T {
+    T::ellip_einc(phi, k)
+}
+
+/// Legendre's incomplete elliptic integral of the third kind,
+/// Π(φ, α², k) = ∫₀^φ (1 − k² sin²θ)^(−1/2) (1 − α² sin²θ)^(−1) dθ (DLMF 19.2.7), modulus `k`,
+/// characteristic `α²`.
+///
+/// Algorithm: Π(φ, α², k) = F(φ, k) + (α²/3) sin³φ · R_J(cos²φ, cos²φ + k′² sin²φ, 1,
+/// cos²φ + (1 − α²) sin²φ) (DLMF 19.25.14 by homogeneity). The fourth argument is a sum of
+/// non-negative terms with 1 − α² formed from the exact input, never 1 − α² sin²φ (which would
+/// amplify the error of α² sin²φ by up to 2²⁰ at α² = 1 − 2⁻²⁰); the other arguments, sin φ and
+/// cos φ are formed as for [`ellipf`].
+///
+/// **Bound** (engineering target, NUM-008): double-double relative error at most **2048 u²** for
+/// −½ ≤ α² ≤ 1 − 2⁻²⁰ (`SPECIAL-DD-ELLIPPI-REL-ERR`) and **4096 u²** for −1 ≤ α² < −½
+/// (`SPECIAL-DD-ELLIPPI-NEG-REL-ERR`, where the two terms have opposite signs); f64 at most
+/// **1 ulp** of the exact result (`SPECIAL-F64-ELLIPPI-ULP`). **Domain** of the bound:
+/// 0 ≤ φ ≤ π/2, k² ≤ 1 − 2⁻¹⁰⁰ (binary64: |k| < 1), −1 ≤ α² ≤ 1 − 2⁻²⁰. Other finite φ (odd, and
+/// π-quasi-periodic with the complete Π(α², k) = K(k) + (α²/3) R_J(0, k′², 1, 1 − α²), DLMF
+/// 19.25.2), |k| ≤ 1 and finite α² ≤ 1 give a result with **no stated bound**.
+///
+/// Special values: Π(±0, α², k) = ±0; Π(φ, 0, k) = F(φ, k) exactly; α² > 1 (the Cauchy principal
+/// value is out of scope, ADR-0008), an infinite φ or α², |k| > 1 or NaN gives NaN.
+///
+/// ```
+/// use ferro_fidelity_special::{ellipf, ellippi};
+/// assert_eq!(ellippi(1.0, 0.0, 0.5), ellipf(1.0, 0.5));
+/// // Π(φ, α², 0) = atan(√(1 − α²) tan φ)/√(1 − α²) (DLMF 19.2.7 with k = 0); here α² = 3/4.
+/// let exact = (0.5 * 1.0_f64.tan()).atan() / 0.5;
+/// assert!((ellippi(1.0, 0.75, 0.0) - exact).abs() <= 4.0 * f64::EPSILON * exact);
+/// assert!(ellippi(1.0, 1.5, 0.5).is_nan());
+/// ```
+#[must_use]
+pub fn ellippi<T: Special>(phi: T, alpha2: T, k: T) -> T {
+    T::ellip_pi(phi, alpha2, k)
 }
