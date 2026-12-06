@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! `Real` for IEEE binary64: every method is the inherent `f64` operation (std) or its `libm`
-//! equivalent (`no_std`), so monomorphising at `f64` adds no cost (NUM-003).
+//! `Real` for IEEE binary64. The basic operations (+, −, ×, ÷) are the hardware operations, so
+//! monomorphising at `f64` adds no cost there (NUM-003); every other rounding operation (`sqrt`,
+//! `mul_add`, `hypot`, `floor`, `round`, `rem_euclid` and the elementary functions) goes through
+//! [`crate::f64_math`], that is the pinned pure-Rust `libm` crate, under every feature set
+//! (ADR-0008 option B2, NUM-004). The remaining inherent calls (`abs`, `max`, `min`,
+//! `is_finite`, `is_nan`, `total_cmp`) only inspect or copy bits and never round.
 
 use crate::Real;
 use crate::f64_math as m;
@@ -93,7 +97,7 @@ impl Real for f64 {
     }
     #[inline]
     fn rem_euclid(self, rhs: Self) -> Self {
-        let r = self % rhs;
+        let r = m::fmod(self, rhs);
         if r < 0.0 { r + rhs.abs() } else { r }
     }
     #[inline]

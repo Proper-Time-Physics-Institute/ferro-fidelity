@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The crate-owned scalar trait [`Real`] and its backends (ADR-0002, NUM-003, DEP-007, NUM-002).
 //!
-//! * `f64`: IEEE binary64, every operation is the inherent `f64` method, so generic code
-//!   monomorphised at `f64` is the code a non-generic `f64` implementation runs (NUM-003
-//!   "zero-cost f64").
+//! * `f64`: IEEE binary64. The basic operations (+, −, ×, ÷) are the hardware operations, so
+//!   generic code monomorphised at `f64` runs them as a non-generic `f64` implementation would
+//!   (NUM-003 "zero-cost f64"); `sqrt`, `mul_add` and every elementary function come from the
+//!   pure-Rust `libm` crate pinned to an exact version, under every feature set, so their results
+//!   are bit-identical across supported targets (ADR-0008 option B2, NUM-004, NUM-006; see
+//!   [`f64_math`]).
 //! * [`DoubleDouble`]: an unevaluated sum `hi + lo` of two binary64 numbers (≈ 106-bit
 //!   significand), built on FMA error-free transformations. Addition, multiplication, division and
 //!   square root follow the algorithms whose relative error bounds are proved in Joldes, Muller &
@@ -18,8 +21,10 @@
 //!
 //! [`Neumaier`] is a compensated accumulator generic over [`Real`].
 //!
-//! The crate is `no_std`: with the default `std` feature it uses the platform's `f64` math, and
-//! without it the `libm` feature supplies pure-Rust elementary functions (wasm32 builds either way).
+//! The crate is `no_std` and builds for wasm32. Its features do not change any result: `std`
+//! (default) only links the standard library and gates no item today, `libm` is kept empty so
+//! that the `--no-default-features --features libm` builds keep working (the `libm` crate is
+//! always a dependency), and `f128` adds the nightly backend.
 //!
 //! ```
 //! use ferro_fidelity_real::{DoubleDouble, Real};
@@ -65,8 +70,9 @@ pub const F128_AVAILABLE: bool = cfg!(all(feature = "f128", ff_nightly));
 ///
 /// Arithmetic is the usual operator set. Elementary functions follow the `f64` method names. For
 /// [`DoubleDouble`] each documented operation has a relative error bound in units of
-/// `u² = 2⁻¹⁰⁶` (see the type's documentation); for `f64` the basic operations are correctly
-/// rounded and the elementary functions are those of the platform.
+/// `u² = 2⁻¹⁰⁶` (see the type's documentation); for `f64` the basic operations, `sqrt` and
+/// `mul_add` are correctly rounded and the elementary functions are those of the pinned `libm`
+/// crate, with the ulp bounds stated in [`f64_math`].
 pub trait Real:
     Copy
     + Debug

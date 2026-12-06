@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! Minimal reader of `tests/vectors/real-backends.toml` for this crate's tests.
+//! Minimal reader of the vector files `tests/vectors/real-backends.toml` and
+//! `tests/vectors/elementary-functions.toml` for this crate's tests.
 //!
 //! This L0 crate does not depend on a vector-harness crate. This reader applies the ADR-0003
 //! rule — a measured value `x` passes when `|x − value| ≤ max(abs, rel·|value|)` — always to the
@@ -13,7 +14,9 @@
     clippy::indexing_slicing,
     clippy::panic,
     unreachable_pub,
-    reason = "test helper: a missing or malformed vector is a test failure"
+    dead_code,
+    reason = "test helper: a missing or malformed vector is a test failure; each test binary uses \
+              a subset of the helpers"
 )]
 
 /// One vector's value, tolerance and unit.
@@ -26,19 +29,9 @@ pub struct Bound {
 }
 
 impl Bound {
-    /// Look up `id` in `tests/vectors/real-backends.toml`.
+    /// Look up `id` in the vector files [`FILES`].
     pub fn load(id: &str) -> Self {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../tests/vectors/real-backends.toml"
-        );
-        let text = std::fs::read_to_string(path).unwrap();
-        let doc: toml::Table = toml::from_str(&text).unwrap();
-        let vectors = doc["vector"].as_array().unwrap();
-        let v = vectors
-            .iter()
-            .find(|v| v["id"].as_str() == Some(id))
-            .unwrap_or_else(|| panic!("no vector {id} in {path}"));
+        let v = vector(id);
         let num = |x: &toml::Value| {
             x.as_float().or_else(|| {
                 x.as_integer()
@@ -73,4 +66,29 @@ impl Bound {
             self.allowed()
         );
     }
+}
+
+/// The vector files this crate's tests read, relative to the workspace root.
+const FILES: [&str; 2] = [
+    "tests/vectors/real-backends.toml",
+    "tests/vectors/elementary-functions.toml",
+];
+
+/// The table of vector `id`, from the first of [`FILES`] that has it.
+pub fn vector(id: &str) -> toml::Table {
+    for file in FILES {
+        let path = format!("{}/../../{file}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc: toml::Table = toml::from_str(&text).unwrap();
+        let found = doc["vector"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"].as_str() == Some(id))
+            .and_then(toml::Value::as_table);
+        if let Some(v) = found {
+            return v.clone();
+        }
+    }
+    panic!("no vector {id} in {FILES:?}");
 }

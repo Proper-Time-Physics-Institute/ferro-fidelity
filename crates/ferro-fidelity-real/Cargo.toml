@@ -16,16 +16,18 @@ name = "ferro_fidelity_real"
 
 [features]
 default = ["std"]
-# Use the platform's f64 math (sqrt, sin, ...) through std. Without it the crate is `no_std`
-# and needs the `libm` feature instead (pure-Rust libm, rust-lang).
+# No feature changes a result: every f64 function beyond + - * / comes from the pinned pure-Rust
+# `libm` crate under every feature set (ADR-0008 option B2, NUM-004). `std` only links the
+# standard library (it gates no item today); `libm` is kept, empty, so that the DEP-003 command
+# `--no-default-features --features libm` keeps working.
 std = []
-libm = ["dep:libm"]
+libm = []
 # Nightly-only binary128 backend (DEP-007). On a stable toolchain this feature compiles to nothing
 # (build.rs probes the compiler), so `--all-features` keeps working on stable.
 f128 = []
 
 [dependencies]
-libm = { workspace = true, optional = true }
+libm.workspace = true
 
 [dev-dependencies]
 astro-float.workspace = true

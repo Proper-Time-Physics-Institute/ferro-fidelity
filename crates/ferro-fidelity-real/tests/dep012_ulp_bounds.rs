@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! NUM-002: the f64 and double-double backends against an arbitrary-precision oracle
-//! (`astro-float`, MIT, 384-bit working precision), as `proptest` property tests.
+//! NUM-002, NUM-004: the f64 and double-double backends against an arbitrary-precision oracle
+//! (`astro-float`, MIT, 384-bit working precision or more), as `proptest` property tests.
 //!
 //! Every operation has a pre-registered bound in `tests/vectors/real-backends.toml` (proved
-//! bounds cite their theorem; elementary-function bounds are engineering bounds). Each test runs a
+//! bounds cite their theorem; elementary-function bounds are engineering bounds) or, for the f64
+//! elementary functions of the pinned `libm` crate (ADR-0008 option B2), in
+//! `tests/vectors/elementary-functions.toml` (vectors `REAL-F64-*-ULP`, engineering targets). Each test runs a
 //! deterministic `proptest` runner (`ChaCha` seed, no failure persistence), asserts every case
 //! against the bound, and prints the largest error it saw, the bound and the number of cases.
 //!
@@ -74,13 +76,23 @@ fn abs_u2(computed: &BigFloat, exact: &BigFloat) -> f64 {
 }
 
 /// Error of an f64 result in ulps of the exact value (binary64 ulp of [2^(e-1), 2^e) is 2^(e-53)).
+/// The division by the ulp is an exponent shift in the oracle, so it also works where `2^(e-53)`
+/// or the error itself is below the binary64 range.
 fn ulp_err(computed: f64, exact: &BigFloat) -> f64 {
-    let d = big(computed).sub(exact, P, RM).abs();
-    if exact.is_zero() {
-        return if d.is_zero() { 0.0 } else { f64::INFINITY };
+    let mut d = big(computed).sub(exact, P, RM).abs();
+    if d.is_nan() {
+        return f64::NAN;
+    }
+    if d.is_zero() {
+        return 0.0;
+    }
+    if exact.is_zero() || d.is_inf() {
+        return f64::INFINITY;
     }
     let e = exact.exponent().unwrap();
-    to_f64(&d) / 2.0_f64.powi(e - 53) // lint: allow-literal(binary64 significand width 53)
+    let de = d.exponent().unwrap();
+    d.set_exponent(de - (e - 53)); // lint: allow-literal(binary64 significand width 53)
+    to_f64(&d)
 }
 
 fn normal(neg: bool, e: i32, frac: u64) -> f64 {
@@ -110,6 +122,24 @@ fn dd_log(lo_e: i32, hi_e: i32) -> impl Strategy<Value = DoubleDouble> + Clone {
 
 fn f64s(e_range: std::ops::RangeInclusive<i32>) -> impl Strategy<Value = f64> + Clone {
     (any::<bool>(), e_range, any::<u64>()).prop_map(|(neg, e, frac)| normal(neg, e, frac))
+}
+
+/// Positive binary64 numbers, log-uniform in `[2^lo_e, 2^(hi_e + 1))`.
+fn pos(e_range: std::ops::RangeInclusive<i32>) -> impl Strategy<Value = f64> + Clone {
+    f64s(e_range).prop_map(f64::abs)
+}
+
+/// Binary64 exponents of the normal range, `[2^-1022, 2^1024)`.
+fn all_exponents() -> std::ops::RangeInclusive<i32> {
+    f64::MIN_EXP - 1..=f64::MAX_EXP - 1
+}
+
+/// Oracle precision for an f64 argument `x = m·2^e`: `P` plus `|e|` bits, so that the reduction of
+/// a huge trigonometric argument and the cancellation in `exp(x) − 1` or `1 + x` for a tiny one
+/// still leave `P` correct bits.
+fn prec_for(x: f64) -> usize {
+    let e = big(x).exponent().unwrap_or(0);
+    P + usize::try_from(e.unsigned_abs()).unwrap()
 }
 
 /// Run `cases` deterministic cases, assert each error against the vector bound, print the max.
@@ -418,4 +448,226 @@ fn mul<R: Real>(a: R, b: R) -> R {
 }
 fn div<R: Real>(a: R, b: R) -> R {
     a / b
+}
+
+/// The f64 sine and cosine, from the pinned `libm` crate, are within their pre-registered ulp
+/// bounds on uniform arguments and on log-uniform arguments over the whole normal range (the
+/// oracle carries `P + |e|` bits, enough for the argument reduction).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_sin_cos_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let uniform = -1.0e4..1.0e4; // lint: allow-literal(test domain, as for the double-double trigonometric functions)
+    let sin = |x: f64| {
+        let exact = big(x).sin(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::sin(x), &exact)
+    };
+    let cos = |x: f64| {
+        let exact = big(x).cos(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::cos(x), &exact)
+    };
+    check("REAL-F64-SIN-ULP", ELEMENTARY_CASES, uniform.clone(), sin);
+    check(
+        "REAL-F64-SIN-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        sin,
+    );
+    check("REAL-F64-COS-ULP", ELEMENTARY_CASES, uniform, cos);
+    check(
+        "REAL-F64-COS-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        cos,
+    );
+}
+
+/// The f64 arc sine, arc cosine and four-quadrant arc tangent are within their pre-registered ulp
+/// bounds. `atan2` is drawn over the whole normal range in both arguments, excluding pairs whose
+/// result would be subnormal (`|y/x| < 2·2^-1022`), and on a uniform square.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_inverse_trig_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let unit = -1.0..=1.0;
+    let small = f64s(f64::MIN_EXP - 1..=-1);
+    let asin = |x: f64| {
+        let exact = big(x).asin(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::asin(x), &exact)
+    };
+    let acos = |x: f64| {
+        let exact = big(x).acos(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::acos(x), &exact)
+    };
+    check("REAL-F64-ASIN-ULP", ELEMENTARY_CASES, unit.clone(), asin);
+    check("REAL-F64-ASIN-ULP", ELEMENTARY_CASES, small.clone(), asin);
+    check("REAL-F64-ACOS-ULP", ELEMENTARY_CASES, unit, acos);
+    check("REAL-F64-ACOS-ULP", ELEMENTARY_CASES, small, acos);
+    let atan2 = |(y, x): (f64, f64)| {
+        let mut cc = cc.borrow_mut();
+        let base = big(y).div(&big(x), P, RM).atan(P, RM, &mut cc);
+        let pi = cc.pi(P, RM);
+        let exact = if x > 0.0 {
+            base
+        } else if y >= 0.0 {
+            base.add(&pi, P, RM)
+        } else {
+            base.sub(&pi, P, RM)
+        };
+        ulp_err(Real::atan2(y, x), &exact)
+    };
+    let side = -1.0e3..1.0e3; // lint: allow-literal(test domain, as for the double-double atan2)
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (side.clone(), side).prop_filter("not both zero", |&(y, x)| y != 0.0 || x != 0.0),
+        atan2,
+    );
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (f64s(all_exponents()), f64s(all_exponents())).prop_filter("normal result", |&(y, x)| {
+            (y / x).abs() >= 2.0 * f64::MIN_POSITIVE
+        }),
+        atan2,
+    );
+}
+
+/// The f64 exponential and `exp_m1` are within their pre-registered ulp bounds on their stated
+/// domains, uniform and (for small `|x|`) log-uniform.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_exp_family_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let exp = |x: f64| {
+        let exact = big(x).exp(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::exp(x), &exact)
+    };
+    let expm1 = |x: f64| {
+        let p = prec_for(x);
+        let exact = big(x)
+            .exp(p, RM, &mut cc.borrow_mut())
+            .sub(&big(1.0), p, RM);
+        ulp_err(Real::exp_m1(x), &exact)
+    };
+    let exp_domain = -708.0..=709.7; // lint: allow-literal(domain of REAL-F64-EXP-ULP, see vector)
+    let expm1_domain = -40.0..=709.7; // lint: allow-literal(domain of REAL-F64-EXPM1-ULP, see vector)
+    check("REAL-F64-EXP-ULP", ELEMENTARY_CASES, exp_domain, exp);
+    check(
+        "REAL-F64-EXP-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=8), // lint: allow-literal(|x| < 2^9 stays inside the domain)
+        exp,
+    );
+    check("REAL-F64-EXPM1-ULP", ELEMENTARY_CASES, expm1_domain, expm1);
+    check(
+        "REAL-F64-EXPM1-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=4), // lint: allow-literal(|x| < 2^5 stays inside the domain)
+        expm1,
+    );
+}
+
+/// The f64 natural logarithm and `ln_1p` are within their pre-registered ulp bounds: `ln` over
+/// every normal positive number, around 1 and near 1; `ln_1p` on (−1, 1], for small `|x|` and
+/// up to 2^1000.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_log_family_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let ln = |x: f64| {
+        let exact = big(x).ln(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::ln(x), &exact)
+    };
+    check(
+        "REAL-F64-LN-ULP",
+        ELEMENTARY_CASES,
+        pos(all_exponents()),
+        ln,
+    );
+    check("REAL-F64-LN-ULP", ELEMENTARY_CASES, 0.5..=2.0, ln);
+    check(
+        "REAL-F64-LN-ULP",
+        ELEMENTARY_CASES,
+        f64s(-60..=-4).prop_map(|d| 1.0 + d), // lint: allow-literal(offsets below 2^-3, as for the double-double ln)
+        ln,
+    );
+    let ln1p = |x: f64| {
+        let p = prec_for(x);
+        let exact = big(x).add(&big(1.0), p, RM).ln(p, RM, &mut cc.borrow_mut());
+        ulp_err(Real::ln_1p(x), &exact)
+    };
+    check(
+        "REAL-F64-LN1P-ULP",
+        ELEMENTARY_CASES,
+        (-1.0..=1.0).prop_filter("inside (-1, 1]", |&x| x > -1.0),
+        ln1p,
+    );
+    check(
+        "REAL-F64-LN1P-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=-2),
+        ln1p,
+    );
+    check(
+        "REAL-F64-LN1P-ULP",
+        ELEMENTARY_CASES,
+        pos(-1..=999), // lint: allow-literal(up to 2^1000, the domain of REAL-F64-LN1P-ULP)
+        ln1p,
+    );
+}
+
+/// The f64 power and `hypot` are within their pre-registered ulp bounds: `powf` for x in
+/// [2^-20, 2^20] (log-uniform and uniform) and y uniform in [−50, 50]; `hypot` over pairs whose
+/// result cannot overflow (log-uniform below 2^1022) and on a uniform square.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_powf_hypot_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let powf = |(x, y): (f64, f64)| {
+        let exact = big(x).pow(&big(y), P, RM, &mut cc.borrow_mut());
+        ulp_err(Real::powf(x, y), &exact)
+    };
+    let e_max = 20; // lint: allow-literal(x in [2^-20, 2^20], the domain of REAL-F64-POWF-ULP)
+    let y_max = 50.0; // lint: allow-literal(y in [-50, 50], the domain of REAL-F64-POWF-ULP)
+    let (x_lo, x_hi) = (2.0_f64.powi(-e_max), 2.0_f64.powi(e_max));
+    check(
+        "REAL-F64-POWF-ULP",
+        ELEMENTARY_CASES,
+        (pos(-e_max..=e_max - 1), -y_max..=y_max),
+        powf,
+    );
+    check(
+        "REAL-F64-POWF-ULP",
+        ELEMENTARY_CASES,
+        (x_lo..=x_hi, -y_max..=y_max),
+        powf,
+    );
+    let hypot = |(x, y): (f64, f64)| {
+        let (bx, by) = (big(x), big(y));
+        let exact = bx
+            .mul(&bx, P, RM)
+            .add(&by.mul(&by, P, RM), P, RM)
+            .sqrt(P, RM);
+        ulp_err(Real::hypot(x, y), &exact)
+    };
+    let below_overflow = f64::MIN_EXP - 1..=f64::MAX_EXP - 3;
+    check(
+        "REAL-F64-HYPOT-ULP",
+        ELEMENTARY_CASES,
+        (f64s(below_overflow.clone()), f64s(below_overflow)),
+        hypot,
+    );
+    let side = -1.0e3..1.0e3; // lint: allow-literal(uniform test square)
+    check(
+        "REAL-F64-HYPOT-ULP",
+        ELEMENTARY_CASES,
+        (side.clone(), side),
+        hypot,
+    );
 }
