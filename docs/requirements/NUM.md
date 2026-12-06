@@ -254,7 +254,11 @@ notes: >-
   half), and digest set ERF (SPECIAL-F64-REPRO-DIGEST-ERF and
   SPECIAL-DD-REPRO-DIGEST-ERF: erf, erfc, Φ, Φ⁻¹, grid seed 6, with Φ⁻¹
   inputs in both tails), pinned when those functions landed (ROADMAP
-  sub-step 4.7). Because ferro-fidelity-special links the standard library
+  sub-step 4.7), and digest set GAMMA (SPECIAL-F64-REPRO-DIGEST-GAMMA and
+  SPECIAL-DD-REPRO-DIGEST-GAMMA: ln |Γ| with the sign of Γ, and Γ, grid
+  seed 7, with scaled and near-integer inputs), pinned when those functions
+  landed (ROADMAP sub-step 4.8) and identical with default features and
+  with --no-default-features --features libm. Because ferro-fidelity-special links the standard library
   under its `std` feature, an inherent f64 method such as `x.ln()` would be
   the platform's libm there and the pinned `libm` crate only without it;
   crates/ferro-fidelity-special/tests/num006_source_scan.rs therefore
@@ -550,5 +554,32 @@ notes: >-
   positive z (DLMF 5.11(ii)); rounding is not, so the bounds are
   engineering bounds. Γ = exp(ln Γ) turns an absolute error of ln Γ into a
   relative error of Γ, hence the normalisation. Lanczos's approximation was
-  considered and not opened.
+  considered and not opened. Implemented in
+  crates/ferro-fidelity-special/src/gamma.rs (ROADMAP sub-step 4.8) as
+  ln_gamma, ln_gamma_signed (ln |Γ| with the sign of Γ) and gamma (trait
+  methods ln_gamma_fn, ln_gamma_signed_fn, gamma_fn); the coefficients
+  (1 − γ, (−1)ᵏ(ζ(k) − 1)/k for k = 2…53, B₂ₖ/(2k(2k − 1)) for k = 1…15,
+  ½ ln 2π) are the generated file
+  crates/ferro-fidelity-special/src/gamma_coeffs.rs, written by
+  tools/gamma_coeffs.py (mpmath 1.4.1 at 256 bits, confirmed at 384 bits;
+  provenance header with the command and the script's SHA-256) and checked
+  byte for byte by tools/tests/test_gamma_coeffs.py. Tested by
+  crates/ferro-fidelity-special/tests/num011_gamma.rs against the golden
+  tables lngamma and gamma (pins SPECIAL-GOLDEN-LNGAMMA-ROWS and
+  SPECIAL-GOLDEN-GAMMA-ROWS in tests/vectors/special-references.toml),
+  with Γ(n) = (n − 1)! exactly for 1 ≤ n ≤ 23, Γ(½)² = π and the
+  recurrence DLMF 5.5.1 within allowances derived from the registered
+  bounds. Largest errors measured when the functions landed (x86_64), in
+  the quantity of each vector: double-double ln Γ 2.7 u² (x > 0; by region
+  (0, ½] 1.3, (½, 1) 0.66, [1, 2] 0.65, (2, 20) 1.2, x ≥ 20 2.7) and 3.5 u²
+  (x < 0; [−20, 0) 2.0, x < −20 3.3 to 3.5); Γ 2.1 u² (x > 0) and 3.3 u²
+  (x < 0); f64 at most 0.5 ulp for each. Choices not spelled out in
+  ADR-0008: the series is summed by Horner's rule with the coefficients
+  (ζ(k) − 1)/k rounded once each as double words (the code does not
+  divide); around 1 the logarithm is ln_1p(z); Γ(n) for the integers
+  1 ≤ n ≤ 23 is the exact binary64 factorial; for x > 2¹⁰⁰⁰ (outside the
+  stated domain) the Stirling leading part is (x − ½)(ln x − 1) − ½ so that
+  it overflows only where ln Γ does (about x = 2.5·10³⁰⁵); Γ below x = −150
+  (outside the domain) is ±exp(ln |Γ|), underflowing to ±0; ln |Γ(−∞)| is
+  NaN (Γ has no limit there).
 ```

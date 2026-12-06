@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "ferro-fidelity-special"
-description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J, Legendre's K, E, F, E(phi, k), Pi, erf, erfc and the normal distribution function and its inverse"
+description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J, Legendre's K, E, F, E(phi, k), Pi, erf, erfc, the normal distribution function and its inverse, ln Gamma and Gamma"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

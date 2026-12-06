@@ -13,7 +13,9 @@
 //! `SPECIAL-DD-REPRO-DIGEST-LEGENDRE`) holds K, E(k), F, E(φ, k) and Π (sub-step 4.6, second
 //! half), on its own grid (seed 5). Digest set ERF (vectors `SPECIAL-F64-REPRO-DIGEST-ERF`,
 //! `SPECIAL-DD-REPRO-DIGEST-ERF`) holds erf, erfc, Φ and Φ⁻¹ (sub-step 4.7), on its own grid
-//! (seed 6). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
+//! (seed 6). Digest set GAMMA (vectors `SPECIAL-F64-REPRO-DIGEST-GAMMA`,
+//! `SPECIAL-DD-REPRO-DIGEST-GAMMA`) holds ln |Γ| with the sign of Γ and Γ (sub-step 4.8), on its
+//! own grid (seed 7). Digest sets are frozen once pinned (NUM-006 notes): a function added later gets a new
 //! set with its own new vectors, so a pin changes only when an output it covers changes.
 //!
 //! The grid follows `ferro-fidelity-real`'s digest test: `SplitMix64` (Steele, Lea & Flood 2014,
@@ -35,8 +37,8 @@
 mod common;
 
 use ferro_fidelity_special::{
-    DoubleDouble, Real, Special, ellipe, ellipeinc, ellipf, ellipk, ellippi, erf, erfc, norm_cdf,
-    norm_inv, rc, rd, rf, rj,
+    DoubleDouble, Real, Special, ellipe, ellipeinc, ellipf, ellipk, ellippi, erf, erfc, gamma,
+    ln_gamma, ln_gamma_signed, norm_cdf, norm_inv, rc, rd, rf, rj,
 };
 use sha2::{Digest, Sha256};
 
@@ -48,6 +50,13 @@ const SEED: u64 = 4;
 const SEED_LEGENDRE: u64 = 5;
 /// Seed of the grid of digest set ERF.
 const SEED_ERF: u64 = 6;
+/// Seed of the grid of digest set GAMMA.
+const SEED_GAMMA: u64 = 7;
+/// Scale of the extra Γ inputs of digest set GAMMA (`x · 200`, from the grid's `[−1, 1)` and
+/// moderate values, so that both sides of the switch points ±20 and the overflow near 171.6 occur).
+const GAMMA_SCALE: f64 = 200.0; // lint: allow-literal(digest grid scale, not a reference value)
+/// Offsets of the near-integer Γ inputs of digest set GAMMA, `x/2⁸` (`|x| < 1`).
+const NEAR_INTEGER_STEP: f64 = 1.0 / 256.0; // lint: allow-literal(digest grid offset 2^-8, not a reference value)
 /// Exponents of the Φ⁻¹ tail inputs of digest set ERF (`q = 2^−e (1 + u)`, inside the domain
 /// `q ≥ 2⁻⁸⁹⁰`).
 const TAIL_EXP_MIN: i32 = 3;
@@ -271,6 +280,34 @@ fn hash_erf<R: Special>(h: &mut Hasher, lo_scale: f64) {
     }
 }
 
+/// Digest set GAMMA: ln |Γ| (with the sign of Γ, from `ln_gamma_signed`), ln |Γ| (from
+/// `ln_gamma`) and Γ on the grid values, as drawn and as absolute values, and on the grid values
+/// times 200; also on `n + x/2⁸` near the integers `n` of `[−30, 30]`. Frozen once pinned.
+fn hash_gamma<R: Special>(h: &mut Hasher, lo_scale: f64) {
+    let a: Vec<R> = grid_args(SEED_GAMMA, lo_scale);
+    let scale = R::from_f64(GAMMA_SCALE);
+    for (name, map) in [("drawn", (|x| x) as fn(R) -> R), ("abs", R::abs)] {
+        h.section(name);
+        for &x in &a {
+            let x = map(x);
+            for v in [x, x * scale] {
+                let (l, s) = ln_gamma_signed(v);
+                h.real(l);
+                h.real(s);
+                h.real(ln_gamma(v));
+                h.real(gamma(v));
+            }
+        }
+    }
+    h.section("near_integers");
+    let mut rng = SplitMix64(SEED_GAMMA);
+    for n in -30..=30 {
+        let x = R::from_i32(n) + R::from_f64(rng.signed_unit()).scale(NEAR_INTEGER_STEP);
+        h.real(ln_gamma(x));
+        h.real(gamma(x));
+    }
+}
+
 /// The digest as a big-endian unsigned decimal integer.
 fn decimal(bytes: &[u8]) -> String {
     let mut n = bytes.to_vec();
@@ -383,6 +420,28 @@ fn f64_erf_outputs_match_reproducibility_digest() {
 fn dd_erf_outputs_match_reproducibility_digest() {
     check_digest("SPECIAL-DD-REPRO-DIGEST-ERF", |h| {
         hash_erf::<DoubleDouble>(h, f64::EPSILON / 2.0);
+    });
+}
+
+/// The SHA-256 digest of the f64 ln |Γ| and Γ on the fixed grid equals the committed value (a
+/// regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-011
+#[test]
+fn f64_gamma_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-F64-REPRO-DIGEST-GAMMA", |h| {
+        hash_gamma::<f64>(h, 0.0);
+    });
+}
+
+/// The SHA-256 digest of the double-double ln |Γ| and Γ on the fixed grid equals the committed
+/// value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-011
+#[test]
+fn dd_gamma_outputs_match_reproducibility_digest() {
+    check_digest("SPECIAL-DD-REPRO-DIGEST-GAMMA", |h| {
+        hash_gamma::<DoubleDouble>(h, f64::EPSILON / 2.0);
     });
 }
 

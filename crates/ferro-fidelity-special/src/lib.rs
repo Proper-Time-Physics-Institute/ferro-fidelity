@@ -12,7 +12,9 @@
 //! (DLMF 19.25.1, 19.25.2, 19.25.5, 19.25.9, 19.25.14; ADR-0008); and the error functions and
 //! the normal distribution (NUM-009, NUM-010): [`erf`], [`erfc`] (DLMF 7.2.1, 7.2.2; series
 //! DLMF 7.6.2 and continued fraction DLMF 7.9.2), [`norm_cdf`] = Φ(x) = ½ erfc(−x/√2) and
-//! [`norm_inv`] = Φ⁻¹(p) by Newton's method. ln Γ and Γ follow in a later release.
+//! [`norm_inv`] = Φ⁻¹(p) by Newton's method; and the gamma function (NUM-011): [`ln_gamma`] =
+//! ln |Γ(x)|, [`ln_gamma_signed`] = (ln |Γ(x)|, sign of Γ(x)) and [`gamma`] = Γ(x) (DLMF 5.2.1; series
+//! DLMF 5.7.3, recurrence DLMF 5.5.1, Stirling series DLMF 5.11.1, reflection DLMF 5.5.3).
 //!
 //! **One trait, two precisions (API-002).** Every function is a method of the sealed trait
 //! [`Special`], implemented for `f64` and [`DoubleDouble`], and a free generic function that calls
@@ -41,6 +43,8 @@
 //! | [`erfc`] | 512 u² (x ≤ 6), 8192 u² (6 < x ≤ 25) | 1 ulp | x ≤ 25 |
 //! | [`norm_cdf`] | 2048 u² (x ≥ −8), 32768 u² (−35 ≤ x < −8) | 1 ulp | x ≥ −35 |
 //! | [`norm_inv`] | 4096 u², relative in x | 1 ulp | min(p, 1 − p) ≥ 2⁻⁸⁹⁰ |
+//! | [`ln_gamma`] | error / max(1, \|ln \|Γ\|\|) ≤ 256 u² (x > 0), 1024 u² (x < 0) | 1 ulp of max(1, \|ln \|Γ\|\|) | 2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰; −1000 ≤ x < 0, ≥ 2⁻³⁰ from an integer |
+//! | [`gamma`] | relative / (1 + \|ln Γ(x)\|) ≤ 512 u² (x > 0); relative / (1 + \|ln Γ(1 − x)\|) ≤ 2048 u² (x < 0) | 1 ulp | 2⁻¹⁰⁰⁰ ≤ x ≤ 169; −150 ≤ x < 0, ≥ 2⁻³⁰ from an integer |
 //!
 //! (For binary64 inputs the f64 domains read |k| < 1, and |k| ≤ 1 for E(k).) Outside these
 //! domains, but inside the mathematical domain (for Carlson's integrals: non-negative arguments,
@@ -80,6 +84,9 @@
 
 mod carlson;
 mod erf;
+mod gamma;
+#[rustfmt::skip]
+mod gamma_coeffs;
 mod legendre;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
@@ -97,9 +104,10 @@ mod sealed {
 /// Sealed: implemented only for `f64` and [`DoubleDouble`]. Each `f64` method returns the
 /// [`DoubleDouble`] result rounded once to nearest (API-002). The free functions [`rf`], [`rc`],
 /// [`rd`], [`rj`], [`ellipk`], [`ellipe`], [`ellipf`], [`ellipeinc`], [`ellippi`], [`erf`],
-/// [`erfc`], [`norm_cdf`] and [`norm_inv`] call these methods; their documentation states each
-/// bound and domain. (The methods of the error functions are named `error_fn` and `error_fn_c`
-/// so that they cannot collide with inherent `f64` methods.)
+/// [`erfc`], [`norm_cdf`], [`norm_inv`], [`ln_gamma`], [`ln_gamma_signed`] and [`gamma`] call
+/// these methods; their documentation states each bound and domain. (The methods of the error
+/// and gamma functions are named `error_fn`, `error_fn_c`, `ln_gamma_fn`, `ln_gamma_signed_fn` and
+/// `gamma_fn` so that they cannot collide with inherent `f64` methods.)
 pub trait Special: Real + sealed::Sealed {
     /// Carlson's R_F(x, y, z); see [`rf`].
     #[must_use]
@@ -140,6 +148,15 @@ pub trait Special: Real + sealed::Sealed {
     /// The inverse Φ⁻¹(p) of the standard normal distribution function; see [`norm_inv`].
     #[must_use]
     fn normal_inv(p: Self) -> Self;
+    /// ln |Γ(x)|; see [`ln_gamma`].
+    #[must_use]
+    fn ln_gamma_fn(x: Self) -> Self;
+    /// (ln |Γ(x)|, sign of Γ(x)); see [`ln_gamma_signed`].
+    #[must_use]
+    fn ln_gamma_signed_fn(x: Self) -> (Self, Self);
+    /// The gamma function Γ(x); see [`gamma`].
+    #[must_use]
+    fn gamma_fn(x: Self) -> Self;
 }
 
 impl Special for DoubleDouble {
@@ -181,6 +198,15 @@ impl Special for DoubleDouble {
     }
     fn normal_inv(p: Self) -> Self {
         erf::norm_inv(p)
+    }
+    fn ln_gamma_fn(x: Self) -> Self {
+        gamma::ln_gamma(x)
+    }
+    fn ln_gamma_signed_fn(x: Self) -> (Self, Self) {
+        gamma::ln_gamma_signed(x)
+    }
+    fn gamma_fn(x: Self) -> Self {
+        gamma::gamma(x)
     }
 }
 
@@ -228,6 +254,16 @@ impl Special for f64 {
     }
     fn normal_inv(p: Self) -> Self {
         erf::norm_inv(dd(p)).to_f64()
+    }
+    fn ln_gamma_fn(x: Self) -> Self {
+        gamma::ln_gamma(dd(x)).to_f64()
+    }
+    fn ln_gamma_signed_fn(x: Self) -> (Self, Self) {
+        let (v, s) = gamma::ln_gamma_signed(dd(x));
+        (v.to_f64(), s.to_f64())
+    }
+    fn gamma_fn(x: Self) -> Self {
+        gamma::gamma(dd(x)).to_f64()
     }
 }
 
@@ -595,4 +631,92 @@ pub fn norm_cdf<T: Special>(x: T) -> T {
 #[must_use]
 pub fn norm_inv<T: Special>(p: T) -> T {
     T::normal_inv(p)
+}
+
+/// The logarithm of the modulus of the gamma function, ln |Γ(x)| (DLMF 5.2.1).
+///
+/// Algorithm (ADR-0008): no step subtracts two large terms to obtain a small ln Γ. The series
+/// DLMF 5.7.3 (52 terms, coefficients ζ(k) − 1 from a generated constant table) around 1 for
+/// x ∈ [1, 3/2] and, with DLMF 5.5.1 (`ln Γ(2 + z) = ln(1 + z) + ln Γ(1 + z)`, the logarithms
+/// cancelling exactly), around 2 for x ∈ (3/2, 2]; minus ln x for x ∈ (0, 1); downward
+/// recurrence DLMF 5.5.1 for x ∈ (2, 20) with one logarithm of the product; the unshifted
+/// Stirling series DLMF 5.11.1 (15 terms) for x ≥ 20; for negative x the upward recurrence
+/// DLMF 5.5.1 on [−20, 0) and the reflection formula DLMF 5.5.3 only below −20, with sin πx from
+/// the exact reduction of x to the nearest integer.
+///
+/// **Bound** (engineering target, NUM-011): the double-double **absolute** error divided by
+/// max(1, |ln |Γ(x)||) is at most **256 u²** for x > 0 (`SPECIAL-DD-LNGAMMA-ERR`) and **1024 u²**
+/// for x < 0 (`SPECIAL-DD-LNGAMMA-NEG-ERR`); f64 at most **1 ulp of max(1, |ln |Γ(x)||)**
+/// (`SPECIAL-F64-LNGAMMA-ULP`: absolute near the zeros of ln Γ at 1 and 2, relative elsewhere),
+/// the double-double result rounded once. **Domain** of the bound: 2⁻¹⁰⁰⁰ ≤ x ≤ 2¹⁰⁰⁰, and
+/// −1000 ≤ x < 0 at distance at least 2⁻³⁰ from an integer. Other finite x give a result with
+/// **no stated bound**; ln Γ overflows to `+∞` from about x = 2.5·10³⁰⁵.
+///
+/// Special values: `+∞` at ±0, at the negative integers and at `+∞`; NaN at `−∞` and for NaN.
+///
+/// ```
+/// use ferro_fidelity_special::ln_gamma;
+/// // ln Γ(1) = ln Γ(2) = 0 exactly; Γ(1/2) = √π (DLMF 5.4.6).
+/// assert_eq!(ln_gamma(1.0_f64), 0.0);
+/// assert_eq!(ln_gamma(2.0_f64), 0.0);
+/// let half_ln_pi = 0.5 * core::f64::consts::PI.ln();
+/// assert!((ln_gamma(0.5_f64) - half_ln_pi).abs() <= f64::EPSILON);
+/// assert_eq!(ln_gamma(-3.0_f64), f64::INFINITY);
+/// ```
+#[must_use]
+pub fn ln_gamma<T: Special>(x: T) -> T {
+    T::ln_gamma_fn(x)
+}
+
+/// ln |Γ(x)| together with the sign of Γ(x): `(ln |Γ(x)|, ±1)`.
+///
+/// The first component is [`ln_gamma`] (same algorithm, bound and domain); the second is `1` for
+/// x > 0 and `+0`, `−1` for `−0`, and `(−1)^⌈−x⌉` for non-integer x < 0 (the sign of Γ, DLMF 5.2.1
+/// and 5.5.1); it is NaN where Γ is NaN (the negative integers, `−∞`, NaN).
+///
+/// ```
+/// use ferro_fidelity_special::{ln_gamma, ln_gamma_signed};
+/// // Γ(−1/2) = −2√π < 0, Γ(−3/2) = 4√π/3 > 0 (DLMF 5.5.1, 5.4.6).
+/// let (v, s) = ln_gamma_signed(-0.5_f64);
+/// assert_eq!((v, s), (ln_gamma(-0.5_f64), -1.0));
+/// assert_eq!(ln_gamma_signed(-1.5_f64).1, 1.0);
+/// assert!(ln_gamma_signed(-2.0_f64).1.is_nan());
+/// ```
+#[must_use]
+pub fn ln_gamma_signed<T: Special>(x: T) -> (T, T) {
+    T::ln_gamma_signed_fn(x)
+}
+
+/// The gamma function Γ(x) (DLMF 5.2.1) for real x.
+///
+/// Algorithm (ADR-0008): Γ(n) = (n − 1)! exactly for the integers 1 ≤ n ≤ 23; otherwise
+/// Γ(x) = exp(ln Γ(x)) for x > 0 with ln Γ as in [`ln_gamma`], and for x < 0 the reflection
+/// formula DLMF 5.5.3, Γ(x) = π/(sin(πx) Γ(1 − x)), with sin πx from the exact reduction of x
+/// to the nearest integer (the double-double sine or cosine kernel on arguments of at most π/4).
+///
+/// **Bound** (engineering target, NUM-011): the double-double relative error divided by
+/// 1 + |ln Γ(x)| is at most **512 u²** for x > 0 (`SPECIAL-DD-GAMMA-NORM-ERR`), and divided by
+/// 1 + |ln Γ(1 − x)| at most **2048 u²** for x < 0 (`SPECIAL-DD-GAMMA-NEG-NORM-ERR`); f64 at most
+/// **1 ulp** of the exact result, results in the normal range (`SPECIAL-F64-GAMMA-ULP`). The
+/// normalisation is needed because exp turns an absolute error of ln Γ into a relative error of
+/// Γ. **Domain** of the bound: 2⁻¹⁰⁰⁰ ≤ x ≤ 169, and −150 ≤ x < 0 at distance at least 2⁻³⁰ from
+/// an integer. Other finite x give a result with **no stated bound**; Γ overflows to `+∞` from
+/// about x = 171.62 and for 0 < x < 1/`f64::MAX`, and below x = −150 it is ±exp(ln |Γ(x)|),
+/// underflowing to ±0.
+///
+/// Special values: Γ(±0) = ±∞, Γ(+∞) = +∞; NaN at the negative integers, at `−∞` and for NaN.
+///
+/// ```
+/// use ferro_fidelity_special::gamma;
+/// // Γ(n) = (n − 1)! exactly (DLMF 5.4.1).
+/// assert_eq!(gamma(5.0_f64), 24.0);
+/// assert_eq!(gamma(-0.0_f64), f64::NEG_INFINITY);
+/// assert!(gamma(-1.0_f64).is_nan());
+/// // Γ(1/2)² = π (DLMF 5.4.6).
+/// let g: f64 = gamma(0.5);
+/// assert!((g * g - core::f64::consts::PI).abs() <= 4.0 * f64::EPSILON);
+/// ```
+#[must_use]
+pub fn gamma<T: Special>(x: T) -> T {
+    T::gamma_fn(x)
 }
