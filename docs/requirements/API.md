@@ -106,3 +106,46 @@ notes: >-
   ln |Γ(−∞)| is NaN, the sign of Γ is −1 at −0 and NaN where Γ is NaN, Γ
   overflows to +∞ from about x = 171.62 and for 0 < x < 1/f64::MAX.
 ```
+
+### API-003 — Root-finding API: generic, closure-based, always-reporting, allocation-free
+
+```yaml
+id: API-003
+title: "Root finders are generic over Real, take closures, return a result that always reports the bracket, residual, evaluations and termination reason, and never panic or allocate"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every public solver of ferro-fidelity-roots SHALL be a function generic
+  over T: Real taking the function as a closure (FnMut(T) -> T, or
+  FnMut(T) -> (T, T) for safeguarded Newton), the bracket ends in either
+  order and an options value (absolute and relative tolerance on x, an
+  optional residual tolerance, an optional cap), and SHALL return a
+  #[must_use] result struct holding x_hat, f(x_hat), the bracket reached
+  with its end values, the evaluations used, the cap in force, the last
+  point evaluated and a termination-reason enum, for every input,
+  without panicking, without allocating and without a Result error
+  path. Sign tests SHALL compare each value with zero (for double-double:
+  the sign of the leading word, and of the trailing word when the leading
+  word is zero); no solver SHALL multiply function values to test signs.
+  Tolerances below the floors (2^-1022 absolute, EPSILON relative) SHALL
+  be raised to the floors and the floors documented.
+acceptance: >-
+  The exact rows ROOTS-EVEN-ROOT-EVALS, ROOTS-EXACT-ENDPOINT-EVALS,
+  ROOTS-NAN-ENDPOINT-EVALS, ROOTS-NAN-INTERIOR-BISECT-EVALS,
+  ROOTS-CAP-BISECT-* and ROOTS-INVALID-INFINITE-ENDPOINT-EVALS pass in
+  both precisions; ROOTS-*-TINY-SCALE-ERR passes (a product test would
+  reject that bracket); a unit test calls each solver with the bracket
+  ends swapped and gets the same result; a doc test per solver shows the
+  result fields; the crate builds with no_std and has no alloc
+  dependency (DEP-009).
+source: >-
+  ADR-0009; ROADMAP step 5; AGENTS.md rules 3 and 5.
+  Consumer requirement, issue #13 (consumer:ferroastro).
+parent: null
+related: [API-001, NUM-012, NUM-013, NUM-014, DEP-009]
+notes: >-
+  The termination enum is #[non_exhaustive] (maintainer decision of
+  2026-12-06, ADR-0009, ADR-0006 pre-0.1 stability): callers match it
+  with a wildcard arm; the six reasons are fixed by this requirement.
+```

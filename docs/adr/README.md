@@ -19,3 +19,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0006](0006-versioning-pinning-and-deprecation-shims.md) | Versioning, pinning and the deprecation-shim policy | proposed |
 | [0007](0007-fixed-point-separate-from-real.md) | Fixed point is a separate trait from `Real` | proposed |
 | [0008](0008-elementary-and-special-functions.md) | Elementary and special functions | proposed |
+| [0009](0009-root-finding.md) | Generic root finding | proposed |

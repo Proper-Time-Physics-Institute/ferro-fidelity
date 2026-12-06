@@ -584,3 +584,185 @@ notes: >-
   (outside the domain) is ±exp(ln |Γ|), underflowing to ±0; ln |Γ(−∞)| is
   NaN (Γ has no limit there).
 ```
+
+### NUM-012 — Bracketing root finders: bisection, Brent and TOMS 748
+
+```yaml
+id: NUM-012
+title: "Bisection, Brent and TOMS 748 return a bracket holding a sign change of the computed f, within the pre-registered error and evaluation bounds"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-roots SHALL provide, generic over Real and tested in f64
+  and double-double, bisection, Brent's method (Brent 1971) and TOMS 748
+  (Alefeld, Potra & Shi 1995, Algorithm 4.2 with mu = 0.5 and the modified
+  bracket subroutine of their Section 6) for a real scalar f on a bracket
+  [a, b] with a sign change. On termination by bracket width the reported
+  bracket SHALL hold a sign change of the computed f (end values of
+  opposite signs, as evaluated) and SHALL be at most 2 delta(x_hat) wide,
+  with delta(x) = max(abs_tol, 2^-1022) + max(rel_tol, EPSILON) |x|, and
+  x_hat SHALL be the end with the smaller |f|. Each solver SHALL meet the
+  root-error and evaluation-count bounds pre-registered in
+  tests/vectors/root-finding.toml.
+acceptance: >-
+  For every run of tests/vectors/root-finding.toml: the root error is at
+  most the registered bound (rows ROOTS-F64-APS-*-ERR, ROOTS-DD-APS-*-ERR
+  and the stress rows ROOTS-*-CUBIC-*, -POLE-, -TINY-SCALE-,
+  -RESOLUTION-ERR), with x* from the ROOTS-APS-*-ROOT rows or, for APS
+  problems 1, 2, 6, 8, 9, 10 and 14, from the mpmath golden table of
+  ROADMAP sub-step 5.1; the evaluation counts are at most value +
+  tolerance (rows ROOTS-F64-APS-*-EVALS-*, ROOTS-DD-APS-*-EVALS-*) and
+  within the guaranteed bounds (ROOTS-BOUND-BISECT-EVALS,
+  ROOTS-BOUND-BRENT-EVALS, ROOTS-BOUND-TOMS748-EVALS); a property test
+  checks, for random brackets and tolerances, that a run ending by
+  bracket width reports end values of opposite signs equal to f evaluated
+  at the reported ends, and a width at most 2 delta(x_hat).
+source: >-
+  Brent, R. P. 1971, The Computer Journal 14(4), 422-425,
+  doi:10.1093/comjnl/14.4.422 (Sections 2, 3, 6, 7); Alefeld, G. E.,
+  Potra, F. A. & Shi, Y. 1995, ACM TOMS 21(3), 327-344,
+  doi:10.1145/210089.210111 (Sections 4-6, Tables I, IV-VI); ADR-0009.
+  Consumer requirement, issue #13 (consumer:ferroastro).
+parent: null
+related: [NUM-013, NUM-014, NUM-015, API-003, DEP-009]
+notes: >-
+  The error bound is |x_hat - x*| <= 2 delta + w, where w = E_f/|f'(x*)|
+  is the band in which the computed sign of f can be wrong; the registered
+  bounds are 3 + w/delta (one delta of slack) rounded up to a tenth, from
+  per-case operation-count budgets (engineering targets). The f64
+  evaluation rows reproduce the paper's termination criterion (25)
+  (abs_tol = 1e-15, rel_tol = 2 x 1.9073486328e-16) and are published
+  counts with a stated margin; the double-double evaluation rows are
+  engineering targets. A bracketing solver finds a sign change of the
+  computed f, which may be a pole or a discontinuity (ROOTS-*-POLE-ERR)
+  or, where f underflows, an exact zero of the computed f away from the
+  mathematical root (ROOTS-*-APS-P13-ERR); the reported residual and
+  termination reason say which. Brent's method is from the 1971 paper;
+  its book chapter (Brent 1973, ch. 4) was not opened.
+```
+
+### NUM-013 — Safeguarded Newton on a bracket
+
+```yaml
+id: NUM-013
+title: "Safeguarded Newton keeps a bracket, falls back to bisection, and ends with a bracket at most 2 delta wide"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-roots SHALL provide a safeguarded Newton method, generic
+  over Real, for a closure returning (f(x), f'(x)) on a bracket [a, b]
+  with a sign change and an optional seed in it. It SHALL keep a bracket
+  with a sign change of the computed f; SHALL replace the Newton step by
+  a bisection whenever the Newton point is not finite or not strictly
+  inside the bracket, the step is longer than half the step before last,
+  or the bracket is wider than half its width 4 iterations earlier
+  (every evaluation after the ends and the seed, closing evaluations
+  included, counts as an iteration); and, when a
+  Newton step is shorter than delta, SHALL evaluate f at delta from the
+  iterate towards the far end so that the bracket can close to at most
+  2 delta. It SHALL meet the error bounds of the rows of
+  tests/vectors/root-finding.toml that name the safeguarded-Newton run.
+acceptance: >-
+  Double-double and f64 runs on APS problems 4, 5, 7, 11, 12 and 15
+  (n = 30) and on the stress cases CUBIC-FACTORED and POLE meet the
+  registered error bounds; ROOTS-DD-APS-P05-EVALS-NEWTON (at most 12
+  evaluations from the seed 0.5) and ROOTS-DD-APS-P04N4-EVALS-NEWTON (at
+  most 15 from the seed 1.25) hold; ROOTS-BOUND-NEWTON-EVALS
+  (5(N + 2) + 4) holds for every run.
+source: >-
+  ADR-0009 (the safeguard is this repository's design; the step-length
+  rule is Brent 1971's Section 3 rule, applied to Newton steps).
+  Consumer requirement, issue #13 (consumer:ferroastro).
+parent: NUM-012
+related: [NUM-014, API-003]
+notes: >-
+  Newton without a bracket, Halley's and higher-order methods, and
+  polishing of multiple roots are out of scope (ADR-0009). The derivative
+  is the caller's; its error enters only the speed, never the bracket.
+```
+
+### NUM-014 — Termination is always reported; no silent iteration cap
+
+```yaml
+id: NUM-014
+title: "Every solver reports why it stopped, the bracket and residual reached and the evaluations used, under a cap justified by its guaranteed bound"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every solver of ferro-fidelity-roots SHALL return, for every input, a
+  result holding the estimate x_hat, its residual f(x_hat) as evaluated,
+  the bracket reached with its end values, the number of evaluations
+  used, the cap in force and one termination reason of: converged by
+  bracket width, converged by residual, exact zero, iteration cap reached,
+  invalid bracket, NaN encountered. The default cap SHALL be the solver's
+  guaranteed bound (bisection N + 4, TOMS 748 4(N + 2) + 3, Brent
+  2(N + 1)^2 + 2, safeguarded Newton 5(N + 2) + 4, with N =
+  ceil(log2((b - a)/(2 delta_min))) computed from binary exponents), a
+  caller may lower it, and reaching it SHALL be reported as iteration cap
+  reached with the bracket reached, never as convergence. A run SHALL
+  report converged by residual only when |f(x_hat)| <= f_tol with
+  f_tol > 0 given by the caller.
+acceptance: >-
+  ROOTS-TERMINATION-MISMATCHES (no run ends with a reason other than the
+  registered one); ROOTS-EVEN-ROOT-EVALS, ROOTS-EXACT-ENDPOINT-EVALS,
+  ROOTS-NAN-ENDPOINT-EVALS, ROOTS-NAN-INTERIOR-BISECT-EVALS,
+  ROOTS-CAP-BISECT-EVALS, ROOTS-CAP-BISECT-WIDTH and
+  ROOTS-INVALID-INFINITE-ENDPOINT-EVALS exactly; the ROOTS-BOUND-*-EVALS
+  rows; a property test that, for random caps below the default, every
+  run either converges within the cap or reports iteration cap reached
+  with evaluations equal to the cap and a bracket holding a sign change.
+source: >-
+  ROADMAP step 5 ("every solver returns the bracket or residual it
+  reached and never silently hits an iteration cap"); APS 1995 Sections
+  1, 4, 5 (TOMS 748 bound); Brent 1971 Sections 1-3 (bisection and
+  Brent bounds); ADR-0009.
+  Consumer requirement, issue #13 (consumer:ferroastro).
+parent: null
+related: [NUM-012, NUM-013, API-003]
+notes: >-
+  With the default cap, iteration cap reached is unreachable unless a
+  guaranteed bound fails (the ROOTS-BOUND rows catch that). N is at most
+  2046 for any finite bracket, so every default cap is finite. Brent's
+  bound is loose (about 8.4 million evaluations at N = 2046); it is a
+  backstop, not an expected count.
+```
+
+### NUM-015 — Deterministic iterates on every target
+
+```yaml
+id: NUM-015
+title: "Same inputs, same f and pinned commit give the same sequence of evaluation points and the same result bits on every supported target"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-roots SHALL follow the reproducibility rules of NUM-006
+  (round-to-nearest-even only, no fast-math, no reassociation, FMA only
+  where written, fixed evaluation order, no run-time CPU-feature
+  dispatch, exact constants) and SHALL compute its cap from binary
+  exponents, not from a platform logarithm. For the same inputs, the same
+  deterministic f and the same pinned commit, every solver SHALL evaluate
+  f at the same sequence of points and return a bit-identical result on
+  every supported target, in f64 and double-double.
+acceptance: >-
+  A digest test (set ROOTS) runs every solver on the problems of
+  tests/vectors/root-finding.toml in f64 and double-double, hashes the
+  sequence of evaluation points and the result fields (SHA-256 of the
+  bits, NaN canonicalised as in NUM-006) and compares with digest vectors
+  pinned when the crate lands; the test passes natively on x86_64 Linux
+  and in the digest (aarch64) job.
+source: >-
+  NUM-006 and ADR-0008 (reproducibility rules, extended to L2 here);
+  ADR-0009.
+  Consumer requirement, issue #13 (consumer:ferroastro).
+parent: null
+related: [NUM-006, NUM-012, NUM-014]
+notes: >-
+  Determinism of f itself is the caller's responsibility; a test closure
+  that uses only + - x / and Real methods of the pinned crates is
+  deterministic by NUM-006. The digest pins are regression pins, set when
+  the crate lands, and change only through the golden-change route.
+```

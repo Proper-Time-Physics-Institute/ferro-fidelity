@@ -121,10 +121,10 @@ def test_clean_graph_passes() -> None: ...
 |---|---:|
 | ORG | 11 |
 | STD | 6 |
-| DEP | 8 |
+| DEP | 9 |
 | TST | 6 |
-| API | 2 |
-| NUM | 11 |
-| **Total** | **44** |
+| API | 3 |
+| NUM | 15 |
+| **Total** | **50** |
 
-All 44 are `draft`.
+All 50 are `draft`.
