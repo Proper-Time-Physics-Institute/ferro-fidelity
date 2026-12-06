@@ -5,8 +5,8 @@
 //! Definite integrals `∫_a^b f(x) dx` of a real function of one real variable, in `f64` and
 //! double-double (f128 builds, without stated bounds), with ends finite or infinite.
 //!
-//! This release (ROADMAP sub-steps 6.2 and 6.3) holds the shared types, the fixed rules and the
-//! adaptive Gauss–Kronrod driver:
+//! This release (ROADMAP sub-steps 6.2 to 6.4) holds the shared types, the fixed rules, the
+//! adaptive Gauss–Kronrod driver and tanh–sinh:
 //!
 //! * **Gauss–Legendre nodes at run time** ([`gauss_legendre_nodes`]): Newton's method on `P_n` in
 //!   `T` with the three-term recurrence and the starting values of Bailey, Jeyabalan & Li 2005,
@@ -22,8 +22,19 @@
 //! * **The globally adaptive Gauss–Kronrod driver** ([`integrate`], [`integrate_with_workspace`];
 //!   NUM-017, NUM-019): bisection of the segment with the largest estimate `|K − G| + ρ`, the
 //!   segments in a max-heap inside a caller-supplied slice of [`Segment`]s (or an internal array of
-//!   256), stored as offsets from the nearer end; infinite ends by `x = a + (1 − s)/s`. Tanh–sinh
-//!   follows in sub-step 6.4.
+//!   256), stored as offsets from the nearer end; infinite ends by `x = a + (1 − s)/s`.
+//! * **Tanh–sinh with level refinement** ([`tanh_sinh`]; NUM-018, NUM-019): nodes
+//!   `x = tanh((π/2) sinh t)`, `t = k·2⁻ᵐ`, computed at run time from `exp` with the complement
+//!   `1 − |x| = 2q/(1 + q)` (never `1 − x` by subtraction), levels nested (odd `k` only above
+//!   level 0), the conservative estimate `|S_m − S_(m−1)|` + the outermost terms + a rounding
+//!   floor, convergence from level 3, maximum level 8 (f64) or 10 (double-double).
+//!
+//! **Which integrator.** For integrands singular or non-smooth at an end (inverse-square-root
+//! or logarithmic singularities, infinite derivatives) and for rays, use [`tanh_sinh`], with the
+//! point closure [`WithDistances`] when the singular end is not 0: it reaches full precision with
+//! tens to hundreds of evaluations. For smooth integrands on finite intervals and for interior
+//! peaks, kinks or jumps, use [`integrate`]: tanh–sinh is not adaptive in `x` and reports
+//! [`Termination::LevelLimit`] on interior difficulties (or split the interval at them).
 //! * **The result and option types** of every integrator: [`QuadResult`] with its
 //!   `#[non_exhaustive]` [`Termination`], [`Options`] and [`Tolerance`] with the floors
 //!   `abs′ = max(abs, 2⁻¹⁰²²)`, `rel′ = max(rel, 4·EPSILON)` and `τ = abs′ + rel′·|Î|`
@@ -88,6 +99,7 @@ mod kronrod;
 )]
 mod kronrod_tables;
 mod legendre;
+mod tanh_sinh;
 mod types;
 
 pub use adaptive::{
@@ -99,6 +111,10 @@ pub use kronrod::{KronrodPair, KronrodTable};
 pub use legendre::{
     MAX_NEWTON_STEPS, MAX_ORDER, NEWTON_STOP_EPSILONS, NEWTON_STOP_SCALE, NodeReport, NodeStatus,
     gauss_legendre_nodes, gauss_legendre_rule,
+};
+pub use tanh_sinh::{
+    TS_MAX_COUNTED_LEVEL, TS_MIN_CONVERGENCE_LEVEL, TS_ROUNDING_EPSILONS, tanh_sinh,
+    tanh_sinh_node_count,
 };
 pub use types::{
     ABS_TOL_FLOOR, Integrand, Options, Point, QuadResult, REL_TOL_FLOOR_EPSILONS, RuleSum, TOL_MAX,

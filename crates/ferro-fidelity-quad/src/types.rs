@@ -96,8 +96,9 @@ impl<T: Real> Default for Tolerance<T> {
 
 /// Options of an integrator (ADR-0010, API-004).
 ///
-/// The fixed rules of this release ([`gauss_legendre_rule`](crate::gauss_legendre_rule)) take no
-/// options; the adaptive Gauss–Kronrod driver and tanh–sinh (ROADMAP sub-steps 6.3 and 6.4) will.
+/// Used by the adaptive Gauss–Kronrod driver ([`integrate`](crate::integrate), which reads
+/// `tol`, `pair` and `max_evals`) and by tanh–sinh ([`tanh_sinh`](crate::tanh_sinh), which reads
+/// `tol`, `max_evals` and `max_level`); the fixed rules take no options.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Options<T> {
     /// Tolerance on the value; see [`Tolerance`].
@@ -111,7 +112,7 @@ pub struct Options<T> {
     /// [`Termination::EvaluationBudget`] (NUM-019).
     pub max_evals: Option<u32>,
     /// The maximum tanh–sinh level. `None` (the default) is 8 when `EPSILON ≥ 2⁻⁶⁰` (f64) and 10
-    /// otherwise; see [`Options::max_level_in_force`].
+    /// otherwise; see [`Options::max_level_in_force`]. Ignored by the Gauss–Kronrod driver.
     pub max_level: Option<u32>,
 }
 

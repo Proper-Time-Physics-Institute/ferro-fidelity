@@ -6,10 +6,16 @@
 Quadrature over the `Real` trait, in `f64` and double-double (layer L2 of ferro-fidelity;
 [ADR-0010](../../docs/adr/0010-quadrature.md)). Not published yet (pre-0.1).
 
-**Contents** (ROADMAP sub-steps 6.2 and 6.3): the result, option and closure types of every
+**Contents** (ROADMAP sub-steps 6.2 to 6.4): the result, option and closure types of every
 integrator, Gauss–Legendre nodes and weights computed at run time, the fixed Gauss–Legendre rule,
-the Gauss–Kronrod pairs as committed tables, the fixed Gauss–Kronrod rule and the globally
-adaptive Gauss–Kronrod driver. Tanh–sinh (6.4) follows.
+the Gauss–Kronrod pairs as committed tables, the fixed Gauss–Kronrod rule, the globally
+adaptive Gauss–Kronrod driver and tanh–sinh with level refinement.
+
+**Which integrator.** Endpoint singularities (inverse-square-root, logarithmic, infinite
+derivatives at an end) and rays: `tanh_sinh`, with the point closure `WithDistances` when the
+singular end is not 0. Smooth integrands on finite intervals and interior peaks, kinks or jumps:
+`integrate` (tanh–sinh is not adaptive in x; split the interval at known interior
+singularities).
 
 ```rust
 use ferro_fidelity_quad::{DoubleDouble, Real, gauss_legendre_nodes, gauss_legendre_rule};
@@ -70,6 +76,31 @@ let mut ws = vec![Segment::<DoubleDouble>::EMPTY; 1024];
 let o = Options::with_tol(DoubleDouble::ZERO, DoubleDouble::from_f64(1e-28));
 let f = WithDistances(|p: &Point<DoubleDouble>| Real::recip(Real::sqrt(p.to_a * p.to_b)));
 let r = integrate_with_workspace(f, DoubleDouble::ONE, DoubleDouble::from_f64(3.0), &o, &mut ws);
+assert!(r.converged());
+```
+
+* **Tanh–sinh** (`tanh_sinh`; NUM-018, NUM-019): x = tanh((π/2) sinh t) at t = k·2⁻ᵐ, level 0
+  all integers k and level m > 0 the odd k only, so the levels nest; each node from two `exp`
+  calls with the complement 1 − |x| = 2q/(1 + q), q = exp(−π sinh|t|), never 1 − x by
+  subtraction; nodes used while q ≥ EPSILON² (`tanh_sinh_node_count`: 1959 per piece at level 8
+  in f64, 9257 at level 10 in double-double); Neumaier sums in the order center, upper side
+  outwards, lower side outwards; the conservative estimate E_m = |S_m − S_(m−1)| + the outermost
+  terms + 64·EPSILON·h·hw·Σ|terms|, convergence from level 3. With a plain closure a node whose
+  abscissa equals an end (the backend's a + d or b − d, double-word in double-double) ends the
+  sweep on that side, and a run that then fails reports `IntervalResolution` when the cut sides'
+  outermost terms exceed τ. The default budget is the node count of the maximum level per
+  piece, so the defaults end a run by convergence, the level limit or resolution. Every TS and
+  TSPLAIN row of `tests/vectors/quadrature.toml` passes in f64 and double-double (largest
+  |Î − I|/τ below 10⁻³ on the converging runs, every registered estimate at least 47 times the
+  error), with the calibration model's evaluations, level and termination on every run.
+
+```rust
+use ferro_fidelity_quad::{DoubleDouble, Options, Point, Real, WithDistances, tanh_sinh};
+
+// ∫_1^3 dx/√((x − 1)(3 − x)) = π in double-double, 145 evaluations.
+let o = Options::with_tol(DoubleDouble::ZERO, DoubleDouble::from_f64(1e-28));
+let f = WithDistances(|p: &Point<DoubleDouble>| Real::recip(Real::sqrt(p.to_a * p.to_b)));
+let r = tanh_sinh(f, DoubleDouble::ONE, DoubleDouble::from_f64(3.0), &o);
 assert!(r.converged());
 ```
 

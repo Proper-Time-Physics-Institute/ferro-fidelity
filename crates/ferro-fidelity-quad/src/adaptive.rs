@@ -141,7 +141,7 @@ impl<T: Real> Default for Segment<T> {
 
 /// How a piece maps its variable to abscissae.
 #[derive(Debug, Clone, Copy)]
-enum Kind<T> {
+pub(crate) enum Kind<T> {
     /// `[a, b]` finite.
     Finite { a: T, b: T },
     /// `[a, ∞)` by `x = a + (1 − s)/s`; `end`: `a` is an end of the caller's interval (not the
@@ -153,20 +153,20 @@ enum Kind<T> {
 
 /// One piece: its map and its half-length `H` (`b/2 − a/2`, or `1/2` for a ray in `s`).
 #[derive(Debug, Clone, Copy)]
-struct Piece<T> {
-    kind: Kind<T>,
-    h: T,
+pub(crate) struct Piece<T> {
+    pub(crate) kind: Kind<T>,
+    pub(crate) h: T,
 }
 
 /// The interval `[lo, hi]`, `lo < hi`, in one or two pieces.
 #[derive(Debug, Clone, Copy)]
-struct Geometry<T> {
-    pieces: [Piece<T>; 2],
-    count: usize,
+pub(crate) struct Geometry<T> {
+    pub(crate) pieces: [Piece<T>; 2],
+    pub(crate) count: usize,
 }
 
 impl<T: Real> Geometry<T> {
-    fn new(lo: T, hi: T) -> Self {
+    pub(crate) fn new(lo: T, hi: T) -> Self {
         let half = T::HALF;
         let finite = (Real::is_finite(lo), Real::is_finite(hi));
         let one = |kind| Piece { kind, h: half };
@@ -222,7 +222,7 @@ impl<T: Real> Geometry<T> {
 
 /// `+∞` in place of a NaN that came from an overflow of non-NaN operands (double-double
 /// arithmetic can turn an overflow into NaN).
-fn overflow_to_inf<T: Real>(d: T) -> T {
+pub(crate) fn overflow_to_inf<T: Real>(d: T) -> T {
     if Real::is_nan(d) {
         T::from_f64(f64::INFINITY)
     } else {
@@ -240,15 +240,15 @@ fn half_width<T: Real>(piece: &Piece<T>, s: &Segment<T>) -> T {
 
 /// One node of a segment: the point handed to `f`, and `s` on a ray (the Jacobian is `1/s²`).
 #[derive(Debug, Clone, Copy)]
-struct Node<T> {
-    point: Point<T>,
-    s: Option<T>,
+pub(crate) struct Node<T> {
+    pub(crate) point: Point<T>,
+    pub(crate) s: Option<T>,
 }
 
 /// The node `ξ` (with complement `c = 1 − |ξ|`) of segment `seg` (half-width `hw`) on `piece`,
 /// or `None` when it is not strictly inside (with a plain closure: an abscissa equal to a finite
 /// end; with a point closure: a distance not positive; with either: an abscissa not finite).
-fn node<T: Real>(
+pub(crate) fn node<T: Real>(
     piece: &Piece<T>,
     seg: &Segment<T>,
     hw: T,

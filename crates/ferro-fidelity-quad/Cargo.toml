@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "ferro-fidelity-quad"
-description = "Quadrature (L2) over the Real trait: Gauss-Legendre rules with run-time nodes, committed Gauss-Kronrod tables, and result types that always report the estimate, the evaluations and why a run stopped"
+description = "Quadrature (L2) over the Real trait: Gauss-Legendre rules with run-time nodes, committed Gauss-Kronrod tables, the adaptive Gauss-Kronrod driver and tanh-sinh, with results that always report the estimate, the evaluations and why a run stopped"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
