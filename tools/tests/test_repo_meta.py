@@ -286,3 +286,30 @@ def test_roots_crate_is_l2_depends_only_on_real_has_no_alloc_and_builds_for_wasm
     std, no_std = wasm32_builds()
     assert any("-p ferro-fidelity-roots " in r + " " for r in std)
     assert any("-p ferro-fidelity-roots " in r + " " for r in no_std)
+
+
+# Verifies: DEP-010
+def test_quad_crate_is_l2_depends_only_on_real_has_no_alloc_and_builds_for_wasm32() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-quad"
+    quad = cargo_toml(crate / "Cargo.toml")
+    real = cargo_toml(ROOT / "crates" / "ferro-fidelity-real" / "Cargo.toml")
+    assert check_layers.LAYERS["ferro-fidelity-quad"] == 2
+    assert set(quad.get("dependencies", {})) == {"ferro-fidelity-real"}
+    assert not quad.get("build-dependencies")
+    assert quad["package"].get("publish") is False
+    features = quad["features"]
+    assert {"std", "libm"} <= set(features)
+    assert {"std", "libm"} <= set(real["features"])
+    assert features["default"] == ["std"]
+    assert features["std"] == ["ferro-fidelity-real/std"]
+    assert features["libm"] == ["ferro-fidelity-real/libm"]
+    assert quad["dependencies"]["ferro-fidelity-real"].get("default-features") is False
+    sources = sorted((crate / "src").rglob("*.rs"))
+    assert sources
+    for path in sources:
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bextern\s+crate\s+(alloc|std)\b", code), path.name
+    assert "#![no_std]" in (crate / "src" / "lib.rs").read_text(encoding="utf-8")
+    std, no_std = wasm32_builds()
+    assert any("-p ferro-fidelity-quad " in r + " " for r in std)
+    assert any("-p ferro-fidelity-quad " in r + " " for r in no_std)

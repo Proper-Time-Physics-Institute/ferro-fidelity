@@ -430,6 +430,17 @@ def test_rust_tables_are_the_nearest_double_words(gk_text: str, tmp_path: Path) 
     assert golden.main(["rust-kronrod", str(ref), "--check", str(rs)]) == 1
 
 
+# Verifies: NUM-016, TST-006
+def test_committed_rust_tables_are_regenerated_from_the_committed_reference() -> None:
+    """The crate's ``kronrod_tables.rs`` is ``rust-kronrod`` of the committed reference table
+    (``--check``: byte for byte except the generator hash line)."""
+    root = TOOLS.parent
+    ref = root / kronrod_rust.REFERENCE_REL
+    rs = root / kronrod_rust.RUST_OUT_REL
+    assert kronrod_rust.check(ref, rs, golden.source_sha256()) == []
+    assert f"sha256:{golden.file_sha256(ref)}" in rs.read_text(encoding="utf-8")
+
+
 # Verifies: TST-006
 def test_legendre_subset_check_compares_the_header_and_the_chosen_orders(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
