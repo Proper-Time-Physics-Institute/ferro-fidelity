@@ -1,12 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! binary64 elementary functions from `std` (feature `std`, the default) or from the pure-Rust
-//! `libm` crate (feature `libm`, for `no_std` builds). With `std` the calls are the inherent
-//! `f64` methods, so the f64 backend compiles to exactly the code a non-generic `f64`
-//! implementation uses (NUM-003 "zero-cost f64").
-
-#[cfg(not(any(feature = "std", feature = "libm")))]
-compile_error!("ferro-fidelity-real needs the `std` feature (default) or the `libm` feature");
+//! binary64 functions beyond `+ − × ÷`, every one taken from the pure-Rust `libm` crate (rust-lang,
+//! MIT), pinned to an exact version in the workspace `Cargo.toml`, under every feature set
+//! (ADR-0008 option B2, NUM-004). Nothing here calls the platform's libm or an inherent `f64`
+//! method that rounds, so the same inputs give the same bits on every supported target (NUM-006:
+//! IEEE binary64 without excess precision; 32-bit x86 without SSE2 is not supported).
+//!
+//! `sqrt` and `fma` are correctly rounded (IEEE 754 §5.4.1), so their results are the same as the
+//! inherent `f64` methods'; `libm` maps them to the hardware instruction where one exists. A
+//! change of the pinned `libm` version is reviewed like a golden change (NUM-004 notes).
+//!
+//! The error bounds of the elementary functions are the engineering targets pre-registered in
+//! `tests/vectors/elementary-functions.toml` (vectors `REAL-F64-*-ULP`, 1 or 2 ulp of the exact
+//! result on the domain each vector states), checked against an arbitrary-precision oracle; they
+//! are not proofs.
 
 macro_rules! unary {
     ($($(#[$m:meta])* $name:ident => $libm:ident;)*) => {$(
@@ -14,14 +21,7 @@ macro_rules! unary {
         #[inline]
         #[must_use]
         pub fn $name(x: f64) -> f64 {
-            #[cfg(feature = "std")]
-            {
-                x.$name()
-            }
-            #[cfg(not(feature = "std"))]
-            {
-                libm::$libm(x)
-            }
+            libm::$libm(x)
         }
     )*};
 }
@@ -29,25 +29,25 @@ macro_rules! unary {
 unary! {
     /// Square root (correctly rounded, IEEE 754 §5.4.1).
     sqrt => sqrt;
-    /// Sine.
+    /// Sine (within 1 ulp on all finite x, vector `REAL-F64-SIN-ULP`).
     sin => sin;
-    /// Cosine.
+    /// Cosine (within 1 ulp on all finite x, vector `REAL-F64-COS-ULP`).
     cos => cos;
-    /// Arc cosine.
+    /// Arc cosine (within 2 ulp on [−1, 1], vector `REAL-F64-ACOS-ULP`).
     acos => acos;
-    /// Arc sine.
+    /// Arc sine (within 2 ulp on [−1, 1], vector `REAL-F64-ASIN-ULP`).
     asin => asin;
-    /// Exponential.
+    /// Exponential (within 1 ulp on [−708, 709.7], vector `REAL-F64-EXP-ULP`).
     exp => exp;
-    /// `exp(x) − 1`.
+    /// `exp(x) − 1` (within 2 ulp on [−40, 709.7], vector `REAL-F64-EXPM1-ULP`).
     exp_m1 => expm1;
-    /// Natural logarithm.
+    /// Natural logarithm (within 1 ulp on normal positive x, vector `REAL-F64-LN-ULP`).
     ln => log;
-    /// `ln(1 + x)`.
+    /// `ln(1 + x)` (within 1 ulp on (−1, 2¹⁰⁰⁰], vector `REAL-F64-LN1P-ULP`).
     ln_1p => log1p;
-    /// Largest integer ≤ x.
+    /// Largest integer ≤ x (exact).
     floor => floor;
-    /// Nearest integer, ties away from zero.
+    /// Nearest integer, ties away from zero (exact).
     round => round;
 }
 
@@ -55,70 +55,42 @@ unary! {
 #[inline]
 #[must_use]
 pub fn fma(a: f64, b: f64, c: f64) -> f64 {
-    #[cfg(feature = "std")]
-    {
-        a.mul_add(b, c)
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        libm::fma(a, b, c)
-    }
+    libm::fma(a, b, c)
 }
 
-/// Four-quadrant arc tangent of `y/x`.
+/// Four-quadrant arc tangent of `y/x` (within 2 ulp on finite `(y, x)` not both zero, vector
+/// `REAL-F64-ATAN2-ULP`).
 #[inline]
 #[must_use]
 pub fn atan2(y: f64, x: f64) -> f64 {
-    #[cfg(feature = "std")]
-    {
-        y.atan2(x)
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        libm::atan2(y, x)
-    }
+    libm::atan2(y, x)
 }
 
-/// `√(x² + y²)` without undue overflow.
+/// `√(x² + y²)` without undue overflow (within 2 ulp where the result does not overflow, vector
+/// `REAL-F64-HYPOT-ULP`).
 #[inline]
 #[must_use]
 pub fn hypot(x: f64, y: f64) -> f64 {
-    #[cfg(feature = "std")]
-    {
-        x.hypot(y)
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        libm::hypot(x, y)
-    }
+    libm::hypot(x, y)
 }
 
-/// `x^y`.
+/// `x^y` (within 1 ulp for x in [2⁻²⁰, 2²⁰], y in [−50, 50], vector `REAL-F64-POWF-ULP`).
 #[inline]
 #[must_use]
 pub fn powf(x: f64, y: f64) -> f64 {
-    #[cfg(feature = "std")]
-    {
-        x.powf(y)
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        libm::pow(x, y)
-    }
+    libm::pow(x, y)
 }
 
-/// `x · 2^n` (exact barring overflow and underflow).
+/// `x · 2^n` (exact barring overflow and underflow; a subnormal result is rounded once).
 #[inline]
 #[must_use]
 pub fn ldexp(x: f64, n: i32) -> f64 {
-    #[cfg(feature = "std")]
-    {
-        // 2^n is exact for |n| <= 1023; split larger shifts in two.
-        let half = n / 2;
-        x * 2.0_f64.powi(half) * 2.0_f64.powi(n - half)
-    }
-    #[cfg(not(feature = "std"))]
-    {
-        libm::ldexp(x, n)
-    }
+    libm::ldexp(x, n)
+}
+
+/// Remainder of `x / y` with the sign of `x`, as C `fmod` (exact: the result is representable).
+#[inline]
+#[must_use]
+pub fn fmod(x: f64, y: f64) -> f64 {
+    libm::fmod(x, y)
 }

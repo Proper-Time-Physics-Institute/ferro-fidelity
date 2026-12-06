@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # PR gates: the AGENTS.md command list, plus MSRV (DEP-004), the wasm32 and no_std + libm builds
-# (DEP-003), the f128 backend on a pinned nightly (DEP-007) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
+# (DEP-003), the f128 backend on a pinned nightly (DEP-007), the reproducibility digest on aarch64
+# (NUM-006) and DCO (ORG-002). The PR-title lint (STD-005) is in pr-title.yml.
 # Adapted from FerroAstro's .github/workflows/ci.yml at commit 2dafac1: the real-data, long-run,
 # orbit-viewer, SIMD and JPL-product steps are dropped; action pins are FerroAstro's.
 #
-# Runners: GitHub-hosted only (`ubuntu-24.04`). The organisation's self-hosted runners must never
+# Runners: GitHub-hosted only (`ubuntu-24.04`, and `ubuntu-24.04-arm` for the aarch64 digest). The organisation's self-hosted runners must never
 # serve this public repository; tools/lint_workflows.py accepts only a literal ubuntu-*, macos-*
 # or windows-* runs-on label and rejects the organisation runner variable (STD-006).
 #
@@ -118,6 +119,24 @@ jobs:
         run: cargo build -p ferro-fidelity-real --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
         run: cargo build -p ferro-fidelity-real --no-default-features --features libm --target wasm32-unknown-unknown
+
+  # NUM-006: the reproducibility digest on a second architecture. The digest test hashes the output
+  # bits of every f64 and double-double function and compares them with the values pinned in
+  # tests/vectors/reproducibility-digest.toml; here it runs on a GitHub-hosted Arm runner, where
+  # libm takes other code paths (NEON sqrt/fma) than on x86_64. Not a required check yet.
+  digest-aarch64:
+    name: digest (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - name: Run the reproducibility digest test
+        run: cargo test -p ferro-fidelity-real --test reproducibility_digest -- --nocapture
 
   python:
     name: python (ruff, mypy, pytest, trace, layers)

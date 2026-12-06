@@ -57,7 +57,12 @@ def test_every_job_runs_on_a_github_hosted_ubuntu_runner() -> None:
         for job_id, job in (load_yaml(path).get("jobs") or {}).items():
             runs_on = job.get("runs-on")
             assert isinstance(runs_on, str), (path.name, job_id, runs_on)
-            assert re.fullmatch(r"ubuntu-(?:24\.04|latest)", runs_on), (path.name, job_id, runs_on)
+            # ubuntu-24.04-arm: the GitHub-hosted Arm runner of the NUM-006 digest job.
+            assert re.fullmatch(r"ubuntu-(?:24\.04(?:-arm)?|latest)", runs_on), (
+                path.name,
+                job_id,
+                runs_on,
+            )
 
 
 # Verifies: ORG-010

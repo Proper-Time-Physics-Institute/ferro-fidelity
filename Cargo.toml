@@ -18,15 +18,19 @@ authors = ["Proper-Time Physics Institute"]
 repository = "https://github.com/Proper-Time-Physics-Institute/ferro-fidelity"
 
 [workspace.dependencies]
-# Pure-Rust libm (rust-lang, MIT OR Apache-2.0): the no_std math backend of L0 and L1 crates.
-libm = "0.2.16"
+# Pure-Rust libm (rust-lang, MIT): the only source of the f64 functions beyond + - * / of L0 and
+# L1 crates, under every feature set (ADR-0008 option B2, NUM-004). Pinned exactly: its version is
+# part of the reproducibility contract (NUM-006), so a bump is reviewed like a golden change.
+libm = "=0.2.16"
 # Dev-dependencies of ferro-fidelity-real, pinned as in FerroAstro's root Cargo.toml at commit
-# 2dafac1 (move plan). astro-float (MIT, pure Rust): the arbitrary-precision reference of the
-# property tests. proptest (MIT OR Apache-2.0): property tests. toml (MIT OR Apache-2.0): the
-# tests read their vector file directly.
+# 2dafac1 (move plan; sha2 added later). astro-float (MIT, pure Rust): the arbitrary-precision
+# reference of the property tests. proptest (MIT OR Apache-2.0): property tests. toml (MIT OR
+# Apache-2.0): the tests read their vector file directly.
 astro-float = { version = "0.9.6", default-features = false, features = ["std"] }
 proptest = { version = "1.6.0", default-features = false, features = ["std"] }
 toml = "0.8.23"
+# sha2 (RustCrypto, MIT OR Apache-2.0): the SHA-256 of the NUM-006 reproducibility digest test.
+sha2 = { version = "0.10.9", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
