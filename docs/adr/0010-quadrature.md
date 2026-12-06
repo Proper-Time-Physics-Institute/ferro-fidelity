@@ -145,7 +145,7 @@ pub enum Termination {
     RoundoffLimited,    // the worst segment's |K − G| is at or below its rounding floor
     NanEncountered,     // f returned NaN (last_x is the point)
     NonFiniteValue,     // f returned ±inf (last_x is the point)
-    InvalidInput,       // a NaN end or a NaN tolerance after the floors
+    InvalidInput,       // a NaN end (NaN tolerances are raised to the floors, below)
 }
 #[must_use]
 pub struct QuadResult<T> {
@@ -227,8 +227,14 @@ global sum's own rounding is a few EPSILON·∑|I_i|.
   while q ≥ EPSILON² (an f-independent truncation: t ≤ 3.8268 for f64, 4.5196 for double-double),
   so that an integrand growing like (1 − |x|)^(−1/2) contributes terms of order EPSILON at the
   last node (BJL 2005's "secondary epsilon" ε₂ = ε₁² serves the same purpose). With a plain
-  closure, a node whose abscissa a + d or b − d rounds to an end ends the sweep on that side (the
-  integrand cannot be evaluated closer to that end); a run that then fails to converge reports
+  closure, a node whose abscissa is not distinct from an end ends the sweep on that side (the
+  integrand cannot be evaluated closer to that end). **The cut rule depends on the backend and is
+  decided here explicitly:** in f64 the abscissa is the binary64 number a + d or b − d, so nodes
+  with d below half an ulp of the end are cut (on [−1, 1], 1 − |x| < 2⁻⁵⁴: five nodes per side with
+  t ≥ 3.25 at level 3); in double-double the abscissa is the double-word end ± d formed by an exact
+  two_sum, which keeps d in the low word, so a node is cut only when that double-word equals the end,
+  that is when d falls below the binary64 subnormal range (governed by the double-word's exponent
+  range, never by 106-bit rounding of 1 ± d; for the test intervals no node is cut). A run that then fails to converge reports
   `IntervalResolution` when the outermost terms of a cut side alone exceed τ (the missing end is
   the reason; the caller should pass distances, G1), and `LevelLimit` otherwise. Nodes are not tabulated: a
   table of the 9257 double-double nodes of level 10 would be about 300 KiB, and `exp` is part of
@@ -311,22 +317,35 @@ with the default, and say so; tanh–sinh does the same work with 145-289 evalua
 **Guaranteed bound and default budget (NUM-019).** Starting from p pieces (1 or 2), every
 bisection adds one segment, so with capacity C there are at most C − p bisections and at most
 m(2C − p) ≤ m(2C − 1) evaluations. The default max_evals is m(2C − 1) (7665 for G7K15 and 256
-segments, 15841 for G15K31), so with the defaults `EvaluationBudget` cannot occur and a run ends by
+segments, 15841 for G15K31). Counts are `u32`, and m(2C − 1) exceeds `u32::MAX` once C > about
+(2³² / m + 1)/2 (35 million segments for G30K61): the default is computed in `u64` and saturated
+to `u32::MAX`, and the evaluation counter never exceeds max_evals, so no count overflows. So with the defaults `EvaluationBudget` cannot occur and a run ends by
 convergence, capacity, resolution or rounding; a caller may set a lower budget.
 
-**End-relative offsets (G1).** Each segment stores offsets from the original end it is nearer to:
-the first bisection of a piece of length L produces [0, L/2] measured from a and [0, L/2] measured
-from b, and later bisections keep the origin. With the stored complements c_k, every node's distance
-to its nearer end is u0 + hw·c_k or u1 − hw·c_k, and to the far end L − u ≥ L/2, both without
-cancellation; x = a + u or b − u is formed only for the closure's x. The rounding of L = b − a is
-made once and moves the integral by at most EPSILON·|f(m)|·L, inside ρ. **Resolution:** with a plain
-closure a segment is not bisected once hw ≤ 2¹²·EPSILON·max(|x_lo|, |x_hi|) (its nodes would no
-longer be distinct numbers); with a point closure, once hw ≤ 2¹²·EPSILON·u0 (u0 > 0), and always
-once hw < 2⁻⁹⁶⁰. This is the decisive point for apsidal integrals: near a non-zero end a plain
-closure cannot see the integrand closer than one ulp of the end, where an inverse-square-root
-singularity still holds a mass of order √ulp (about 10⁻⁸ in f64); the plain rows of APSIDAL1 and
-BJL07 register that the driver then stops with `IntervalResolution` and an estimate that still
-covers the error, while the point-closure rows converge.
+**End-relative offsets (G1).** A piece is described by its half-length H = b/2 − a/2, which is
+finite for any finite ends (b − a overflows for a = −MAX, b = MAX; the half-width form is ADR-0009's),
+and b − a is never formed. Each segment stores offsets from the original end it is nearer to: the
+first bisection of a piece produces [0, H] measured from a and [0, H] measured from b, and later
+bisections keep the origin. With the stored complements c_k, every node's distance to its nearer end
+is u0 + hw·c_k or u1 − hw·c_k, and to the far end (H − u) + H ≥ H, both without cancellation or
+overflow; x = a + u or b − u is formed only for the closure's x. The rounding of H is made once and
+moves the integral by at most 2·EPSILON·|f(m)|·H, inside ρ. **Resolution:** with a plain closure a
+segment is not bisected once hw ≤ 2¹²·EPSILON·max(|x_lo|, |x_hi|): in f64 its nodes would no longer
+be distinct binary64 numbers; in double-double they stay distinct double-words (the low word holds
+the offset), but the offset reaches the closure only to 53 bits, so the limit is kept as a policy
+that bounds the work rather than as a representability limit. With a point closure the limit is
+hw ≤ 2¹²·EPSILON·u0 (u0 > 0), and always hw < 2⁻⁹⁶⁰. This is the decisive point for apsidal
+integrals. **In f64** a plain closure cannot see the integrand closer than one ulp of a non-zero
+end, where an inverse-square-root singularity still holds a mass of order √ulp (about 10⁻⁸); the
+plain rows of APSIDAL1 and BJL07 register that the driver stops with `IntervalResolution` and an
+estimate that still covers the error, and that tanh–sinh stops with `IntervalResolution` (its
+cut terms exceed τ). **In double-double** there is no √ulp stall: the abscissa end ± d is held
+exactly as a double-word, but x − a is recovered with a relative error up to about 2⁻⁵³ for offsets
+near 2⁻⁵³|a| (the low word holds d to 53 bits), so a plain closure integrates an inverse-square-root
+singularity at a non-zero end only to about 10⁻²⁶ relative: the calibration model ends the plain
+tanh–sinh rows with `LevelLimit` near 10⁻²⁶ (estimate not required to cover the error) and the
+plain Gauss–Kronrod rows with `IntervalResolution` (the policy above). The point-closure rows
+converge to 10⁻²⁸ in both precisions.
 
 ### Tanh–sinh driver (E1; NUM-018)
 Levels m = 0, 1, …, max_level. T_m = ∑ (weight × value) over all nodes so far, by Neumaier
@@ -340,7 +359,8 @@ per level, their Table 3) it overestimates the error of S_m by orders of magnitu
 estimate is conservative and costs one extra level. **E2 rejected for the reported estimate:** BJL
 2005's projection 10^(d1²/d2) assumes that doubling and is within "four orders of magnitude" of the
 actual error in their tests (Section 8), in both directions; it is not an upper estimate. A level
-is started only if all its nodes fit within max_evals (`EvaluationBudget`); after max_level,
+is started only if all the nodes it would evaluate fit within max_evals (`EvaluationBudget`); that
+count uses the q test and the end-cut test above, both known before f is called; after max_level,
 `LevelLimit` (or `IntervalResolution`, above). Default budget: the guaranteed bound, the node count
 of max_level (1959 f64, 9257 double-double per finite piece).
 
@@ -395,7 +415,12 @@ there is no boxing.
 * **Test integrals.** Bailey, Jeyabalan & Li 2005, Section 6, problems 1-14 with their closed-form
   values (problem 15 is out of scope, above): smooth (1-4), infinite derivative at an end (5, 6),
   integrable endpoint singularities (7-10; problems 9 and 10 written with u = π/2 − t so the
-  singularity sits at 0), infinite intervals (11-14, with BJL's map). Chosen here, with closed
+  singularity sits at 0), infinite intervals (11-14, with BJL's map). The double-double BJL10 rows
+  (√(cos u/sin u)) rely on the double-double `sin` being relative-accurate for small arguments
+  (REAL-DD-SIN-SMALL-REL-ERR, 64 u² on |x| ≤ π/4) and on `cos` near π/2 being reduced by the
+  three-word π/2 to that same small-argument kernel, which makes cos relative-accurate next to π/2
+  down to the precision of the three-word constant; nodes closer to π/2 than that carry integrand
+  values far below τ. Chosen here, with closed
   forms: the apsidal-type ∫_1^3 dx/√((x − 1)(3 − x)) = π, ∫_1^3 dx/(x√((x − 1)(3 − x))) = π/√3 and
   the narrow ∫_1^(1+2⁻²⁰) of the same = π/√(1 + 2⁻²⁰) (inverse-square-root singularities at both
   ends); a peak 1/((x − 5/16)² + 2⁻²⁰) on [0, 1]; an oscillatory e^x cos 100x on [0, 1] (∫|f|/|I| ≈
@@ -482,7 +507,8 @@ DEP-010); the wasm32 job building the crate in both feature sets; the QUAD diges
 
 ### G. Endpoint information
 * G1: good, full accuracy at singular non-zero ends; bad, a second closure kind.
-* G2: good, simple; bad, the apsidal integrals stop at about √ulp.
+* G2: good, simple; bad, the apsidal integrals stop at about √ulp in f64 and about 10⁻²⁶ in
+  double-double.
 
 ### H. API error path
 * H1: good, the estimate reached is always reported; bad, callers must check `termination`.

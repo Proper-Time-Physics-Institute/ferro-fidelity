@@ -287,6 +287,22 @@ def _cases() -> dict[str, Case]:
     return {c.name: c for c in cases}
 
 
+BUDGET = 100  # the caller's budget of the QUAD-*-BUDGET-* rows
+
+
+def _bump() -> Case:
+    """Return the blind bump exp(-((x - 5/16)/2^-20)^2/2) on [-1, 1] (BLIND-BUMP rows)."""
+    centre = mpf(_PEAK_C.numerator) / _PEAK_C.denominator
+    sigma = mpf(2) ** -20
+    return Case(
+        "BUMP",
+        _c(-1),
+        _c(1),
+        lambda x: mp.exp(-(((x - centre) / sigma) ** 2) / 2),
+        lambda: sigma * mp.sqrt(2 * mp.pi),
+    )
+
+
 SINGULAR = frozenset(
     {"BJL05", "BJL06", "BJL07", "BJL08", "BJL09", "BJL10", "BJL12",
      "APSIDAL1", "APSIDAL2", "APSIDAL3"}
@@ -301,7 +317,44 @@ class Piece:
     kind: str  # "fin", "ray+" (x = a + (1 - s)/s) or "ray-" (x = a - (1 - s)/s)
     a: Mp
     b: Mp
-    length: Mp
+    half: Mp  # H = b/2 - a/2, finite for any finite ends (ADR-0010, as ADR-0009)
+
+    @property
+    def length(self) -> Mp:
+        """2H, used only as the root segment's upper offset."""
+        return 2 * self.half
+
+    def far(self, u: Mp) -> Mp:
+        """Distance to the far end, (H - u) + H, never forming b - a."""
+        return (self.half - u) + self.half
+
+
+def _round53(v: Mp) -> Mp:
+    """Round v to the nearest binary64 number (ties to even, subnormals included)."""
+    if v == 0:
+        return v
+    with mp.workprec(53):
+        r = +v
+    if abs(r) < mpf(2) ** -1022:
+        quantum = mpf(2) ** -1074
+        with mp.workprec(2000):
+            r = mp.nint(v / quantum) * quantum
+    return r
+
+
+def represent(v: Mp, precision: str) -> Mp:
+    """Return the abscissa as the backend holds it: binary64, or the nearest double-word.
+
+    In double-double, x = end + d keeps d in the low word (two_sum is exact), so x stays distinct
+    from the end until d falls below the binary64 subnormal range; the low word holds d to 53 bits
+    only (ADR-0010).
+    """
+    with mp.workprec(4000):
+        exact = +v
+        hi = _round53(exact)
+        if precision == "F64":
+            return hi
+        return hi + _round53(exact - hi)
 
 
 class Problem:
@@ -315,24 +368,38 @@ class Problem:
         self.cut = False  # a plain sweep stopped at a resolved end (tanh-sinh)
         a, b = case.a(), case.b()
         if a != -INF and b != INF:
-            self.pieces = [Piece("fin", a, b, b - a)]
+            self.pieces = [Piece("fin", a, b, b / 2 - a / 2)]
         elif a != -INF:
-            self.pieces = [Piece("ray+", a, INF, mpf(1))]
+            self.pieces = [Piece("ray+", a, INF, mpf(1) / 2)]
         else:
-            self.pieces = [Piece("ray-", mpf(0), INF, mpf(1)), Piece("ray+", mpf(0), INF, mpf(1))]
+            half = mpf(1) / 2
+            self.pieces = [Piece("ray-", mpf(0), INF, half), Piece("ray+", mpf(0), INF, half)]
+
+    def is_cut(self, p: Piece, to_a: Mp, to_b: Mp) -> bool:
+        """Whether a plain closure's abscissa is not distinct from an end (the sweep stops)."""
+        if p.kind != "fin" or self.use_point or not self.stop_at_end:
+            return False
+        with mp.workprec(4000):
+            exact = p.a + to_a if to_a <= to_b else p.b - to_b
+        x = represent(exact, self.cfg.precision)
+        return bool(x <= p.a or x >= p.b)
 
     def call(self, p: Piece, to_a: Mp, to_b: Mp) -> Mp | None:
         """Evaluate at distances (to_a, to_b) from the piece's ends; None ends a plain sweep."""
         point = self.case.point if self.use_point else None
         if p.kind == "fin":
-            x = p.a + to_a if to_a <= to_b else p.b - to_b
-            if point is None and self.stop_at_end and (x <= p.a or x >= p.b):
+            if self.is_cut(p, to_a, to_b):
                 return None
+            with mp.workprec(4000):
+                exact = p.a + to_a if to_a <= to_b else p.b - to_b
+            x = represent(exact, self.cfg.precision)
             self.evaluations += 1
             return point(x, to_a, to_b) if point is not None else self.case.f(x)
         self.evaluations += 1
         off = to_b / to_a  # (1 - s)/s from s = to_a and 1 - s = to_b
-        x = p.a + off if p.kind == "ray+" else p.a - off
+        with mp.workprec(4000):
+            exact = p.a + off if p.kind == "ray+" else p.a - off
+        x = represent(exact, self.cfg.precision)
         jac = 1 / (to_a * to_a)
         if point is not None and p.kind == "ray+":
             return point(x, off, INF) * jac
@@ -357,6 +424,7 @@ class Config:
     precision: str
     rel: Mp
     capacity: int = DEFAULT_CAPACITY
+    max_evals: int = 0  # 0: the default, the method's guaranteed bound
 
     @property
     def eps(self) -> Mp:
@@ -384,15 +452,15 @@ class Segment:
 
 
 def _node_distances(s: Segment, x: Mp, c: Mp, hw: Mp) -> tuple[Mp, Mp]:
-    length = s.piece.length
+    p = s.piece
     if s.origin == "R":
         if x < 0:
-            return hw * c, length - hw * c
+            return hw * c, p.far(hw * c)
         if x > 0:
-            return length - hw * c, hw * c
-        return hw, length - hw
+            return p.far(hw * c), hw * c
+        return hw, p.far(hw)
     d = s.u0 + hw * c if x < 0 else (s.u1 - hw * c if x > 0 else s.u0 / 2 + s.u1 / 2)
-    return (d, length - d) if s.origin == "A" else (length - d, d)
+    return (d, p.far(d)) if s.origin == "A" else (p.far(d), d)
 
 
 def _apply_pair(problem: Problem, s: Segment, n: int, eps: Mp) -> None:
@@ -438,6 +506,9 @@ def _stop_reason(problem: Problem, top: Segment, segs: int, cfg: Config) -> str 
         return "IntervalResolution"
     if segs >= cfg.capacity:
         return "CapacityExhausted"
+    rule = 2 * GK_PAIR[cfg.precision] + 1
+    if cfg.max_evals and problem.evaluations + 2 * rule > cfg.max_evals:
+        return "EvaluationBudget"
     return None
 
 
@@ -461,7 +532,7 @@ def gauss_kronrod(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp
             return _finish(reason, problem, len(segs), value, est)
         segs.remove(top)
         if top.origin == "R":
-            half = top.piece.length / 2
+            half = top.piece.half
             kids = [Segment(top.piece, "A", mpf(0), half), Segment(top.piece, "B", mpf(0), half)]
         else:
             mid = top.u0 / 2 + top.u1 / 2
@@ -491,13 +562,13 @@ def _ts_node(t: Mp) -> tuple[Mp, Mp, Mp]:
 
 
 def _ts_term(problem: Problem, p: Piece, t: Mp) -> Mp | None:
-    hw = p.length / 2
+    hw = p.half
     if t == 0:
-        comp, weight, to_a, to_b = mpf(1), mp.pi / 2, hw, p.length - hw
+        comp, weight, to_a, to_b = mpf(1), mp.pi / 2, hw, p.far(hw)
     else:
         comp, weight, _ = _ts_node(t)
         d = hw * comp
-        to_a, to_b = (p.length - d, d) if t > 0 else (d, p.length - d)
+        to_a, to_b = (p.far(d), d) if t > 0 else (d, p.far(d))
     v = problem.call(p, to_a, to_b)
     return None if v is None else hw * weight * v
 
@@ -517,6 +588,24 @@ def _ts_sweep(problem: Problem, p: Piece, h: Mp, first: int, step: int) -> Itera
         yield mpf("nan")  # side separator (outermost term follows the previous yield)
 
 
+def _ts_level_count(problem: Problem, h: Mp, level: int) -> int:
+    """Nodes a level would evaluate, found without evaluating f (q test and end test only)."""
+    eps = problem.cfg.eps
+    count = 0
+    for p in problem.pieces:
+        count += 1 if level == 0 else 0
+        for sign in (1, -1):
+            k = 1
+            while _ts_node(sign * k * h)[2] >= eps * eps:
+                d = p.half * _ts_node(sign * k * h)[0]
+                to_a, to_b = (p.far(d), d) if sign > 0 else (d, p.far(d))
+                if problem.is_cut(p, to_a, to_b):
+                    break
+                count += 1
+                k += 1 if level == 0 else 2
+    return count
+
+
 def tanh_sinh(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp]:
     """Run the tanh-sinh model; returns the run, the value and the estimate."""
     problem = Problem(case, cfg, use_point, stop_at_end=True)
@@ -526,6 +615,10 @@ def tanh_sinh(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp]:
     value = est = mpf(0)
     for level in range(MAX_LEVEL[cfg.precision] + 1):
         h = mpf(2) ** -level
+        if cfg.max_evals and problem.evaluations + _ts_level_count(problem, h, level) > (
+            cfg.max_evals
+        ):
+            return _finish("EvaluationBudget", problem, level - 1, value, est)
         edge = mpf(0)
         for i, p in enumerate(problem.pieces):
             if level == 0:
@@ -641,6 +734,7 @@ class Registered:
     precision: str
     use_point: bool
     capacity: int
+    max_evals: int = 0
 
 
 def registered_runs() -> list[Registered]:
@@ -658,14 +752,22 @@ def registered_runs() -> list[Registered]:
             runs.append(Registered(f"QUAD-{prec}-{name}-GKPLAIN", "gk", name, prec, False, cap))
             runs.append(Registered(f"QUAD-{prec}-{name}-TSPLAIN", "ts", name, prec, False, 0))
     runs.append(Registered("QUAD-DD-APSIDAL1-GK256", "gk", "APSIDAL1", "DD", True, 256))
+    for prec in ("F64", "DD"):  # behaviour rows: the blind bump and a caller's budget
+        for m in ("gk", "ts"):
+            tag = m.upper()
+            runs.append(Registered(f"QUAD-{prec}-BLIND-BUMP-{tag}", m, "BUMP", prec, False, 256))
+            runs.append(
+                Registered(f"QUAD-{prec}-BUDGET-{tag}", m, "PEAK", prec, False, 256, BUDGET)
+            )
     return runs
 
 
 def execute(reg: Registered) -> Run:
     """Run one registered configuration at its working precision."""
-    case = _cases()[reg.case]
+    case = _cases()[reg.case] if reg.case != "BUMP" else _bump()
     with mp.workprec(PREC[reg.precision]):
-        cfg = Config(reg.precision, mpf(REL[reg.precision]), reg.capacity or DEFAULT_CAPACITY)
+        cap = reg.capacity or DEFAULT_CAPACITY
+        cfg = Config(reg.precision, mpf(REL[reg.precision]), cap, reg.max_evals)
         if reg.method == "gk":
             run, _, _ = gauss_kronrod(case, cfg, reg.use_point)
         else:

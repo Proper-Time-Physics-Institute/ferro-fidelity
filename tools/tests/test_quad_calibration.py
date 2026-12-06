@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ADR-0010 calibration model is pinned and reproduces the rows calibrated on it.
 
-Verifies: NUM-017, NUM-018, NUM-016
+Verifies: NUM-017, NUM-018, NUM-016, NUM-019
 """
 
 from __future__ import annotations
@@ -74,3 +74,11 @@ def test_kronrod_pair_is_symmetric_and_integrates_constants() -> None:
         gauss = mp.fsum(mpf(w) for w in table.gauss)
         assert abs(total - gauss) < mpf(10) ** -(qc.KRONROD_DPS // 2)
         assert len(table.nodes) == len(table.kronrod) == 2 * len(table.gauss) + 1
+
+
+# Verifies: NUM-019
+@pytest.mark.parametrize("run_id", ["QUAD-F64-BLIND-BUMP-TS", "QUAD-F64-BUDGET-TS"])
+def test_model_reproduces_the_specified_plain_closure_counts(run_id: str) -> None:
+    row = _rows()[f"{run_id}-EVALS"]
+    reg = next(r for r in qc.registered_runs() if r.run_id == run_id)
+    assert qc.execute(reg).evaluations == row["value"]

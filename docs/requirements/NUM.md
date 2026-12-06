@@ -976,8 +976,11 @@ statement: >-
   right side outwards, left side outwards, and the estimate E_m =
   |S_m - S_(m-1)| + the outermost terms + 64 EPSILON h hw sum|terms|, with
   convergence allowed from level 3 and default maximum level 8 (f64) and
-  10 (double-double). With a plain closure a node whose abscissa rounds
-  to an end SHALL end the sweep on that side, and a run that then does
+  10 (double-double). With a plain closure a node whose abscissa is not
+  distinct from an end (f64: the binary64 a + d or b - d equals the end;
+  double-double: the double-word end +- d formed by an exact two_sum
+  equals the end, i.e. d is below the binary64 subnormal range) SHALL end
+  the sweep on that side, and a run that then does
   not converge SHALL report interval resolution when the outermost terms
   of a cut side alone exceed tau, and level limit otherwise. Each run SHALL meet the
   rows of tests/vectors/quadrature.toml that name tanh–sinh (TS, TSPLAIN).
@@ -986,8 +989,8 @@ acceptance: >-
   |I_hat - I| <= E_hat where an -EST row exists, evaluations within the
   -EVALS row and the registered termination (converged on Bailey,
   Jeyabalan & Li 2005 problems 1-14, APSIDAL1-3 with distances, RUNGE and
-  GAUSS2; level limit on PEAK, OSC and DISC; interval resolution on the
-  TSPLAIN rows); QUAD-BOUND-TS-EVALS; the calibration model
+  GAUSS2; level limit on PEAK, OSC and DISC; on the TSPLAIN rows
+  interval resolution in f64 and level limit in double-double); QUAD-BOUND-TS-EVALS; the calibration model
   tools/quad_calibration.py reproduces the recorded counts
   (tools/tests/test_quad_calibration.py).
 source: >-
