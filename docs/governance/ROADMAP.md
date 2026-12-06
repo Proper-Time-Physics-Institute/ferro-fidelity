@@ -8,8 +8,8 @@ Nothing here is scheduled until a consumer files a requirement or the maintainer
 and a pre-registered vector file). **Next: step 6, package C** (quadrature), on FerroAstro's
 consumer requirement (issue #21), designed in [ADR-0010](../adr/0010-quadrature.md) (proposed;
 sub-steps 6.1-6.6 below). Step 5, package B (generic root finding), on FerroAstro's consumer
-requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md), is complete apart
-from one pending decision; it follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
+requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md), is complete; it
+follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
 consumer requirement, issue #3, designed in
 [ADR-0008](../adr/0008-elementary-and-special-functions.md)), which is complete apart from 4.1b. The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
 packages A–D, split as decided in the design review (revision 2, 2026-11-23). Package E (jets and the Taylor integrator, NUM-025
