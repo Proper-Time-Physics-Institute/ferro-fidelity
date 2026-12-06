@@ -319,7 +319,7 @@ acceptance: >-
   wasm32 job lists the crate in both build commands.
 source: >-
   ADR-0011; ADR-0001 (layers; L2 may depend on L0, L1 and L2).
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: DEP-005
 related: [DEP-003, DEP-010, API-005]
 notes: >-

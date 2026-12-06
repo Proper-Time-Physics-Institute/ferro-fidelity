@@ -1196,7 +1196,7 @@ source: >-
   Businger & Golub 1965, doi:10.1007/BF01436084; van der Sluis 1969,
   doi:10.1007/BF02165096; NIST StRD linear least squares regression data
   sets (public domain); ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-022, NUM-023, NUM-024, NUM-026, API-005, TST-006]
 notes: >-
@@ -1245,7 +1245,7 @@ source: >-
   Higham 2002, section 15.3; Hager 1984, doi:10.1137/0905023; Higham
   1988, doi:10.1145/50063.214386; Kahan 1966, doi:10.4153/CMB-1966-083-2;
   Drmac & Bujanovic 2008, doi:10.1145/1377612.1377616; ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-021, NUM-023, API-005]
 notes: >-
@@ -1282,7 +1282,7 @@ acceptance: >-
 source: >-
   Higham 2002, section 14.2 and Thm 8.5; NIST StRD certified values;
   ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-021, NUM-022, API-005]
 notes: >-
@@ -1320,7 +1320,7 @@ acceptance: >-
   of the CHOL family.
 source: >-
   Higham 2002, Thms 10.3, 10.4 and 10.7 (after Demmel 1989); ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-021, NUM-022, API-005]
 notes: >-
@@ -1362,7 +1362,7 @@ source: >-
   Demmel, J. & Veselic, K. 1992, SIAM J. Matrix Anal. Appl. 13(4),
   1204-1245, doi:10.1137/0613074 (Algorithm 3.1, Thm 3.2, Cor. 3.4,
   Thm 3.11); Rutishauser 1966, doi:10.1007/BF02165223; ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-023, API-005]
 notes: >-
@@ -1398,7 +1398,7 @@ acceptance: >-
   Linux and in the digest (aarch64) job.
 source: >-
   NUM-006, NUM-015, NUM-020; ADR-0011.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [NUM-006, NUM-021, NUM-024, NUM-025]
 notes: >-

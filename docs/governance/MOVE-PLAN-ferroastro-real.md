@@ -19,8 +19,8 @@ ADR-0006.
   of its parents survive the filter.
 * Maintainer decisions of 2026-11-30 that amend the commands below: author, committer and
   `Signed-off-by` identities of the imported commits are rewritten to the project maintainer
-  identity (`--name-callback`, `--email-callback`, `--message-callback`); `#NN` references in their
-  messages become `FerroAstro#NN`; `Co-Authored-By` trailers and all other message text are kept.
+  identity (`--name-callback`, `--email-callback`, `--message-callback`); `#32` references in their
+  messages become `FerroAstro#32`; `Co-Authored-By` trailers and all other message text are kept.
   The merge commit is made under the same identity with a DCO sign-off; it is not GPG-signed.
 * Re-count at the imported commit: unchanged (DEP-007 2 tests, DEP-012 8, NUM-006 9). New IDs here:
   DEP-012 → NUM-002, NUM-006 (arithmetic part) → NUM-003, DEP-007 (f128 clause) → DEP-007.

@@ -6,7 +6,7 @@
 Nothing here is scheduled until a consumer files a requirement or the maintainer decides it
 (ADR-0001: L1 and L2 grow only on filed requirements, and no crate is added without a requirement
 and a pre-registered vector file). **Next: step 7, package D** (least squares, Cholesky and a
-small symmetric eigen-solver), on FerroAstro's consumer requirement (issue #NN), designed in
+small symmetric eigen-solver), on FerroAstro's consumer requirement (issue #32), designed in
 [ADR-0011](../adr/0011-least-squares.md) (proposed; sub-steps 7.1-7.7 below). Step 6, package C
 (quadrature), on FerroAstro's consumer requirement (issue #21), designed in
 [ADR-0010](../adr/0010-quadrature.md) (proposed; sub-steps 6.1-6.6 below), is implemented apart
@@ -99,7 +99,7 @@ peak, an oscillatory, Runge's function, a Gaussian on the line, a jump) and beha
 ## Step 7 in detail (package D, ADR-0011)
 
 Requirements NUM-021 to NUM-026, API-005 and DEP-011, on FerroAstro's consumer requirement (issue
-#NN, `consumer:ferroastro`, `layer:L2`). Unlike step 6, ADR-0011 registers no vector values: it
+#32, `consumer:ferroastro`, `layer:L2`). Unlike step 6, ADR-0011 registers no vector values: it
 names the rows, their quantities, bound formulas and targets, and the values come from the
 generator of 7.1 and are committed in 7.2, before any implementation (TST-002). The test suite is
 the families of ADR-0011 (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG and

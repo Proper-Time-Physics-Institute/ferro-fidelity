@@ -16,7 +16,7 @@ in L2 ("weighted least squares, covariance and small dense linear algebra") and 
 requirement and a pre-registered vector file before the crate exists. It needs only
 `ferro-fidelity-real` (step 1).
 
-**Consumer requirement.** FerroAstro filed **issue #NN** (`consumer:ferroastro`, `layer:L2`; the
+**Consumer requirement.** FerroAstro filed **issue #32** (`consumer:ferroastro`, `layer:L2`; the
 number is assigned when the issue is filed), in mathematical terms: overdetermined dense linear
 least squares min ‖W^(1/2)(b − Ax)‖₂ in f64 and double-double, with the parameter covariance, the
 residuals, the numerical rank and a condition estimate reported with every solution. The sizes are
@@ -35,7 +35,7 @@ definite matrices; caller-provided storage; stated backward-error bounds and pre
 a published suite. Today FerroAstro solves these problems with its own unpivoted Householder QR
 with column equilibration and rejects a design whose relative pivot after equilibration is below
 10⁻¹²; that behaviour is to be preserved or improved, never hidden. The requirements NUM-021 to
-NUM-026, API-005 and DEP-011 cite issue #NN.
+NUM-026, API-005 and DEP-011 cite issue #32.
 
 This ADR decides the scope, the algorithms (least squares, weights and whitening, rank, condition
 estimate, covariance, Cholesky, the eigen-solver), the storage without allocation, the result types
@@ -309,7 +309,7 @@ moves (A_sᵀA_s)⁻¹ by at most about 2κ₂²ε relative in the 2-norm (the i
 condition κ₂² perturbed by 2ε relative), and the inversion and product add about (n + 1)γ_n·κ₂²;
 the rows take **W_C = (2κ₂² + 2n·κ₂²)·ε_T** on ‖D⁻¹(Ĉ − C)D⁻¹‖₂/‖D⁻¹CD⁻¹‖₂, labelled a first-order
 engineering target. For rank k < n the leading k×k block is formed for the k accepted columns and
-the rest is NaN (status `RankDeficient` says so). **E2 rejected:** issue #NN asks for correlations,
+the rest is NaN (status `RankDeficient` says so). **E2 rejected:** issue #32 asks for correlations,
 which need the off-diagonal. **E3 rejected:** with true inverse-variance weights the scaled matrix
 is the wrong answer.
 
@@ -329,7 +329,7 @@ leading (j − 1)×(j − 1) block. **Stated bounds (proved constants):**
   report `Factored`; below it, the registered status is the calibration model's.
 The result reports the status, the failing column and pivot, the smallest ratio r_jj²/a_jj seen,
 and κ̂₁(A) = ‖A‖₁·est(‖A⁻¹‖₁) by D1 with solves by R̂ (when factored). **F2 and F3 rejected:**
-issue #NN asks for positive definite matrices with a failure report; diagonal pivoting answers a
+issue #32 asks for positive definite matrices with a failure report; diagonal pivoting answers a
 different question (rank of a semidefinite matrix), and LDLᵀ saves square roots that cost nothing
 at these sizes.
 
@@ -368,7 +368,7 @@ index), with the eigenvector columns permuted alike.
   max_j |λ̂_j − λ_j| ≤ S·n·u·‖H‖₂, ‖V̂ᵀV̂ − I‖₂ ≤ S·n·u and ‖HV̂ − V̂Λ̂‖₂ ≤ S·n·u·‖H‖₂, S the sweeps
   used, as engineering targets.
 
-**Why G1 over G2:** relative accuracy on positive definite matrices is what issue #NN asks for
+**Why G1 over G2:** relative accuracy on positive definite matrices is what issue #32 asks for
 (principal axes of a covariance whose eigenvalues span many orders of magnitude), and Jacobi is far
 simpler to write and verify; G2's O(n³) advantage is irrelevant for n ≤ 64 (a sweep is about
 6n³ operations with vectors, 400 000 operations at n = 64; 6-12 sweeps are typical). **Over G3:**
@@ -642,4 +642,4 @@ read only to record the requirement (its sizes, outputs and present rank thresho
 Related: ADR-0001 (layers, growth rule), ADR-0002 (`Real`), ADR-0003 (vectors), ADR-0004 (clean
 room), ADR-0008 (reproducibility rules), ADR-0009 and ADR-0010 (result-type pattern, termination
 reporting, calibration model); ROADMAP step 7; requirements NUM-021 to NUM-026, API-005, DEP-011,
-TST-006; issue #NN (the consumer requirement).
+TST-006; issue #32 (the consumer requirement).

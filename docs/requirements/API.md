@@ -299,7 +299,7 @@ acceptance: >-
 source: >-
   ADR-0011; ADR-0009 and ADR-0010 (the result-type pattern); AGENTS.md
   rules 3 and 5.
-  Consumer requirement, issue #NN (consumer:ferroastro).
+  Consumer requirement, issue #32 (consumer:ferroastro).
 parent: null
 related: [API-003, API-004, NUM-021, NUM-022, NUM-024, NUM-025, DEP-011]
 notes: >-
