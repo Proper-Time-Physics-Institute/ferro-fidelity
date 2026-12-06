@@ -499,6 +499,18 @@ def _resolution_limit(problem: Problem, s: Segment, eps: Mp) -> Mp:
     return RESOLUTION_FACTOR * eps * s.u0
 
 
+_ORIGIN_RANK = {"R": 0, "A": 1, "B": 2}
+
+
+def _priority(problem: Problem, s: Segment) -> tuple[Mp, int, int, Mp]:
+    """Return the heap order key of ADR-0010 (the larger key is bisected first).
+
+    The larger estimate; on equal estimates the lower piece, then the segment measured from the
+    lower end ('A' before 'B'; the whole piece 'R' first), then the smaller offset.
+    """
+    return (s.err, -problem.pieces.index(s.piece), -_ORIGIN_RANK[s.origin], -s.u0)
+
+
 def _stop_reason(problem: Problem, top: Segment, segs: int, cfg: Config) -> str | None:
     hw = top.u1 / 2 - top.u0 / 2
     if top.diff <= top.rho:
@@ -527,7 +539,7 @@ def gauss_kronrod(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp
         est = mp.fsum(s.err for s in segs)
         if est <= cfg.tau(value):
             return _finish("Converged", problem, len(segs), value, est)
-        top = max(segs, key=lambda s: s.err)
+        top = max(segs, key=lambda s: _priority(problem, s))
         reason = _stop_reason(problem, top, len(segs), cfg)
         if reason is not None:
             return _finish(reason, problem, len(segs), value, est)
@@ -574,19 +586,23 @@ def _ts_term(problem: Problem, p: Piece, t: Mp) -> Mp | None:
     return None if v is None else hw * weight * v
 
 
-def _ts_sweep(problem: Problem, p: Piece, h: Mp, first: int, step: int) -> Iterator[Mp]:
-    """Terms of one side's sweep, outwards; ends at q < EPSILON^2 or at a resolved end."""
+def _ts_sweep(problem: Problem, p: Piece, h: Mp, first: int, step: int) -> Iterator[Mp | bool]:
+    """Terms of one side's sweep, outwards; ends at q < EPSILON^2 or at a resolved end.
+
+    After each side's terms a bool says whether that side was cut at a resolved end.
+    """
     eps = problem.cfg.eps
     for sign in (1, -1):
         k = first
+        cut = False
         while _ts_node(sign * k * h)[2] >= eps * eps:
             v = _ts_term(problem, p, sign * k * h)
             if v is None:
-                problem.cut = True
+                problem.cut = cut = True
                 break
             yield v
             k += step
-        yield mpf("nan")  # side separator (outermost term follows the previous yield)
+        yield cut  # side separator (outermost term follows the previous yield)
 
 
 def _ts_level_count(problem: Problem, h: Mp, level: int) -> int:
@@ -620,7 +636,7 @@ def tanh_sinh(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp]:
             cfg.max_evals
         ):
             return _finish("EvaluationBudget", problem, level - 1, value, est)
-        edge = mpf(0)
+        edge = cut_edge = mpf(0)
         for i, p in enumerate(problem.pieces):
             if level == 0:
                 v = _ts_term(problem, p, mpf(0))
@@ -631,8 +647,10 @@ def tanh_sinh(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp]:
                 asums[i] += abs(v)
             last = mpf(0)
             for v in _ts_sweep(problem, p, h, 1, 1 if level == 0 else 2):
-                if mp.isnan(v):
+                if isinstance(v, bool):
                     edge += h * last
+                    if v:
+                        cut_edge += h * last
                     last = mpf(0)
                     continue
                 sums[i] += v
@@ -643,9 +661,12 @@ def tanh_sinh(case: Case, cfg: Config, use_point: bool) -> tuple[Run, Mp, Mp]:
             est = abs(value - previous) + edge + TS_ROUNDING * cfg.eps * h * mp.fsum(asums)
             if level >= MIN_LEVEL and est <= cfg.tau(value):
                 return _finish("Converged", problem, level, value, est)
+        else:
+            est = INF  # level 0 has no estimate: a stop right after it reports +inf (ADR-0010)
         previous = value
-    # A cut sweep is the reason only when its outermost terms alone exceed tau (ADR-0010).
-    resolved = problem.cut and edge > problem.cfg.tau(value)
+    # A cut sweep is the reason only when the outermost terms of the cut sides alone exceed tau
+    # (ADR-0010); the uncut sides' terms are not summed.
+    resolved = problem.cut and cut_edge > problem.cfg.tau(value)
     reason = "IntervalResolution" if resolved else "LevelLimit"
     return _finish(reason, problem, MAX_LEVEL[cfg.precision], value, est)
 

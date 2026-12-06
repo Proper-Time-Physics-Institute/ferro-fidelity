@@ -974,6 +974,8 @@ notes: >-
   that order explicitly; with it the model gives 11315 evaluations and 183
   segments on that run and is unchanged on every other GK run (the model
   and the rows that pin its hash change together, in a golden-change PR).
+  Applied on 2026-12-06: the model and the 201 rows that pin its hash were
+  updated together; the target 22537 is kept.
 ```
 
 ### NUM-018 — Tanh–sinh with level refinement
