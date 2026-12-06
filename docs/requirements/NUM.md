@@ -642,7 +642,13 @@ notes: >-
   its book chapter (Brent 1973, ch. 4) was not opened. The generator of the golden table of x* for problems 1, 2, 6, 8, 9, 10
   and 14 (table aps_roots, ROADMAP sub-step 5.1) is
   tools/vectors_gen/roots.py; it reproduces the registered closed-form
-  roots to full precision (tools/tests/test_vectors_gen.py).
+  roots to full precision (tools/tests/test_vectors_gen.py). The table
+  is committed as tests/vectors/golden/aps_roots.csv (8 rows), pinned by
+  ROOTS-GOLDEN-APS-ROOTS-ROWS in tests/vectors/roots-references.toml.
+  Bisection (sub-step 5.2) is tested against every -ERR row in
+  crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs; until
+  Brent and TOMS 748 land, each row's maximum is over the bisection run
+  alone.
 ```
 
 ### NUM-013 — Safeguarded Newton on a bracket
@@ -730,7 +736,14 @@ notes: >-
   guaranteed bound fails (the ROOTS-BOUND rows catch that). N is at most
   2046 for any finite bracket, so every default cap is finite. Brent's
   bound is loose (about 8.4 million evaluations at N = 2046); it is a
-  backstop, not an expected count.
+  backstop, not an expected count. N is computed as N_hat from the
+  binary exponents of the leading words of hi/2 - lo/2 and delta_min,
+  with N <= N_hat <= N + 1, and N + 2 when delta_min lies within 4 ulps
+  above a power of two (counted as the power below, so that rounding of
+  delta_min cannot make N_hat < N). Bisection's rows
+  (ROOTS-BOUND-BISECT-EVALS, ROOTS-TERMINATION-MISMATCHES for its runs,
+  the behaviour rows) and the property tests on random brackets and caps
+  are in crates/ferro-fidelity-roots/tests/.
 ```
 
 ### NUM-015 — Deterministic iterates on every target

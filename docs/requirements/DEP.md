@@ -257,4 +257,10 @@ notes: >-
   no_std rule to this L2 crate. ferro-fidelity-special is not a run-time
   dependency (the solvers need no special function); the test suite may
   use it, and astro-float or mpmath tables, as dev-dependencies or data.
+  The crate landed with ROADMAP sub-step 5.2 with ferro-fidelity-real as
+  its only dependency (dev-dependencies astro-float, proptest, toml); the
+  check is tools/tests/test_repo_meta.py::
+  test_roots_crate_is_l2_depends_only_on_real_has_no_alloc_and_builds_for_wasm32
+  (the wasm32 job keeps its name, a required check, while building the
+  crate in both feature sets).
 ```

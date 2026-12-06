@@ -114,6 +114,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-fidelity-roots"
+version = "0.0.0"
+dependencies = [
+ "astro-float",
+ "ferro-fidelity-real",
+ "proptest",
+ "toml",
+]
+
+[[package]]
 name = "ferro-fidelity-special"
 version = "0.0.0"
 dependencies = [

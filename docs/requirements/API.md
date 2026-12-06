@@ -148,4 +148,12 @@ notes: >-
   The termination enum is #[non_exhaustive] (maintainer decision of
   2026-12-06, ADR-0009, ADR-0006 pre-0.1 stability): callers match it
   with a wildcard arm; the six reasons are fixed by this requirement.
+  Sub-step 5.2 (bisect) is tested in
+  crates/ferro-fidelity-roots/tests/api003_num014_behaviour.rs; beyond
+  ADR-0009's rules: a cap reached before both ends are evaluated (caps 0
+  and 1) reports x_hat = NaN and the input bracket with the values
+  evaluated so far; a residual met at f(a) before f(b) is evaluated
+  reports x_hat = a; for a non-finite end the reported cap is the
+  caller's, or 0; tolerances that are negative or NaN are raised to the
+  floors like zero; a negative or NaN f_tol never stops a run.
 ```

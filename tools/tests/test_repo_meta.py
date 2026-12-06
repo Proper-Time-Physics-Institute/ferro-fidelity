@@ -241,15 +241,48 @@ def test_special_crate_depends_only_on_real_and_libm_and_has_the_real_features()
     assert real_dep.get("default-features") is False
 
 
-# Verifies: DEP-003, DEP-008
-def test_wasm32_job_builds_every_l0_and_l1_crate_in_both_feature_sets() -> None:
+def wasm32_builds() -> tuple[list[str], list[str]]:
+    """The wasm32 job's ``cargo build`` commands: (std, no_std + libm)."""
     jobs = load_yaml(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]
     runs = [step.get("run", "") for step in jobs["wasm32"]["steps"]]
     builds = [r for r in runs if "wasm32-unknown-unknown" in r and "cargo build" in r]
     no_std = [r for r in builds if "--no-default-features --features libm" in r]
     std = [r for r in builds if "--no-default-features" not in r]
+    return std, no_std
+
+
+# Verifies: DEP-003, DEP-008
+def test_wasm32_job_builds_every_l0_and_l1_crate_in_both_feature_sets() -> None:
+    std, no_std = wasm32_builds()
     present = {p.parent.name for p in (ROOT / "crates").glob("*/Cargo.toml")}
     for name in sorted(present):
         if check_layers.LAYERS.get(name, 99) <= 1:
             assert any(f"-p {name} " in r + " " for r in std), name
             assert any(f"-p {name} " in r + " " for r in no_std), name
+
+
+# Verifies: DEP-009
+def test_roots_crate_is_l2_depends_only_on_real_has_no_alloc_and_builds_for_wasm32() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-roots"
+    roots = cargo_toml(crate / "Cargo.toml")
+    real = cargo_toml(ROOT / "crates" / "ferro-fidelity-real" / "Cargo.toml")
+    assert check_layers.LAYERS["ferro-fidelity-roots"] == 2
+    assert set(roots.get("dependencies", {})) == {"ferro-fidelity-real"}
+    assert not roots.get("build-dependencies")
+    assert roots["package"].get("publish") is False
+    features = roots["features"]
+    assert {"std", "libm"} <= set(features)
+    assert {"std", "libm"} <= set(real["features"])
+    assert features["default"] == ["std"]
+    assert features["std"] == ["ferro-fidelity-real/std"]
+    assert features["libm"] == ["ferro-fidelity-real/libm"]
+    assert roots["dependencies"]["ferro-fidelity-real"].get("default-features") is False
+    sources = sorted((crate / "src").rglob("*.rs"))
+    assert sources
+    for path in sources:
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bextern\s+crate\s+(alloc|std)\b", code), path.name
+    assert "#![no_std]" in (crate / "src" / "lib.rs").read_text(encoding="utf-8")
+    std, no_std = wasm32_builds()
+    assert any("-p ferro-fidelity-roots " in r + " " for r in std)
+    assert any("-p ferro-fidelity-roots " in r + " " for r in no_std)

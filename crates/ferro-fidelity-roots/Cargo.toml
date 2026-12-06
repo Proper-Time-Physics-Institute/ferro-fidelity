@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-roots"
+description = "Generic root finding (L2) over the Real trait: bracketing solvers that always report the bracket, residual, evaluations and the reason they stopped, under a cap justified by a guaranteed bound"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_roots"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-009), forwarded to it. No feature changes a result
+# (NUM-015): `std` only forwards to ferro-fidelity-real/std (this crate itself never links the
+# standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-009); no special function is needed (ADR-0009).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the arbitrary-precision measure of the root errors against the decimal
+# references (closed forms of tests/vectors/root-finding.toml and the golden table aps_roots).
+# Dev-dependency only.
+astro-float.workspace = true
+proptest.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

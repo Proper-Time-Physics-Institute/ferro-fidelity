@@ -7,12 +7,13 @@ The shared open numerics foundation of the Proper Time Physics Institute (PTPI):
 functions and algorithms whose error bounds are stated, tested against independent oracles, and
 kept from getting worse.
 
-**Status: pre-0.1.** The repository holds the governance, the CI gates and two crates:
+**Status: pre-0.1.** The repository holds the governance, the CI gates and three crates:
 
 | Crate | Layer | Contents |
 |---|---|---|
 | `ferro-fidelity-real` | L0 | The `Real` trait with f64, double-double and nightly-only f128 backends; error-free transformations; Neumaier compensated summation. Error bounds pre-registered in `tests/vectors/real-backends.toml` and property-tested against astro-float. |
 | `ferro-fidelity-special` | L1 | Special functions with stated, tested bounds in f64 and double-double; so far Carlson's R_F, R_C, R_D, R_J (ADR-0008, NUM-007). Bounds pre-registered in `tests/vectors/special-functions.toml`, checked against mpmath golden tables and astro-float. |
+| `ferro-fidelity-roots` | L2 | Generic root finding over `Real`; so far bisection (ADR-0009, ROADMAP 5.2), returning the bracket, residual, evaluations and reason it stopped under a cap justified by its guaranteed bound. Bounds pre-registered in `tests/vectors/root-finding.toml`, checked against closed-form roots and an mpmath golden table. |
 
 `ferro-fidelity-real` was moved here from FerroAstro with its history
 ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
@@ -23,7 +24,7 @@ kept from getting worse.
 |---|---|---|
 | **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
 | **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | **`ferro-fidelity-special`** |
-| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
+| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
 A crate depends only on crates in its own or lower layers, never upward, and the graph has no
@@ -38,7 +39,8 @@ apart from the f64 benchmark of ROADMAP 4.1b; its bounds are pre-registered in
 Current work is package B, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,
 Brent and safeguarded Newton, each reporting the bracket, residual and reason it stopped), is
 designed in [ADR-0009](docs/adr/0009-root-finding.md) (proposed) with its vectors pre-registered in
-`tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13).
+`tests/vectors/root-finding.toml`, on FerroAstro's consumer requirement (issue #13). The crate and
+bisection have landed (ROADMAP 5.2); TOMS 748, Brent and safeguarded Newton follow.
 
 ## Consumers
 
