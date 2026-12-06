@@ -223,4 +223,54 @@ pub trait Real:
     /// error within 256 u² for `x = 0` or `2⁻⁹⁰⁰ ≤ |x|` (`REAL-DD-ATAN-REL-ERR`).
     #[must_use]
     fn atan(self) -> Self;
+
+    /// Hyperbolic sine.
+    ///
+    /// Special values: `sinh(±0) = ±0`, `sinh(±∞) = ±∞`, NaN for NaN; overflows to ±∞.
+    ///
+    /// Bounds: f64 within 2 ulp on `|x| ≤ 709` (`REAL-F64-SINH-ULP`); double-double relative
+    /// error within 256 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 600` (`REAL-DD-SINH-REL-ERR`).
+    #[must_use]
+    fn sinh(self) -> Self;
+    /// Hyperbolic cosine.
+    ///
+    /// Special values: `cosh(±0) = 1`, `cosh(±∞) = +∞`, NaN for NaN; overflows to +∞.
+    ///
+    /// Bounds: f64 within 2 ulp on `|x| ≤ 709` (`REAL-F64-COSH-ULP`); double-double relative
+    /// error within 256 u² on `|x| ≤ 600` (`REAL-DD-COSH-REL-ERR`).
+    #[must_use]
+    fn cosh(self) -> Self;
+    /// Hyperbolic tangent.
+    ///
+    /// Special values: `tanh(±0) = ±0`, `tanh(±∞) = ±1`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-TANH-ULP`); double-double relative
+    /// error within 256 u² for `x = 0` or `2⁻⁹⁰⁰ ≤ |x|` (`REAL-DD-TANH-REL-ERR`).
+    #[must_use]
+    fn tanh(self) -> Self;
+    /// Inverse hyperbolic sine.
+    ///
+    /// Special values: `asinh(±0) = ±0`, `asinh(±∞) = ±∞`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-ASINH-ULP`); double-double relative
+    /// error within 256 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰` (`REAL-DD-ASINH-REL-ERR`).
+    #[must_use]
+    fn asinh(self) -> Self;
+    /// Inverse hyperbolic cosine.
+    ///
+    /// Special values: `acosh(1) = +0`, `acosh(+∞) = +∞`; NaN for `x < 1` (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on `[1, max finite]` (`REAL-F64-ACOSH-ULP`); double-double
+    /// relative error within 256 u² on `1 ≤ x ≤ 2¹⁰⁰⁰` (`REAL-DD-ACOSH-REL-ERR`).
+    #[must_use]
+    fn acosh(self) -> Self;
+    /// Inverse hyperbolic tangent.
+    ///
+    /// Special values: `atanh(±0) = ±0`, `atanh(±1) = ±∞`; NaN for `|x| > 1` (domain error) and
+    /// NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on `(−1, 1)` (`REAL-F64-ATANH-ULP`); double-double relative error
+    /// within 256 u² on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (`REAL-DD-ATANH-REL-ERR`).
+    #[must_use]
+    fn atanh(self) -> Self;
 }

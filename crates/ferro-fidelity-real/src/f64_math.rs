@@ -49,6 +49,18 @@ unary! {
     tan => tan;
     /// Arc tangent (within 2 ulp on all finite x, vector `REAL-F64-ATAN-ULP`).
     atan => atan;
+    /// Hyperbolic sine (within 2 ulp on |x| ≤ 709, vector `REAL-F64-SINH-ULP`).
+    sinh => sinh;
+    /// Hyperbolic cosine (within 2 ulp on |x| ≤ 709, vector `REAL-F64-COSH-ULP`).
+    cosh => cosh;
+    /// Hyperbolic tangent (within 2 ulp on all finite x, vector `REAL-F64-TANH-ULP`).
+    tanh => tanh;
+    /// Inverse hyperbolic sine (within 2 ulp on all finite x, vector `REAL-F64-ASINH-ULP`).
+    asinh => asinh;
+    /// Inverse hyperbolic cosine (within 2 ulp on [1, max finite], vector `REAL-F64-ACOSH-ULP`).
+    acosh => acosh;
+    /// Inverse hyperbolic tangent (within 2 ulp on (−1, 1), vector `REAL-F64-ATANH-ULP`).
+    atanh => atanh;
     /// Largest integer ≤ x (exact).
     floor => floor;
     /// Nearest integer, ties away from zero (exact).

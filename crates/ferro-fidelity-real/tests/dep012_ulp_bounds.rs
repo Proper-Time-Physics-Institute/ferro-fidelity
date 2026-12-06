@@ -820,3 +820,280 @@ fn tan_atan_special_values() {
     assert_eq!(Real::atan(f64::INFINITY), core::f64::consts::FRAC_PI_2);
     assert!(Real::tan(f64::INFINITY).is_nan());
 }
+
+/// The f64 hyperbolic functions, from the pinned `libm` crate, are within their pre-registered
+/// ulp bounds: `sinh`, `cosh` on `|x| ≤ 709` (uniform, and log-uniform below 2^9), `tanh` on all
+/// finite arguments (uniform near 0 and log-uniform over the normal range).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_hyperbolic_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sinh = |x: f64| {
+        let exact = big(x).sinh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::sinh(x), &exact)
+    };
+    let cosh = |x: f64| {
+        let exact = big(x).cosh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::cosh(x), &exact)
+    };
+    let tanh = |x: f64| {
+        let exact = big(x).tanh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::tanh(x), &exact)
+    };
+    let x_max = 709.0; // lint: allow-literal(|x| <= 709, the domain of REAL-F64-SINH-ULP and REAL-F64-COSH-ULP)
+    let below = f64s(f64::MIN_EXP - 1..=8); // lint: allow-literal(|x| < 2^9 stays inside |x| <= 709)
+    check("REAL-F64-SINH-ULP", ELEMENTARY_CASES, -x_max..=x_max, sinh);
+    check("REAL-F64-SINH-ULP", ELEMENTARY_CASES, below.clone(), sinh);
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, -x_max..=x_max, cosh);
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, below, cosh);
+    let near = -20.0..=20.0; // lint: allow-literal(uniform test range where tanh is not yet +-1)
+    check("REAL-F64-TANH-ULP", ELEMENTARY_CASES, near, tanh);
+    check(
+        "REAL-F64-TANH-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        tanh,
+    );
+}
+
+/// The f64 inverse hyperbolic functions are within their pre-registered ulp bounds: `asinh` on
+/// all finite arguments, `acosh` on [1, max finite] (log-uniform, and `1 + d` for small `d`),
+/// `atanh` on (−1, 1) (uniform, and log-uniform towards 0).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_inverse_hyperbolic_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let asinh = |x: f64| {
+        let exact = big(x).asinh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::asinh(x), &exact)
+    };
+    let acosh = |x: f64| {
+        let exact = big(x).acosh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::acosh(x), &exact)
+    };
+    let atanh = |x: f64| {
+        let exact = big(x).atanh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::atanh(x), &exact)
+    };
+    let near = -4.0..=4.0;
+    check("REAL-F64-ASINH-ULP", ELEMENTARY_CASES, near, asinh);
+    check(
+        "REAL-F64-ASINH-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        asinh,
+    );
+    check(
+        "REAL-F64-ACOSH-ULP",
+        ELEMENTARY_CASES,
+        pos(0..=f64::MAX_EXP - 1),
+        acosh,
+    );
+    check(
+        "REAL-F64-ACOSH-ULP",
+        ELEMENTARY_CASES,
+        pos(-60..=-1).prop_map(|d| 1.0 + d), // lint: allow-literal(offsets 2^-60 <= d < 1 above x = 1)
+        acosh,
+    );
+    check(
+        "REAL-F64-ATANH-ULP",
+        ELEMENTARY_CASES,
+        (-1.0..=1.0).prop_filter("inside (-1, 1)", |x: &f64| x.abs() < 1.0),
+        atanh,
+    );
+    check(
+        "REAL-F64-ATANH-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=-1),
+        atanh,
+    );
+}
+
+/// The double-double hyperbolic functions are within their relative bounds: `sinh` on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ 600`, `cosh` on `|x| ≤ 600`, `tanh` on `2⁻⁹⁰⁰ ≤ |x| ≤ max finite` (uniform and
+/// log-uniform).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_hyperbolic_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sinh = |x: DoubleDouble| {
+        let exact = big_dd(x).sinh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.sinh()), &exact)
+    };
+    let cosh = |x: DoubleDouble| {
+        let exact = big_dd(x).cosh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.cosh()), &exact)
+    };
+    let tanh = |x: DoubleDouble| {
+        let exact = big_dd(x).tanh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.tanh()), &exact)
+    };
+    let x_max = 600.0; // lint: allow-literal(|x| <= 600, the domain of REAL-DD-SINH-REL-ERR and REAL-DD-COSH-REL-ERR)
+    let below = dd_log(-900, 9); // lint: allow-literal(2^-900 <= |x| < 2^9, inside |x| <= 600)
+    check(
+        "REAL-DD-SINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-x_max, x_max),
+        sinh,
+    );
+    check(
+        "REAL-DD-SINH-REL-ERR",
+        ELEMENTARY_CASES,
+        below.clone(),
+        sinh,
+    );
+    check(
+        "REAL-DD-COSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-x_max, x_max),
+        cosh,
+    );
+    check("REAL-DD-COSH-REL-ERR", ELEMENTARY_CASES, below, cosh);
+    check(
+        "REAL-DD-TANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-20.0, 20.0), // lint: allow-literal(uniform test range where tanh is not yet +-1)
+        tanh,
+    );
+    check(
+        "REAL-DD-TANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd(-900..=f64::MAX_EXP - 1), // lint: allow-literal(2^-900 <= |x| <= max finite, the domain of REAL-DD-TANH-REL-ERR)
+        tanh,
+    );
+}
+
+/// The double-double inverse hyperbolic functions are within their relative bounds: `asinh` on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰`, `acosh` on `1 ≤ x ≤ 2¹⁰⁰⁰` (log-uniform, and `1 + d` for
+/// `2⁻¹⁰⁰ ≤ d < 1`), `atanh` on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (log-uniform, and `±(1 − d)` for
+/// `2⁻⁹⁹ ≤ d < ½`).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_inverse_hyperbolic_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let asinh = |x: DoubleDouble| {
+        let exact = big_dd(x).asinh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.asinh()), &exact)
+    };
+    let acosh = |x: DoubleDouble| {
+        let exact = big_dd(x).acosh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.acosh()), &exact)
+    };
+    let atanh = |x: DoubleDouble| {
+        let exact = big_dd(x).atanh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.atanh()), &exact)
+    };
+    check(
+        "REAL-DD-ASINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 1000), // lint: allow-literal(2^-900 <= |x| <= 2^1000, the domain of REAL-DD-ASINH-REL-ERR)
+        asinh,
+    );
+    check(
+        "REAL-DD-ASINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-4.0, 4.0),
+        asinh,
+    );
+    check(
+        "REAL-DD-ACOSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(0, 1000).prop_map(DoubleDouble::abs), // lint: allow-literal(1 <= x <= 2^1000, the domain of REAL-DD-ACOSH-REL-ERR)
+        acosh,
+    );
+    check(
+        "REAL-DD-ACOSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-100, 0).prop_map(|d| DoubleDouble::ONE + d.abs()), // lint: allow-literal(offsets 2^-100 <= d < 1 above x = 1)
+        acosh,
+    );
+    check(
+        "REAL-DD-ATANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 0), // lint: allow-literal(2^-900 <= |x| < 1, inside the domain of REAL-DD-ATANH-REL-ERR)
+        atanh,
+    );
+    check(
+        "REAL-DD-ATANH-REL-ERR",
+        ELEMENTARY_CASES,
+        (any::<bool>(), dd_log(-99, -1)).prop_map(|(neg, d)| {
+            // lint: allow-literal(1 - |x| = d >= 2^-99 > 2^-100)
+            let x = DoubleDouble::ONE - d.abs();
+            if neg { -x } else { x }
+        }),
+        atanh,
+    );
+}
+
+/// Special values of the hyperbolic and inverse hyperbolic functions, checked exactly (NUM-005
+/// acceptance: `atanh(±1) = ±∞`, `acosh 1 = 0`): signs of zeros kept by the odd functions,
+/// infinities, domain errors return NaN, NaN in gives NaN out.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn hyperbolic_special_values() {
+    let one = DoubleDouble::ONE;
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    let odd: [fn(DoubleDouble) -> DoubleDouble; 4] = [
+        DoubleDouble::sinh,
+        DoubleDouble::tanh,
+        DoubleDouble::asinh,
+        DoubleDouble::atanh,
+    ];
+    let odd64: [fn(f64) -> f64; 4] = [Real::sinh, Real::tanh, Real::asinh, Real::atanh];
+    for z in [DoubleDouble::ZERO, -DoubleDouble::ZERO] {
+        for f in odd {
+            assert_eq!(f(z).hi().to_bits(), z.hi().to_bits());
+        }
+        assert_eq!(z.cosh(), one);
+    }
+    for z in [0.0_f64, -0.0] {
+        for f in odd64 {
+            assert_eq!(f(z).to_bits(), z.to_bits());
+        }
+        assert_eq!(Real::cosh(z), 1.0);
+    }
+    for s in [one, -one] {
+        assert_eq!(s.atanh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(Real::atanh(s.hi()), s.hi() * f64::INFINITY);
+        let signed_inf = DoubleDouble::from_f64(s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.sinh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.asinh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.tanh(), s);
+        assert_eq!(signed_inf.cosh().hi(), f64::INFINITY);
+    }
+    let acosh_one = one.acosh();
+    assert_eq!(acosh_one.hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(acosh_one.lo(), 0.0);
+    assert_eq!(Real::acosh(1.0_f64).to_bits(), 0.0_f64.to_bits());
+    assert_eq!(inf.acosh().hi(), f64::INFINITY);
+    let below_one = DoubleDouble::from_parts(1.0, -f64::EPSILON * f64::EPSILON);
+    assert!(below_one.acosh().is_nan() && DoubleDouble::ZERO.acosh().is_nan());
+    let above_one = DoubleDouble::from_parts(1.0, f64::EPSILON * f64::EPSILON);
+    assert!(above_one.atanh().is_nan() && (-above_one).atanh().is_nan());
+    assert!(Real::acosh(0.5_f64).is_nan() && Real::atanh(2.0_f64).is_nan());
+    for f in [
+        DoubleDouble::sinh,
+        DoubleDouble::cosh,
+        DoubleDouble::tanh,
+        DoubleDouble::asinh,
+        DoubleDouble::acosh,
+        DoubleDouble::atanh,
+    ] {
+        assert!(f(nan).is_nan());
+    }
+    // Overflow beyond the stated domains gives +-inf, not NaN.
+    let huge = DoubleDouble::from_f64(f64::from(1_u16 << 10)); // 1024 > ln(max finite)
+    assert_eq!(huge.sinh().hi(), f64::INFINITY);
+    assert_eq!((-huge).sinh().hi(), f64::NEG_INFINITY);
+    assert_eq!(huge.cosh().hi(), f64::INFINITY);
+}

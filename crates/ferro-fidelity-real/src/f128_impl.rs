@@ -126,4 +126,22 @@ impl Real for f128 {
     fn atan(self) -> Self {
         f128::atan(self)
     }
+    fn sinh(self) -> Self {
+        f128::sinh(self)
+    }
+    fn cosh(self) -> Self {
+        f128::cosh(self)
+    }
+    fn tanh(self) -> Self {
+        f128::tanh(self)
+    }
+    fn asinh(self) -> Self {
+        f128::asinh(self)
+    }
+    fn acosh(self) -> Self {
+        f128::acosh(self)
+    }
+    fn atanh(self) -> Self {
+        f128::atanh(self)
+    }
 }
