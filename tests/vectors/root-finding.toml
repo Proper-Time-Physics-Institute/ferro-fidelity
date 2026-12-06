@@ -165,7 +165,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.2 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -210,7 +210,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.9 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -255,7 +255,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -390,7 +390,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -480,7 +480,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.2 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -525,7 +525,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -570,7 +570,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.2 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -705,7 +705,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.4 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -750,7 +750,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.4 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -840,7 +840,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (the error model is a derivation, the budget an operation count; no published bound covers this implementation). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -885,7 +885,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 0.038 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target. This row documents the difference between a zero of the computed f and a zero of f; the result reports f(x_hat) = 0 and termination exact zero, never a claim about x* = 0. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -900,7 +900,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 0.038 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target. This row documents the difference between a zero of the computed f and a zero of f; the result reports f(x_hat) = 0 and termination exact zero, never a claim about x* = 0. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -945,7 +945,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1260,7 +1260,7 @@ citation = "Alefeld, G. E., Potra, F. A. & Shi, Y. 1995, Algorithm 748: Enclosin
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1410,7 +1410,7 @@ citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous err
 retrieved = "2026-12-06"
 tolerance = { abs = 1.1641532182693481e-10 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (a stress case chosen for this repository). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1455,7 +1455,7 @@ citation = "docs/adr/0009-root-finding.md"
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (a stress case chosen for this repository). Post-hoc correction of 2026-12-06, made after measurement by maintainer decision (relayed 2026-12-06): the expected termination in quantity was changed from 'converged by bracket width' to 'converged by bracket width or exact zero (ExactZero)'. Reason: TOMS 748 and Brent take as their first secant point the double-double number nearest 1/3, at which 3x rounds to exactly 1, so the computed f is exactly 0 (the exact value of 2^-700 (3x - 1) there is -2^-808), and the solver correctly stops with ExactZero after 3 evaluations (bisection midpoints k/2^m never equal that point, so bisection still ends by bracket width). The measured error of these runs is 0.0013 delta(1/3), within this row. The value, the tolerance and every error and evaluation bound are unchanged. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1470,7 +1470,7 @@ citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, Tight and rigorous err
 retrieved = "2026-12-06"
 tolerance = { abs = 3.0517578125e-05 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (a stress case chosen for this repository). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1515,7 +1515,7 @@ citation = "docs/adr/0009-root-finding.md"
 retrieved = "2026-12-06"
 tolerance = { abs = 3.1 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (a stress case chosen for this repository). Post-hoc correction of 2026-12-06, made after measurement by maintainer decision (relayed 2026-12-06): the expected termination in quantity was changed from 'converged by bracket width' to 'converged by bracket width or exact zero (ExactZero)'. Reason: TOMS 748 and Brent take as their first secant point the binary64 number nearest 1/3, at which 3x rounds to exactly 1, so the computed f is exactly 0 (the exact value of 2^-700 (3x - 1) there is -2^-754), and the solver correctly stops with ExactZero after 3 evaluations (bisection midpoints k/2^m never equal that point, so bisection still ends by bracket width). The measured error of these runs is 0.019 delta(1/3), within this row. The value, the tolerance and every error and evaluation bound are unchanged. Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
@@ -1530,7 +1530,7 @@ citation = "docs/adr/0009-root-finding.md"
 retrieved = "2026-12-06"
 tolerance = { abs = 3.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
-verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18), crates/ferro-fidelity-roots/tests/num013_num014_newton.rs (ROADMAP 5.5, PR #19)."
+verified_by = "Pre-registered with ADR-0009 on 2026-12-06, before any implementation of ferro-fidelity-roots exists; measured by crates/ferro-fidelity-roots/tests/num012_num014_bisection.rs (ROADMAP 5.2, PR #16), crates/ferro-fidelity-roots/tests/num012_num014_toms748.rs (ROADMAP 5.3, PR #17), crates/ferro-fidelity-roots/tests/num012_num014_brent.rs (ROADMAP 5.4, PR #18)."
 notes = "class: engineering target (a stress case chosen for this repository). Post-hoc correction of 2026-12-06 (maintainer decision, relayed 2026-12-06): verified_by records the measurement by the merged tests in place of 'not yet measured'; the pre-registration date is kept. The value and the tolerance are unchanged."
 
 [[vector]]
