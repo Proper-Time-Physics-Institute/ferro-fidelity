@@ -302,7 +302,7 @@ notes: >-
   of Q are rounded up to powers of two (2¹⁹, 2¹⁴, 2¹⁹), which only adds
   duplication steps; the truncated series are written over integer common
   denominators (9240, 80080, 24024); the arguments are scaled exactly by
-  4⁻ᵏ so that the largest lies in [1, 4), and the result by 2ᵏ or 2³ᵏ
+  4⁻ᵏ so that the largest lies in [1, 4), and the result by 2⁻ᵏ or 2⁻³ᵏ
   (homogeneity), which keeps intermediate sums finite up to the largest
   binary64.
 ```

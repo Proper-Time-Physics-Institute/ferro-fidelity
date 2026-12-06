@@ -31,7 +31,7 @@
 //!
 //! **Scaling.** Before the duplication the arguments are multiplied by `4⁻ᵏ` (exactly, by two
 //! binary64 powers of two) so that the largest lies in `[1, 4)`, and the result is multiplied by
-//! `2ᵏ` (R_F, R_C, homogeneous of degree −1/2) or `2³ᵏ` (R_D, R_J, degree −3/2). This is exact
+//! `2⁻ᵏ` (R_F, R_C, homogeneous of degree −1/2) or `2⁻³ᵏ` (R_D, R_J, degree −3/2). This is exact
 //! barring underflow and keeps the sums of the first step finite for arguments up to the largest
 //! binary64; inside the stated domain (`[2⁻¹⁰⁰, 2¹⁰⁰]`) no word underflows.
 //!
