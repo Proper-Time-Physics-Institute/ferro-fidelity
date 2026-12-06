@@ -34,8 +34,23 @@ const RM: RoundingMode = RoundingMode::ToEven;
 const BASIC_CASES: u32 = 4096; // lint: allow-literal(proptest case count, not physical)
 const ELEMENTARY_CASES: u32 = 1024; // lint: allow-literal(proptest case count, not physical)
 
+/// Scale of the exact lift of a subnormal binary64 into the normal range (`x·2^54` is normal and
+/// exact for every subnormal `x`).
+const SUBNORMAL_LIFT: i32 = 54;
+
+/// The exact value of `x` in the oracle. `BigFloat::from_f64` does not convert subnormals
+/// exactly (it returns 0 for the smallest one), so a subnormal is lifted by `2^54` (exact),
+/// converted, and scaled back by an exponent shift (exact). Self-checked in
+/// `oracle_conversion_of_subnormals`.
 fn big(x: f64) -> BigFloat {
-    BigFloat::from_f64(x, P)
+    if x != 0.0 && x.abs() < f64::MIN_POSITIVE {
+        let mut b = BigFloat::from_f64(x * 2.0_f64.powi(SUBNORMAL_LIFT), P);
+        let e = b.exponent().unwrap();
+        b.set_exponent(e - SUBNORMAL_LIFT);
+        b
+    } else {
+        BigFloat::from_f64(x, P)
+    }
 }
 
 fn big_dd<R: Real>(x: R) -> BigFloat {
@@ -57,7 +72,12 @@ fn to_f64(b: &BigFloat) -> f64 {
     let hi32 = f64::from(u32::try_from(top >> 32).unwrap());
     let lo32 = f64::from(u32::try_from(top & 0xffff_ffff).unwrap());
     let frac = hi32.mul_add(2.0_f64.powi(32), lo32) * 2.0_f64.powi(-64); // lint: allow-literal(2^32 and 2^64, word-size constants)
-    let v = frac * 2.0_f64.powi(e);
+    // Scale in two steps so that a subnormal result is not flushed by `powi` underflowing.
+    let v = if e < f64::MIN_EXP {
+        frac * 2.0_f64.powi(e + SUBNORMAL_LIFT) * 2.0_f64.powi(-SUBNORMAL_LIFT)
+    } else {
+        frac * 2.0_f64.powi(e)
+    };
     if s == Sign::Neg { -v } else { v }
 }
 
@@ -129,6 +149,15 @@ fn pos(e_range: std::ops::RangeInclusive<i32>) -> impl Strategy<Value = f64> + C
     f64s(e_range).prop_map(f64::abs)
 }
 
+/// Subnormal binary64 numbers (non-zero, random sign, fraction bits uniform).
+fn subnormals() -> impl Strategy<Value = f64> + Clone {
+    let fraction = (1_u64 << 52) - 1; // lint: allow-literal(binary64 fraction mask, 52 bits)
+    (any::<bool>(), any::<u64>()).prop_map(move |(neg, bits)| {
+        let x = f64::from_bits((bits & fraction).max(1));
+        if neg { -x } else { x }
+    })
+}
+
 /// Binary64 exponents of the normal range, `[2^-1022, 2^1024)`.
 fn all_exponents() -> std::ops::RangeInclusive<i32> {
     f64::MIN_EXP - 1..=f64::MAX_EXP - 1
@@ -189,6 +218,36 @@ fn oracle_conversion() {
         assert!((back - x).abs() <= x.abs() * f64::EPSILON, "{x} -> {back}");
     }
     assert_eq!(big(1.0).exponent(), Some(1));
+}
+
+/// The oracle holds subnormal binary64 numbers exactly: known subnormals (the smallest, the
+/// largest, one in between, and negatives) round-trip through it, and each equals `2^-54` times
+/// the exactly converted normal number `x·2^54`.
+#[test]
+fn oracle_conversion_of_subnormals() {
+    let samples = [
+        f64::from_bits(1),
+        f64::from_bits(0x000f_ffff_ffff_ffff), // lint: allow-literal(bit pattern of the largest subnormal)
+        f64::from_bits(0x0000_0000_dead_beef), // lint: allow-literal(bit pattern of a subnormal)
+        -f64::from_bits(2),
+        -f64::MIN_POSITIVE / 2.0,
+    ];
+    let lift = 2.0_f64.powi(SUBNORMAL_LIFT);
+    for x in samples {
+        assert!(x.abs() < f64::MIN_POSITIVE && x != 0.0);
+        let b = big(x);
+        assert_eq!(
+            to_f64(&b).to_bits(),
+            x.to_bits(),
+            "{x:e} does not round-trip"
+        );
+        let scaled = b.mul(&BigFloat::from_f64(lift, P), P, RM);
+        assert_eq!(
+            scaled.cmp(&BigFloat::from_f64(x * lift, P)),
+            Some(0),
+            "{x:e} is not held exactly"
+        );
+    }
 }
 
 /// Verifies: NUM-002, NUM-003
@@ -669,5 +728,697 @@ fn f64_powf_hypot_within_preregistered_ulp_bounds() {
         ELEMENTARY_CASES,
         (side.clone(), side),
         hypot,
+    );
+}
+
+/// The f64 tangent and arc tangent, from the pinned `libm` crate, are within their pre-registered
+/// ulp bounds on all finite arguments: uniform and log-uniform over the whole normal range (the
+/// oracle carries `P + |e|` bits, enough for the argument reduction of `tan`).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_tan_atan_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let tan = |x: f64| {
+        let exact = big(x).tan(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::tan(x), &exact)
+    };
+    let atan = |x: f64| {
+        let exact = big(x).atan(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::atan(x), &exact)
+    };
+    let uniform = -1.0e4..1.0e4; // lint: allow-literal(uniform test range, as for the f64 sine)
+    check("REAL-F64-TAN-ULP", ELEMENTARY_CASES, uniform.clone(), tan);
+    check(
+        "REAL-F64-TAN-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        tan,
+    );
+    check("REAL-F64-ATAN-ULP", ELEMENTARY_CASES, uniform, atan);
+    check(
+        "REAL-F64-ATAN-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        atan,
+    );
+}
+
+/// The unreduced double-double sine kernel is accurate in the relative sense on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ π/4` (uniform and log-uniform), the property the `atan` budget and several L1
+/// budgets rely on.
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_sin_small_within_relative_bound() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sin = |x: DoubleDouble| {
+        let exact = big_dd(x).sin(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.sin()), &exact)
+    };
+    let quarter = core::f64::consts::FRAC_PI_4;
+    check(
+        "REAL-DD-SIN-SMALL-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-quarter, quarter),
+        sin,
+    );
+    check(
+        "REAL-DD-SIN-SMALL-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, -1), // lint: allow-literal(2^-900 <= |x| < 2^-1, the domain of REAL-DD-SIN-SMALL-REL-ERR)
+        sin,
+    );
+}
+
+/// The double-double tangent's absolute error divided by `1 + tan² x` is within its bound on
+/// `|x| ≤ 10⁴` (uniform and log-uniform), and the arc tangent's relative error is within its
+/// bound on `2⁻⁹⁰⁰ ≤ |x| ≤ max finite` (log-uniform over the whole range and uniform near 0).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_tan_atan_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let tan = |x: DoubleDouble| {
+        let exact = big_dd(x).tan(P, RM, &mut cc.borrow_mut());
+        let norm = exact.mul(&exact, P, RM).add(&big(1.0), P, RM);
+        let d = big_dd(x.tan()).sub(&exact, P, RM).abs();
+        to_f64(&d.div(&norm, P, RM)) / U2
+    };
+    let tan_max = 1.0e4; // lint: allow-literal(|x| <= 1e4, the domain of REAL-DD-TAN-NORM-ERR)
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-tan_max, tan_max),
+        tan,
+    );
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 13).prop_filter("inside |x| <= 1e4", move |x| x.abs().hi() <= tan_max), // lint: allow-literal(2^13 > 1e4, filtered to the domain)
+        tan,
+    );
+    // Near the poles (k + 1/2)π, where 1 + tan² is large: offsets log-uniform in [2^-60, 2^-1).
+    let poles = 3000_i32; // lint: allow-literal(number of poles drawn from, (k + 1/2)pi < 1e4)
+    check(
+        "REAL-DD-TAN-NORM-ERR",
+        ELEMENTARY_CASES,
+        (-poles..poles, dd_log(-60, -1)).prop_map(|(k, d)| {
+            DoubleDouble::PI * (DoubleDouble::from_i32(k) + DoubleDouble::HALF) + d
+        }),
+        tan,
+    );
+    let atan = |x: DoubleDouble| {
+        let exact = big_dd(x).atan(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.atan()), &exact)
+    };
+    check(
+        "REAL-DD-ATAN-REL-ERR",
+        ELEMENTARY_CASES,
+        dd(-900..=f64::MAX_EXP - 1), // lint: allow-literal(2^-900 <= |x| <= max finite, the domain of REAL-DD-ATAN-REL-ERR)
+        atan,
+    );
+    check(
+        "REAL-DD-ATAN-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-4.0, 4.0),
+        atan,
+    );
+}
+
+/// Special values of the new functions (NUM-005 acceptance: `tan 0 = 0`), checked exactly: signs
+/// of zeros are kept by the odd functions, `atan(±∞) = ±π/2`, NaN in gives NaN out.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn tan_atan_special_values() {
+    let dd_zero = DoubleDouble::ZERO;
+    for z in [dd_zero, -dd_zero] {
+        assert_eq!(z.tan().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(z.atan().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(
+            z.sin().hi(),
+            0.0,
+            "sin 0 = 0 (REAL-DD-SIN-SMALL-REL-ERR, x = 0)"
+        );
+    }
+    for z in [0.0_f64, -0.0] {
+        assert_eq!(Real::tan(z).to_bits(), z.to_bits());
+        assert_eq!(Real::atan(z).to_bits(), z.to_bits());
+    }
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    assert_eq!(inf.atan(), DoubleDouble::FRAC_PI_2);
+    assert_eq!((-inf).atan(), -DoubleDouble::FRAC_PI_2);
+    assert!(inf.tan().is_nan());
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    assert!(nan.tan().is_nan() && nan.atan().is_nan());
+    assert_eq!(Real::atan(f64::INFINITY), core::f64::consts::FRAC_PI_2);
+    assert!(Real::tan(f64::INFINITY).is_nan());
+}
+
+/// The f64 hyperbolic functions, from the pinned `libm` crate, are within their pre-registered
+/// ulp bounds: `sinh`, `cosh` on `|x| ≤ 709` (uniform, and log-uniform below 2^9), `tanh` on all
+/// finite arguments (uniform near 0 and log-uniform over the normal range).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_hyperbolic_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sinh = |x: f64| {
+        let exact = big(x).sinh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::sinh(x), &exact)
+    };
+    let cosh = |x: f64| {
+        let exact = big(x).cosh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::cosh(x), &exact)
+    };
+    let tanh = |x: f64| {
+        let exact = big(x).tanh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::tanh(x), &exact)
+    };
+    let x_max = 709.0; // lint: allow-literal(|x| <= 709, the domain of REAL-F64-SINH-ULP and REAL-F64-COSH-ULP)
+    let below = f64s(f64::MIN_EXP - 1..=8); // lint: allow-literal(|x| < 2^9 stays inside |x| <= 709)
+    check("REAL-F64-SINH-ULP", ELEMENTARY_CASES, -x_max..=x_max, sinh);
+    check("REAL-F64-SINH-ULP", ELEMENTARY_CASES, below.clone(), sinh);
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, -x_max..=x_max, cosh);
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, below, cosh);
+    let near = -20.0..=20.0; // lint: allow-literal(uniform test range where tanh is not yet +-1)
+    check("REAL-F64-TANH-ULP", ELEMENTARY_CASES, near, tanh);
+    check(
+        "REAL-F64-TANH-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        tanh,
+    );
+}
+
+/// The f64 inverse hyperbolic functions are within their pre-registered ulp bounds: `asinh` on
+/// all finite arguments, `acosh` on [1, max finite] (log-uniform, and `1 + d` for small `d`),
+/// `atanh` on (−1, 1) (uniform, and log-uniform towards 0).
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_inverse_hyperbolic_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let asinh = |x: f64| {
+        let exact = big(x).asinh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::asinh(x), &exact)
+    };
+    let acosh = |x: f64| {
+        let exact = big(x).acosh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::acosh(x), &exact)
+    };
+    let atanh = |x: f64| {
+        let exact = big(x).atanh(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::atanh(x), &exact)
+    };
+    let near = -4.0..=4.0;
+    check("REAL-F64-ASINH-ULP", ELEMENTARY_CASES, near, asinh);
+    check(
+        "REAL-F64-ASINH-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        asinh,
+    );
+    check(
+        "REAL-F64-ACOSH-ULP",
+        ELEMENTARY_CASES,
+        pos(0..=f64::MAX_EXP - 1),
+        acosh,
+    );
+    check(
+        "REAL-F64-ACOSH-ULP",
+        ELEMENTARY_CASES,
+        pos(-60..=-1).prop_map(|d| 1.0 + d), // lint: allow-literal(offsets 2^-60 <= d < 1 above x = 1)
+        acosh,
+    );
+    check(
+        "REAL-F64-ATANH-ULP",
+        ELEMENTARY_CASES,
+        (-1.0..=1.0).prop_filter("inside (-1, 1)", |x: &f64| x.abs() < 1.0),
+        atanh,
+    );
+    check(
+        "REAL-F64-ATANH-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=-1),
+        atanh,
+    );
+}
+
+/// The double-double hyperbolic functions are within their relative bounds: `sinh` on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ 600`, `cosh` on `|x| ≤ 600`, `tanh` on `2⁻⁹⁰⁰ ≤ |x| ≤ max finite` (uniform and
+/// log-uniform).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_hyperbolic_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let sinh = |x: DoubleDouble| {
+        let exact = big_dd(x).sinh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.sinh()), &exact)
+    };
+    let cosh = |x: DoubleDouble| {
+        let exact = big_dd(x).cosh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.cosh()), &exact)
+    };
+    let tanh = |x: DoubleDouble| {
+        let exact = big_dd(x).tanh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.tanh()), &exact)
+    };
+    let x_max = 600.0; // lint: allow-literal(|x| <= 600, the domain of REAL-DD-SINH-REL-ERR and REAL-DD-COSH-REL-ERR)
+    let below = dd_log(-900, 9); // lint: allow-literal(2^-900 <= |x| < 2^9, inside |x| <= 600)
+    check(
+        "REAL-DD-SINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-x_max, x_max),
+        sinh,
+    );
+    check(
+        "REAL-DD-SINH-REL-ERR",
+        ELEMENTARY_CASES,
+        below.clone(),
+        sinh,
+    );
+    check(
+        "REAL-DD-COSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-x_max, x_max),
+        cosh,
+    );
+    check("REAL-DD-COSH-REL-ERR", ELEMENTARY_CASES, below, cosh);
+    check(
+        "REAL-DD-TANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-20.0, 20.0), // lint: allow-literal(uniform test range where tanh is not yet +-1)
+        tanh,
+    );
+    check(
+        "REAL-DD-TANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd(-900..=f64::MAX_EXP - 1), // lint: allow-literal(2^-900 <= |x| <= max finite, the domain of REAL-DD-TANH-REL-ERR)
+        tanh,
+    );
+}
+
+/// The double-double inverse hyperbolic functions are within their relative bounds: `asinh` on
+/// `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰`, `acosh` on `1 ≤ x ≤ 2¹⁰⁰⁰` (log-uniform, and `1 + d` for
+/// `2⁻¹⁰⁰ ≤ d < 1`), `atanh` on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (log-uniform, and `±(1 − d)` for
+/// `2⁻¹⁰⁰ ≤ d < ½`, keeping only inputs with `1 − |x| ≥ 2⁻¹⁰⁰` exactly).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_inverse_hyperbolic_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let asinh = |x: DoubleDouble| {
+        let exact = big_dd(x).asinh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.asinh()), &exact)
+    };
+    let acosh = |x: DoubleDouble| {
+        let exact = big_dd(x).acosh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.acosh()), &exact)
+    };
+    let atanh = |x: DoubleDouble| {
+        let exact = big_dd(x).atanh(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.atanh()), &exact)
+    };
+    let atanh_gap_min = 2.0_f64.powi(-100); // lint: allow-literal(1 - |x| >= 2^-100, the domain of REAL-DD-ATANH-REL-ERR)
+    check(
+        "REAL-DD-ASINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 1000), // lint: allow-literal(2^-900 <= |x| <= 2^1000, the domain of REAL-DD-ASINH-REL-ERR)
+        asinh,
+    );
+    check(
+        "REAL-DD-ASINH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-4.0, 4.0),
+        asinh,
+    );
+    check(
+        "REAL-DD-ACOSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(0, 1000).prop_map(DoubleDouble::abs), // lint: allow-literal(1 <= x <= 2^1000, the domain of REAL-DD-ACOSH-REL-ERR)
+        acosh,
+    );
+    check(
+        "REAL-DD-ACOSH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-100, 0).prop_map(|d| DoubleDouble::ONE + d.abs()), // lint: allow-literal(offsets 2^-100 <= d < 1 above x = 1)
+        acosh,
+    );
+    check(
+        "REAL-DD-ATANH-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 0), // lint: allow-literal(2^-900 <= |x| < 1, inside the domain of REAL-DD-ATANH-REL-ERR)
+        atanh,
+    );
+    check(
+        "REAL-DD-ATANH-REL-ERR",
+        ELEMENTARY_CASES,
+        (any::<bool>(), dd_log(-100, -1)) // lint: allow-literal(offsets 2^-100 <= d < 1/2, the edge of the domain of REAL-DD-ATANH-REL-ERR)
+            .prop_map(|(neg, d)| {
+                let x = DoubleDouble::ONE - d.abs();
+                if neg { -x } else { x }
+            })
+            .prop_filter("1 - |x| >= 2^-100 exactly", move |x| {
+                let gap = big(1.0).sub(&big_dd(x.abs()), P, RM);
+                gap.cmp(&big(atanh_gap_min)).is_some_and(|c| c >= 0)
+            }),
+        atanh,
+    );
+}
+
+/// Special values of the hyperbolic and inverse hyperbolic functions, checked exactly (NUM-005
+/// acceptance: `atanh(±1) = ±∞`, `acosh 1 = 0`): signs of zeros kept by the odd functions,
+/// infinities, domain errors return NaN, NaN in gives NaN out.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn hyperbolic_special_values() {
+    let one = DoubleDouble::ONE;
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    let odd: [fn(DoubleDouble) -> DoubleDouble; 4] = [
+        DoubleDouble::sinh,
+        DoubleDouble::tanh,
+        DoubleDouble::asinh,
+        DoubleDouble::atanh,
+    ];
+    let odd64: [fn(f64) -> f64; 4] = [Real::sinh, Real::tanh, Real::asinh, Real::atanh];
+    for z in [DoubleDouble::ZERO, -DoubleDouble::ZERO] {
+        for f in odd {
+            assert_eq!(f(z).hi().to_bits(), z.hi().to_bits());
+        }
+        assert_eq!(z.cosh(), one);
+    }
+    for z in [0.0_f64, -0.0] {
+        for f in odd64 {
+            assert_eq!(f(z).to_bits(), z.to_bits());
+        }
+        assert_eq!(Real::cosh(z), 1.0);
+    }
+    for s in [one, -one] {
+        assert_eq!(s.atanh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(Real::atanh(s.hi()), s.hi() * f64::INFINITY);
+        let signed_inf = DoubleDouble::from_f64(s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.sinh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.asinh().hi(), s.hi() * f64::INFINITY);
+        assert_eq!(signed_inf.tanh(), s);
+        assert_eq!(signed_inf.cosh().hi(), f64::INFINITY);
+    }
+    let acosh_one = one.acosh();
+    assert_eq!(acosh_one.hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(acosh_one.lo(), 0.0);
+    assert_eq!(Real::acosh(1.0_f64).to_bits(), 0.0_f64.to_bits());
+    assert_eq!(inf.acosh().hi(), f64::INFINITY);
+    let below_one = DoubleDouble::from_parts(1.0, -f64::EPSILON * f64::EPSILON);
+    assert!(below_one.acosh().is_nan() && DoubleDouble::ZERO.acosh().is_nan());
+    let above_one = DoubleDouble::from_parts(1.0, f64::EPSILON * f64::EPSILON);
+    assert!(above_one.atanh().is_nan() && (-above_one).atanh().is_nan());
+    assert!(Real::acosh(0.5_f64).is_nan() && Real::atanh(2.0_f64).is_nan());
+    for f in [
+        DoubleDouble::sinh,
+        DoubleDouble::cosh,
+        DoubleDouble::tanh,
+        DoubleDouble::asinh,
+        DoubleDouble::acosh,
+        DoubleDouble::atanh,
+    ] {
+        assert!(f(nan).is_nan());
+    }
+    // Overflow beyond the stated domains gives +-inf, not NaN.
+    let huge = DoubleDouble::from_f64(f64::from(1_u16 << 10)); // 1024 > ln(max finite)
+    assert_eq!(huge.sinh().hi(), f64::INFINITY);
+    assert_eq!((-huge).sinh().hi(), f64::NEG_INFINITY);
+    assert_eq!(huge.cosh().hi(), f64::INFINITY);
+}
+
+/// `2^x` in the oracle, at precision `p`.
+fn big_exp2(x: &BigFloat, p: usize, cc: &mut Consts) -> BigFloat {
+    big(2.0).pow(x, p, RM, cc)
+}
+
+/// The f64 cube root, `exp2`, `log2` and `log10`, from the pinned `libm` crate, are within their
+/// pre-registered ulp bounds: `cbrt` on all finite arguments, `exp2` on [−1022, 1023.9] (uniform,
+/// and log-uniform near 0), `log2` and `log10` on every normal positive number, around 1 and near 1.
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_cbrt_exp2_log2_log10_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let cbrt = |x: f64| ulp_err(Real::cbrt(x), &big(x).cbrt(P, RM));
+    check(
+        "REAL-F64-CBRT-ULP",
+        ELEMENTARY_CASES,
+        f64s(all_exponents()),
+        cbrt,
+    );
+    check("REAL-F64-CBRT-ULP", ELEMENTARY_CASES, -8.0..=8.0, cbrt);
+    check("REAL-F64-CBRT-ULP", ELEMENTARY_CASES, subnormals(), cbrt);
+    let exp2 = |x: f64| {
+        let exact = big_exp2(&big(x), prec_for(x), &mut cc.borrow_mut());
+        ulp_err(Real::exp2(x), &exact)
+    };
+    let exp2_domain = -1022.0..=1023.9; // lint: allow-literal(domain of REAL-F64-EXP2-ULP, see vector)
+    check("REAL-F64-EXP2-ULP", ELEMENTARY_CASES, exp2_domain, exp2);
+    check(
+        "REAL-F64-EXP2-ULP",
+        ELEMENTARY_CASES,
+        f64s(f64::MIN_EXP - 1..=8), // lint: allow-literal(|x| < 2^9 stays inside the domain)
+        exp2,
+    );
+    let log2 = |x: f64| {
+        let exact = big(x).log2(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::log2(x), &exact)
+    };
+    let log10 = |x: f64| {
+        let exact = big(x).log10(prec_for(x), RM, &mut cc.borrow_mut());
+        ulp_err(Real::log10(x), &exact)
+    };
+    let near_one = f64s(-60..=-4).prop_map(|d| 1.0 + d); // lint: allow-literal(offsets below 2^-3, as for ln)
+    for (id, f) in [
+        ("REAL-F64-LOG2-ULP", &log2 as &dyn Fn(f64) -> f64),
+        ("REAL-F64-LOG10-ULP", &log10),
+    ] {
+        check(id, ELEMENTARY_CASES, pos(all_exponents()), f);
+        check(id, ELEMENTARY_CASES, 0.5..=2.0, f);
+        check(id, ELEMENTARY_CASES, near_one.clone(), f);
+    }
+}
+
+/// The double-double cube root is within its relative bound on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰`, and `exp2`
+/// on `−900 ≤ x ≤ 1023` (uniform, and log-uniform near 0).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_cbrt_exp2_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let cbrt = |x: DoubleDouble| rel_u2(&big_dd(x.cbrt()), &big_dd(x).cbrt(P, RM));
+    check(
+        "REAL-DD-CBRT-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-900, 1000), // lint: allow-literal(2^-900 <= |x| <= 2^1000, the domain of REAL-DD-CBRT-REL-ERR)
+        cbrt,
+    );
+    check(
+        "REAL-DD-CBRT-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-8.0, 8.0),
+        cbrt,
+    );
+    let exp2 = |x: DoubleDouble| {
+        let exact = big_exp2(&big_dd(x), P, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.exp2()), &exact)
+    };
+    check(
+        "REAL-DD-EXP2-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_uniform(-900.0, 1023.0), // lint: allow-literal(domain of REAL-DD-EXP2-REL-ERR, see vector)
+        exp2,
+    );
+    check(
+        "REAL-DD-EXP2-REL-ERR",
+        ELEMENTARY_CASES,
+        dd_log(-60, 9), // lint: allow-literal(|x| < 2^9 stays inside the domain)
+        exp2,
+    );
+}
+
+/// The double-double `log2` and `log10` are within their relative bounds on `x = m·2ᵏ`,
+/// `k ∈ [−900, 1000]`, and on `x = 1 + d`, `|d| ∈ [2⁻⁶⁰, 0.1]` (log-uniform and uniform `d`).
+///
+/// Verifies: NUM-005, NUM-002
+#[test]
+fn dd_log2_log10_within_engineering_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    let log2 = |x: DoubleDouble| {
+        let exact = big_dd(x).log2(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.log2()), &exact)
+    };
+    let log10 = |x: DoubleDouble| {
+        let exact = big_dd(x).log10(P, RM, &mut cc.borrow_mut());
+        rel_u2(&big_dd(x.log10()), &exact)
+    };
+    let d_max = 0.1; // lint: allow-literal(|d| <= 0.1, the domain of REAL-DD-LOG2-REL-ERR and REAL-DD-LOG10-REL-ERR)
+    let d_min = 2.0_f64.powi(-60); // lint: allow-literal(|d| >= 2^-60, the same domain)
+    let scaled = dd(-900..=1000).prop_map(DoubleDouble::abs); // lint: allow-literal(k in [-900, 1000], the same domain)
+    let offsets_log = dd_log(-60, -4).prop_map(|d| DoubleDouble::ONE + d); // lint: allow-literal(2^-60 <= |d| < 2^-4 <= 0.1)
+    let offsets_uniform = dd_uniform(-d_max, d_max)
+        .prop_filter("|d| >= 2^-60", move |d| d.abs().hi() >= d_min)
+        .prop_map(|d| DoubleDouble::ONE + d);
+    for (id, f) in [
+        (
+            "REAL-DD-LOG2-REL-ERR",
+            &log2 as &dyn Fn(DoubleDouble) -> f64,
+        ),
+        ("REAL-DD-LOG10-REL-ERR", &log10),
+    ] {
+        check(id, ELEMENTARY_CASES, scaled.clone(), f);
+        check(id, ELEMENTARY_CASES, offsets_log.clone(), f);
+        check(id, ELEMENTARY_CASES, offsets_uniform.clone(), f);
+    }
+}
+
+/// Special values of `cbrt`, `exp2`, `log2` and `log10`, checked exactly (NUM-005 acceptance:
+/// `cbrt(−x) = −cbrt x`): signed zeros and infinities, `exp2(0) = 1`, `log2` exact at powers of
+/// two, `log2(1) = log10(1) = 0`, domain errors return NaN; and `log10(10)` within the
+/// pre-registered bound of 1, which checks the double-word constant `1/ln 10`.
+///
+/// Verifies: NUM-005, NUM-004
+#[test]
+#[allow(
+    clippy::float_cmp,
+    reason = "special values have exact expected results"
+)]
+fn cbrt_exp2_log_special_values() {
+    let one = DoubleDouble::ONE;
+    let inf = DoubleDouble::from_f64(f64::INFINITY);
+    let nan = DoubleDouble::from_f64(f64::NAN);
+    for z in [DoubleDouble::ZERO, -DoubleDouble::ZERO] {
+        assert_eq!(z.cbrt().hi().to_bits(), z.hi().to_bits());
+        assert_eq!(z.exp2(), one);
+        assert_eq!(z.log2().hi(), f64::NEG_INFINITY);
+        assert_eq!(z.log10().hi(), f64::NEG_INFINITY);
+    }
+    for z in [0.0_f64, -0.0] {
+        assert_eq!(Real::cbrt(z).to_bits(), z.to_bits());
+        assert_eq!(Real::exp2(z), 1.0);
+    }
+    // Odd cube root, bit for bit, on a few double-words.
+    let mut x = DoubleDouble::from_parts(core::f64::consts::PI, f64::EPSILON);
+    for _ in 0..8 {
+        assert_eq!((-x).cbrt(), -x.cbrt());
+        assert_eq!(Real::cbrt(-x.hi()), -Real::cbrt(x.hi()));
+        x = x * x + one;
+    }
+    assert_eq!(inf.cbrt(), inf);
+    assert_eq!((-inf).cbrt(), -inf);
+    assert_eq!(inf.exp2(), inf);
+    assert_eq!((-inf).exp2(), DoubleDouble::ZERO);
+    assert_eq!(DoubleDouble::from_f64(f64::from(1_u16 << 11)).exp2(), inf);
+    assert_eq!(inf.log2(), inf);
+    assert_eq!(inf.log10(), inf);
+    for k in -8..=8 {
+        let p = DoubleDouble::TWO.powi(k);
+        assert_eq!(p.log2(), DoubleDouble::from_i32(k));
+        assert_eq!(DoubleDouble::from_i32(k).exp2(), p);
+        assert_eq!(Real::log2(p.hi()), f64::from(k));
+    }
+    assert_eq!(one.log2().hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(one.log10().hi().to_bits(), 0.0_f64.to_bits());
+    assert_eq!(Real::log10(1.0_f64).to_bits(), 0.0_f64.to_bits());
+    for f in [
+        DoubleDouble::cbrt,
+        DoubleDouble::exp2,
+        DoubleDouble::log2,
+        DoubleDouble::log10,
+    ] {
+        assert!(f(nan).is_nan());
+    }
+    assert!((-one).log2().is_nan() && (-one).log10().is_nan());
+    assert!(Real::log2(-1.0_f64).is_nan() && Real::log10(-1.0_f64).is_nan());
+    let ten = DoubleDouble::from_f64(10.0);
+    let err = big_dd(ten.log10()).sub(&big(1.0), P, RM).abs();
+    let bound = common::Bound::load("REAL-DD-LOG10-REL-ERR");
+    let e = to_f64(&err) / U2;
+    assert!(e <= bound.allowed(), "log10(10) - 1 = {e} u^2");
+}
+
+/// Subnormal arguments where a pre-registered f64 domain includes them and the result is in the
+/// normal range: `cos`, `exp`, `cosh` (result 1), `acos` (result π/2), `atan2` with a subnormal
+/// argument and a normal result, and `hypot` with one subnormal and one normal argument. (Odd
+/// functions of a subnormal, `exp_m1` and `ln_1p` have subnormal results, outside "results in the
+/// normal range"; `ln`, `log2`, `log10`, `exp2` and `powf` domains exclude subnormals. `cbrt` is in
+/// its own test.)
+///
+/// Verifies: NUM-004
+#[test]
+fn f64_subnormal_arguments_within_preregistered_ulp_bounds() {
+    let cc = RefCell::new(Consts::new().unwrap());
+    check("REAL-F64-COS-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::cos(x), &big(x).cos(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-EXP-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::exp(x), &big(x).exp(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-COSH-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::cosh(x), &big(x).cosh(P, RM, &mut cc.borrow_mut()))
+    });
+    check("REAL-F64-ACOS-ULP", ELEMENTARY_CASES, subnormals(), |x| {
+        ulp_err(Real::acos(x), &big(x).acos(P, RM, &mut cc.borrow_mut()))
+    });
+    let atan2 = |(y, x): (f64, f64)| {
+        let mut cc = cc.borrow_mut();
+        let base = big(y).div(&big(x), P, RM).atan(P, RM, &mut cc);
+        let pi = cc.pi(P, RM);
+        let exact = if x > 0.0 {
+            base
+        } else if y.is_sign_positive() {
+            base.add(&pi, P, RM)
+        } else {
+            base.sub(&pi, P, RM)
+        };
+        ulp_err(Real::atan2(y, x), &exact)
+    };
+    let normal = |(y, x): &(f64, f64)| (y / x).abs() >= 2.0 * f64::MIN_POSITIVE;
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (f64s(all_exponents()), subnormals()),
+        atan2,
+    );
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), subnormals()).prop_filter("normal result", normal),
+        atan2,
+    );
+    check(
+        "REAL-F64-ATAN2-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), f64s(f64::MIN_EXP - 1..=0)).prop_filter("normal result", normal),
+        atan2,
+    );
+    check(
+        "REAL-F64-HYPOT-ULP",
+        ELEMENTARY_CASES,
+        (subnormals(), f64s(f64::MIN_EXP - 1..=f64::MAX_EXP - 3)),
+        |(x, y)| {
+            let (bx, by) = (big(x), big(y));
+            let exact = bx
+                .mul(&bx, P, RM)
+                .add(&by.mul(&by, P, RM), P, RM)
+                .sqrt(P, RM);
+            ulp_err(Real::hypot(x, y), &exact)
+        },
     );
 }

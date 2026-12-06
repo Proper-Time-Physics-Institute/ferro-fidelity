@@ -419,6 +419,42 @@ impl Real for DoubleDouble {
     fn powf(self, y: Self) -> Self {
         (y * self.ln()).exp()
     }
+    fn tan(self) -> Self {
+        dd_math::tan(self)
+    }
+    fn atan(self) -> Self {
+        dd_math::atan(self)
+    }
+    fn sinh(self) -> Self {
+        dd_math::sinh(self)
+    }
+    fn cosh(self) -> Self {
+        dd_math::cosh(self)
+    }
+    fn tanh(self) -> Self {
+        dd_math::tanh(self)
+    }
+    fn asinh(self) -> Self {
+        dd_math::asinh(self)
+    }
+    fn acosh(self) -> Self {
+        dd_math::acosh(self)
+    }
+    fn atanh(self) -> Self {
+        dd_math::atanh(self)
+    }
+    fn cbrt(self) -> Self {
+        dd_math::cbrt(self)
+    }
+    fn exp2(self) -> Self {
+        dd_math::exp2(self)
+    }
+    fn log2(self) -> Self {
+        dd_math::log2(self)
+    }
+    fn log10(self) -> Self {
+        dd_math::log10(self)
+    }
 }
 
 #[cfg(test)]

@@ -203,4 +203,122 @@ pub trait Real:
     /// `self^y` for `self > 0`.
     #[must_use]
     fn powf(self, y: Self) -> Self;
+
+    /// Tangent.
+    ///
+    /// Special values: `tan(±0) = ±0`; NaN for NaN and ±∞.
+    ///
+    /// Bounds (engineering targets, `tests/vectors/elementary-functions.toml`): f64 within 1 ulp
+    /// on all finite `x` (`REAL-F64-TAN-ULP`); double-double absolute error within
+    /// `256 u² · (1 + tan² x)` on `|x| ≤ 10⁴` (`REAL-DD-TAN-NORM-ERR`; `sin/cos` from one
+    /// three-word `π/2` reduction). Outside `|x| ≤ 10⁴` the double-double result is that of the
+    /// same algorithm with **no stated bound** (no large-argument reduction).
+    #[must_use]
+    fn tan(self) -> Self;
+    /// Arc tangent, in `[−π/2, π/2]`.
+    ///
+    /// Special values: `atan(±0) = ±0`, `atan(±∞) = ±π/2`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-ATAN-ULP`); double-double relative
+    /// error within 256 u² for `x = 0` or `2⁻⁹⁰⁰ ≤ |x|` (`REAL-DD-ATAN-REL-ERR`). Above `2⁵⁰⁰`
+    /// the double-double `atan` scales both arguments of its `atan2` by `2⁻⁶⁰⁰` (exact, so the
+    /// angle is unchanged) to keep the norm from overflowing; this choice is not in ADR-0008's
+    /// text and is covered by the same bound, which the property test samples up to max finite.
+    #[must_use]
+    fn atan(self) -> Self;
+
+    /// Hyperbolic sine.
+    ///
+    /// Special values: `sinh(±0) = ±0`, `sinh(±∞) = ±∞`, NaN for NaN; overflows to ±∞.
+    ///
+    /// Bounds: f64 within 2 ulp on `|x| ≤ 709` (`REAL-F64-SINH-ULP`); double-double relative
+    /// error within 256 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 600` (`REAL-DD-SINH-REL-ERR`). Outside that domain
+    /// the double-double result has **no stated bound**; above `|x| = 700` it is `±e^|x|/2`,
+    /// formed as `(e^(|x|/2)/2)·e^(|x|/2)`, and `±∞` once that overflows.
+    #[must_use]
+    fn sinh(self) -> Self;
+    /// Hyperbolic cosine.
+    ///
+    /// Special values: `cosh(±0) = 1`, `cosh(±∞) = +∞`, NaN for NaN; overflows to +∞.
+    ///
+    /// Bounds: f64 within 2 ulp on `|x| ≤ 709` (`REAL-F64-COSH-ULP`); double-double relative
+    /// error within 256 u² on `|x| ≤ 600` (`REAL-DD-COSH-REL-ERR`). Outside that domain the
+    /// double-double result has **no stated bound**; above `|x| = 700` it is `e^|x|/2`, formed as
+    /// `(e^(|x|/2)/2)·e^(|x|/2)`, and `+∞` once that overflows.
+    #[must_use]
+    fn cosh(self) -> Self;
+    /// Hyperbolic tangent.
+    ///
+    /// Special values: `tanh(±0) = ±0`, `tanh(±∞) = ±1`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-TANH-ULP`); double-double relative
+    /// error within 256 u² for `x = 0` or `2⁻⁹⁰⁰ ≤ |x|` (`REAL-DD-TANH-REL-ERR`). Above `|x| = 40`
+    /// the double-double result is exactly `±1` (the true value differs from it by less than
+    /// `2⁻¹¹⁴` relative); this saturation is not in ADR-0008's text and is covered by the same
+    /// bound.
+    #[must_use]
+    fn tanh(self) -> Self;
+    /// Inverse hyperbolic sine.
+    ///
+    /// Special values: `asinh(±0) = ±0`, `asinh(±∞) = ±∞`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on all finite `x` (`REAL-F64-ASINH-ULP`); double-double relative
+    /// error within 256 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰` (`REAL-DD-ASINH-REL-ERR`).
+    #[must_use]
+    fn asinh(self) -> Self;
+    /// Inverse hyperbolic cosine.
+    ///
+    /// Special values: `acosh(1) = +0`, `acosh(+∞) = +∞`; NaN for `x < 1` (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on `[1, max finite]` (`REAL-F64-ACOSH-ULP`); double-double
+    /// relative error within 256 u² on `1 ≤ x ≤ 2¹⁰⁰⁰` (`REAL-DD-ACOSH-REL-ERR`).
+    #[must_use]
+    fn acosh(self) -> Self;
+    /// Inverse hyperbolic tangent.
+    ///
+    /// Special values: `atanh(±0) = ±0`, `atanh(±1) = ±∞`; NaN for `|x| > 1` (domain error) and
+    /// NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on `(−1, 1)` (`REAL-F64-ATANH-ULP`); double-double relative error
+    /// within 256 u² on `2⁻⁹⁰⁰ ≤ |x|`, `1 − |x| ≥ 2⁻¹⁰⁰` (`REAL-DD-ATANH-REL-ERR`).
+    #[must_use]
+    fn atanh(self) -> Self;
+
+    /// Cube root (real, odd: `cbrt(−x) = −cbrt(x)`).
+    ///
+    /// Special values: `cbrt(±0) = ±0`, `cbrt(±∞) = ±∞`, NaN for NaN.
+    ///
+    /// Bounds: f64 within 1 ulp on all finite `x` (`REAL-F64-CBRT-ULP`); double-double relative
+    /// error within 64 u² on `2⁻⁹⁰⁰ ≤ |x| ≤ 2¹⁰⁰⁰` (`REAL-DD-CBRT-REL-ERR`).
+    #[must_use]
+    fn cbrt(self) -> Self;
+    /// `2^self`.
+    ///
+    /// Special values: `exp2(±0) = 1`, `exp2(+∞) = +∞`, `exp2(−∞) = +0`, NaN for NaN; overflows
+    /// to `+∞` and underflows to `+0`.
+    ///
+    /// Bounds: f64 within 1 ulp on `[−1022, 1023.9]` (`REAL-F64-EXP2-ULP`); double-double
+    /// relative error within 256 u² on `−900 ≤ x ≤ 1023` (`REAL-DD-EXP2-REL-ERR`; below −900 the
+    /// result's trailing word approaches the subnormal range and holds fewer bits).
+    #[must_use]
+    fn exp2(self) -> Self;
+    /// Base-2 logarithm.
+    ///
+    /// Special values: `log2(±0) = −∞`, `log2(+∞) = +∞`, `log2(1) = +0`, exact integers at
+    /// powers of two; NaN for `x < 0` (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on normal positive `x` (`REAL-F64-LOG2-ULP`); double-double
+    /// relative error within 256 u² for `x = m·2ᵏ`, `k ∈ [−900, 1000]`, including `x = 1 + d`
+    /// with `|d| ∈ [2⁻⁶⁰, 0.1]` (`REAL-DD-LOG2-REL-ERR`).
+    #[must_use]
+    fn log2(self) -> Self;
+    /// Base-10 logarithm.
+    ///
+    /// Special values: `log10(±0) = −∞`, `log10(+∞) = +∞`, `log10(1) = +0`; NaN for `x < 0`
+    /// (domain error) and NaN.
+    ///
+    /// Bounds: f64 within 2 ulp on normal positive `x` (`REAL-F64-LOG10-ULP`); double-double
+    /// relative error within 256 u² on the domain of `log2` (`REAL-DD-LOG10-REL-ERR`).
+    #[must_use]
+    fn log10(self) -> Self;
 }

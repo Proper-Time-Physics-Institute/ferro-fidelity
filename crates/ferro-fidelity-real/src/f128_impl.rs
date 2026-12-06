@@ -120,4 +120,40 @@ impl Real for f128 {
     fn powf(self, y: Self) -> Self {
         f128::powf(self, y)
     }
+    fn tan(self) -> Self {
+        f128::tan(self)
+    }
+    fn atan(self) -> Self {
+        f128::atan(self)
+    }
+    fn sinh(self) -> Self {
+        f128::sinh(self)
+    }
+    fn cosh(self) -> Self {
+        f128::cosh(self)
+    }
+    fn tanh(self) -> Self {
+        f128::tanh(self)
+    }
+    fn asinh(self) -> Self {
+        f128::asinh(self)
+    }
+    fn acosh(self) -> Self {
+        f128::acosh(self)
+    }
+    fn atanh(self) -> Self {
+        f128::atanh(self)
+    }
+    fn cbrt(self) -> Self {
+        f128::cbrt(self)
+    }
+    fn exp2(self) -> Self {
+        f128::exp2(self)
+    }
+    fn log2(self) -> Self {
+        f128::log2(self)
+    }
+    fn log10(self) -> Self {
+        f128::log10(self)
+    }
 }

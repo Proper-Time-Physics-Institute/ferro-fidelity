@@ -45,6 +45,30 @@ unary! {
     ln => log;
     /// `ln(1 + x)` (within 1 ulp on (−1, 2¹⁰⁰⁰], vector `REAL-F64-LN1P-ULP`).
     ln_1p => log1p;
+    /// Tangent (within 1 ulp on all finite x, vector `REAL-F64-TAN-ULP`).
+    tan => tan;
+    /// Arc tangent (within 2 ulp on all finite x, vector `REAL-F64-ATAN-ULP`).
+    atan => atan;
+    /// Hyperbolic sine (within 2 ulp on |x| ≤ 709, vector `REAL-F64-SINH-ULP`).
+    sinh => sinh;
+    /// Hyperbolic cosine (within 2 ulp on |x| ≤ 709, vector `REAL-F64-COSH-ULP`).
+    cosh => cosh;
+    /// Hyperbolic tangent (within 2 ulp on all finite x, vector `REAL-F64-TANH-ULP`).
+    tanh => tanh;
+    /// Inverse hyperbolic sine (within 2 ulp on all finite x, vector `REAL-F64-ASINH-ULP`).
+    asinh => asinh;
+    /// Inverse hyperbolic cosine (within 2 ulp on [1, max finite], vector `REAL-F64-ACOSH-ULP`).
+    acosh => acosh;
+    /// Inverse hyperbolic tangent (within 2 ulp on (−1, 1), vector `REAL-F64-ATANH-ULP`).
+    atanh => atanh;
+    /// Cube root (within 1 ulp on all finite x, vector `REAL-F64-CBRT-ULP`).
+    cbrt => cbrt;
+    /// `2^x` (within 1 ulp on [−1022, 1023.9], vector `REAL-F64-EXP2-ULP`).
+    exp2 => exp2;
+    /// Base-2 logarithm (within 2 ulp on normal positive x, vector `REAL-F64-LOG2-ULP`).
+    log2 => log2;
+    /// Base-10 logarithm (within 2 ulp on normal positive x, vector `REAL-F64-LOG10-ULP`).
+    log10 => log10;
     /// Largest integer ≤ x (exact).
     floor => floor;
     /// Nearest integer, ties away from zero (exact).

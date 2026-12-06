@@ -164,6 +164,54 @@ impl Real for f64 {
     fn powf(self, y: Self) -> Self {
         m::powf(self, y)
     }
+    #[inline]
+    fn tan(self) -> Self {
+        m::tan(self)
+    }
+    #[inline]
+    fn atan(self) -> Self {
+        m::atan(self)
+    }
+    #[inline]
+    fn sinh(self) -> Self {
+        m::sinh(self)
+    }
+    #[inline]
+    fn cosh(self) -> Self {
+        m::cosh(self)
+    }
+    #[inline]
+    fn tanh(self) -> Self {
+        m::tanh(self)
+    }
+    #[inline]
+    fn asinh(self) -> Self {
+        m::asinh(self)
+    }
+    #[inline]
+    fn acosh(self) -> Self {
+        m::acosh(self)
+    }
+    #[inline]
+    fn atanh(self) -> Self {
+        m::atanh(self)
+    }
+    #[inline]
+    fn cbrt(self) -> Self {
+        m::cbrt(self)
+    }
+    #[inline]
+    fn exp2(self) -> Self {
+        m::exp2(self)
+    }
+    #[inline]
+    fn log2(self) -> Self {
+        m::log2(self)
+    }
+    #[inline]
+    fn log10(self) -> Self {
+        m::log10(self)
+    }
 }
 
 #[cfg(test)]

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! NUM-006: the reproducibility digest. Every f64 and double-double function of
 //! `ferro-fidelity-real` is evaluated on one fixed grid of inputs, the output bits are hashed with
-//! SHA-256, and the digest is compared with the value committed in
-//! `tests/vectors/reproducibility-digest.toml` (vectors `REAL-F64-REPRO-DIGEST` and
-//! `REAL-DD-REPRO-DIGEST`, stored as the digest read as a big-endian unsigned decimal integer so
+//! SHA-256, and each digest is compared with the value committed in
+//! `tests/vectors/reproducibility-digest.toml` (one f64 and one double-double vector per digest
+//! set, below, stored as the digest read as a big-endian unsigned decimal integer so
 //! that the ratchet compares it exactly and any change takes the golden-change route, TST-003).
 //!
 //! The same source run on any supported target (IEEE binary64 without excess precision) must
@@ -13,6 +13,13 @@
 //! leave `(+0, −0)` to the platform). One thing IEEE 754 itself leaves to the platform is not
 //! hashed as raw bits: a NaN result is hashed as one canonical NaN (the payload and sign of a NaN
 //! produced by an invalid operation differ between architectures).
+//!
+//! Digest sets are frozen. Set v1 (vectors `REAL-F64-REPRO-DIGEST`, `REAL-DD-REPRO-DIGEST`) hashes
+//! exactly the functions that existed at commit dfdf135; set ELEM2 (`REAL-*-REPRO-DIGEST-ELEM2`)
+//! hashes the twelve functions of ROADMAP sub-steps 4.2 to 4.4. A function added later is never
+//! appended to an existing set: it gets a new set with its own new vectors (same grid, same
+//! hashing), pinned as a new regression pin, so existing pins change only when an output they
+//! cover changes (a golden change, TST-003).
 //!
 //! The grid is produced by `SplitMix64` (Steele, Lea & Flood 2014, "Fast splittable pseudorandom
 //! number generators", OOPSLA, doi:10.1145/2660193.2660195) from a fixed seed, so it does not
@@ -137,10 +144,19 @@ impl Hasher {
     }
 }
 
-/// Feeds every `Real` operation on the grid into `h`. `lo_scale` sets the trailing word of the
-/// inputs (`0` for f64; `ε/2` for double-double, so the trailing word is a random fraction of
-/// half an ulp of the leading one).
-fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
+/// The inputs of a backend on the grid: unary arguments `a`, the binary64 grid `ys` behind the
+/// second arguments, integer exponents, and argument pairs.
+struct Inputs<R> {
+    a: Vec<R>,
+    ys: Vec<f64>,
+    ints: Vec<i32>,
+    pairs: Vec<(R, R)>,
+}
+
+/// Builds the inputs from `SplitMix64(0)`. `lo_scale` sets the trailing word of the inputs (`0`
+/// for f64; `ε/2` for double-double, so the trailing word is a random fraction of half an ulp of
+/// the leading one). Every digest set uses these inputs, so they never change.
+fn inputs<R: Real>(lo_scale: f64) -> Inputs<R> {
     let mut rng = SplitMix64(0);
     let xs = grid(&mut rng);
     let ys = grid(&mut rng);
@@ -158,6 +174,14 @@ fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
     let sp: Vec<R> = specials().into_iter().map(R::from_f64).collect();
     let mut pairs: Vec<(R, R)> = a.iter().copied().zip(b.iter().copied()).collect();
     pairs.extend(sp.iter().flat_map(|&p| sp.iter().map(move |&q| (p, q))));
+    Inputs { a, ys, ints, pairs }
+}
+
+/// Digest set v1, frozen at dfdf135 (vectors `REAL-F64-REPRO-DIGEST`, `REAL-DD-REPRO-DIGEST`):
+/// feeds the `Real` operations that existed at that commit into `h`, in that order. Never add a
+/// function here; a new function gets a new digest set (see the module documentation).
+fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
+    let Inputs { a, ys, ints, pairs } = inputs::<R>(lo_scale);
 
     let unary: [Unary<R>; 14] = [
         ("neg", |x| -x),
@@ -238,6 +262,33 @@ fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
     h.section("from_i32");
     for &n in &ints {
         h.real(R::from_i32(n));
+    }
+}
+
+/// Digest set ELEM2 (vectors `REAL-F64-REPRO-DIGEST-ELEM2`, `REAL-DD-REPRO-DIGEST-ELEM2`): the
+/// twelve functions added by ROADMAP sub-steps 4.2 to 4.4, on the same inputs as set v1, in this
+/// order. Frozen once pinned, like set v1.
+fn hash_elem2<R: Real>(h: &mut Hasher, lo_scale: f64) {
+    let a = inputs::<R>(lo_scale).a;
+    let unary: [Unary<R>; 12] = [
+        ("tan", R::tan),
+        ("atan", R::atan),
+        ("sinh", R::sinh),
+        ("cosh", R::cosh),
+        ("tanh", R::tanh),
+        ("asinh", R::asinh),
+        ("acosh", R::acosh),
+        ("atanh", R::atanh),
+        ("cbrt", R::cbrt),
+        ("exp2", R::exp2),
+        ("log2", R::log2),
+        ("log10", R::log10),
+    ];
+    for (name, f) in unary {
+        h.section(name);
+        for &x in &a {
+            h.real(f(x));
+        }
     }
 }
 
@@ -350,6 +401,27 @@ fn dd_outputs_match_reproducibility_digest() {
     check_digest("REAL-DD-REPRO-DIGEST", |h| {
         hash_real::<DoubleDouble>(h, f64::EPSILON / 2.0);
         hash_dd_extras(h);
+    });
+}
+
+/// The SHA-256 digest of the f64 functions of digest set ELEM2 (sub-steps 4.2 to 4.4) on the
+/// fixed grid equals the committed value (a regression pin, identical on every supported target).
+///
+/// Verifies: NUM-006, NUM-004
+#[test]
+fn f64_elem2_outputs_match_reproducibility_digest() {
+    check_digest("REAL-F64-REPRO-DIGEST-ELEM2", |h| hash_elem2::<f64>(h, 0.0));
+}
+
+/// The SHA-256 digest of the double-double functions of digest set ELEM2 (sub-steps 4.2 to 4.4)
+/// on the fixed grid equals the committed value (a regression pin, identical on every supported
+/// target).
+///
+/// Verifies: NUM-006, NUM-005
+#[test]
+fn dd_elem2_outputs_match_reproducibility_digest() {
+    check_digest("REAL-DD-REPRO-DIGEST-ELEM2", |h| {
+        hash_elem2::<DoubleDouble>(h, f64::EPSILON / 2.0);
     });
 }
 
