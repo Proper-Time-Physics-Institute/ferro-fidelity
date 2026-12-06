@@ -6,7 +6,7 @@
 Quadrature over the `Real` trait, in `f64` and double-double (layer L2 of ferro-fidelity;
 [ADR-0010](../../docs/adr/0010-quadrature.md)). Not published yet (pre-0.1).
 
-**Contents** (ROADMAP sub-steps 6.2 to 6.4): the result, option and closure types of every
+**Contents** (ROADMAP sub-steps 6.2 to 6.4 and 6.6): the result, option and closure types of every
 integrator, Gauss–Legendre nodes and weights computed at run time, the fixed Gauss–Legendre rule,
 the Gauss–Kronrod pairs as committed tables, the fixed Gauss–Kronrod rule, the globally
 adaptive Gauss–Kronrod driver and tanh–sinh with level refinement.
@@ -116,3 +116,16 @@ assert!(r.converged());
 `no_std` without `alloc`, features `std` (default) and `libm` forwarded to `ferro-fidelity-real`,
 neither changing a result; builds for wasm32 (DEP-010). Tests: `tests/` (rows of
 `tests/vectors/quadrature.toml`, the golden tables, the source scan of NUM-006/NUM-020).
+
+**Determinism** (NUM-020): the same inputs and a deterministic f give the same evaluation points
+and result bits on every target. The digest test `tests/reproducibility_digest.rs` (digest set
+QUAD, ROADMAP sub-step 6.6) runs the Gauss–Legendre nodes and fixed rule, every Gauss–Kronrod
+pair, `integrate`, `integrate_with_workspace` and `tanh_sinh` (plain and point closures) on every
+case of the GK and TS rows and on behaviour cases (rays, reversed, equal and NaN ends, NaN and +∞
+from f, default options, budgets, a small workspace, a low maximum level; all nine termination
+reasons), hashes every evaluation point (with both distances for a point closure) and every result
+field with SHA-256, and compares with the regression pins QUAD-F64-REPRO-DIGEST and
+QUAD-DD-REPRO-DIGEST of `tests/vectors/reproducibility-digest.toml`; CI runs it on x86_64 with both
+feature sets and in the `digest (aarch64)` job. Its inputs avoid the open double-double defects
+(division by +0 and overflow near ±MAX, #26; sin and cos of large arguments, #28), so that their
+fixes do not move the frozen set.
