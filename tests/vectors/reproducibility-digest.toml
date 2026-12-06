@@ -41,3 +41,31 @@ retrieved = "2026-12-05"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "REAL-F64-REPRO-DIGEST-ELEM2"
+requirement = ["NUM-006", "NUM-004"]
+quantity = "SHA-256 digest of the output bits of the f64 functions of digest set ELEM2 (tan, atan, sinh, cosh, tanh, asinh, acosh, atanh, cbrt, exp2, log2, log10: the Real methods added by ROADMAP sub-steps 4.2 to 4.4) on the fixed SplitMix64 input grid of tests/reproducibility_digest.rs (the same unary inputs as REAL-F64-REPRO-DIGEST), NaN results hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "78681950671072020123176481653410276362857362964185865882964113739076296004870"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the functions (ROADMAP sub-steps 4.2 to 4.4), before merge; not pre-registered, because the digest is only known after running the code. A new digest set rather than a change of REAL-F64-REPRO-DIGEST: digest sets are frozen once pinned and new functions get new sets (NUM-006 notes). The f64 functions come from the pinned pure-Rust libm crate under every feature set (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, sections The f64 path (B2) and Reproducibility rules"
+retrieved = "2026-12-05"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "REAL-DD-REPRO-DIGEST-ELEM2"
+requirement = ["NUM-006", "NUM-005"]
+quantity = "SHA-256 digest of the output bits (leading and trailing words) of the double-double functions of digest set ELEM2 (tan, atan, sinh, cosh, tanh, asinh, acosh, atanh, cbrt, exp2, log2, log10: the Real methods added by ROADMAP sub-steps 4.2 to 4.4) on the fixed SplitMix64 input grid of tests/reproducibility_digest.rs (the same unary inputs as REAL-DD-REPRO-DIGEST), NaN words hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "77554997736155068488366064104497918583061210162329495583899942994832352526581"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-real/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the functions (ROADMAP sub-steps 4.2 to 4.4), before merge; not pre-registered, because the digest is only known after running the code. A new digest set rather than a change of REAL-DD-REPRO-DIGEST: digest sets are frozen once pinned and new functions get new sets (NUM-006 notes). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, sections The f64 path (B2) and Reproducibility rules"
+retrieved = "2026-12-05"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); checked on aarch64 by the CI job digest (aarch64), not yet a required check."

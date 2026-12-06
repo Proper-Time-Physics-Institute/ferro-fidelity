@@ -231,7 +231,13 @@ notes: >-
   crates/ferro-fidelity-real/tests/reproducibility_digest.rs with the
   vectors REAL-F64-REPRO-DIGEST and REAL-DD-REPRO-DIGEST
   (tests/vectors/reproducibility-digest.toml), regression pins set when
-  the test landed. The second-architecture run is the CI job
+  the test landed. Digest sets are frozen: those two vectors cover exactly
+  the functions that existed at commit dfdf135 (set v1), and a function
+  added later never joins an existing set but gets a new set with its own
+  new vectors on the same grid and hashing (set ELEM2,
+  REAL-F64-REPRO-DIGEST-ELEM2 and REAL-DD-REPRO-DIGEST-ELEM2, holds the
+  twelve functions of ROADMAP sub-steps 4.2 to 4.4), so an existing pin
+  changes only when an output it covers changes. The second-architecture run is the CI job
   `digest (aarch64)` in .github/workflows/ci.yml (GitHub-hosted
   ubuntu-24.04-arm); it is not a required check yet. NaN payloads are
   not hashed (one canonical NaN), since IEEE 754 leaves them to the
