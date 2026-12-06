@@ -224,7 +224,11 @@ notes: >-
   The maintainer list holds one login, temoTxt. Code Owner review is the
   intended setting from the day a separate PR-author account exists
   (GOVERNANCE.md); until a ruleset requires it, CODEOWNERS only requests
-  reviews and enforces nothing.
+  reviews and enforces nothing. ADR-0008 and TST-006 add, with the golden-table
+  generator (ROADMAP sub-step 4.5), tests/vectors/golden/ (inside
+  tests/vectors/ already, named on its own), tools/vectors_gen/ and
+  tools/tests/test_vectors_gen.py; adding them to the statement's list is
+  for the maintainer.
 ```
 
 ### ORG-009 — Contributions from a consumer organisation

@@ -13,8 +13,11 @@
 #
 # Owners must match .github/governance/maintainers.txt (tools/tests/test_governance.py).
 
-# Evidence: vectors and schema, ratchet configuration
+# Evidence: vectors and schema, ratchet configuration. The golden tables are named on their own
+# (ADR-0008, TST-006): a table edit that keeps its row count changes only its pin's `source`
+# hash, which the ratchet does not treat as a golden change, so Code Owner review guards it.
 /tests/vectors/                 @temoTxt
+/tests/vectors/golden/          @temoTxt
 /ci/                            @temoTxt
 
 # CI definition, rules, this file, the governance registry
@@ -28,6 +31,9 @@
 /tools/governance.py            @temoTxt
 /tools/verify_signatures.py     @temoTxt
 /tools/license_guard.py         @temoTxt
+# The golden-table generator and its pin check (TST-006)
+/tools/vectors_gen/             @temoTxt
+/tools/tests/test_vectors_gen.py @temoTxt
 /tools/pyproject.toml           @temoTxt
 /tools/uv.lock                  @temoTxt
 # pytest configuration files at any depth under tools/ (also a ratchet finding, TST-004)
