@@ -42,7 +42,7 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | 4.3 | Double-double `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh` | `ferro-fidelity-real` | NUM-005 |
 | 4.4 | Double-double `cbrt`, `exp2`, `log2`, `log10` | `ferro-fidelity-real` | NUM-005 |
 | 4.5 | Golden-table generator (mpmath) under `tools/vectors_gen/`, merged before any table it produces | `tools/` | TST-006 |
-| 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
+| 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π. Status: first half (the crate, Carlson's integrals, their golden tables and digest set CARLSON) implemented; Legendre's integrals pending | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
 | 4.7 | erf, erfc, then Φ and Φ⁻¹ | `ferro-fidelity-special` | NUM-009, NUM-010 |
 | 4.8 | ln Γ and Γ | `ferro-fidelity-special` | NUM-011 |
 

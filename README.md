@@ -7,11 +7,12 @@ The shared open numerics foundation of the Proper Time Physics Institute (PTPI):
 functions and algorithms whose error bounds are stated, tested against independent oracles, and
 kept from getting worse.
 
-**Status: pre-0.1.** The repository holds the governance, the CI gates and one crate:
+**Status: pre-0.1.** The repository holds the governance, the CI gates and two crates:
 
 | Crate | Layer | Contents |
 |---|---|---|
 | `ferro-fidelity-real` | L0 | The `Real` trait with f64, double-double and nightly-only f128 backends; error-free transformations; Neumaier compensated summation. Error bounds pre-registered in `tests/vectors/real-backends.toml` and property-tested against astro-float. |
+| `ferro-fidelity-special` | L1 | Special functions with stated, tested bounds in f64 and double-double; so far Carlson's R_F, R_C, R_D, R_J (ADR-0008, NUM-007). Bounds pre-registered in `tests/vectors/special-functions.toml`, checked against mpmath golden tables and astro-float. |
 
 `ferro-fidelity-real` was moved here from FerroAstro with its history
 ([move plan](docs/governance/MOVE-PLAN-ferroastro-real.md)).
@@ -21,7 +22,7 @@ kept from getting worse.
 | Layer | Contents | Crates (present in bold; others planned) |
 |---|---|---|
 | **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
-| **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | `ferro-fidelity-special` |
+| **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | **`ferro-fidelity-special`** |
 | **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
@@ -32,7 +33,8 @@ Park-2017 precession estimator; consumer-specific kernels and product code stay 
 [docs/governance/ROADMAP.md](docs/governance/ROADMAP.md). Current work is package A, elementary and
 special functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed); its
 bounds are pre-registered in `tests/vectors/elementary-functions.toml` and
-`tests/vectors/special-functions.toml` and nothing of it is implemented yet.
+`tests/vectors/special-functions.toml`; the elementary functions and Carlson's integrals are
+implemented, the rest follows in the order of the roadmap.
 
 ## Consumers
 

@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+import check_layers
 import governance as gov
 import lint_workflows
 
@@ -222,3 +223,33 @@ def test_vector_schema_requirement_pattern_matches_the_catalogue_prefixes(
     schema = (ROOT / "tests" / "vectors" / "schema.json").read_text(encoding="utf-8")
     pattern = "^(" + "|".join(fa_trace.PREFIXES) + ")-[0-9]{3}$"
     assert f'"pattern": "{pattern}"' in schema
+
+
+# Verifies: DEP-008
+def test_special_crate_depends_only_on_real_and_libm_and_has_the_real_features() -> None:
+    special = cargo_toml(ROOT / "crates" / "ferro-fidelity-special" / "Cargo.toml")
+    real = cargo_toml(ROOT / "crates" / "ferro-fidelity-real" / "Cargo.toml")
+    deps = set(special.get("dependencies", {}))
+    assert "ferro-fidelity-real" in deps
+    assert deps <= {"ferro-fidelity-real", "libm"}, deps
+    assert not special.get("build-dependencies")
+    features = special["features"]
+    assert {"std", "libm"} <= set(features)
+    assert {"std", "libm"} <= set(real["features"])
+    assert features["default"] == ["std"]
+    real_dep = special["dependencies"]["ferro-fidelity-real"]
+    assert real_dep.get("default-features") is False
+
+
+# Verifies: DEP-003, DEP-008
+def test_wasm32_job_builds_every_l0_and_l1_crate_in_both_feature_sets() -> None:
+    jobs = load_yaml(ROOT / ".github" / "workflows" / "ci.yml")["jobs"]
+    runs = [step.get("run", "") for step in jobs["wasm32"]["steps"]]
+    builds = [r for r in runs if "wasm32-unknown-unknown" in r and "cargo build" in r]
+    no_std = [r for r in builds if "--no-default-features --features libm" in r]
+    std = [r for r in builds if "--no-default-features" not in r]
+    present = {p.parent.name for p in (ROOT / "crates").glob("*/Cargo.toml")}
+    for name in sorted(present):
+        if check_layers.LAYERS.get(name, 99) <= 1:
+            assert any(f"-p {name} " in r + " " for r in std), name
+            assert any(f"-p {name} " in r + " " for r in no_std), name

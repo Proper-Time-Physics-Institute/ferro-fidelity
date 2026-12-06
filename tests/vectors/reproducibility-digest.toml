@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 # SPDX-License-Identifier: Apache-2.0
-# Reproducibility digests of ferro-fidelity-real (NUM-006), checked by
-# crates/ferro-fidelity-real/tests/reproducibility_digest.rs. Schema: ADR-0003
+# Reproducibility digests of ferro-fidelity-real and ferro-fidelity-special (NUM-006), checked by
+# crates/ferro-fidelity-real/tests/reproducibility_digest.rs (REAL-*) and
+# crates/ferro-fidelity-special/tests/reproducibility_digest.rs (SPECIAL-*). Schema: ADR-0003
 # (tests/vectors/schema.json).
 #
 # REGRESSION PINS, NOT PRE-REGISTERED VALUES. A digest of the output bits of code can only be known
@@ -69,3 +70,31 @@ retrieved = "2026-12-05"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with libm's force-soft-floats feature); checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-F64-REPRO-DIGEST-CARLSON"
+requirement = ["NUM-006", "NUM-007"]
+quantity = "SHA-256 digest of the output bits of the f64 Carlson integrals of ferro-fidelity-special (digest set CARLSON: R_F, R_C, R_D, R_J, ROADMAP sub-step 4.6) on the fixed SplitMix64 input grid of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (argument tuples of consecutive grid values, as drawn and as absolute values), NaN results hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "39834922523754069650868176918205768336019737695414416923750729552641215416098"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the crate (ROADMAP sub-step 4.6), before merge; not pre-registered, because the digest is only known after running the code. A new digest set of a new crate, not a change of an existing pin (NUM-006 notes). Each f64 result is the double-double result rounded once (ADR-0008 option C1), and the double-double arithmetic uses only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-05"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release builds); checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "SPECIAL-DD-REPRO-DIGEST-CARLSON"
+requirement = ["NUM-006", "NUM-007"]
+quantity = "SHA-256 digest of the output bits (leading and trailing words) of the double-double Carlson integrals of ferro-fidelity-special (digest set CARLSON: R_F, R_C, R_D, R_J, ROADMAP sub-step 4.6) on the fixed SplitMix64 input grid of crates/ferro-fidelity-special/tests/reproducibility_digest.rs (argument tuples of consecutive grid values, as drawn and as absolute values), NaN words hashed as one canonical NaN, read as a big-endian unsigned integer"
+value = "35973559564594886888255776149736238917834355004911374390035718436826908492141"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-special/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the crate (ROADMAP sub-step 4.6), before merge; not pre-registered, because the digest is only known after running the code. A new digest set of a new crate, not a change of an existing pin (NUM-006 notes). The double-double functions use only + - * /, the error-free transformations and binary64 functions of the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0008-elementary-and-special-functions.md, option C1 and section Reproducibility rules"
+retrieved = "2026-12-05"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or the output bits changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-05 and committed with it (reproduced there in debug and release builds); checked on aarch64 by the CI job digest (aarch64), not yet a required check."

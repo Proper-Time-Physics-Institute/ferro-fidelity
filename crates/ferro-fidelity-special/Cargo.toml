@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-special"
+description = "Special functions (L1) with stated, tested error bounds, in f64 and double-double: Carlson's symmetric elliptic integrals R_F, R_C, R_D, R_J"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_special"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-008), forwarded to it. No feature changes a result
+# (ADR-0008 option B2): `std` only links the standard library, `libm` is kept so that the DEP-003
+# command `--no-default-features --features libm` works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-008).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the arbitrary-precision oracle of R_C, R_F(0, y, 1) and R_D(0, y, 1), and the
+# parser of the golden tables' decimal references (ADR-0008 option D1). Dev-dependency only.
+astro-float.workspace = true
+proptest.workspace = true
+# SHA-256 of the reproducibility digest (tests/reproducibility_digest.rs, NUM-006).
+sha2.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

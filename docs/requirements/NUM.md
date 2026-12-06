@@ -243,7 +243,11 @@ notes: >-
   not hashed (one canonical NaN), since IEEE 754 leaves them to the
   platform; `max`/`min` order signed zeros explicitly so that they are
   hashed as raw bits. A wasm32 run under a WASI runtime is a possible
-  follow-up.
+  follow-up. ferro-fidelity-special has its own digest test
+  (crates/ferro-fidelity-special/tests/reproducibility_digest.rs, also run
+  by the digest (aarch64) job) with digest set CARLSON
+  (SPECIAL-F64-REPRO-DIGEST-CARLSON and SPECIAL-DD-REPRO-DIGEST-CARLSON:
+  R_F, R_C, R_D, R_J), pinned when the crate landed.
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
@@ -285,7 +289,22 @@ notes: >-
   assumes roundoff negligible against r, which double-double arithmetic at
   r ≈ u² is not; the bounds are therefore engineering bounds. Cauchy
   principal values (p < 0, y < 0) and complex arguments are out of scope
-  (ADR-0008).
+  (ADR-0008). Implemented in crates/ferro-fidelity-special/src/carlson.rs
+  (ROADMAP sub-step 4.6, first half); tested by
+  crates/ferro-fidelity-special/tests/num007_carlson.rs against the golden
+  tables carlson_rf/rd/rj (pins in tests/vectors/special-references.toml),
+  astro-float (R_C closed forms; R_F(0, y, 1) and R_D(0, y, 1) by the AGM),
+  Carlson's check values (vectors SPECIAL-CHECK-*) and the addition
+  theorems (49)–(51), (53) and the sum (54). Largest errors measured when
+  the crate landed (x86_64): double-double R_F 6.3 u², R_C 5.7 u², R_D 6.5
+  u², R_J 12.8 u²; f64 at most 0.5 ulp for each (the rounding of a
+  double-double result). Choices not spelled out in ADR-0008: the factors
+  of Q are rounded up to powers of two (2¹⁹, 2¹⁴, 2¹⁹), which only adds
+  duplication steps; the truncated series are written over integer common
+  denominators (9240, 80080, 24024); the arguments are scaled exactly by
+  4⁻ᵏ so that the largest lies in [1, 4), and the result by 2⁻ᵏ or 2⁻³ᵏ
+  (homogeneity), which keeps intermediate sums finite up to the largest
+  binary64.
 ```
 
 ### NUM-008 — Legendre elliptic integrals
