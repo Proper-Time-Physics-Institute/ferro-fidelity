@@ -82,11 +82,11 @@ implementation, on FerroAstro's consumer requirement (issue #21, `consumer:ferro
 `layer:L2`). The test suite is Bailey, Jeyabalan & Li 2005's problems 1-14 plus integrals with
 closed forms chosen in ADR-0010 (apsidal-type inverse-square-root singularities at both ends, a
 peak, an oscillatory, Runge's function, a Gaussian on the line, a jump) and behaviour cases.
-**Status: designed (ADR-0010 proposed); nothing implemented.**
+**Status: designed (ADR-0010 proposed); the generator of 6.1 implemented, no table and no crate yet.**
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
-| 6.1 | Generator (mpmath) under `tools/vectors_gen/` for the Gauss–Kronrod tables (G7K15 to G30K61: the Stieltjes polynomial solved exactly in rational arithmetic, roots and weights at 256 and 384 bits, 45 digits) and the Gauss–Legendre reference nodes (n = 5 to 128), with numerical checks of every closed form of the vector file; merged before the tables it produces | `tools/` | TST-006, NUM-016 |
+| 6.1 | Generator (mpmath) under `tools/vectors_gen/` for the Gauss–Kronrod tables (G7K15 to G30K61: the Stieltjes polynomial solved exactly in rational arithmetic, roots and weights at 256 and 384 bits, 45 digits) and the Gauss–Legendre reference nodes (n = 5 to 128), with numerical checks of every closed form of the vector file; merged before the tables it produces. Status: implemented (`tools/vectors_gen/quadrature.py` and `kronrod_rust.py`: tables `gauss_kronrod` and `gauss_legendre`, the Rust double-word emitter `rust-kronrod`, `closed-forms`; tests in `tools/tests/test_vectors_gen_quadrature.py`); the tables land in a later PR | `tools/` | TST-006, NUM-016 |
 | 6.2 | New crate; result types (`QuadResult`, `Termination`, `RuleSum`), options and tolerance floors, the point closure, run-time Gauss–Legendre nodes (Newton on P_n), the fixed Gauss–Legendre rule; the Kronrod tables committed and checked; behaviour rows | `ferro-fidelity-quad` | DEP-010, API-004, NUM-016, NUM-019 |
 | 6.3 | Gauss–Kronrod rule and the globally adaptive driver (heap in a caller slice, 256-segment default, end-relative offsets, infinite-interval map); the GK, GKPLAIN and GK256 rows in f64 and double-double | `ferro-fidelity-quad` | NUM-017, NUM-019 |
 | 6.4 | Tanh–sinh with level refinement, complements from `exp`, point and plain closures; the TS and TSPLAIN rows | `ferro-fidelity-quad` | NUM-018, NUM-019 |
