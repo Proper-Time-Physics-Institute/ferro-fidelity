@@ -22,10 +22,12 @@ pub const TS_ROUNDING_EPSILONS: f64 = 64.0;
 /// Bailey, Jeyabalan & Li 2005 set the estimate to 1 for the first two levels).
 pub const TS_MIN_CONVERGENCE_LEVEL: u32 = 3;
 
-/// The highest level whose nodes are counted: the node count of level 30 exceeds `u32::MAX` on
-/// every backend (more than `2·3.8·2³⁰` per piece), so no budget in force can start a level above
-/// this one, and a run with a larger [`Options::max_level`] stops with
-/// [`Termination::EvaluationBudget`] before level 30. Also keeps `k ≤ 6·2²⁹ < 2³²`.
+/// The highest level that a run can start (an implementation limit). A level above it is counted
+/// as more nodes than any `u32` budget, whatever its end cuts, so a run with a larger
+/// [`Options::max_level`] stops with [`Termination::EvaluationBudget`] before level 30 even when
+/// heavy cuts would leave fewer than `u32::MAX` nodes. Without cuts level 30 has more than
+/// `2·3.8·2³⁰ > u32::MAX` nodes per piece on every backend; the limit also keeps
+/// `k ≤ 6·2²⁹ < 2³²`.
 pub const TS_MAX_COUNTED_LEVEL: u32 = 29;
 
 /// `t = 6` bounds the truncation search: `q = exp(−π sinh 6) ≈ 10⁻²⁷⁴` is below `EPSILON²` on
@@ -466,7 +468,9 @@ fn termination_of(fault: Fault) -> Termination {
 /// level is not started; (2) the center of a piece is not strictly inside (an interval with no
 /// usable node): [`Termination::IntervalResolution`]; (3) a NaN or `±∞` from `f` stops the run at
 /// once: [`Termination::NanEncountered`] or [`Termination::NonFiniteValue`]; (4) `S_m` or `E_m`
-/// overflows: [`Termination::NonFiniteValue`], reporting that sum; (5) `m ≥ 3` and `E_m ≤ τ`:
+/// overflows: [`Termination::NonFiniteValue`], reporting that sum, whose value may be NaN rather
+/// than `±∞` (an infinite term inside a Neumaier sum gives NaN; for example `f = 1` on
+/// `[−f64::MAX, f64::MAX]`); (5) `m ≥ 3` and `E_m ≤ τ`:
 /// [`Termination::Converged`], reporting `S_m` and `E_m`. After `max_level`:
 /// [`Termination::IntervalResolution`] when a side was cut at an end (below) and the outermost
 /// terms of the cut sides alone exceed `τ`, else [`Termination::LevelLimit`]. A stop before a
@@ -489,8 +493,10 @@ fn termination_of(fault: Fault) -> Termination {
 ///
 /// **Budget** (NUM-019): the default is the guaranteed bound, the node count of `max_level`
 /// times the pieces (1959 per piece in f64, 9257 in double-double), so that with the defaults
-/// the budget never stops a run; a level above [`TS_MAX_COUNTED_LEVEL`] cannot fit any `u32`
-/// budget. The counter never exceeds the budget in force.
+/// the budget never stops a run. By an implementation limit a level above
+/// [`TS_MAX_COUNTED_LEVEL`] is never started: it is reported as [`Termination::EvaluationBudget`]
+/// whatever the budget and its end cuts, and the default budget saturates to `u32::MAX`. The
+/// counter never exceeds the budget in force.
 ///
 /// **Error bound and domain.** No estimate is a bound for a black-box `f` (ADR-0010):
 /// [`Termination::Converged`] means `E_m ≤ τ` with `τ = abs′ + rel′·|Î|`

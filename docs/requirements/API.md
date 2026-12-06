@@ -256,9 +256,21 @@ notes: >-
   not strictly inside (IntervalResolution, no evaluation), NaN or +-inf
   from f (the last completed level is reported, last_x the point), an
   overflow of S_m or E_m (NonFiniteValue at that level), convergence from
-  level 3; levels above 29 have more than u32::MAX nodes, so they end the
-  run as EvaluationBudget and the default budget saturates; with a plain
-  closure the end test also applies to the finite end of a ray (the model
-  tests finite pieces only; no registered run differs); subintervals is the
-  number of pieces, 0 for equal ends.
+  level 3; by an implementation limit a level above 29 is never started:
+  it is counted as more nodes than any u32 budget, whatever its end cuts
+  (without cuts level 30 has more than u32::MAX nodes; with heavy cuts it
+  might fit), so it ends the run as EvaluationBudget, and the default
+  budget saturates; an overflow reported as NonFiniteValue may carry the
+  value NaN rather than +-inf (an infinite term inside a Neumaier sum, for
+  example f = 1 on [-MAX, MAX]); with a plain closure the end test also
+  applies to the finite end of a ray (the model tests finite pieces only;
+  no registered run differs); subintervals is the number of pieces, 0 for
+  equal ends. The calibration model tools/quad_calibration.py differs from
+  the implementation on two of these choices: the interval-resolution test
+  after max_level (the model sums the outermost terms of every side, the
+  implementation of the cut sides only; for x^-0.999 on [0, 1] with a plain
+  closure in f64 the implementation reports LevelLimit, the model
+  IntervalResolution) and the estimate after level 0 alone (+inf here, 0 in
+  the model). No registered row is affected; the model will be aligned in
+  a golden-change PR.
 ```

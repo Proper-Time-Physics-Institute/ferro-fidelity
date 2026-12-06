@@ -393,6 +393,26 @@ fn overflow_of_the_sum_stops_the_run() {
     check::<DoubleDouble>();
 }
 
+/// `f = 1` on `[−MAX, MAX]`: the half-length times the sum overflows and the run stops with
+/// `NonFiniteValue` at level 0, reporting the value NaN (an infinite term inside the Neumaier sum
+/// of the pieces), not `+∞`, as documented; never `Converged`.
+///
+/// Verifies: NUM-019, NUM-018
+#[test]
+fn overflow_on_the_widest_interval_reports_nan() {
+    fn check<R: Real>() {
+        let max = R::from_f64(f64::MAX);
+        let r = tanh_sinh(|_: R| R::ONE, -max, max, &options::<R>());
+        assert_eq!(r.termination, Termination::NonFiniteValue, "{r:?}");
+        assert!(Real::is_nan(r.value), "{r:?}");
+        assert_eq!(r.error_estimate, R::from_f64(f64::INFINITY));
+        assert_eq!(r.level, 0);
+        assert!(!r.converged());
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
+
 /// An interval without a usable abscissa for a plain closure (`[1, 1 + EPSILON]` in f64: its
 /// center rounds to 1) gives `IntervalResolution` without evaluation; the point closure, which
 /// sees the distances, integrates it.
@@ -597,8 +617,38 @@ fn property_run<R: Real>(
         prop_assert!(Real::is_finite(r.value) && Real::is_finite(r.error_estimate));
     }
     if r.termination == Termination::EvaluationBudget {
-        let next = pieces * u64::from(tanh_sinh_node_count::<R>(r.level + 1));
-        prop_assert!(next > u64::from(r.max_evals) || r.evaluations == 0, "{r:?}");
+        // The rule of ADR-0010: the next level did not fit, counting the nodes it would really
+        // evaluate (after the end cuts). That count is the evaluations of the same run with the
+        // budget lifted and the next level as the maximum, when that run completes the level.
+        let next = if r.evaluations == 0 { 0 } else { r.level + 1 };
+        let lifted = Options {
+            max_evals: Some(u32::MAX),
+            max_level: Some(next),
+            ..o
+        };
+        let full = if distances {
+            tanh_sinh(WithDistances(|p: &Point<R>| f(p.x, p.to_a)), a, b, &lifted)
+        } else {
+            tanh_sinh(
+                |x: R| f(x, if Real::is_finite(lo) { x - lo } else { R::ONE }),
+                a,
+                b,
+                &lifted,
+            )
+        };
+        let completed = full.level == next
+            && !matches!(
+                full.termination,
+                Termination::NanEncountered
+                    | Termination::NonFiniteValue
+                    | Termination::EvaluationBudget
+            );
+        if completed {
+            prop_assert!(full.evaluations > r.max_evals, "{r:?} {full:?}");
+        }
+        // And never more than the uncut count.
+        let uncut = pieces * u64::from(tanh_sinh_node_count::<R>(next));
+        prop_assert!(uncut >= u64::from(full.evaluations), "{full:?}");
     }
     Ok(())
 }
