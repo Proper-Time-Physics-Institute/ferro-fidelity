@@ -9,14 +9,16 @@ ln Γ, Γ, R_F, R_D, R_J on general arguments, F(φ, k), E(φ, k) and Π(φ, α�
 [TST-006](../../docs/requirements/TST.md). mpmath (BSD-3-Clause, pinned to 1.4.1 in
 `tools/pyproject.toml` and checked at run time) is used as a black box through its public API;
 its source is not read (clean room, ADR-0004). The generator is a tools dependency only, never a
-dependency of a library crate.
+dependency of a library crate. It also produces the reference roots of the root-finding tests of
+[ADR-0009](../../docs/adr/0009-root-finding.md) (table `aps_roots`, ROADMAP sub-step 5.1; see
+[below](#the-roots-table-aps_roots)).
 
 **This directory landed before any table it produces** (TST-006). A table is added in a later PR.
 
 ## Tables
 
-`uv run python -m vectors_gen list` (from `tools/`) prints the twelve tables, their functions and
-domains. The domains are those of the pre-registered bounds in
+`uv run python -m vectors_gen list` (from `tools/`) prints the twelve special-function tables,
+their functions and domains, and the roots table. The domains are those of the pre-registered bounds in
 [`tests/vectors/special-functions.toml`](../../tests/vectors/special-functions.toml).
 
 | Table | Function | mpmath call |
@@ -63,6 +65,47 @@ generator's Python sources, and the exact command.
 * **Pinning:** each table is pinned by one schema-valid `computed-reference` vector (with
   `generated_by` and `engine`) whose `value` is the table's data-row count and whose `source`
   contains `tests/vectors/golden/<table>.csv sha256:<64 hex digits>` (TST-006, ADR-0008).
+
+## The roots table `aps_roots`
+
+ADR-0009 tests the root finders on the test problems of Alefeld, Potra & Shi 1995 (ACM TOMS
+21(3), 327-344, doi:10.1145/210089.210111), Table I, at the parameter sets of
+[`tests/vectors/root-finding.toml`](../../tests/vectors/root-finding.toml). The roots with a closed
+form are registered there; `aps_roots` holds the others: problems 1, 2 (n = 2), 6 (n = 20),
+8 (n = 10), 9 (n = 1), 10 (n = 5) and 14 (n = 10 and 30), eight rows. The problems, their
+independent formulations and the solver are in [`roots.py`](roots.py).
+
+```sh
+uv run python -m vectors_gen generate aps_roots --prec 256 --check-prec 384 --digits 45 \
+    --out ../tests/vectors/golden/aps_roots.csv
+```
+
+* **Definitions** were transcribed from the page image of Table I (page 341) of the copy whose
+  sha256 the vector file records (7284306e…308a6), not from extracted text, which garbles problems
+  2, 13, 14 and 15. The header repeats f, the parameters and the bracket of each case.
+* **Solver:** bisection in mpmath on the exact signs of f (no interpolation and no mpmath root
+  finder), from the bracket of the vector file, until the bracket is at most 2⁻⁽ᵖʳᵉᶜ⁻⁸⁾|x| wide;
+  the root is its midpoint. It runs independently at the working precision (256 bits) and at the
+  check precision (384 bits); both results must round to the same 45 digits.
+* **Verification:** the printed root d is read back and f must change sign across
+  [d − ε, d + ε], ε = 2⁻¹⁴⁶|d|, at both precisions, with the bracket ends on the matching sides.
+  ε exceeds the rounding error of 45 digits (at most 5·10⁻⁴⁵|d| < 2⁻¹⁴⁷·⁴|d|), so the interval
+  holds the unrounded root, and is 2⁻⁴² of the double-double resolution EPSILON·|d| = 2⁻¹⁰⁴|d|.
+* **Digits:** 45 significant, as for the other tables: they identify the nearest double-word
+  (34 suffice for 107 bits) except in ties no 45-digit string can resolve.
+* **Format:** `ferro-fidelity-golden-csv/1` with the same provenance header (tool, mpmath version
+  and backend, precisions, digits, generator source hash, command); `seed: none`, no strata. The
+  columns are `case` (the label of the vector ids, for example `P02N2` in
+  `ROOTS-F64-APS-P02N2-ERR`), `problem`, `bracket_lo`, `bracket_hi` (the mathematical ends rounded
+  to 45 digits; the tests use the brackets of the vector rows) and `root`. `--rows` and `--seed` do
+  not apply and are refused. `check` works as for the other tables.
+* **Tests** (`tools/tests/test_vectors_gen.py`): determinism (twice in process and in a fresh
+  process), the header and the dry-mode check; each f against an independent formulation (sin x as
+  Im e^(ix), e^x as a power of e, another summation order or an expanded polynomial) and, for
+  rational f, exact rational arithmetic; one sign change on a grid of each bracket; the formulas,
+  parameters and brackets against the text of the vector rows; the table's cases against the rows
+  awaiting an mpmath root; the solver reproducing every registered closed-form root (problems 3, 4,
+  5, 7, 11, 12, 13, 15) to full precision; and negative controls for the verification.
 
 ## Changing a table or the generator
 
