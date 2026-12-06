@@ -296,7 +296,7 @@ arrays on the caller's stack with no way to use heap memory; C3 (an `alloc` feat
 behaviour silently; C4 (local recursion) cannot apply a global tolerance and needs a recursion
 depth bound in place of a capacity. **Trade-off stated:** with 256 segments, a double-double run on
 an integrand with inverse-square-root singularities at both ends exhausts the capacity before
-reaching 10⁻²⁸ (row QUAD-DD-APSIDAL1-GK256-TERM): bisection gains a factor √2 per level at each end,
+reaching 10⁻²⁸ (rows QUAD-DD-APSIDAL1-GK256-EST and -EVALS): bisection gains a factor √2 per level at each end,
 so about 190 levels per end are needed; the rows for such cases pass a workspace of 1024 segments,
 and tanh–sinh does the same work with 145-289 evaluations.
 
