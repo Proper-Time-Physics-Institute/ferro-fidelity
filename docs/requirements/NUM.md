@@ -227,7 +227,17 @@ parent: null
 related: [NUM-001, NUM-004, DEP-003]
 notes: >-
   The digest is a defined value pinned in a vector when the test lands; it
-  changes only through the golden-change route (TST-003).
+  changes only through the golden-change route (TST-003). Implemented by
+  crates/ferro-fidelity-real/tests/reproducibility_digest.rs with the
+  vectors REAL-F64-REPRO-DIGEST and REAL-DD-REPRO-DIGEST
+  (tests/vectors/reproducibility-digest.toml), regression pins set when
+  the test landed. The second-architecture run is the CI job
+  `digest (aarch64)` in .github/workflows/ci.yml (GitHub-hosted
+  ubuntu-24.04-arm); it is not a required check yet. NaN payloads are
+  not hashed (one canonical NaN), since IEEE 754 leaves them to the
+  platform; `max`/`min` order signed zeros explicitly so that they are
+  hashed as raw bits. A wasm32 run under a WASI runtime is a possible
+  follow-up.
 ```
 
 ### NUM-007 — Carlson symmetric elliptic integrals
