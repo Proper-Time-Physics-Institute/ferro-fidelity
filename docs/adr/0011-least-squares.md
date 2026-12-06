@@ -16,8 +16,8 @@ in L2 ("weighted least squares, covariance and small dense linear algebra") and 
 requirement and a pre-registered vector file before the crate exists. It needs only
 `ferro-fidelity-real` (step 1).
 
-**Consumer requirement.** FerroAstro filed **issue #32** (`consumer:ferroastro`, `layer:L2`; the
-number is assigned when the issue is filed), in mathematical terms: overdetermined dense linear
+**Consumer requirement.** FerroAstro filed **issue #32** (`consumer:ferroastro`, `layer:L2`), in mathematical
+terms: overdetermined dense linear
 least squares min ‖W^(1/2)(b − Ax)‖₂ in f64 and double-double, with the parameter covariance, the
 residuals, the numerical rank and a condition estimate reported with every solution. The sizes are
 small in n and moderate in m: trend-plus-harmonics designs (columns 1, t, t², sin νᵢt, cos νᵢt)
@@ -151,6 +151,11 @@ frequencies, jack-knife and reports) stays in FerroAstro (ADR-0001, AGENTS.md ru
 dependency is `ferro-fidelity-real`.
 
 ### Arithmetic model and the constants γ_k
+**Verification of citations.** Higham 2002 was not opened while drafting: every theorem, lemma,
+section and equation number quoted from it in this ADR, and the constant quoted with it, is **to be
+verified against the 2nd edition** before acceptance (Confirmation). Where a reviewer could not
+confirm a citation, it is marked so again in place.
+
 All bounds use the standard model of Higham 2002, §2.2: fl(x op y) = (x op y)(1 + δ), |δ| ≤ u, for
 op ∈ {+, −, ×, ÷} and √, with no underflow or overflow, and
 
@@ -165,9 +170,14 @@ op ∈ {+, −, ×, ÷} and √, with no underflow or overflow, and
   The bound is conservative for algorithms dominated by additions and multiplications. `mul_add`
   is not used by these algorithms (its bound, 8·2⁻¹⁰⁶(|ab| + |c|), would also fit the inner-product
   analysis).
+* `hypot` is **not** in the standard model: the f64 `hypot` is the pinned `libm` crate's, with an
+  engineering bound of 2 ulp (REAL-F64-HYPOT-ULP, not proved), and the double-double `hypot` has a
+  derived bound of 8·2⁻¹⁰⁶ (REAL-DD-HYPOT-REL-ERR). None of the algorithms below uses `hypot`, so
+  that every operation they perform is a basic operation or a square root covered by u.
 * γ̃_k = c·k·u / (1 − c·k·u) is Higham's notation for "a small integer constant c whose exact value
   is unimportant" (§3.4). Where a theorem below is stated with γ̃, the registered rows take
-  **c = 1 as an engineering target**, not a proved constant; rows with proved constants say so.
+  **c = 1 as an engineering target**, not a proved constant (OPEN-2); rows with proved constants say
+  so. c also fixes the `FullRank`/`IllConditioned` boundary through ε_T.
 * Domain of the stated bounds: no underflow or overflow in the computation. The double-double
   backend loses relative accuracy where the low word becomes subnormal (below about 2⁻⁹⁶⁹), so its
   bounds are stated for data whose nonzero entries, after the power-of-two scalings below, lie in
@@ -181,8 +191,9 @@ of two nearest to 1/‖a_j‖₂ (rounded down in the exponent on a tie), so the
 norms in [1/√2, √2). A power-of-two scaling is exact (no rounding and no change of significand), so
 the computed factorization of A_s = A D is the computed factorization of A with every column scaled
 exactly, and the bounds below are stated for A_s and the scaled unknowns D⁻¹x. By van der Sluis
-(1969; Higham 2002, Thm 7.5), equal column norms make κ₂(A_s) within a factor √n of the smallest
-condition number over all column scalings, and the scaling makes the rank test scale-invariant. A
+(1969; Higham 2002, Thm 7.5), exactly equal column norms would put κ₂(A_s) within a factor √n of the
+smallest condition number over all column scalings; with norms in [1/√2, √2), whose ratio is below
+2, the factor is **2√n**, and the scaling makes the rank test scale-invariant. A
 zero column is not scaled (d_j = 1) and is set aside by the rank test.
 
 **Factorization.** For k = 1, 2, …: (1) recompute the 2-norms of the remaining columns k..n over
@@ -211,11 +222,22 @@ in the whitened norm when weights are given).
     ‖y − x_s‖₂/‖x_s‖₂ ≤ κ₂ε/(1 − κ₂ε) · (2 + (κ₂ + 1)·‖r‖₂/(‖A_s‖₂‖x_s‖₂)),
     ‖s − r‖₂/‖b‖₂ ≤ (1 + 2κ₂)·ε,   with κ₂ = κ₂(A_s).
 
-  With ε = ε_T this is **W_x** and **W_r**, the bound units of the forward-error rows. The κ₂² term
+  With ε = ε_T this is **W_x** (the unit of the forward-error rows) and **W_r** (the first term of
+  the residual unit U_r below). The κ₂² term
   multiplies the relative residual: on a consistent problem (r = 0) the error is O(κ₂u), otherwise
   O(κ₂²u·‖r‖/(‖A‖‖x‖)); this is a property of the problem, not of the method.
-* **Explicit residual:** forming b − Ax̂ adds at most γ_(n+1)(|b| + |A||x̂|) componentwise (Higham
-  2002, §3.1, inner products), included in the residual rows' unit.
+* **Residual of the returned solution (derived here).** Let y = x̂_s be the exact solution of the
+  perturbed problem, s = (b + Δb) − (A_s + ΔA)y its residual and r = b − A_s x_s the exact one. The
+  residual of the returned x̂ in exact arithmetic is b − A_s y = s − Δb + ΔA·y, so
+  r(x̂) − r = (s − r) − Δb + ΔA·y and ‖r(x̂) − r‖₂ ≤ (1 + 2κ₂)ε_T‖b‖₂ + ε_T‖b‖₂ + ε_T‖A_s‖₂‖x̂_s‖₂.
+  Forming b − Ax̂ in floating point adds at most γ_(n+1)(|b| + |A||x̂|) componentwise (Higham 2002,
+  §3.1, inner products), and ‖ |A_s||x̂_s| ‖₂ ≤ ‖A_s‖_F‖x̂_s‖₂ ≤ √n‖A_s‖₂‖x̂_s‖₂ (A x̂ = A_s x̂_s
+  exactly, D being powers of two). Hence the unit of the residual rows, to first order,
+
+    **U_r = (2 + 2κ₂)·ε_T‖b‖₂ + ε_T‖A_s‖₂‖x̂_s‖₂ + γ_(n+1)(‖b‖₂ + √n‖A_s‖₂‖x̂_s‖₂)**,
+
+  on ‖r̂ − r‖₂ (absolute; in the weighted or whitened norm when the problem is). The ‖A_s‖‖x̂_s‖
+  terms dominate when ‖A_s‖₂‖x_s‖₂ ≫ ‖b‖₂, as for Filip (8.4·10⁷ against 7.7).
 
 **Why A1 over A2.** The normal equations square the condition number: their computed solution
 satisfies a bound of order κ₂(A)²u even when r = 0 (Higham 2002, §20.4), and forming AᵀA can lose
@@ -233,23 +255,30 @@ and its R is equivalent to Householder's; no gain.
 ### Weights and whitening (B1; NUM-021)
 **Diagonal weights** w_i ≥ 0 are inverse variances: row i of [A, b] is multiplied by √w_i
 (one sqrt and one product per entry, a relative row perturbation of at most γ_2, absorbed in the
-row's data error); a row with w_i = 0 is excluded and counted out of m_used; a negative, NaN or
-infinite weight is `InvalidInput`. Before the QR, the rows are sorted by decreasing ∞-norm of the
+row's data error); a row with w_i = 0 is excluded from the fit and counted out of m_used; a negative
+weight is `InvalidInput`, and a NaN or infinite weight is `NonFiniteInput`, like every other
+non-finite input. **Residual convention:** the raw residual b_i − (Ax̂)_i is reported for **every**
+row, including the rows with w_i = 0, which are therefore prediction residuals of rows left out of
+the fit (what a delete-one-block jack-knife needs); rss, the degrees of freedom and s² use only the
+rows with w_i > 0, weighted. Before the QR, the rows are sorted by decreasing ∞-norm of the
 weighted row (a stable sort on the computed norms with the original index as tie-break, into the
 index workspace). **Why sorting (B1 over B2):** with weights spanning many orders of magnitude,
 column-pivoted Householder QR is row-wise backward stable when the rows are sorted by decreasing
 norm (or pivoted), and can be unstable otherwise (Powell & Reid 1969; Cox & Higham 1998, cited
-through Higham 2002, §19.4). Their row-wise bound involves a growth factor that is exponential in
+through Higham 2002, §19.4; the section number could not be confirmed by the referee and is **to be
+verified against the 2nd edition**, as are the claims attributed to these two papers, which were not
+opened). Their row-wise bound involves a growth factor that is exponential in
 n in the worst case and small in practice; this ADR therefore registers the stiff-weight rows as
 engineering targets (below), not as proved bounds.
 
 **Full observation covariance** V (m×m, symmetric positive definite; the upper triangle is read):
 V = R_VᵀR_V by F1, then R_Vᵀ[Ã, b̃] = [A, b] by forward substitution, then A1 on [Ã, b̃]. The
 residuals are reported both whitened (r̃ = b̃ − Ãx̂, whose ‖r̃‖₂² is the χ² of the fit) and raw
-(b − Ax̂, from the original data). Cost m³/3 + m²n + O(m²) operations and m² storage, so it is for
+(b − Ax̂, from the original data). Overflow in the whitening (R_V⁻ᵀ applied to A or b) is detected
+by the finiteness checks below and reported as `Overflow`. Cost m³/3 + m²n + O(m²) operations and m² storage, so it is for
 small m (hundreds); a caller with a banded or block-diagonal V should whiten itself. A Cholesky
-breakdown of V is `CovarianceNotPositiveDefinite`, with the column and pivot reported, and no
-solution. **Accuracy:** each whitened column carries the backward error of Cholesky and of a
+breakdown of V is `CovarianceNotPositiveDefinite`, with the column and pivot reported in
+`v_breakdown_column` and `v_breakdown_pivot`, and no solution. **Accuracy:** each whitened column carries the backward error of Cholesky and of a
 triangular solve (Higham 2002, Thms 10.3 and 8.5: (T + ΔT)x̂ = b with |ΔT| ≤ γ_m|T|), so the
 whitened problem is perturbed by about γ_m·κ(R_V) relative: harmless for a well-conditioned V,
 harmful when V is nearly singular. The result reports κ̂₁(R_V) (D1) so the caller can see it.
@@ -260,25 +289,38 @@ and more storage; no consumer use needs it yet.
 The rank test is applied at step (3) of the factorization: pivot k is accepted when
 |r_kk| > τ_r·|r_11| (|r_11| is the largest column norm of A_s, in [1/√2, √2)), otherwise the
 factorization stops with rank k − 1 and the remaining columns are **set aside**: their coefficients
-are 0 (the basic solution), their covariance rows and columns NaN, and their indices are the tail of
+are 0 (the basic solution; OPEN-4), their covariance rows and columns NaN, and their indices are the tail of
 the reported pivot order. A zero design (|r_11| = 0) has rank 0. Default τ_r = max(m, n)·EPSILON
-(1.8·10⁻¹² for m = 8300 in f64, close to FerroAstro's 10⁻¹²); the caller may set any τ_r ≥ 0; NaN
+(1.8·10⁻¹² for m = 8300 in f64; close to FerroAstro's 10⁻¹² only for m ≈ 4500-8300, see OPEN-1); the caller may set any τ_r ≥ 0; NaN
 or negative is replaced by the default and +∞ makes every design rank 0 (documented). The status:
 
 * `FullRank`: k = n and κ̂₁·ε_T < 1/2.
 * `IllConditioned`: k = n but κ̂₁·ε_T ≥ 1/2: the Wedin bound with κ₂ ≈ κ̂₁ is no longer below one, so
   the solution is returned but no digit of it is assured by the stated bound.
 * `RankDeficient`: k < n (this includes m_used < n).
-* `CovarianceNotPositiveDefinite`, `NonFiniteInput` (a NaN or ±∞ in A, b, weights or V; checked
-  before any work), `InvalidInput` (m or n zero, slice lengths that do not match m and n, a bad
-  weight), `WorkspaceTooSmall`. For these four, x and the requested outputs are filled with NaN, the
-  rank is 0 and nothing else is computed.
+* `CovarianceNotPositiveDefinite`, `NonFiniteInput` (a NaN or ±∞ in A, b, a weight or V; checked
+  before any work), `InvalidInput` (m or n zero, slice lengths that do not match m and n, a negative
+  weight), `WorkspaceTooSmall`, and `Overflow` (below). For these five, x and the requested outputs
+  are filled with NaN, the rank is 0 and nothing else is computed.
+
+**Overflow (all three solvers).** For finite inputs in the stated domain no intermediate overflows;
+outside it, the solvers check finiteness at fixed points and report `Overflow` (a variant of each
+of the four status enums) instead of a normal status: the weighted
+rows (√w_i·a_ij), the whitened columns and data (R_V⁻ᵀA, R_V⁻ᵀb), every pivot |r_kk| and column norm,
+x̂, every residual, rss (the square of the scaled residual norm, which overflows once ‖r‖₂ exceeds
+about 1.3·10¹⁵⁴ in f64), every covariance entry, the Cholesky pivots and solution, and the Jacobi
+diagonal, off-diagonal measure and eigenvectors at the end of each sweep. Norms are computed with
+scaling (two passes), so they cannot overflow by themselves, and the one place where an overflow
+could be absorbed silently (a Jacobi ζ = ∞, giving t = 0) is handled explicitly (below). A final
+scan guarantees that no `FullRank`, `IllConditioned`, `RankDeficient`, `Factored` or `Converged`
+result carries a non-finite output (the NaN entries of set-aside columns excepted, as stated).
 
 **Why C1 over C2:** a fixed threshold ignores m and the precision (10⁻¹² is meaningless in
 double-double). The default ties the threshold to the size and the backend, in the convention of
 SVD-based rank (σ_max·max(m, n)·EPSILON) applied to the equilibrated pivots. **Over C3:** strong
 rank-revealing QR or an SVD of R would catch the matrices on which column pivoting fails to reveal
-the rank, such as Kahan's (Kahan 1966; Higham 2002, §20.6; Golub & Van Loan 2013, §5.4), at the
+the rank, such as Kahan's (Kahan 1966; Higham 2002, §8.3 as the referee placed it, **to be verified against
+the 2nd edition**; Golub & Van Loan 2013, §5.4), at the
 price of more code; C1 is honest about that case instead: the condition estimate of D1 still sees
 it and the status becomes `IllConditioned`. The rows LSQ-*-KAHAN-* register this known limitation.
 
@@ -334,13 +376,17 @@ different question (rank of a semidefinite matrix), and LDLᵀ saves square root
 at these sizes.
 
 ### Symmetric eigen-solver (G1; NUM-025)
-Input: a symmetric n×n matrix (upper triangle read, the slice overwritten), n ≤ **N = 64**
+Input: a symmetric n×n matrix (upper triangle read, the slice overwritten), n ≤ **N = 64** (OPEN-3)
 (`DimensionTooLarge` above). Cyclic Jacobi by rows, pairs (i, j), i < j, in the order
 (1,2), (1,3), …, (1,n), (2,3), …: a pair is skipped when h_ij = 0 or
 |h_ij| ≤ tol·√|h_ii|·√|h_jj| (square roots taken separately, so the test neither overflows nor
 underflows), tol = EPSILON; otherwise the rotation of Demmel & Veselić 1992, Algorithm 3.1 (after
-Rutishauser 1966): ζ = (h_jj − h_ii)/(2h_ij), t = sign(ζ)/(|ζ| + hypot(1, ζ)) (sign(0) = +1; hypot
-in place of √(1 + ζ²), which would overflow for |ζ| > 2⁵¹¹), c = 1/hypot(1, t), s = c·t,
+Rutishauser 1966): ζ = (h_jj − h_ii)/(2h_ij); if |ζ| ≤ 2⁵⁰⁰, t = sign(ζ)/(|ζ| + √(1 + ζ²))
+(sign(0) = +1; ζ² ≤ 2¹⁰⁰⁰ cannot overflow), otherwise t = 1/(2ζ) (its relative error against the
+exact root is below ζ⁻² ≤ 2⁻¹⁰⁰⁰, and an infinite ζ gives t = 0 with h_ij still set to 0, a
+documented edge case covered by a behaviour row); c = 1/√(1 + t²) (|t| ≤ 1), s = c·t. Only basic
+operations and √ are used, so the arithmetic model (3.1) of Demmel & Veselić holds with the u above
+(`hypot` was considered and rejected: it is not in that model);
 h_ii ← h_ii − t·h_ij, h_jj ← h_jj + t·h_ij, h_ij ← 0, the rest of rows and columns i, j and the
 optional eigenvector matrix rotated. Convergence: a full sweep with every pair skipped. Default cap
 **50 sweeps** (`SweepLimit` reports the sweeps, the rotations and the largest |h_ij|/√|h_ii h_jj|
@@ -370,11 +416,15 @@ index), with the eigenvector columns permuted alike.
 
 **Why G1 over G2:** relative accuracy on positive definite matrices is what issue #32 asks for
 (principal axes of a covariance whose eigenvalues span many orders of magnitude), and Jacobi is far
-simpler to write and verify; G2's O(n³) advantage is irrelevant for n ≤ 64 (a sweep is about
-6n³ operations with vectors, 400 000 operations at n = 64; 6-12 sweeps are typical). **Over G3:**
+simpler to write and verify; G2's advantage (about 9n³ operations in all against about 6n³ per
+Jacobi sweep) is a constant factor at n ≤ 64. A sweep is n(n − 1)/2 rotations of about 12n
+operations each with eigenvectors, so about **6n³ ≈ 1.6·10⁶ operations at n = 64**; 6-12 sweeps
+are typical (10⁷ to 2·10⁷ operations), and the default cap of 50 sweeps bounds a call by about
+8·10⁷. **Over G3:**
 Cholesky followed by one-sided Jacobi is the accurate route for SPD (Demmel & Veselić, Section 4.3)
 but does not cover indefinite symmetric matrices; it may be added later. **Why N = 64:** it bounds
-the work of a call (cap × sweep cost) and the size on which the bounds are tested; the issue asks
+the work of a call (50 × 1.6·10⁶ ≈ 8·10⁷ operations at n = 64) and the size on which the bounds
+are tested; the issue asks
 for "up to a few dozen". A larger N is a later decision with its own rows.
 
 ### API (H1; API-005)
@@ -386,7 +436,7 @@ pub struct LsqOptions<T> { pub rank_tol: Option<T> }           // default max(m,
 pub struct LsqOutputs<'a, T> {
     pub x: &'a mut [T],                         // n coefficients (set-aside columns 0)
     pub pivots: &'a mut [usize],                // n column indices, accepted first
-    pub residuals: Option<&'a mut [T]>,         // m raw residuals b − A·x (0 for zero-weight rows)
+    pub residuals: Option<&'a mut [T]>,         // m raw residuals b − A·x, every row (zero-weight too)
     pub whitened_residuals: Option<&'a mut [T]>,// m, with Weights::Covariance
     pub covariance: Option<&'a mut [T]>,        // n×n unscaled (AᵀWA)⁻¹, column-major
 }
@@ -394,7 +444,7 @@ pub struct LsqWorkspace<'a, T> { pub reals: &'a mut [T], pub indices: &'a mut [u
 pub fn lsq_workspace_len(m: usize, n: usize, weights: WeightsKind) -> (usize, usize);
 #[non_exhaustive]
 pub enum LsqStatus { FullRank, IllConditioned, RankDeficient, CovarianceNotPositiveDefinite,
-                     NonFiniteInput, InvalidInput, WorkspaceTooSmall }
+                     NonFiniteInput, InvalidInput, WorkspaceTooSmall, Overflow }
 #[must_use]
 pub struct LsqResult<T> {
     pub status: LsqStatus, pub rank: usize, pub rows_used: usize, pub dof: usize,
@@ -402,21 +452,27 @@ pub struct LsqResult<T> {
     pub cond_estimate: T, pub estimator_iterations: u32,
     pub rank_tolerance: T,                      // tau_r in force
     pub cov_cond_estimate: T,                   // kappa_1 estimate of R_V (NaN without V)
-    pub cholesky_column: usize,                 // V breakdown column, or 0
+    pub v_breakdown_column: usize,              // CovarianceNotPositiveDefinite: column j (1-based), else 0
+    pub v_breakdown_pivot: T,                   // the pivot d_j that failed, else NaN
 }
 pub fn solve_least_squares<T: Real>(a: &[T], m: usize, n: usize, b: &[T], w: Weights<'_, T>,
     o: &LsqOptions<T>, out: LsqOutputs<'_, T>, ws: LsqWorkspace<'_, T>) -> LsqResult<T>;
 
 #[non_exhaustive]
-pub enum CholeskyStatus { Factored, NotPositiveDefinite, NonFiniteInput, InvalidInput }
+pub enum CholeskyStatus { Factored, NotPositiveDefinite, NonFiniteInput, InvalidInput,
+                          WorkspaceTooSmall, Overflow }
 #[must_use]
 pub struct CholeskyResult<T> { pub status: CholeskyStatus, pub column: usize, pub pivot: T,
                                pub min_pivot_ratio: T, pub cond_estimate: T }
+pub fn cholesky_work_len(n: usize) -> usize;               // 2n reals (the estimator's vectors)
 pub fn cholesky<T: Real>(a: &mut [T], n: usize, work: &mut [T]) -> CholeskyResult<T>;
+#[non_exhaustive]
+pub enum SolveStatus { Solved, InvalidInput, NonFiniteInput, Overflow }
 pub fn cholesky_solve<T: Real>(r: &[T], n: usize, b: &mut [T]) -> SolveStatus;
 
 #[non_exhaustive]
-pub enum EigenStatus { Converged, SweepLimit, NonFiniteInput, InvalidInput, DimensionTooLarge }
+pub enum EigenStatus { Converged, SweepLimit, NonFiniteInput, InvalidInput, DimensionTooLarge,
+                       Overflow }
 pub struct EigenOptions { pub max_sweeps: Option<u32> }   // default 50
 #[must_use]
 pub struct EigenResult<T> { pub status: EigenStatus, pub sweeps: u32, pub rotations: u64,
@@ -425,6 +481,11 @@ pub fn symmetric_eigen<T: Real>(a: &mut [T], n: usize, values: &mut [T],
     vectors: Option<&mut [T]>, o: &EigenOptions) -> EigenResult<T>;
 ```
 
+`cholesky` with a `work` slice shorter than `cholesky_work_len(n)` returns `WorkspaceTooSmall`
+without touching `a`; `n = 0` or `a.len() < n²` is `InvalidInput`. `cholesky_solve` takes a factor
+from a `Factored` result: `Solved`; `InvalidInput` for n = 0, slices shorter than n² and n, or a
+diagonal entry of r that is zero, negative or not finite (b untouched); `NonFiniteInput` for a
+non-finite b (b untouched); `Overflow` if the solution is not finite (b then holds NaN).
 Matrices are column-major with leading dimension m (or n), matching the column operations of
 Householder QR and the consumer's present column layout. The input design A and data b are read
 only (the factorization works on a copy in the workspace), so the raw residuals come from the
@@ -444,8 +505,9 @@ pins them (ROADMAP 7.7).
 
 ### Error model: guaranteed, proved, engineering
 * **Guaranteed** (any input): no panic, no allocation; every result field means what it says; a
-  status other than `FullRank`, `Factored` or `Converged` for every condition listed above; no NaN or
-  ∞ in a `FullRank`, `Factored` or `Converged` output; termination within the stated caps
+  status other than `FullRank`, `Factored` or `Converged` for every condition listed above,
+  including an overflow during the computation (`Overflow`); no NaN or ∞ in a `FullRank`,
+  `IllConditioned`, `Factored`, `Solved` or `Converged` output (a final scan); termination within the stated caps
   (factorization: n steps; estimator: 5 iterations; Jacobi: max_sweeps); determinism.
 * **Proved constants:** the Cholesky rows (Thms 10.3, 10.4, 10.7 with γ_(n+1) and γ_(3n+1)) and the
   first-order Jacobi relative bound (Cor. 3.4, with the empirical factor 8 named in the row).
@@ -465,7 +527,14 @@ digits there); κ₂ of A_s and of the equilibrated SPD matrices from singular v
 eigenvalues and eigenvectors by mpmath's symmetric eigen-solver at 256 and 384 bits; exact rational
 arithmetic (`fractions.Fraction`) for integer test matrices (exact ranks, exact Cholesky factors).
 Inputs whose double-double rows need more than 53 bits are stored as normalised double-word pairs;
-f64 rows use binary64 inputs, which every backend represents exactly. The generator also contains
+f64 rows use binary64 inputs, which every backend represents exactly. **Two kinds of reference,
+never mixed:** every accuracy row (`-BWD`, `-FWD`, `-RES`, `-COV`, `-SIGMA`) compares with the exact
+solution **of the rounded data the solver actually receives** (the binary64 inputs for f64 rows,
+the double-word inputs for double-double rows); only the NIST certificate rows compare with the
+exact solution of the **exact decimal data**. The two differ by the data's own rounding, which the
+generator computes and records per data set (for the binary64 Filip design, each power of the
+rounded abscissa rounded once, the largest relative coefficient shift is 2.5·10⁻⁸; for Wampler2,
+6.3·10⁻¹⁴; for Longley, 1.9·10⁻¹⁵), so no f64 row is asked to reproduce NIST's digits. The generator also contains
 the **calibration model** (as ADR-0010's `quad_calibration.py`): the algorithms of this ADR in
 mpmath at 53 and 106 bits with every operation correctly rounded, used to register the statuses,
 ranks, sweep counts and estimator ratios that no theorem fixes; each calibrated row records the
@@ -485,7 +554,15 @@ model's SHA-256, its command and its value.
   order under pivoting, its parameter chosen so that σ_min is below τ_r while every pivot is above
   it): registers that C1 reports full rank and that the status is `IllConditioned`.
 * `TRENDHARM`: columns 1, t, t², sin ν_i t, cos ν_i t (i = 1..14, two pairs of nearly equal
-  frequencies), t on a uniform grid of m = 512 points, n = 31; the consumer's shape, generic.
+  frequencies), n = 31, t on a uniform binary64 grid in [−1, 1], ν_i binary64 with |ν_i t| ≤ 10³;
+  the consumer's shape, generic. Sizes **m = 512** and **m = 12 500** (the consumer's largest). The
+  design is not tabulated: each entry is RN₅₃(sin ν_i t_j) or RN₅₃(cos ν_i t_j), which the Rust test
+  forms as the leading word of the double-double `sin`/`cos`, and the generator checks that every
+  correctly rounded value lies farther from a binary64 rounding boundary than the registered
+  double-double sin/cos error bound for its argument, so both sides get the same binary64 numbers
+  (an entry that fails the check is reported and the frequency set changed). The m = 12 500 row
+  registers the status, rank, κ̂₁ ratio, `-FWD`, `-RES` and `-OPS` (no `-BWD`: m > 128); its
+  threshold κ̂₁ for `IllConditioned` is 1/(2ε_T) ≈ 2.1·10⁹ in f64.
 * `NIST`: the NIST StRD linear regression data sets, public domain, with NIST's certified values
   (estimates, their standard deviations, the residual standard deviation, R²; computed by NIST in
   500-digit arithmetic and given to 15 digits): **Norris** (lower difficulty; 2 parameters, 36
@@ -493,9 +570,21 @@ model's SHA-256, its command and its value.
   (average; 1, 3), **Filip** (higher; 11, 82; a degree-10 polynomial), **Longley** (higher; 7, 16;
   Longley 1967), **Wampler1** to **Wampler5** (higher; 6, 21; a degree-5 polynomial, Wampler1 an
   exact fit with zero residual). The generator downloads each `.dat` file, pins its SHA-256, and
-  checks that its own 45-digit solution rounds to NIST's 15 certified digits. Filip in f64 is
-  expected to be `IllConditioned` or `RankDeficient` (the model decides the registered status); its
-  double-double rows must match the certified values.
+  checks that its own 45-digit solution of the exact decimal data rounds to NIST's 15 certified
+  digits. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
+  5.2·10⁹, ε_T = 3.3·10⁻¹³, κ₂ε_T = 1.7·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
+  Rank: every |r_kk| ≥ σ_min(A_s) and |r_11| ≤ ‖A_s‖₂, so |r_kk|/|r_11| ≥ 1/κ₂ = 1.9·10⁻¹⁰, far above
+  τ_r = 1.8·10⁻¹⁴: rank 11. Status: κ̂₁ ≤ κ₁(R_s) ≤ n·κ₂ = 5.7·10¹⁰ (up to rounding), so
+  κ̂₁ε_T ≤ 0.019 < 1/2: **`FullRank`**. Bound (with c = 1, OPEN-2): W_x = 6.5·10⁻³ (the κ₂² residual term
+  contributes 1.7 of the factor 3.7), so the stated bound assures about two digits of D⁻¹x in f64; the
+  registered row is `-FWD` ≤ 1 in units of W_x against the rounded-data reference (2.5·10⁻⁸ from the
+  exact-data solution, so f64 Filip is not compared with NIST). **Double-double NIST rows** compare
+  each estimate, standard deviation and the residual standard deviation with the certificate with
+  the explicit tolerance |v̂ − v_NIST| ≤ 5·10⁻¹⁵·|v_NIST| + U_v + Δ_v, where 5·10⁻¹⁵ is half a unit in
+  the 15th significant digit relative to the value, U_v the row's double-double unit (W_x‖D⁻¹x‖₂
+  scaled back to the coefficient, or U_σ,j, below) and Δ_v the generator's computed difference
+  between the double-word-data and exact-data references; for a certified value of 0 (the standard
+  deviations of Wampler1) the first term is 0.
 * `GLS`: m = 64, n = 4, V the AR(1) covariance V_ij = ρ^|i−j|, ρ = 0.5, 0.9, 0.999 (its Cholesky
   factor has a closed form, an exact check of the whitening), and a non-positive-definite V.
 * `CHOL`: Pascal matrices n = 4..16 (integer, SPD, with the integer binomial Cholesky factor),
@@ -509,25 +598,90 @@ model's SHA-256, its command and its value.
   1, 2 and 64.
 * **Behaviour** (exact rows): NaN or ±∞ in A, b, a weight or V; m or n zero; wrong slice lengths; a
   negative weight; a workspace one short; all-zero design; Wampler1's zero residual (s² = 0, dof
-  15); m = n square; m < n; n = 65 eigenproblem; a sweep cap of 1.
+  15); m = n square; m < n; n = 65 eigenproblem; a sweep cap of 1; overflow (entries near 2¹⁰⁰⁰
+  whose squares or products overflow, a residual above 10¹⁵⁴ in f64, a whitening that overflows, a
+  Jacobi matrix whose update overflows) giving `Overflow`; a Jacobi pair with ζ = ∞.
 
 **Per row** (f64 and double-double; ids `LSQ-F64-…` and `LSQ-DD-…`): the status
 (`LSQ-STATUS-MISMATCHES`, a count that must be 0) and the rank; `-BWD`: the normwise backward
 error of x̂ (Waldén, Karlson & Sun 1995; Higham 2002, §20.7) in units of ε_T, bound 1 (for m ≤ 128,
 where the oracle can afford the m×(n + m) singular values); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
-of W_x, bound 1; `-RES`: ‖r̂ − r‖₂/‖b‖₂ in units of W_r plus the residual term, bound 1; `-COV`:
-in units of W_C, bound 1; `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA` (NIST):
-relative error of each standard deviation against NIST in units of W_C/2 plus 5·10⁻¹⁵ for the
-certificate's rounding; `-CHOL-BWD` and `-CHOL-SOLVE` (proved, units of γ_(n+1) and γ_(3n+1), bound
+of W_x, bound 1; `-RES`: ‖r̂ − r‖₂ in units of U_r (derived above), bound 1; `-COV`: in units of
+W_C, bound 1; `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA`: max_j |σ̂_j − σ_j|/U_σ,j,
+bound 1, an **absolute** unit so that it holds when s = 0 (Wampler1 exactly, Wampler2 nearly):
+with σ_j = s·√C_jj, s = ‖r‖₂/√dof, to first order
+
+  |ŝ − s| ≤ U_s = U_r/√dof + γ_(m+2)·ŝ   (the residual error and the rounding of the norm, the
+  division and the square root),
+  |Ĉ_jj − C_jj| ≤ d_j²·W_C·‖C_s‖₂   (one diagonal entry is bounded by the normwise error of C_s; the
+  factor ‖C_s‖₂/C_s,jj, which can be as large as κ₂², is evaluated exactly by the oracle per j),
+
+  **U_σ,j = √C_jj·(U_s + ŝ·W_C·‖C_s‖₂/(2·C_s,jj))**, with d_j the power-of-two scale of column j; `-CHOL-BWD` and `-CHOL-SOLVE` (proved, units of γ_(n+1) and γ_(3n+1), bound
 1); `-EIG-REL` (SPD, units of the Cor. 3.4 bound with M the reported rotations), `-EIG-VEC`, and
 `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` (engineering); `-SWEEPS` (at most the model's count plus 2);
 `-OPS`: the floating-point operations counted by a test-only `Real` backend that wraps f64 and
-counts +, −, ×, ÷, √, at most 1.25 times the leading-term formula: QR with recomputed norms
-3mn² − n³; solve and residual 4mn; covariance 2n³/3; estimator 12n²; Cholesky n³/3; whitening
-m³/3 + m²n; Jacobi 12n per rotation with vectors. Timing is not registered (no benchmark gate).
+counts +, −, ×, ÷, √, at most **1.25·F + 64(m + n²)**, where F sums every term of order mn², n³, m²n
+and mn of the algorithm as specified here: reflector application 2mn² − 2n³/3 (a dot product and an
+update, 4L operations per column of length L); recomputed norms by the two-pass scaled sum, three
+operations per entry (a division, a product, a sum), 1.5mn² − n³/2; Qᵀb 4mn; weights 2mn;
+residual 2mn; covariance 2n³/3; Cholesky n³/3; whitening m³/3 + m²n; Jacobi 12n per rotation with
+vectors (6n without). Counting the division of the norm pass in F is what keeps the margin honest:
+without it, F would be 3mn² and the true count about 1.17·F, leaving 7 % for everything of lower
+order; with it, the 25 % margin covers only the O(m + n²) terms (reflector formation, back
+substitution, estimator, sorting), and the additive 64(m + n²) covers small problems where those
+dominate. Timing is not registered (no benchmark gate).
 
 **Digest set LSQ** (ROADMAP 7.7): every entry point on every family and behaviour case, f64 and
 double-double, hashing every output and result field.
+
+### Differences from FerroAstro's current solver
+FerroAstro's solver (unpivoted Householder QR on columns divided by their norms, a relative pivot
+threshold of 10⁻¹² and an error for any degenerate design) will not be reproduced bit for bit:
+* **Column pivoting.** The order of elimination differs, so the coefficients differ in the last bits
+  (both within the stated bounds); results are not bit-identical to today's.
+* **Power-of-two scaling** instead of division by the column norm: no rounding in the scaling, norms
+  in [1/√2, √2) instead of 1.
+* **Rank deficiency** returns a status and, pending OPEN-4 below, the basic solution, where FerroAstro
+  returns an error and no solution.
+* **m = n and zero columns** are accepted (FerroAstro requires m > n and rejects a zero column): m = n
+  gives dof = 0 and s² = NaN; a zero column is set aside with status `RankDeficient`.
+* **The rank tolerance scales with m:** τ_r = max(m, n)·EPSILON is 1.6·10⁻¹⁵ at m = 7, 1.8·10⁻¹⁴ at
+  m = 80, 1.0·10⁻¹² at m ≈ 4500 and 1.8·10⁻¹² at m = 8300 (f64), against a fixed 10⁻¹²: the small
+  fits (m of a few dozen) accept nearly dependent designs that FerroAstro would reject today.
+* **A new `IllConditioned` status:** at m = 8300, n = 31, ε_T = 1.6·10⁻¹⁰, so designs with
+  κ̂₁ ≥ 1/(2ε_T) ≈ 3.1·10⁹ are flagged, although FerroAstro accepts them today (its test passes up to
+  a pivot ratio of 10⁻¹², roughly κ up to 10¹²). Such a fit is still returned; the caller decides.
+* **Reproducibility.** The consumer's 10⁻¹¹ reproducibility of a slope comes from determinism
+  (NUM-026: same bits for the same inputs and pinned commit on every target), **not** from the
+  error bounds, which at κ₂ = 10⁵ are at least 3·10⁻⁵ in f64 (W_x with ε_T = 1.6·10⁻¹⁰) and say how far
+  the result may be from the exact solution, not how far two runs differ.
+
+### Open points (maintainer decisions)
+* **OPEN-1, rank tolerance default.** Options: (a) τ_r = max(m, n)·EPSILON (proposed); (b) FerroAstro's
+  fixed 10⁻¹²; (c) τ_r tied to the backward error, e.g. ε_T·√n. Consequences: (a) scales with size
+  and precision and matches the SVD-rank convention, but is close to 10⁻¹² only for m ≈ 4500-8300 in
+  f64 (1.6·10⁻¹⁵ at m = 7, 1.8·10⁻¹⁴ at m = 80), so small fits accept nearly dependent designs; (b)
+  keeps today's decisions in f64 but is meaningless in double-double and ignores m; (c) is the most
+  conservative (about 10⁻⁹ at m = 8300, n = 31), rejecting designs that today succeed. Recommended: (a),
+  with the caller free to pass 10⁻¹².
+* **OPEN-2, the constant c in γ̃.** Options: (a) c = 1 as an engineering target (proposed); (b) derive
+  an explicit provable c from Higham's Householder lemmas before 7.2. Consequences: c sets every
+  least-squares unit **and** the `FullRank`/`IllConditioned` boundary through ε_T = √n·γ_mn (status
+  `IllConditioned` when κ̂₁ε_T ≥ 1/2): a provable c, likely larger, makes the rows proved but moves the
+  boundary down by the same factor (more fits flagged) and loosens every unit. Recommended: (a) now,
+  (b) as a later golden-change if the derivation is done.
+* **OPEN-3, eigen-solver order cap N = 64.** Options: (a) a hard cap, `DimensionTooLarge` above
+  (proposed); (b) no cap, bounds tested only up to 64; (c) a larger cap such as 128. Consequences: a
+  sweep costs about 6n³ operations, 1.6·10⁶ at n = 64, so a call costs 10⁷-2·10⁷ typically and at
+  most 8·10⁷ (50 sweeps); (b) allows untested sizes and calls of 50 × 6n³ (6·10⁸ at n = 128,
+  5·10⁹ at n = 256); (c) needs its own rows. Recommended: (a).
+* **OPEN-4, the result of a rank-deficient solve.** Options: (a) the basic solution (set-aside
+  columns 0, their covariance NaN) with status `RankDeficient` (proposed); (b) no solution, status
+  only (x and outputs NaN), today's FerroAstro behaviour; (c) the minimum-norm solution by a complete
+  orthogonal decomposition, deferred to a later ADR. Consequences: (a) gives the caller a usable fit
+  of the accepted columns and the pivot order shows which were dropped, but a caller that ignores
+  the status gets numbers; (b) cannot be misused but discards the diagnostic fit; (c) is the
+  canonical answer but needs more code and its own bounds. Recommended: (a).
 
 ### Consequences
 * Good: one backward-stable method with column pivoting and equilibration covers full-rank,
@@ -542,7 +696,8 @@ double-double, hashing every output and result field.
   with column pivoting can miss a rank deficiency (Kahan), which only the condition estimate shows.
 
 ### Confirmation
-Today, review of this ADR and of the draft requirements NUM-021 to NUM-026, API-005 and DEP-011.
+Today, review of this ADR and of the draft requirements NUM-021 to NUM-026, API-005 and DEP-011;
+the maintainer's decisions on OPEN-1 to OPEN-4.
 Before acceptance, the theorem and section numbers quoted from Higham 2002 are checked against the
 second edition (the book was not opened while drafting; see More Information). With the
 implementation: the generator and its pytest checks (TST-006, ROADMAP 7.1) before the vector file;

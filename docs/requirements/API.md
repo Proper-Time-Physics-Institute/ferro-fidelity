@@ -288,7 +288,8 @@ statement: >-
   #[must_use] result struct with a #[non_exhaustive] status enum, for
   every input, without panicking, without allocating and without a Result
   error path. The least-squares solver SHALL read the design and data
-  without modifying them; Cholesky and the eigen-solver SHALL read only
+  without modifying them and SHALL report the raw residual of every row,
+  including rows of weight 0; Cholesky and the eigen-solver SHALL read only
   the upper triangle of their symmetric input.
 acceptance: >-
   The exact behaviour rows of tests/vectors/least-squares.toml in both

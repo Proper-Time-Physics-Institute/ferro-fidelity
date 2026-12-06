@@ -1171,28 +1171,38 @@ statement: >-
   diagonal weights applied as row scaling by sqrt(w_i) and the rows
   sorted by decreasing infinity-norm (stable on the original index), or
   with a full symmetric positive definite observation covariance V applied
-  by whitening with its Cholesky factor. It SHALL return the residuals
-  b - A x_hat computed from the original data, their (weighted) sum of
-  squares, the rows used and the degrees of freedom, and SHALL meet the
-  error rows of tests/vectors/least-squares.toml, whose units are
-  eps_T = sqrt(n) gamma_mn (backward error), the first-order Wedin bounds
-  W_x and W_r with eps = eps_T and kappa_2 of the equilibrated design
-  (forward errors), with gamma_k = k u/(1 - k u), u = 2^-53 (f64) and
-  u = 10 * 2^-106 (double-double).
+  by whitening with its Cholesky factor. It SHALL return the raw
+  residuals b - A x_hat computed from the original data for every row
+  (rows of weight 0 included, as prediction residuals), the weighted sum
+  of squares over the rows of positive weight, the rows used and the
+  degrees of freedom, and SHALL meet the error rows of
+  tests/vectors/least-squares.toml, whose units are eps_T = sqrt(n)
+  gamma_mn (backward error), the first-order Wedin bound W_x with
+  eps = eps_T and kappa_2 of the equilibrated design (forward error) and
+  U_r = (2 + 2 kappa_2) eps_T ||b|| + eps_T ||A_s|| ||x_s|| +
+  gamma_(n+1)(||b|| + sqrt(n) ||A_s|| ||x_s||) (residual), with
+  gamma_k = k u/(1 - k u), u = 2^-53 (f64) and u = 10 * 2^-106
+  (double-double). Accuracy rows SHALL compare with the exact solution of
+  the rounded data the solver receives, never with that of decimal data.
 acceptance: >-
   For every full-rank row of the WELL, GRADED, TRENDHARM, GLS and NIST
   families of tests/vectors/least-squares.toml in f64 and double-double:
   the -BWD rows (normwise backward error, Walden-Karlson-Sun, at most 1 in
   units of eps_T, for m <= 128), the -FWD rows (at most 1 in units of W_x)
-  and the -RES rows (at most 1 in units of W_r plus the explicit-residual
-  term); the NIST estimate rows of Norris, Pontius, NoInt1, NoInt2,
-  Filip, Longley and Wampler1-5 where the registered status is FullRank;
-  the -OPS rows (operations counted by a test-only counting backend at most
-  1.25 times the leading-term formula).
+  and the -RES rows (at most 1 in units of U_r); the NIST estimate rows
+  of Norris, Pontius, NoInt1, NoInt2, Filip, Longley and Wampler1-5 (f64
+  Filip FullRank with rank 11, its -FWD unit W_x about 6.5e-3; the
+  double-double rows within 5e-15 |v_NIST| + U_v + Delta_v of the
+  certificate, Delta_v the data-rounding shift computed by the
+  generator); the TRENDHARM rows at m = 512 and m = 12500, n = 31; the
+  -OPS rows (operations counted by a test-only counting backend at most
+  1.25 F + 64(m + n^2), F the formula of ADR-0011 including the divisions
+  of the norm pass).
 source: >-
   Higham, N. J. 2002, Accuracy and Stability of Numerical Algorithms, 2nd
   ed., SIAM, doi:10.1137/1.9780898718027 (Thms 19.4, 20.1, 20.3; section
-  19.4 row sorting after Powell & Reid 1969 and Cox & Higham 1998);
+  19.4 row sorting after Powell & Reid 1969 and Cox & Higham 1998; all
+  Higham numbers to be verified against the 2nd edition);
   Businger & Golub 1965, doi:10.1007/BF01436084; van der Sluis 1969,
   doi:10.1007/BF02165096; NIST StRD linear least squares regression data
   sets (public domain); ADR-0011.
@@ -1229,7 +1239,9 @@ statement: >-
   full rank (rank n and kappa_hat eps_T < 1/2), ill-conditioned (rank n
   and kappa_hat eps_T >= 1/2), rank deficient (rank < n, including fewer
   used rows than columns), covariance not positive definite, non-finite
-  input, invalid input, workspace too small. For the last four, every
+  input (any NaN or infinity in A, b, a weight or V), invalid input,
+  workspace too small, overflow (a non-finite intermediate or output from
+  finite inputs). For the last five, every
   requested output SHALL be NaN and the rank 0.
 acceptance: >-
   LSQ-STATUS-MISMATCHES = 0 over every row of
@@ -1250,8 +1262,9 @@ parent: null
 related: [NUM-021, NUM-023, API-005]
 notes: >-
   The default tau_r is the SVD-rank convention applied to the
-  equilibrated pivots; for m = 8300 in f64 it is 1.8e-12, close to the
-  consumer's present fixed 1e-12. The condition estimate is a lower
+  equilibrated pivots; in f64 it is 1.6e-15 at m = 7, 1.8e-14 at m = 80
+  and 1.8e-12 at m = 8300, so it is close to the consumer's present fixed
+  1e-12 only for m of about 4500-8300 (ADR-0011, OPEN-1). The condition estimate is a lower
   estimate of kappa_1 in exact arithmetic and a proxy, not a bound, for
   the kappa_2 of the forward-error theorem.
 ```
@@ -1274,11 +1287,14 @@ statement: >-
 acceptance: >-
   The -COV rows of tests/vectors/least-squares.toml (relative 2-norm error
   of D^-1 C D^-1 at most 1 in units of W_C = (2 + 2n) kappa_2^2 eps_T) in
-  f64 and double-double; the NIST -SIGMA rows (each certified standard
-  deviation of estimate, s sqrt(C_jj), within its registered bound,
-  including the certificate's rounding); the residual-variance rows of
-  every NIST data set (certified residual standard deviation); Wampler1
-  gives s^2 = 0 with 15 degrees of freedom.
+  f64 and double-double; the -SIGMA rows: max_j |sigma_hat_j - sigma_j| /
+  U_sigma,j <= 1 with sigma_j = s sqrt(C_jj) and the absolute unit
+  U_sigma,j = sqrt(C_jj) (U_s + s_hat W_C ||C_s|| / (2 C_s,jj)),
+  U_s = U_r/sqrt(dof) + gamma_(m+2) s_hat, which holds for s = 0
+  (Wampler1, Wampler2); the double-double NIST standard deviations and
+  residual standard deviation within 5e-15 |v_NIST| + U + Delta of the
+  certificate (5e-15 term 0 for a certified 0); Wampler1 gives s^2 = 0
+  with 15 degrees of freedom.
 source: >-
   Higham 2002, section 14.2 and Thm 8.5; NIST StRD certified values;
   ADR-0011.
@@ -1304,8 +1320,10 @@ statement: >-
   triangle read, column-major) as R^T R in place, generic over Real, every
   inner product in increasing index order, stopping at the first pivot
   d_j that is not positive and finite and reporting j and d_j; SHALL solve
-  A x = b by the two triangular substitutions; and SHALL report a Hager-
-  Higham estimate of kappa_1(A). A completed factorization SHALL satisfy
+  A x = b by the two triangular substitutions; SHALL report a Hager-
+  Higham estimate of kappa_1(A); and SHALL report workspace too small,
+  invalid input, non-finite input or overflow (a non-finite solution)
+  instead of a factored or solved result. A completed factorization SHALL satisfy
   |R_hat^T R_hat - A| <= gamma_(n+1) |R_hat^T||R_hat| and a solve
   |b - A x_hat| <= gamma_(3n+1) |R_hat^T||R_hat||x_hat| componentwise,
   with gamma_k as in NUM-021; a matrix with lambda_min(D^-1 A D^-1) >
@@ -1342,12 +1360,13 @@ statement: >-
   ferro-fidelity-lsq SHALL compute the eigenvalues (ascending, stable
   sort) and optionally the eigenvectors of a symmetric n x n matrix,
   n <= 64, generic over Real, by cyclic two-sided Jacobi by rows with
-  Rutishauser's rotation (sqrt(1 + zeta^2) as hypot(1, zeta)) and the
+  Rutishauser's rotation (t = sign(zeta)/(|zeta| + sqrt(1 + zeta^2)) for
+  |zeta| <= 2^500, t = 1/(2 zeta) above; no hypot) and the
   stopping test |h_ij| <= EPSILON sqrt|h_ii| sqrt|h_jj|, converging when a
   sweep skips every pair, with a default cap of 50 sweeps, reporting the
   sweeps, the rotations and the final off-diagonal measure, and reporting
-  sweep limit, non-finite input, invalid input or dimension too large
-  instead of a converged result.
+  sweep limit, non-finite input, invalid input, dimension too large or
+  overflow instead of a converged result.
 acceptance: >-
   The -EIG-REL rows of tests/vectors/least-squares.toml on positive
   definite matrices (graded H = DAD, D over 1e+-10; Hilbert; 1-2-1
