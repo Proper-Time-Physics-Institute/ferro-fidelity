@@ -137,6 +137,38 @@ impl Hasher {
     }
 }
 
+/// The unary operations hashed by [`hash_real`], in hashing order.
+fn unary_ops<R: Real>() -> [Unary<R>; 26] {
+    [
+        ("neg", |x| -x),
+        ("recip", R::recip),
+        ("abs", R::abs),
+        ("sqrt", R::sqrt),
+        ("floor", R::floor),
+        ("round", R::round),
+        ("sin", R::sin),
+        ("cos", R::cos),
+        ("asin", R::asin),
+        ("acos", R::acos),
+        ("exp", R::exp),
+        ("exp_m1", R::exp_m1),
+        ("ln", R::ln),
+        ("ln_1p", R::ln_1p),
+        ("tan", R::tan),
+        ("atan", R::atan),
+        ("sinh", R::sinh),
+        ("cosh", R::cosh),
+        ("tanh", R::tanh),
+        ("asinh", R::asinh),
+        ("acosh", R::acosh),
+        ("atanh", R::atanh),
+        ("cbrt", R::cbrt),
+        ("exp2", R::exp2),
+        ("log2", R::log2),
+        ("log10", R::log10),
+    ]
+}
+
 /// Feeds every `Real` operation on the grid into `h`. `lo_scale` sets the trailing word of the
 /// inputs (`0` for f64; `ε/2` for double-double, so the trailing word is a random fraction of
 /// half an ulp of the leading one).
@@ -159,23 +191,7 @@ fn hash_real<R: Real>(h: &mut Hasher, lo_scale: f64) {
     let mut pairs: Vec<(R, R)> = a.iter().copied().zip(b.iter().copied()).collect();
     pairs.extend(sp.iter().flat_map(|&p| sp.iter().map(move |&q| (p, q))));
 
-    let unary: [Unary<R>; 14] = [
-        ("neg", |x| -x),
-        ("recip", R::recip),
-        ("abs", R::abs),
-        ("sqrt", R::sqrt),
-        ("floor", R::floor),
-        ("round", R::round),
-        ("sin", R::sin),
-        ("cos", R::cos),
-        ("asin", R::asin),
-        ("acos", R::acos),
-        ("exp", R::exp),
-        ("exp_m1", R::exp_m1),
-        ("ln", R::ln),
-        ("ln_1p", R::ln_1p),
-    ];
-    for (name, f) in unary {
+    for (name, f) in unary_ops::<R>() {
         h.section(name);
         for &x in &a {
             h.real(f(x));
