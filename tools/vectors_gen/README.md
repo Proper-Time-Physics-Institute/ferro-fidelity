@@ -275,10 +275,14 @@ uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
 * **The committed tables and the vector file of ROADMAP 7.2** (ADR-0011 Evidence, "Size of the
   golden tables", option (c), decided 2026-12-08). `lsq_vectors.keep_row` selects the committed
   rows from a table's `# problem:` lines: every row of a problem with m <= 128 and of every
-  Cholesky and eigen problem; for m > 128, the scalar references and the exponents `e` of every
-  problem, and every other row of the sampled problems only (TRENDHARM's design `A` never: the
-  Rust test forms it). The sample is, per stratum (family, m) with m <= 4096, the problem with the
-  smallest SHA-256 of `"20261207:lsq-subset:<problem>"`. `lsq-subset` writes the committed form of
+  Cholesky and eigen problem; for m > 128, the scalar references, the exponents `e` and the
+  solution `x` of every problem, the data `b` of every TRENDHARM problem, and every other row of
+  the sampled problems only (TRENDHARM's design `A` never: the Rust test forms it). The sample is,
+  per stratum (family, m, precision) with m <= 4096, the problem with the smallest SHA-256 of
+  `"20261207:lsq-subset:<problem>"`. The rows whose data stay in the full tables only (the WELL
+  m = 512 problems not sampled, the TRENDHARM m = 12 500 `-RES` rows) have the entry condition of
+  ROADMAP 7.4 (a CI test on the regenerated, pin-checked full tables that fails when they are
+  absent). `lsq-subset` writes the committed form of
   a full table: unchanged when nothing is dropped (eight tables), otherwise the header, four
   `# subset` lines (rule, sample, full row count, full content SHA-256 = the hash without the
   `generator_source_sha256` line) and the kept rows. Pins: `LSQ-GOLDEN-<TABLE>-ROWS` (the

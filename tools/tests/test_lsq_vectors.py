@@ -27,6 +27,7 @@ import hashlib
 import re
 import tomllib
 from collections.abc import Iterator
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -197,6 +198,47 @@ def test_model_outputs_are_within_the_registered_error_rows(
     assert any(vid in f for f in lv.model_findings(reg, run, tables, tight))
 
 
+# Verifies: TST-002, NUM-021
+def test_registered_units_are_never_below_the_exact_unit(
+    vectors: dict[str, dict[str, Any]], tables: dict[str, lv.Table]
+) -> None:
+    """W_x and U_r recomputed at 256 bits from the table strings, without lsq_vectors' units.
+
+    Each registered tolerance must be at least the exact unit (a written bound is rounded up,
+    never tightened). Checked on every -FWD and -RES row of the unweighted problems without V.
+    """
+    checked = 0
+    with mp.workprec(256):
+        for vid in sorted(vectors):
+            if not vid.endswith("-FWD"):
+                continue
+            stem = vid.removesuffix("-FWD")
+            table = tables[_table_of(stem)]
+            info = lv.info_from_table(stem, table)
+            if info.weighted or info.covariance:
+                continue
+            name, m, n, prec = info.problem.name, info.problem.m, info.problem.n, info.precision
+            k, a_s, x_s, b, r = (
+                mp.mpf(table.get(name, q))
+                for q in ("kappa2", "norm_As", "norm_xs", "norm_b", "norm_r")
+            )
+            u = lsq_model.UNIT_ROUNDOFF[prec]
+            big_n = n * (5 * m + 32) + 2
+            gamma_t = Fraction(big_n) * u / (1 - big_n * u)
+            gamma_1 = Fraction(n + 1) * u / (1 - (n + 1) * u)
+            eps = mp.sqrt(n) * mp.mpf(gamma_t.numerator) / gamma_t.denominator
+            ke = k * eps
+            w_x = ke / (1 - ke) * (2 + (k + 1) * r / (a_s * x_s))
+            xs_up = (1 + w_x) * x_s
+            g1 = mp.mpf(gamma_1.numerator) / gamma_1.denominator
+            u_r = (2 + 2 * k) * eps * b + eps * a_s * xs_up + g1 * (b + mp.sqrt(n) * a_s * xs_up)
+            for unit, row in ((w_x, vectors[vid]), (u_r, vectors[f"{stem}-RES"])):
+                tol = Fraction(row["tolerance"]["abs"])
+                assert tol >= lsq_model.mpf_fraction(unit), row["id"]
+                checked += 1
+    assert checked > 0
+
+
 # --- the committed subsets --------------------------------------------------------------------
 
 
@@ -257,7 +299,7 @@ def test_subset_rule_and_byte_check_on_a_synthetic_table() -> None:
     other = ({"WELL-512X31-A-F64", "WELL-512X31-B-F64"} - set(sampled)).pop()
     assert f"{other},kappa2" in sub
     assert f"{other},A" not in sub
-    assert f"{other},x" not in sub
+    assert f"{other},x" in sub  # the -FWD reference of every problem is committed
     assert "WELL-20X5-C-F64,A" in sub
     assert f"{sampled[0]},A" in sub
     assert lv.full_pin(sub) == (lv.data_rows(full), lv.content_sha256(full))
@@ -277,6 +319,12 @@ def test_subset_rule_and_byte_check_on_a_synthetic_table() -> None:
     assert lv.keep_row(tp, "b", [tp.name])
     big = lv.TableProblem(f"TRENDHARM-M{big_m}-BOTH", "BOTH", big_m, 31, "t")
     assert lv.sample([tp, big]) == [tp.name]
+    assert lv.keep_row(big, "b", [])  # TRENDHARM data always (the design is formed in Rust)
+    assert not lv.keep_row(big, "r", [])
+    # one sample per precision: an f64 and a double-double stratum of the same (family, m)
+    f64 = lv.TableProblem("WELL-512X31-A-F64", "F64", 512, 31, "a")
+    dd = lv.TableProblem("WELL-512X31-A-DD", "DD", 512, 31, "a")
+    assert sorted(lv.sample([f64, dd])) == sorted([f64.name, dd.name])
 
 
 # Verifies: TST-006

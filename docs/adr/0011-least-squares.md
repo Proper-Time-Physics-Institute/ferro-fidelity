@@ -647,32 +647,39 @@ mostly the inputs and residual vectors of the m = 512 and m = 12 500 problems. 7
 small problem, the inputs and references of a sample of the large ones) and run the full
 byte-for-byte regeneration in CI, as for `gauss_legendre`; (d) commit only the SHA-256 of each
 full table plus its regeneration command, the CI job regenerating and comparing the hashes.
-*Decided 2026-12-08 (ROADMAP 7.2; maintainer decision relayed 2026-12-08): option (c).* The rule
-is written in the generator (`vectors_gen.lsq_vectors.keep_row`) and reads only a table's
-`# problem:` lines: every row of every problem with m ≤ 128 and of every Cholesky and eigen
-problem; for a problem with m > 128, its scalar references (`kappa2`, `norm_As`, `norm_xs`,
-`norm_b`, `norm_r`) and equilibration exponents `e` always, and every other row only for the
-sampled problems, TRENDHARM's design `A` excepted (the Rust test forms it, above). The sample
-takes, in each stratum (family, m) of the large problems with m ≤ 4096, the one problem whose
-SHA-256 of `"20261207:lsq-subset:<problem>"` is smallest (`WELL-512X31-K1E12-R0-DD` and
-`TRENDHARM-M512-BOTH`); the m = 12 500 stratum contributes no inputs (its data and residual
-vectors alone are 25 000 rows, about 1.8 MB). Eight tables are therefore committed whole and
-`lsq_well` (53 087 of 453 816 rows) and `lsq_trendharm` (1 623 of 430 522 rows) as subsets that
-carry four `# subset` header lines (the rule, the sample, the full row count and the full table's
-content SHA-256, the hash of the table without its `generator_source_sha256` line). Committed:
-8 784 117 bytes for the ten tables; the maintainer's aim of about 5 MB is not reachable while
-every small problem is committed whole (the problems with m ≤ 128 alone are about 7.3 MB). Each
-committed file is pinned by its SHA-256 and row count (`LSQ-GOLDEN-<TABLE>-ROWS`), each full
-table that is not committed by its content SHA-256 and row count (`LSQ-GOLDEN-WELL-FULL-ROWS`,
-`LSQ-GOLDEN-TRENDHARM-FULL-ROWS`). The CI job `lsq generator` (`vectors_gen lsq-verify`)
-regenerates every full table, compares each committed file byte for byte with the rule's rows of
-it (the generator hash line excepted), and regenerates the vector file, whose pins carry the full
-tables' hashes and row counts; the pytest pin check regenerates the header and the rows of the
-problems with m ≤ 128 (every byte of the eight whole tables) and leaves `lsq_trendharm`, which has
-no such problem, to that job. Consequence: the rows of the problems not sampled (23 WELL m = 512
-problems and both TRENDHARM m = 12 500 runs) are registered, but their inputs exist only in the
-regenerated full tables; how the Rust tests of ROADMAP 7.4 reach them (or whether the m = 12 500
-data vector is committed after all, about 0.75 MB) is open for that sub-step.
+*Decided 2026-12-08 (ROADMAP 7.2; maintainer decision relayed 2026-12-08): option (c); revised
+the same day at the referee's review of PR #37 (stratum by precision, every large problem's x and
+TRENDHARM's data committed).* The rule is written in the generator
+(`vectors_gen.lsq_vectors.keep_row`) and reads only a table's `# problem:` lines: every row of
+every problem with m ≤ 128 and of every Cholesky and eigen problem; for a problem with m > 128,
+its scalar references (`kappa2`, `norm_As`, `norm_xs`, `norm_b`, `norm_r`), equilibration
+exponents `e` and solution `x` always, the data `b` of every TRENDHARM problem (the Rust test forms
+the design from the grid and the frequencies, above), and every other row only for the sampled
+problems, never TRENDHARM's design `A`. The sample takes, in each stratum (family, m, precision)
+of the large problems with m ≤ 4096, the one problem whose SHA-256 of
+`"20261207:lsq-subset:<problem>"` is smallest (`WELL-512X31-K1E1-R5E-1-F64`,
+`WELL-512X31-K1E12-R0-DD` and `TRENDHARM-M512-BOTH`); the m = 12 500 stratum is not sampled (it
+keeps `b` and `x`, not its residual vector `r`, about 1 MB). Eight tables are therefore committed
+whole and `lsq_well` (71 192 of 453 816 rows) and `lsq_trendharm` (14 154 of 430 522 rows) as
+subsets that carry four `# subset` header lines (the rule, the sample, the full row count and the
+full table's content SHA-256, the hash of the table without its `generator_source_sha256` line).
+Committed: 10 807 622 bytes for the ten tables; the maintainer's aim of about 5 MB is not
+reachable while every small problem is committed whole (the problems with m ≤ 128 alone are about
+7.3 MB). Each committed file is pinned by its SHA-256 and row count (`LSQ-GOLDEN-<TABLE>-ROWS`),
+each full table that is not committed by its content SHA-256 and row count
+(`LSQ-GOLDEN-WELL-FULL-ROWS`, `LSQ-GOLDEN-TRENDHARM-FULL-ROWS`). The CI job `lsq generator`
+(`vectors_gen lsq-verify`) regenerates every full table, compares each committed file byte for
+byte with the rule's rows of it (the generator hash line excepted), and regenerates the vector
+file, whose pins carry the full tables' hashes and row counts; the pytest pin check regenerates
+the header and the rows of the problems with m ≤ 128 (every byte of the eight whole tables) and
+leaves `lsq_trendharm`, which has no such problem, to that job. What runs offline: every row of
+every problem with committed inputs, which includes both TRENDHARM m = 12 500 runs except their
+`-RES` rows (`r` is not committed). What does not: every row of the 22 WELL m = 512 problems not
+sampled (their inputs `A`, `b` and their `r`, `C` exist only in the full table; their `x` is
+committed) and the two TRENDHARM m = 12 500 `-RES` rows. **Entry condition for those rows
+(ROADMAP 7.4):** a Rust test reads the regenerated full tables, after checking each against its
+`LSQ-GOLDEN-*-FULL-ROWS` pin (row count and content SHA-256); it runs in CI (in or after the
+`lsq generator` job), and when the tables are absent it fails, it never skips.
 
 **Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this
 ADR quotes from the 7.1 generator is listed below; `vectors_gen lsq-verify` (the CI job `lsq
@@ -925,14 +932,26 @@ this section did not fix, each stated in the rows concerned:
   citations; n = 1 registers no `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` or `-EIG-VEC` (zero units;
   a behaviour row requires its exact result instead).
 * `-COV` is registered on the rows that have `-FWD` (its first-order argument needs κ₂ε < 1) and
-  only where the table resolves C_s: the 7.1 generator writes an entry of C as 0 when it is below
-  10⁻⁴⁵ of the largest |C_ij| in the original coordinates, which after the scaling by D can be a
-  significant entry, so the GRADED column-scaled rows (exponents from −45 to 39) register no
-  `-COV`. TRENDHARM m = 12 500 registers no `-COV`, as listed above.
+  only where the table resolves C_s well enough: the 7.1 generator writes an entry of C as 0 when
+  it is below 10⁻⁴⁵ of the largest |C_ij| in the original coordinates, which after the scaling by
+  D can be a significant entry. The row is registered only when n·10⁻⁴⁵·2^(2(e_max − e_min)), a
+  bound on that floor relative to max|C_s,ij| computed from the exponents alone, is at most 1 % of
+  W_C. On the GRADED column-scaled rows (exponents from −45 to 39) this excludes seven of the
+  eight; `LSQ-F64-GRADED-100X10-K1E8-COLS-COV` is registered, its W_C being large enough.
+  TRENDHARM m = 12 500 registers no `-COV`, as listed above.
 * `-COND` of the Cholesky rows (NUM-024): κ̂₁(A)/κ₁(A) against the exact κ₁(A) of the table, with
   the target [1/10, 1 + 2nγ_n·κ₁(A)]: the estimate is formed by solves with the computed factor,
   whose rounding moves it by about κ₁(A)u relative (the unscaled 1 + 2nγ_n is exceeded by the
-  model on the double-double κ = 10²⁴ row).
+  model on the double-double κ = 10²⁴ row). On the ill-conditioned rows the upper end is vacuous
+  (about 1293 for the f64 Hilbert n = 12 row); only the lower end 1/10 then constrains.
+  *Known risk, target unchanged:* the least-squares `-COND` upper end 1 + 2nγ_n compares the
+  estimate with κ₁ of the computed factor; where the estimate is attained, its own rounding (about
+  κ₁u relative) can exceed 2nγ_n on an ill-conditioned row in 7.4 (the model stays inside on every
+  registered row). Such a failure is examined against the model before anything changes.
+* `-OPS` is registered for the f64 least-squares runs only: F is defined for least squares
+  (NUM-021), and ADR-0011 gives no operation formula for Cholesky or Jacobi.
+* `-BWD` is registered for m ≤ 128 and full rank (rank n), as Theorem A7 is stated for the accepted
+  columns of a full-rank solve.
 * "Wampler1's zero residual (s² = 0, dof 15)" is read as the reference: the rounded data are an
   exact fit (reference residual and standard deviations 0), while the computed s² is tiny but not
   0 (3.1·10⁻²⁰ in the f64 model); the behaviour row requires rows used 21, rank 6 and dof 15, and

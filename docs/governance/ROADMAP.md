@@ -111,18 +111,19 @@ them (as they are, compressed, a stratified subset with the full byte check in C
 regeneration) is decided in 7.2 (ADR-0011, Evidence).
 Note for 7.2 (2026-12-08; maintainer decisions relayed 2026-12-08): option (c), a stratified subset.
 The rule is in the generator (`vectors_gen.lsq_vectors.keep_row`): every problem with m <= 128 and
-every Cholesky and eigen problem whole; for m > 128 the scalar references and exponents of every
-problem and the other rows of one sampled problem per stratum (family, m) with m <= 4096, never the
-TRENDHARM design. Committed: eight tables whole, `lsq_well` and `lsq_trendharm` as subsets,
-8 784 117 bytes in all (the aim of about 5 MB is not reachable with every small problem whole);
+every Cholesky and eigen problem whole; for m > 128 the scalar references, exponents and solution x
+of every problem, the data b of every TRENDHARM problem, and the other rows of one sampled problem
+per stratum (family, m, precision) with m <= 4096, never the TRENDHARM design (revised at the
+referee's review of PR #37). Committed: eight tables whole, `lsq_well` and `lsq_trendharm` as
+subsets, 10 807 622 bytes in all (the aim of about 5 MB is not reachable with every small problem whole);
 each committed file and each full table pinned in `tests/vectors/least-squares.toml`; the CI job
 `lsq generator` regenerates the full tables and the vector file byte for byte. The double-double
 statuses, ranks, columns and sweeps are registered as provisional calibrations, verified against
 the Rust double-double output in 7.3 (Cholesky), 7.4 (least squares), 7.5 (GLS) and 7.6 (eigen),
 not in 7.2, which lands no Rust; the `-BWD` export format and its consumer land in 7.2, the check
-of the Rust export in 7.4 (7.5 for GLS). The inputs of the problems not sampled (23 WELL m = 512
-problems, TRENDHARM m = 12 500) are only in the regenerated full tables; how 7.4 reaches them is
-open (ADR-0011, Evidence).
+of the Rust export in 7.4 (7.5 for GLS). The rows of the 22 WELL m = 512 problems not sampled and
+the TRENDHARM m = 12 500 `-RES` rows have their inputs or references only in the regenerated full
+tables (entry condition in the 7.4 row; ADR-0011, Evidence).
 Maintainer decisions relayed 2026-12-06 (ADR-0011 DP-1 to DP-4): default rank tolerance
 max(m, n)·EPSILON; a provable constant in the least-squares backward error before anything ships,
 derived in ADR-0011 Appendix A (N_T = n(5m + 32) + 2, ε_T = √n·γ_(N_T); no c = 1); eigen-solver
@@ -134,7 +135,7 @@ minimum-norm deferred.
 | 7.1 | Generator (mpmath) under `tools/vectors_gen/`: the test matrices of every family (double-word inputs where 53 bits do not suffice), the NIST StRD files committed under `tests/vectors/nist-strd/` (public domain, 28 318 bytes; corrected 2026-12-07: first planned as downloads) with pinned SHA-256 and their certified values checked against a 45-digit solution, reference solutions by QR at 256 and 384 bits and by the normal equations at 768 bits (agreeing to 45 digits), κ₂, backward errors, exact rational ranks and Cholesky factors, eigen-decompositions at 256 and 384 bits; the calibration model (the algorithms of ADR-0011 at 53 and 106 bits) for statuses, ranks, sweeps, estimator ratios and operation counts, with a check that it sees no underflow on any registered row; the numerical check of ADR-0011 Appendix A (observed backward errors below γ_(5L+31) per reflector and γ_(N_T) per solve); pytest checks; merged before anything it produces | `tools/` | TST-006, NUM-021 |
 | 7.2 | Pre-registration: `tests/vectors/least-squares.toml` (every row of ADR-0011's Evidence section, f64 and double-double, with bound units built on ε_T = √n·γ_(N_T) of ADR-0011 Appendix A, targets and the model's hash where calibrated) and the golden tables under `tests/vectors/golden/`, before any Rust | `tests/` | TST-002, NUM-021 to NUM-025 |
 | 7.3 | New crate; result and status types, options, workspace sizing, input validation and the behaviour rows; Cholesky, its solve and the Hager–Higham condition estimator (CHOL rows); the double-double CHOL statuses and columns compared with the provisional calibration of 7.2 (corrected 2026-12-08) | `ferro-fidelity-lsq` | DEP-011, API-005, NUM-022, NUM-024 |
-| 7.4 | Householder QR with column pivoting on the equilibrated design, rank and status, diagonal weights with row sorting, residuals (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST estimate rows); the double-double statuses and ranks compared with the provisional calibration of 7.2 and the `-BWD` export checked by the generator (corrected 2026-12-08) | `ferro-fidelity-lsq` | NUM-021, NUM-022 |
+| 7.4 | Householder QR with column pivoting on the equilibrated design, rank and status, diagonal weights with row sorting, residuals (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST estimate rows); the double-double statuses and ranks compared with the provisional calibration of 7.2 and the `-BWD` export checked by the generator (corrected 2026-12-08); entry condition for the rows whose data are not committed (the 22 WELL m = 512 problems not sampled, the TRENDHARM m = 12 500 `-RES` rows): a Rust test reads the regenerated full tables after checking them against `LSQ-GOLDEN-*-FULL-ROWS`, runs in CI, and fails, never skips, when the tables are absent | `ferro-fidelity-lsq` | NUM-021, NUM-022 |
 | 7.5 | Covariance and whitening by Cholesky of a full V (COV, NIST -SIGMA and GLS rows); the double-double GLS statuses and the GLS `-BWD` export likewise (corrected 2026-12-08) | `ferro-fidelity-lsq` | NUM-021, NUM-023 |
 | 7.6 | Cyclic Jacobi symmetric eigen-solver, n ≤ 64 (EIG rows); the double-double statuses and sweeps compared with the provisional calibration of 7.2 (corrected 2026-12-08) | `ferro-fidelity-lsq` | NUM-025 |
 | 7.7 | Digest set LSQ (every entry point and result field, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-lsq` | NUM-026 |

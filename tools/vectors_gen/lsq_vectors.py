@@ -9,12 +9,13 @@ this module computes no new reference:
   2026-12-08). :func:`keep_row` is the rule that selects the committed rows of a full table, from
   its ``# problem:`` header lines alone: every row of every problem with at most
   :data:`LARGE_M` rows (and of every Cholesky and eigen problem); for a problem with more rows,
-  its scalar references and equilibration exponents (:data:`SCALAR_QUANTITIES`) always, and
-  every other row only when the problem is in the sample, except the TRENDHARM design ``A``,
-  which the Rust test forms itself (ADR-0011, TRENDHARM). The sample takes, in each stratum
-  (family, m) of the large problems with m <= :data:`INPUT_LIMIT_M`, the one problem whose
-  SHA-256 of ``"<SUBSET_SALT>:<name>"`` is smallest; strata above that size contribute no
-  inputs (TRENDHARM m = 12 500: its data and residual vectors alone are 25 000 rows). A table
+  its scalar references, equilibration exponents and solution x (:data:`SCALAR_QUANTITIES`)
+  always, the data b of every TRENDHARM problem (the Rust test forms the design itself, ADR-0011,
+  TRENDHARM), and every other row only when the problem is in the sample, never the TRENDHARM
+  design ``A``. The sample takes, in each stratum (family, m, precision) of the large problems
+  with m <= :data:`INPUT_LIMIT_M`, the one problem whose SHA-256 of ``"<SUBSET_SALT>:<name>"`` is
+  smallest; strata above that size are not sampled (TRENDHARM m = 12 500 keeps b and x, not its
+  residual vector r). A table
   from which the rule drops nothing is committed whole; otherwise the committed file is the full
   table's header, four ``# subset...`` lines (the rule, the sample, the full table's row count
   and its content hash) and the kept rows, in the full table's order. :func:`content_sha256`
@@ -69,14 +70,15 @@ LARGE_M = 128
 #: Strata of large problems above this size contribute no inputs to the committed subset.
 INPUT_LIMIT_M = 4096
 SUBSET_SALT = f"{probs.LSQ_SEED}:lsq-subset"
-#: References kept for every problem, large or not: the scalars and the exponents of D.
-SCALAR_QUANTITIES = frozenset({"kappa2", "norm_As", "norm_xs", "norm_b", "norm_r", "e"})
+#: References kept for every problem, large or not: the scalars, the exponents of D and the
+#: solution x (the reference of the -FWD rows).
+SCALAR_QUANTITIES = frozenset({"kappa2", "norm_As", "norm_xs", "norm_b", "norm_r", "e", "x"})
 SUBSET_RULE = (
     "# subset: ADR-0011 Evidence option (c), ROADMAP 7.2: the rows kept by "
     "vectors_gen.lsq_vectors.keep_row (every row of a problem with m <= 128 and of every Cholesky "
-    "and eigen problem; for m > 128 the scalar references and the exponents e of every problem "
-    "and every row of the "
-    "sampled problems, the TRENDHARM design A excepted)"
+    "and eigen problem; for m > 128 the scalar references, the exponents e and the solution x of "
+    "every problem, the data b of every TRENDHARM problem, and every row of the sampled problems, "
+    "the TRENDHARM design A excepted)"
 )
 SOURCE_HASH_RE = re.compile(r"^# generator_source_sha256: [0-9a-f]{64}\n", re.MULTILINE)
 SUBSET_FULL_RE = re.compile(
@@ -228,11 +230,11 @@ def subset_key(name: str) -> str:
 
 
 def sample(problems: Iterable[TableProblem]) -> list[str]:
-    """Return the sample: per stratum (family, m <= INPUT_LIMIT_M), the smallest key."""
-    strata: dict[tuple[str, int], list[TableProblem]] = {}
+    """Return the sample: per stratum (family, m, precision), m <= INPUT_LIMIT_M, least key."""
+    strata: dict[tuple[str, int, str], list[TableProblem]] = {}
     for p in problems:
         if p.large and p.m <= INPUT_LIMIT_M:
-            strata.setdefault((p.family, p.m), []).append(p)
+            strata.setdefault((p.family, p.m, p.precision), []).append(p)
     return sorted(min(group, key=lambda q: subset_key(q.name)).name for group in strata.values())
 
 
@@ -242,6 +244,8 @@ def keep_row(p: TableProblem, quantity: str, sampled: Sequence[str]) -> bool:
         return True
     if quantity in SCALAR_QUANTITIES:
         return True
+    if p.family == "TRENDHARM" and quantity == "b":
+        return True  # the Rust test forms the design; with b every TRENDHARM run is offline
     if p.name not in sampled:
         return False
     return not (p.family == "TRENDHARM" and quantity == "A")
@@ -266,7 +270,8 @@ def subset_text(full: str) -> str:
         return full
     extra = [
         SUBSET_RULE + "\n",
-        f"# subset_sample: {', '.join(sampled) if sampled else 'none'} (per stratum (family, m) "
+        f"# subset_sample: {', '.join(sampled) if sampled else 'none'} (per stratum (family, m, "
+        "precision) "
         f'with m <= {INPUT_LIMIT_M}: the smallest SHA-256("{SUBSET_SALT}:<problem>"))\n',
         f"# subset_full_rows: {data_rows(full)}\n",
         f"# subset_full_content_sha256: {content_sha256(full)}\n",
@@ -454,11 +459,11 @@ def info_from_table(run_id: str, table: Table) -> RunInfo:
 
 def accuracy_rows(info: RunInfo, table: Table, ctx: Context) -> list[Row]:
     """Return the error rows of a full-rank least-squares run (they need no model output)."""
-    u = lsq_units(info, table)
-    if u is None:
-        msg = f"{info.run_id}: no reference in the table"
-        raise VectorError(msg)
-    with mp.workprec(WORK):
+    with mp.workprec(WORK):  # the scalars are read at the working precision, not the ambient one
+        u = lsq_units(info, table)
+        if u is None:
+            msg = f"{info.run_id}: no reference in the table"
+            raise VectorError(msg)
         return _accuracy_rows(info, None, u, table, ctx)
 
 
@@ -715,11 +720,11 @@ def lsq_rows(info: RunInfo, run: Any, table: Table, ctx: Context) -> list[Row]: 
         )
     if run.rank < n:
         return rows
-    u = lsq_units(info, table)
-    if u is None:
-        msg = f"{info.run_id}: full rank but no reference in the table"
-        raise VectorError(msg)
-    with mp.workprec(WORK):
+    with mp.workprec(WORK):  # the scalars are read at the working precision, not the ambient one
+        u = lsq_units(info, table)
+        if u is None:
+            msg = f"{info.run_id}: full rank but no reference in the table"
+            raise VectorError(msg)
         rows += _accuracy_rows(info, run, u, table, ctx)
     return rows
 
@@ -1527,9 +1532,13 @@ HEADER = """\
 # unit's formula and inputs in source; the eigen rows (-EIG-*) depend on the rotations or sweeps
 # the run reports, so their value is 0 and tolerance.abs = 1 in units of the stated formula.
 # -COND: q = ratio - 1 with -0.9 <= q <= tolerance.abs. -OPS, -SWEEPS: value 0, one-sided
-# (count <= tolerance.abs). -CERT-*: NIST's certified value, tolerance 5e-15|v| + U_v + Delta_v.
-# -FWD, -RES and -COV only where kappa_2(A_s) eps < 1 (eps = eps_T, or eps_G with V); -BWD only for
-# m <= 128. The notes give each row's class: proved bound, engineering target, calibrated, exact,
+# (count <= tolerance.abs); -OPS for the f64 least-squares runs only (ADR-0011 gives the formula F
+# for least squares, NUM-021; none for Cholesky or Jacobi). -CERT-*: NIST's certified value,
+# tolerance 5e-15|v| + U_v + Delta_v. -FWD, -RES and -COV only where kappa_2(A_s) eps < 1 (eps =
+# eps_T, or eps_G with V); -BWD only for m <= 128 and full rank (rank n). The rows of a problem
+# whose inputs are not committed (the WELL m = 512 problems not sampled, the residual of
+# TRENDHARM m = 12 500) run against the regenerated full tables (ADR-0011, Evidence).
+# The notes give each row's class: proved bound, engineering target, calibrated, exact,
 # specification or published-derived. Double-double calibrated rows are provisional until the
 # Rust double-double output is compared with them (ADR-0011 Evidence, correction of 2026-12-08).
 schema_version = 1
