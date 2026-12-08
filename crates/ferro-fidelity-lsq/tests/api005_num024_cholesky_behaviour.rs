@@ -283,14 +283,11 @@ fn non_finite_pivot<R: Real>() {
 }
 
 /// A non-finite pivot `d_j` stops the factorization with `NotPositiveDefinite`, reporting `j` and
-/// `d_j` (ADR-0011 F1). History: the test name predates the maintainer's decision at the review of
-/// PR #39 (2026-12-08); the first version of the crate reported such a pivot as `Overflow`. The
-/// name is kept because renaming a test needs the ratchet's approval; the body checks the decided
-/// behaviour.
+/// `d_j` (ADR-0011 F1).
 ///
 /// Verifies: NUM-024, API-005
 #[test]
-fn overflow_at_a_pivot_is_reported() {
+fn non_finite_pivot_is_not_positive_definite() {
     non_finite_pivot::<f64>();
     non_finite_pivot::<DoubleDouble>();
 }
@@ -361,8 +358,8 @@ fn solve_rejects_factors_no_factored_run_returns() {
 
 /// The guaranteed behaviour on an arbitrary input: a status for every input, no panic; a
 /// `Factored` result has finite fields, a finite upper triangle and the strict lower triangle
-/// untouched; `NotPositiveDefinite` reports a pivot that is not positive and finite and a column
-/// in `1..=n`; a solve
+/// untouched; `NotPositiveDefinite` reports a finite pivot `≤ 0` (in this domain) and a column in
+/// `1..=n`; a solve
 /// with the factor is `Solved` with a finite `b` or `Overflow` with `b` NaN.
 fn check_any<R: Real>(n: usize, entries: &[f64], rhs: &[f64], spoil: Option<usize>) {
     let mut a: Vec<R> = entries.iter().map(|&v| R::from_f64(v)).collect();
@@ -396,8 +393,10 @@ fn check_any<R: Real>(n: usize, entries: &[f64], rhs: &[f64], spoil: Option<usiz
         }
         CholeskyStatus::NotPositiveDefinite => {
             assert!((1..=n).contains(&res.column));
-            // Not positive and finite: zero, negative, infinite or NaN (ADR-0011, F1).
-            assert!(!(Real::is_finite(res.pivot) && res.pivot > R::ZERO));
+            // Within this test's domain (|entries| < 8·2⁶⁰, n ≤ 6) no sum of r_pj² can overflow, so
+            // the pivot is finite and ≤ 0; a NaN or infinite pivot here would be a defect. The
+            // non-finite case is covered by `non_finite_pivot_is_not_positive_definite`.
+            assert!(Real::is_finite(res.pivot) && res.pivot <= R::ZERO);
         }
         CholeskyStatus::NonFiniteInput => {
             assert!(spoil.is_some());
