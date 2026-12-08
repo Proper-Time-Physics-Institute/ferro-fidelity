@@ -1199,7 +1199,7 @@ acceptance: >-
   the NIST
   estimate rows of Norris, Pontius, NoInt1, NoInt2, Filip, Longley and
   Wampler1-5 (f64 Filip FullRank with rank 11, N_T = 4864, eps_T =
-  1.8e-12, its -FWD unit W_x about 3.5e-2; the
+  1.8e-12, its -FWD unit W_x about 3.2e-2; the
   double-double rows within 5e-15 |v_NIST| + U_v + Delta_v of the
   certificate, Delta_v the data-rounding shift computed by the
   generator); the TRENDHARM rows at m = 512 and m = 12500, n = 31; the
