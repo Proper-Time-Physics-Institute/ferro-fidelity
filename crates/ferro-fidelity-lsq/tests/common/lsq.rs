@@ -817,27 +817,31 @@ pub fn zero_dimension_lsq_mismatches<R: Real>() -> usize {
 /// The least-squares mismatches of `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES` in backend `R`, on
 /// WELL-20X5-K1E1-R1E-3 with diagonal weights of 1 and, for the `V` slices, `V = I`: exactly one
 /// slice one element short in turn (`a`, `b`, the weights, `V`, `x`, the pivots, the residuals,
-/// the whitened residuals, the covariance) reports `InvalidInput` (no panic).
+/// the whitened residuals, the covariance) reports `InvalidInput` (no panic). Each call requests
+/// only `x`, the pivots and the residuals, plus the one optional output whose slice is short, so
+/// that `InvalidInput` comes from the length check under test. The calls with `V`, with the
+/// whitened residuals and with the covariance are vacuous in this release: `Weights::Covariance`
+/// and a requested covariance are `InvalidInput` anyway until ROADMAP 7.5 lands them, which
+/// re-establishes these three runs (amended 2026-12-08 at the referee's review of PR #43).
 pub fn wrong_length_lsq_mismatches<R: Real>() -> usize {
     let well = problem("lsq_well", "WELL-20X5-K1E1-R1E-3", R::NAME);
-    let mut base = Call::<R>::from_problem(&well).all_outputs();
+    let mut base = Call::<R>::from_problem(&well);
+    assert!(base.covariance_len.is_none() && base.whitened_len.is_none());
     let (m, n) = (base.m, base.n);
-    let ones = vec![R::ONE; m];
     let identity: Vec<R> = (0..m * m)
         .map(|k| if k % m == k / m { R::ONE } else { R::ZERO })
         .collect();
-    base.w = Some(ones);
+    base.w = Some(vec![R::ONE; m]);
     let with_v = |c: &Call<R>| {
         let mut c = c.clone();
         c.w = None;
         c.v = Some(identity.clone());
-        c.whitened_len = Some(m);
         c
     };
     let mut calls = Vec::new();
+    // `a` one short: the solver sees a.len() = m n - 1.
     let mut c = base.clone();
     c.a.pop();
-    // `a` one short: the solver sees a.len() = m n - 1.
     calls.push(c);
     let mut c = base.clone();
     c.b.pop();
@@ -907,6 +911,9 @@ pub struct Measured {
     /// measure/tolerance per row kind (FWD, RES, COND, CERT).
     pub ratios: BTreeMap<&'static str, f64>,
     pub failures: Vec<String>,
+    /// The run has a -RES row but the table has no residual reference `r` (the row runs on the
+    /// full table, `full_tables.rs`).
+    pub res_skipped: bool,
 }
 
 /// Check a measure `v ≤ tol` of row `rid`, recording the ratio and any failure.
@@ -964,6 +971,7 @@ pub fn measure<R: Real>(tag: &str, p: &LsqProblem) -> (Measured, Solved<R>) {
         );
     }
     let res_id = format!("{id}-RES");
+    let res_skipped = has(&res_id) && !p.has_residual();
     if has(&res_id) && p.has_residual() {
         let v = residual(p, &s.residuals, &mut cc);
         check_le(&res_id, "RES", &v, &mut ratios, &mut failures);
@@ -1036,6 +1044,7 @@ pub fn measure<R: Real>(tag: &str, p: &LsqProblem) -> (Measured, Solved<R>) {
             line,
             ratios,
             failures,
+            res_skipped,
         },
         s,
     )

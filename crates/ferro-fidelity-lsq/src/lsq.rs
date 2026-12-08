@@ -141,6 +141,25 @@ fn eps_t<T: Real>(m: usize, n: usize) -> T {
     Real::sqrt(real_from_usize::<T>(n)) * gamma
 }
 
+/// Whether `κ̂·ε_T < 1/2` is certain, given `κ̂ = cond` and the computed `ε̂_T = eps` of
+/// [`eps_t`] (ADR-0011 Error model: `IllConditioned` whenever the rank is `n` and `κ̂₁ε_T ≥ 1/2`;
+/// added 2026-12-08 at the referee's review of PR #43).
+///
+/// The test is `q = fl(fl(κ̂·ε̂_T)·k) < 1/2` with `k = fl(1 + 8u)`. Derivation, in the standard
+/// model `fl(x op y) = (x op y)(1 + δ)`, `|δ| ≤ u` (ADR-0011 "Arithmetic model"; for
+/// double-double `u = 10·2⁻¹⁰⁶`), barring underflow and overflow: [`eps_t`] computes `N_T·u`
+/// exactly, then `d = fl(1 − N_T·u)`, `γ̂ = fl(N_T·u/d)`, `ŝ = fl(√n)` and `ε̂_T = fl(ŝ·γ̂)`, so
+/// `ε̂_T = ε_T·(1 + δ₂)(1 + δ₃)(1 + δ₄)/(1 + δ₁)`; one more rounding gives
+/// `fl(κ̂·ε̂_T) = κ̂ε_T·θ` with `θ ≥ (1 − u)⁴/(1 + u) ≥ (1 − u)⁵`. The constant `k` is `1 + 8u` up
+/// to one rounding, `k ≥ (1 + 8u)(1 − u)` (it is exact for f64 and double-double), and the last
+/// product rounds once more, so `q ≥ κ̂ε_T·(1 − u)⁷(1 + 8u) ≥ κ̂ε_T·(1 − 7u)(1 + 8u) =
+/// κ̂ε_T·(1 + u − 56u²) ≥ κ̂ε_T` for `u ≤ 1/56`. Hence `q < 1/2` implies `κ̂ε_T < 1/2`, and a run
+/// with `κ̂ε_T ≥ 1/2` is never `FullRank`. (`1/2` is exact; a NaN or infinite `q` is not below it.)
+fn conservatively_below_half<T: Real>(cond: T, eps: T) -> bool {
+    let k = T::ONE + T::from_f64(8.0) * unit_roundoff::<T>();
+    (cond * eps) * k < T::HALF
+}
+
 /// `sign(x) = −1` exactly when `x < 0` (`sign(0) = +1`).
 fn negative<T: Real>(x: T) -> bool {
     x < T::ZERO
@@ -235,9 +254,11 @@ fn long_enough<T>(s: &[T], need: Option<usize>) -> bool {
 ///    rows of positive weight (increasing row index; the raw residuals without weights),
 ///    `dof = m_used − k` and `s² = fl(rss/dof)` (NaN when `dof = 0`).
 /// 7. *Status*: [`LsqStatus::RankDeficient`] when `k < n` (including `m_used < n`); otherwise
-///    [`LsqStatus::FullRank`] when `fl(κ̂₁·ε_T) < 1/2` and [`LsqStatus::IllConditioned`] when not,
-///    with `ε_T = √n·γ_(N_T)`, `N_T = n(5·m_used + 32) + 2` (`+∞` when `N_T·u > 1/2`), evaluated in
-///    the backend's arithmetic.
+///    [`LsqStatus::FullRank`] when `κ̂₁·ε_T < 1/2` and [`LsqStatus::IllConditioned`] when not,
+///    with `ε_T = √n·γ_(N_T)`, `N_T = n(5·m_used + 32) + 2` (`+∞` when `N_T·u > 1/2`), evaluated
+///    conservatively in the backend's arithmetic: `FullRank` only when
+///    `fl(fl(κ̂₁·ε̂_T)·fl(1 + 8u)) < 1/2`, which implies `κ̂₁·ε_T < 1/2` for the exact `ε_T`, so
+///    rounding can only move a run towards `IllConditioned` (see `conservatively_below_half`).
 ///
 /// The rank tolerance in force is [`LsqOptions::rank_tol_in_force`]`(m_used, n)`: the default is
 /// `max(m_used, n)·EPSILON` (as the calibration model, with `m` the rows used).
@@ -691,7 +712,7 @@ pub fn solve_least_squares<T: Real>(
     // --- 7. status -----------------------------------------------------------------------------
     let status = if rank < n {
         LsqStatus::RankDeficient
-    } else if cond * eps_t::<T>(used, n) < T::HALF {
+    } else if conservatively_below_half(cond, eps_t::<T>(used, n)) {
         LsqStatus::FullRank
     } else {
         LsqStatus::IllConditioned

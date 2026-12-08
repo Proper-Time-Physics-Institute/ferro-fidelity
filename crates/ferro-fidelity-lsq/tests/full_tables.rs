@@ -193,6 +193,10 @@ fn rows_of_the_full_tables() {
         }
     }
 
+    assert!(
+        runs.iter().all(|m| !m.res_skipped),
+        "every -RES row has its reference in the full tables"
+    );
     let mismatches = runs.iter().filter(|m| m.status_mismatch).count();
     let mut worst: std::collections::BTreeMap<&str, Worst> = std::collections::BTreeMap::new();
     for m in &runs {

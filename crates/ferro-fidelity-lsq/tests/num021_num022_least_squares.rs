@@ -30,6 +30,15 @@
 //! against the Rust double-double output, which 7.2 deferred to 7.4. The f64 model is exact
 //! binary64 and the solver follows it operation by operation.
 //!
+//! One double-double run follows a different pivot order from the 106-bit model, found by the
+//! referee's independent reproduction at the review of PR #43 (noted 2026-12-08):
+//! NEARRANK-100X10-DEF-DD, where at step 9 the Rust accepts column 9 and the model column 0, a
+//! near-tie of two column norms decided the other way by the double-word rounding. The status
+//! (`RankDeficient`) and the rank (9) agree with the registered rows, and the run has no row on
+//! `x̂` (no -FWD, -RES or -BWD), so no registered value depends on the order; it is a property of
+//! the model's approximation of double-word arithmetic (ADR-0011, "The double-double calibration
+//! model"), not a difference in a registered row.
+//!
 //! TRENDHARM: the design is formed here as the leading word of the double-double sin and cos of
 //! the exact argument (ADR-0011); `trendharm_design_is_correctly_rounded` checks every entry of
 //! the m = 512 design against the correctly rounded value (astro-float at 256 bits), the
@@ -127,6 +136,18 @@ fn run_all<R: Real>(tag: &str) -> Vec<Measured> {
     println!(
         "{tag}: {} committed runs, {mismatches} status mismatch(es)",
         runs.len()
+    );
+    // The -RES rows skipped here for want of a committed `r` are exactly the TRENDHARM m = 12 500
+    // run's (its `r` exists only in the full table; full_tables.rs runs it).
+    let skipped: Vec<&str> = runs
+        .iter()
+        .filter(|m| m.res_skipped)
+        .map(|m| m.id.as_str())
+        .collect();
+    assert_eq!(
+        skipped,
+        [format!("LSQ-{tag}-TRENDHARM-M12500")],
+        "{tag}: -RES rows skipped"
     );
     // Coverage: the committed runs and the deferred ones are exactly the registered runs.
     let ids = status_ids(tag);
