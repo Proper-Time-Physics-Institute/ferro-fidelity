@@ -104,7 +104,7 @@ names the rows, their quantities, bound formulas and targets, and the values com
 generator of 7.1 and are committed in 7.2, before any implementation (TST-002). The test suite is
 the families of ADR-0011 (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG and
 behaviour cases) and the NIST StRD linear regression data sets (Norris, Pontius, NoInt1, NoInt2,
-Filip, Longley, Wampler1-5). **Status: designed (ADR-0011 proposed); the generator and calibration model of 7.1 implemented; 7.2 pre-registers the vector file and the golden tables (no Rust yet).**
+Filip, Longley, Wampler1-5). **Status: designed (ADR-0011 proposed); the generator and calibration model of 7.1 implemented; 7.2 pre-registers the vector file and the golden tables (no Rust); 7.3 implements the crate with Cholesky, its solve and the Hager–Higham condition estimate, and verifies the provisional double-double CHOL statuses and columns against the Rust output (no difference).**
 Note for 7.2 (2026-12-07): the full tables of the 7.1 generator are large, `lsq_well` 453 816 rows
 (34 MB) and `lsq_trendharm` 430 522 rows, the other eight about 69 000 rows together; how to commit
 them (as they are, compressed, a stratified subset with the full byte check in CI, or hashes plus
