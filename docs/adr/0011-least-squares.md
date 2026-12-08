@@ -754,8 +754,9 @@ row, which never underflows), so the f64 rows are not affected.
   factor 1 − 3·10⁻⁹. θ is chosen so that the smallest pivot s^29 sits just above τ_r (rank test
   passed with a margin of about 3): θ = 0.344 in f64 (τ_r = 30·2⁻⁵² = 6.7·10⁻¹⁵) and θ = 0.0974 in
   double-double (τ_r = 30·2⁻¹⁰⁴ = 1.5·10⁻³⁰). *Corrected again 2026-12-07 at the referee's review:
-  the earlier "σ_min/σ_max about 1/8 of the smallest pivot, a narrow window" was an artefact of a
-  generator bug (signs dropped) and is withdrawn.* What the rows register, with the generator's
+  the earlier "σ_min/σ_max about 1/8 of the smallest pivot, a narrow window" was an error in the
+  author's own side calculation (the generator's `kahan_problems` is unchanged) and is
+  withdrawn.* What the rows register, with the generator's
   numbers (`adr-figures` block): the calibration model keeps the column order and accepts all 30
   pivots, the smallest |r_kk|/|r_11| being 3.1·τ_r (f64) and 3.0·τ_r (double-double), so C1
   reports **rank 30**, although σ_min/σ_max of the rounded A_s is 2.9·10⁻²³ (f64) and 2.8·10⁻³⁹
