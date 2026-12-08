@@ -647,6 +647,32 @@ mostly the inputs and residual vectors of the m = 512 and m = 12 500 problems. 7
 small problem, the inputs and references of a sample of the large ones) and run the full
 byte-for-byte regeneration in CI, as for `gauss_legendre`; (d) commit only the SHA-256 of each
 full table plus its regeneration command, the CI job regenerating and comparing the hashes.
+*Decided 2026-12-08 (ROADMAP 7.2; maintainer decision relayed 2026-12-08): option (c).* The rule
+is written in the generator (`vectors_gen.lsq_vectors.keep_row`) and reads only a table's
+`# problem:` lines: every row of every problem with m ≤ 128 and of every Cholesky and eigen
+problem; for a problem with m > 128, its scalar references (`kappa2`, `norm_As`, `norm_xs`,
+`norm_b`, `norm_r`) and equilibration exponents `e` always, and every other row only for the
+sampled problems, TRENDHARM's design `A` excepted (the Rust test forms it, above). The sample
+takes, in each stratum (family, m) of the large problems with m ≤ 4096, the one problem whose
+SHA-256 of `"20261207:lsq-subset:<problem>"` is smallest (`WELL-512X31-K1E12-R0-DD` and
+`TRENDHARM-M512-BOTH`); the m = 12 500 stratum contributes no inputs (its data and residual
+vectors alone are 25 000 rows, about 1.8 MB). Eight tables are therefore committed whole and
+`lsq_well` (53 087 of 453 816 rows) and `lsq_trendharm` (1 623 of 430 522 rows) as subsets that
+carry four `# subset` header lines (the rule, the sample, the full row count and the full table's
+content SHA-256, the hash of the table without its `generator_source_sha256` line). Committed:
+8 784 117 bytes for the ten tables; the maintainer's aim of about 5 MB is not reachable while
+every small problem is committed whole (the problems with m ≤ 128 alone are about 7.3 MB). Each
+committed file is pinned by its SHA-256 and row count (`LSQ-GOLDEN-<TABLE>-ROWS`), each full
+table that is not committed by its content SHA-256 and row count (`LSQ-GOLDEN-WELL-FULL-ROWS`,
+`LSQ-GOLDEN-TRENDHARM-FULL-ROWS`). The CI job `lsq generator` (`vectors_gen lsq-verify`)
+regenerates every full table, compares each committed file byte for byte with the rule's rows of
+it (the generator hash line excepted), and regenerates the vector file, whose pins carry the full
+tables' hashes and row counts; the pytest pin check regenerates the header and the rows of the
+problems with m ≤ 128 (every byte of the eight whole tables) and leaves `lsq_trendharm`, which has
+no such problem, to that job. Consequence: the rows of the problems not sampled (23 WELL m = 512
+problems and both TRENDHARM m = 12 500 runs) are registered, but their inputs exist only in the
+regenerated full tables; how the Rust tests of ROADMAP 7.4 reach them (or whether the m = 12 500
+data vector is committed after all, about 0.75 MB) is open for that sub-step.
 
 **Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this
 ADR quotes from the 7.1 generator is listed below; `vectors_gen lsq-verify` (the CI job `lsq
@@ -730,7 +756,17 @@ calibrated on an approximation: each such registered row carries that caveat in 
 and 7.2 verifies it against the Rust double-double output (the status, rank, sweep and iteration
 of every double-double row taken from the Rust run and compared with the model's), never against
 the model alone. The f64 model is exact binary64 (equal to mpmath at 53 bits on every registered
-row, which never underflows), so the f64 rows are not affected.
+row, which never underflows), so the f64 rows are not affected. *Corrected 2026-12-08 (ROADMAP
+7.2; maintainer decision relayed 2026-12-08):* 7.2 lands no Rust, so it cannot make that
+comparison. The double-double statuses, ranks, columns and sweep counts are registered in 7.2 as
+provisional calibrations, each row saying so in its notes, and the comparison with the Rust
+double-double output moves to the sub-step that lands each solver: 7.3 (Cholesky), 7.4 (least
+squares), 7.5 (GLS) and 7.6 (eigen); a difference goes through the golden-change route. Likewise
+for the `-BWD` rows below: 7.2 defines the export format (`ferro-fidelity-lsq-bwd-export/1`) and
+its consumer (`vectors_gen.lsq_vectors.bwd_export_findings`, tested on the model's own
+solutions); the check of the Rust export runs in 7.4 (7.5 for GLS). The model file keeps its
+docstring, which still says 7.2, so that its SHA-256, recorded by every calibrated row, does not
+change.
 
 **Test families** (the ADR fixes the families and sizes; the generator fixes the entries):
 * `WELL`: A = U·diag(σ)·Vᵀ with U, V products of Householder reflectors from fixed vectors,
@@ -873,6 +909,38 @@ without it, F would be 3mn² and the true count about 1.17·F, leaving 7 % for e
 order; with it, the 25 % margin covers only the O(m + n²) terms (reflector formation, back
 substitution, estimator, sorting), and the additive 64(m + n²) covers small problems where those
 dominate. Timing is not registered (no benchmark gate).
+
+**How 7.2 registered the rows (added 2026-12-08, ROADMAP 7.2).** `tests/vectors/least-squares.toml`
+is generated (`vectors_gen lsq-vectors`) from the committed tables and the calibration model, never
+edited by hand, and `vectors_gen lsq-verify` regenerates it byte for byte. Choices made there that
+this section did not fix, each stated in the rows concerned:
+* Error rows carry the bound in their own unit as `tolerance.abs` (rounded up to binary64), the
+  unit's formula and inputs in `source`. U_r replaces ‖x̂_s‖₂ by its upper bound (1 + W_x)‖x_s‖₂
+  (from the `-FWD` bound) and U_σ,j replaces ŝ by (s + U_r/√dof)/(1 − γ_(m+2)), so that the units
+  are fixed before the run; the `-SIGMA` row is written as one row per j (`-SIGMA-J<j>`), whose
+  conjunction is the max over j above. The GLS `-BWD` unit is γ_(N_T) + ε_W = ε_G/√n.
+* The eigen rows depend on the rotations M or the sweeps S that the run reports, so they are
+  written in units of their formula (bound 1); `-EIG-VEC` takes relgap_i = min_(k≠i)
+  |λ_k − λ_i|/√(λ_iλ_k), to be verified against Demmel & Veselić's Theorem 3.11 with the other
+  citations; n = 1 registers no `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` or `-EIG-VEC` (zero units;
+  a behaviour row requires its exact result instead).
+* `-COV` is registered on the rows that have `-FWD` (its first-order argument needs κ₂ε < 1) and
+  only where the table resolves C_s: the 7.1 generator writes an entry of C as 0 when it is below
+  10⁻⁴⁵ of the largest |C_ij| in the original coordinates, which after the scaling by D can be a
+  significant entry, so the GRADED column-scaled rows (exponents from −45 to 39) register no
+  `-COV`. TRENDHARM m = 12 500 registers no `-COV`, as listed above.
+* `-COND` of the Cholesky rows (NUM-024): κ̂₁(A)/κ₁(A) against the exact κ₁(A) of the table, with
+  the target [1/10, 1 + 2nγ_n·κ₁(A)]: the estimate is formed by solves with the computed factor,
+  whose rounding moves it by about κ₁(A)u relative (the unscaled 1 + 2nγ_n is exceeded by the
+  model on the double-double κ = 10²⁴ row).
+* "Wampler1's zero residual (s² = 0, dof 15)" is read as the reference: the rounded data are an
+  exact fit (reference residual and standard deviations 0), while the computed s² is tiny but not
+  0 (3.1·10⁻²⁰ in the f64 model); the behaviour row requires rows used 21, rank 6 and dof 15, and
+  the `-RES` and `-SIGMA` rows judge s².
+* The model's outputs satisfy every registered error row (`vectors_gen.lsq_vectors.model_findings`,
+  run by `lsq-verify` on every run and by pytest on its subset; the largest ratio seen when the
+  file was generated is 0.89 of a `-CERT` tolerance, Filip in double-double). This is a sanity
+  check of the registered numbers, not evidence about the Rust.
 
 **Digest set LSQ** (ROADMAP 7.7): every entry point on every family and behaviour case, f64 and
 double-double, hashing every output and result field.
