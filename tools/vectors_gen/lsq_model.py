@@ -348,7 +348,9 @@ def ops_formula(m: int, n: int, *, weighted: bool, covariance: bool, whitening: 
     if covariance:
         f += Fraction(2 * n**3, 3)
     if whitening:
-        f += Fraction(m**3, 3) + m * m * n
+        # Cholesky of V and the whitening, then the estimator of kappa_1(R_V): at most 12
+        # triangular solves of order m, m^2 operations each (ADR-0011 as corrected after 7.1)
+        f += Fraction(m**3, 3) + m * m * n + 12 * m * m
     return f
 
 
@@ -555,10 +557,11 @@ class LsqRun:
 
 
 def equilibration_exponent(norm: Num) -> int:
-    """Return e with 2^-e the power of two nearest 1/norm, the exponent rounded down on a tie.
+    """Return e with norm 2^-e in [3/4, 3/2) (ADR-0011, corrected after ROADMAP 7.1).
 
-    e = floor(log2(norm) + 1/2), decided exactly: with 2^k <= norm < 2^(k+1), e = k + 1 when
-    norm^2 >= 2^(2k + 1), else e = k. A zero norm gives e = 0 (d = 1).
+    With norm = f 2^p, f in [1/2, 1) (the floating-point exponent), e = p when f >= 3/4, else
+    p - 1: an exponent extraction and one exact comparison of the significand with 3/4, no
+    rounded operation. Column j is scaled by 2^-e_j. A zero norm gives e = 0 (d = 1).
     """
     if norm == 0:
         return 0
@@ -567,7 +570,8 @@ def equilibration_exponent(norm: Num) -> int:
     k = q.numerator.bit_length() - q.denominator.bit_length()
     if Fraction(2) ** k > q:
         k -= 1
-    return k + 1 if q * q >= Fraction(2) ** (2 * k + 1) else k
+    # 2^k <= q < 2^(k+1): p = k + 1, f = q / 2^p in [1/2, 1)
+    return k + 1 if q >= Fraction(3, 4) * Fraction(2) ** (k + 1) else k
 
 
 @dataclass

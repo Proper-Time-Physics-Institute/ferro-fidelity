@@ -8,9 +8,11 @@ step ``vectors_gen lsq-verify`` runs the full set. Independent checks: exact rat
 Cholesky factors against their constructions, the Pascal factor against the binomial
 coefficients, the 1-2-1 eigenvalues against their closed form, the AR(1) Cholesky factor against
 its closed form, the backward error against the singular values of the full m x (n + m) matrix,
-the f64 model against mpmath at 53 bits, the NIST hashes recorded in ADR-0011. The NIST tests
-download the data sets (``vectors_gen.lsq_nist.fetch``; network). No numeric literal is an
-expected value (TST-001).
+the f64 model against mpmath at 53 bits, the NIST hashes recorded in ADR-0011. The tests never use
+the network: the NIST tests read the data sets from the cache (``tools/.cache/nist-strd`` or
+``$FF_NIST_STRD_DIR``, filled by ``vectors_gen lsq-nist``) and skip when a file is missing; a
+cached file whose SHA-256 differs from its pin fails. The CI job ``lsq generator`` downloads the
+files and runs the full check. No numeric literal is an expected value (TST-001).
 """
 
 from __future__ import annotations
@@ -38,8 +40,12 @@ BOTH = ("F64", "DD")
 
 
 def _small_runs() -> Iterator[lsq_tables.Registered]:
-    """The registered runs of the pytest subset, without the slow double-double m = 512 runs."""
-    for reg in lsq_tables.registered_runs(small=True):
+    """The registered runs of the pytest subset, without the slow double-double m = 512 runs.
+
+    The NIST runs are included only when the data sets are cached (the tests never download).
+    """
+    families = [t for t in lsq_tables.FAMILY_TABLES if t != "lsq_nist" or not lsq_nist.missing()]
+    for reg in lsq_tables.registered_runs(small=True, families=families):
         p = reg.problem
         if isinstance(p, probs.LsqProblem) and reg.precision == "DD" and p.m > 128:
             continue
@@ -53,7 +59,15 @@ def runs() -> list[tuple[lsq_tables.Registered, lsq_tables.Run]]:
 
 @pytest.fixture(scope="module")
 def nist_texts() -> dict[str, str]:
-    return {ds.name: lsq_nist.fetch(ds).decode("utf-8") for ds in lsq_nist.DATASETS}
+    absent = lsq_nist.missing()
+    if absent:
+        pytest.skip(
+            f"NIST StRD files not cached ({', '.join(absent)}); run "
+            "`uv run python -m vectors_gen lsq-nist` to download them (the CI job "
+            "'lsq generator' runs these checks)"
+        )
+    # download=False: never the network; a pin mismatch raises (fails, never skips)
+    return {ds.name: lsq_nist.fetch(ds, download=False).decode("utf-8") for ds in lsq_nist.DATASETS}
 
 
 # --- the calibration model --------------------------------------------------------------------
@@ -170,11 +184,12 @@ def test_nearrank_ratios_and_model_ranks() -> None:
 
 
 # Verifies: NUM-021
-def test_equilibration_exponents_agree_and_round_down_on_a_tie() -> None:
+def test_equilibration_exponents_agree_in_the_model_and_the_reference() -> None:
     for k in range(-5, 6):
-        tie = Fraction(2) ** (2 * k + 1)  # norm^2 at the tie norm = 2^(k + 1/2)
-        assert ref.exponent_from_square(tie) == k + 1
-        for q in (tie * (1 - Fraction(1, 1000)), tie * (1 + Fraction(1, 1000)), tie / 2):
+        edge = Fraction(9, 4) * Fraction(4) ** k  # norm^2 at the boundary norm = (3/2) 2^k
+        assert ref.exponent_from_square(edge) == k + 1  # scaled norm 3/4
+        assert ref.exponent_from_square(edge * (1 - Fraction(1, 1000))) == k  # just below 3/2
+        for q in (edge, edge * (1 - Fraction(1, 1000)), Fraction(4) ** k, 2 * Fraction(4) ** k):
             norm = mpf(q.numerator) / q.denominator
             with mp.workprec(256):
                 e_model = model.equilibration_exponent(mp.sqrt(norm))
@@ -335,11 +350,22 @@ def test_trendharm_entries_clear_the_rounding_boundaries() -> None:
 
 
 # Verifies: TST-006, NUM-021
-def test_nist_files_are_pinned_and_every_certificate_holds(nist_texts: dict[str, str]) -> None:
+def test_nist_pins_match_the_adr() -> None:
     adr = ADR.read_text(encoding="utf-8")
     for name in ("Longley", "Filip"):
         assert lsq_nist.BY_NAME[name].sha256 in adr
     assert len(lsq_nist.DATASETS) == 11
+    assert all(re.fullmatch(r"[0-9a-f]{64}", ds.sha256) for ds in lsq_nist.DATASETS)
+
+
+# Verifies: TST-006, NUM-021
+def test_nist_offline_fetch_never_downloads(tmp_path: Path) -> None:
+    with pytest.raises(lsq_nist.NotCachedError):
+        lsq_nist.fetch(lsq_nist.BY_NAME["Norris"], tmp_path, download=False)
+
+
+# Verifies: TST-006, NUM-021
+def test_every_nist_certificate_holds(nist_texts: dict[str, str]) -> None:
     for ds in lsq_nist.DATASETS:
         chk = lsq_nist.certificate_check(ds, nist_texts[ds.name])
         assert chk.failures == [], chk.failures
@@ -351,7 +377,7 @@ def test_nist_fetch_rejects_a_wrong_hash(tmp_path: Path) -> None:
     ds = lsq_nist.BY_NAME["NoInt2"]
     (tmp_path / "NoInt2.dat").write_bytes(b"not the data set")
     with pytest.raises(lsq_nist.NistError):
-        lsq_nist.fetch(ds, tmp_path)
+        lsq_nist.fetch(ds, tmp_path, download=False)
 
 
 # Verifies: NUM-021
@@ -432,6 +458,8 @@ def test_rankdef_table_is_deterministic_and_round_trips(tmp_path: Path) -> None:
 @pytest.mark.parametrize("table", ["lsq_well", "lsq_graded", "lsq_kahan", "lsq_gls", "lsq_chol",
                                    "lsq_eig", "lsq_nist"])  # fmt: skip
 def test_small_tables_are_deterministic_with_agreeing_references(table: str) -> None:
+    if table == "lsq_nist" and lsq_nist.missing():
+        pytest.skip("NIST StRD files not cached; run `uv run python -m vectors_gen lsq-nist`")
     first = golden.generate_lsq(golden.Params(table), small=True)
     assert first == golden.generate_lsq(golden.Params(table), small=True)
     header = [ln for ln in first.splitlines() if ln.startswith("#")]
@@ -444,12 +472,11 @@ def test_small_tables_are_deterministic_with_agreeing_references(table: str) -> 
 
 
 # Verifies: NUM-021
-def test_equilibration_ties_are_named_and_accepted_only_at_their_column() -> None:
-    p = probs.trendharm_problems((512,))[0]
+def test_equilibration_of_the_column_of_ones_agrees_in_both_models() -> None:
+    p = probs.trendharm_problems((512,))[0]  # ||1|| = sqrt(512) = 2^4.5, the draft rule's tie
     sp = ref.scaled_problem(p, PREC)
-    assert sp.ties == [0]  # the column of ones: ||1|| = sqrt(512) = 2^4.5
-    other = list(sp.exps)
-    other[0] -= 1
-    assert not lsq_tables._d_differs(sp, other)
-    other[1] -= 1
-    assert lsq_tables._d_differs(sp, other)
+    for prec in BOTH:
+        run = model.solve_lsq(prec, p.m, p.n, p.a, p.b, covariance=False)
+        assert run.exponents == sp.exps, prec
+    ones = probs.LsqProblem("ones", "", "F64", 16, 1, ((1.0, 0.0),) * 16, ((1.0, 0.0),) * 16)
+    assert ref.scaled_problem(ones, PREC).exps == [2]  # norm 4: scaled norm 1

@@ -267,10 +267,11 @@ def nearrank_problems(
 
     Columns 1..n-1 have entries k 2^-10 (k a seeded integer, 0 < |k| < 1024); column n is
     column 1 + column 2 + delta s_i with s_i = +-1 seeded and delta = q 2^-p (q an integer in
-    [8, 15]) chosen from the measured ratio at a trial delta, so that the data are exactly
-    representable (binary64, or a double word for the double-double problems) and the achieved
-    ratio is within a factor 2 of the target. ``sigma_ratio`` measures sigma_min/sigma_max of the
-    equilibrated design (default: :func:`vectors_gen.lsq_reference.sigma_ratio`).
+    [8, 15], or fewer bits where the data need it) chosen from the measured ratio at a trial
+    delta, so that the data are exactly representable (binary64, or a double word for the
+    double-double problems) and the achieved ratio is within a factor 2 of the target.
+    ``sigma_ratio`` measures sigma_min/sigma_max of the equilibrated design (default:
+    :func:`vectors_gen.lsq_reference.sigma_ratio`).
     """
     if sigma_ratio is None:
         from vectors_gen.lsq_reference import sigma_ratio as default_ratio  # noqa: PLC0415
@@ -288,8 +289,7 @@ def nearrank_problems(
                 name = f"NEARRANK-{m}X{n}-{label}-{prec}"
                 trial = Fraction(1, 2**20)
                 got = to_fraction(sigma_ratio(_nearrank(name, base, signs, trial, prec), m, n))
-                delta = _four_bits(trial * target / got)
-                a = _nearrank(name, base, signs, delta, prec)
+                a, delta = _representable(name, base, signs, trial * target / got, prec)
                 achieved = to_fraction(sigma_ratio(a, m, n))
                 if not target / 2 <= achieved <= target * 2:
                     msg = f"NEARRANK-{m}X{n}-{label}-{prec}: ratio {float(achieved):.3g}"
@@ -326,14 +326,31 @@ def _nonzero(rng: random.Random, k: int) -> int:
             return v
 
 
-def _four_bits(q: Fraction) -> Fraction:
-    """Return q rounded down to 4 significant bits: an integer in [8, 15] times a power of two."""
-    e = q.numerator.bit_length() - q.denominator.bit_length() - 4
-    while Fraction(2) ** (e + 4) <= q:
+def _round_bits(q: Fraction, bits: int) -> Fraction:
+    """Return q rounded down to ``bits`` significant bits (an integer < 2^bits times 2^e)."""
+    e = q.numerator.bit_length() - q.denominator.bit_length() - bits
+    while Fraction(2) ** (e + bits) <= q:
         e += 1
-    while Fraction(2) ** (e + 3) > q:
+    while Fraction(2) ** (e + bits - 1) > q:
         e -= 1
     return Fraction(math.floor(q / Fraction(2) ** e)) * Fraction(2) ** e
+
+
+def _representable(
+    name: str, base: list[list[Fraction]], signs: list[int], delta: Fraction, prec: str
+) -> tuple[tuple[DD, ...], Fraction]:
+    """Return the design and delta rounded down to 4 significant bits, or fewer if needed.
+
+    Fewer bits (down to 1) are used when the data would not be exactly representable.
+    """
+    for bits in (4, 3, 2, 1):
+        d = _round_bits(delta, bits)
+        try:
+            return _nearrank(name, base, signs, d, prec), d
+        except ProblemError:
+            continue
+    msg = f"{name}: no representable delta near {float(delta):.3g}"
+    raise ProblemError(msg)
 
 
 RANKDEF_M, RANKDEF_N = 20, 5

@@ -181,7 +181,9 @@ jobs:
   # subset; this job generates every least-squares table (all references must agree to 45 digits),
   # downloads and certificate-checks the 11 NIST StRD files (pinned SHA-256), runs the numerical
   # check of ADR-0011 Appendix A and the calibration model on every registered run (no underflow).
-  # Its own job, because the m = 12 500 problems take most of its time.
+  # Its own job, because the m = 12 500 problems take most of its time; the python job's pytest
+  # never uses the network (its NIST tests skip without the cached files). Not a required check
+  # (yet): requiring it is a later maintainer decision.
   lsq-generator:
     name: lsq generator (full check, TST-006)
     runs-on: ubuntu-24.04

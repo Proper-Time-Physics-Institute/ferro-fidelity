@@ -98,12 +98,30 @@ def cache_dir() -> Path:
     return Path(env) if env else DEFAULT_CACHE
 
 
-def fetch(ds: Dataset, directory: Path | None = None) -> bytes:
-    """Return the verified bytes of ``ds``'s file, downloading it into the cache if needed."""
+class NotCachedError(NistError):
+    """A data set is not in the cache and downloading was not allowed (offline use)."""
+
+
+def missing(directory: Path | None = None) -> list[str]:
+    """Return the names of the data sets whose file is not in the cache."""
+    where = cache_dir() if directory is None else directory
+    return [ds.name for ds in DATASETS if not (where / f"{ds.name}.dat").is_file()]
+
+
+def fetch(ds: Dataset, directory: Path | None = None, *, download: bool = True) -> bytes:
+    """Return the verified bytes of ``ds``'s file, downloading it into the cache if needed.
+
+    A cached or downloaded file whose SHA-256 differs from the pin raises :class:`NistError`;
+    with ``download=False`` a file missing from the cache raises :class:`NotCachedError` (the
+    pytest tests then skip; they never use the network).
+    """
     where = cache_dir() if directory is None else directory
     path = where / f"{ds.name}.dat"
     if path.is_file():
         data = path.read_bytes()
+    elif not download:
+        msg = f"{ds.name}.dat is not in {where}; run `uv run python -m vectors_gen lsq-nist`"
+        raise NotCachedError(msg)
     else:
         url = BASE_URL + f"{ds.name}.dat"
         req = urllib.request.Request(url, headers={"User-Agent": "vectors_gen"})  # noqa: S310

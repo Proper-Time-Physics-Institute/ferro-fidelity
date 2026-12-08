@@ -235,18 +235,17 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
   route) must give the same digits as the normal equations, components below 10⁻⁴⁵ of their
   vector's scale being written as 0; kappa_2 and the eigen-decompositions agree between 256 and
   384 bits. Any disagreement fails generation.
-* **Ties of the equilibration.** A column whose exact norm is within a relative 2⁻⁴⁰ of a tie
-  2^(e − 1/2) (the column of ones of the m = 512 trend-plus-harmonics design: √512 = 2^4.5) gets
-  the exponent of the "rounded down on a tie" rule, and an `e_tie` line names the other exponent
-  a solver may choose from its rounded norm (the f64 and the double-double models choose
-  differently there); the model check accepts either at a tie column only.
+* **Equilibration.** Column j is scaled by 2^-e_j with the computed norm times 2^-e_j in
+  [3/4, 3/2) (ADR-0011 as corrected after 7.1); the reference decides e_j
+  exactly from the exact norm², and the model check fails if either model's exponent differs.
 * **NIST StRD** (public domain): the `.dat` files are **not committed**. `lsq_nist.fetch` downloads
   each into `tools/.cache/nist-strd/` (git-ignored; `$FF_NIST_STRD_DIR` overrides it) and refuses a
   file whose SHA-256 differs from the pin in `lsq_nist.DATASETS`. Every certified estimate,
   standard deviation, residual standard deviation and R² must equal the exact rational solution
   of the decimal data rounded to 15 digits (a certified 0 exactly 0), and mpmath's QR at 256 bits
-  must equal the exact solution to 45 digits. The pytest NIST tests and `lsq-verify` need network
-  access on a fresh checkout.
+  must equal the exact solution to 45 digits. The pytest tests never use the network: they read
+  the cache and skip when a file is missing (a cached file with a wrong hash fails); `lsq-nist`
+  and `lsq-verify` download, and the CI job `lsq generator` runs them.
 * **Calibration model** (`lsq_model.py`, the analogue of `tools/quad_calibration.py`): the
   algorithms exactly as ADR-0011 specifies them, f64 as Python floats (equal to mpmath at 53 bits
   with correct rounding whenever nothing underflows; a test compares them), double-double as

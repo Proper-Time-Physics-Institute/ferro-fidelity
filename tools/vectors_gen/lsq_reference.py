@@ -70,17 +70,20 @@ def _mp(q: Fraction) -> Num:
 
 
 def exponent_from_square(sq: Num) -> int:
-    """Return e = floor(log2(norm) + 1/2) from norm^2 (exact Fraction or mpf); 0 for a zero norm."""
+    """Return e with norm 2^-e in [3/4, 3/2), from norm^2 (exact Fraction or mpf); 0 for zero.
+
+    The exponent of the equilibration, decided exactly on norm^2: with 4^k <= norm^2 < 4^(k+1),
+    e = k + 1 when norm^2 >= (9/16) 4^(k+1), else e = k.
+    """
     if sq == 0:
         return 0
     q = to_fraction(sq)
-    # norm >= 2^(e - 1/2)  <=>  norm^2 >= 2^(2e - 1); e is the largest such integer
     k = (q.numerator.bit_length() - q.denominator.bit_length()) // 2 + 1
-    while Fraction(2) ** (2 * k - 1) > q:
+    while Fraction(4) ** k > q:
         k -= 1
-    while Fraction(2) ** (2 * k + 1) <= q:
+    while Fraction(4) ** (k + 1) <= q:
         k += 1
-    return k
+    return k + 1 if q >= Fraction(9, 16) * Fraction(4) ** (k + 1) else k
 
 
 @dataclass
@@ -93,7 +96,6 @@ class Scaled:
     rows: list[int]
     raw_cols: list[list[Num]]  # unequilibrated (weighted or whitened) design
     chol_v: Any = None  # lower Cholesky factor of V (GLS)
-    ties: list[int] = field(default_factory=list)  # columns whose norm is at a tie 2^(e - 1/2)
 
 
 def scaled_problem(p: LsqProblem, prec: int) -> Scaled:
@@ -128,21 +130,7 @@ def scaled_problem(p: LsqProblem, prec: int) -> Scaled:
                   for j in range(n)]  # fmt: skip
         exps = [exponent_from_square(s) for s in sq]
         cols = [[v * mpf(2) ** -e for v in c] for c, e in zip(raw, exps, strict=True)]
-        ties = [j for j, (s, e) in enumerate(zip(sq, exps, strict=True)) if _at_tie(s, e)]
-        return Scaled(cols, list(b), exps, rows, raw, lv, ties)
-
-
-#: A column norm within a relative 2^-TIE_LOG2 of a tie 2^(e - 1/2) of the equilibration is "at a
-#: tie": its exponent then depends on the rounding of the computed norm (for example the column of
-#: ones with m = 2^(2k+1) rows, whose norm is exactly 2^(k + 1/2)).
-TIE_LOG2 = 40
-
-
-def _at_tie(sq: Num, e: int) -> bool:
-    if sq == 0:
-        return False
-    q = to_fraction(sq) / Fraction(2) ** (2 * e - 1)
-    return abs(q - 1) < Fraction(1, 2**TIE_LOG2)
+        return Scaled(cols, list(b), exps, rows, raw, lv)
 
 
 def _lower_solve(low: Num, c: Sequence[Num], m: int) -> list[Num]:
@@ -249,7 +237,6 @@ class LsqReference:
     scalars: dict[str, str]
     exps: list[int]
     rows: list[int]
-    ties: list[int]
     kappa2: Num
     norm_as: Num
     norm_xs: Num
@@ -287,7 +274,7 @@ def lsq_reference(p: LsqProblem, prec: int, check_prec: int, digits: int) -> Lsq
         "norm_b": fmt(nb, digits),
         "norm_r": _agree("norm_r", [[nr], [nrn]], digits, floor=True, scale=nb)[0],
     }
-    ref = LsqReference(x, r, cov, scal, sp.exps, sp.rows, sp.ties, k2, nas, nxs, nb, nr)
+    ref = LsqReference(x, r, cov, scal, sp.exps, sp.rows, k2, nas, nxs, nb, nr)
     if p.cov is not None:
         ref.gls = gls_terms(p, check_prec)
         scal["kappa2_V"] = fmt(ref.gls["kappa2_V"], digits)

@@ -17,8 +17,7 @@ certificate string verbatim). Quantities:
 * inputs: ``A`` (i, j), ``b`` (i), ``w`` (i), ``V`` (i <= j: the upper triangle the solver reads);
 * least-squares references (full rank only): ``x`` (j), ``r`` (i: the weighted or whitened
   residual of the rows used, by original row index), ``C`` ((A^T W A)^-1, i <= j), ``e`` (j: the
-  equilibration exponent, column j scaled by 2^-e_j), ``e_tie`` (j: a column whose norm is at a
-  tie 2^(e_j - 1/2), so that a solver's rounding may choose the exponent given instead),
+  equilibration exponent, column j scaled by 2^-e_j),
   ``kappa2``, ``norm_As``, ``norm_xs``, ``norm_b``, ``norm_r``, ``rank_exact`` (integer data),
   ``kappa2_V``, ``cond2_RVT``,
   ``breakdown_V`` (j = 0: the 1-based column; j = 1: the exact pivot), ``sd`` (j) and
@@ -180,8 +179,6 @@ def _write_lsq_refs(w: _Writer, p: LsqProblem, prec: int, check: int, digits: in
             w.line(p.name, "C", i, j, value=r.cov[i * p.n + j])
     for j, e in enumerate(r.exps):
         w.line(p.name, "e", "", j, value=str(e))
-    for j in r.ties:  # the norm is at a tie: a solver may use e_j - 1 (as rounding decides)
-        w.line(p.name, "e_tie", "", j, value=str(r.exps[j] - 1))
     for k, v in r.scalars.items():
         w.line(p.name, k, value=v)
 
@@ -475,11 +472,8 @@ def underflow_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
 
 
 def _d_differs(sp: ref.Scaled, exps: list[int]) -> bool:
-    """Whether the model's exponents differ from the oracle's anywhere but at a tie column."""
-    return any(
-        a != b and not (j in sp.ties and a - 1 == b)
-        for j, (a, b) in enumerate(zip(sp.exps, exps, strict=True))
-    )
+    """Whether the model's exponents differ from the oracle's (exact) ones."""
+    return sp.exps != exps
 
 
 def equilibration_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
