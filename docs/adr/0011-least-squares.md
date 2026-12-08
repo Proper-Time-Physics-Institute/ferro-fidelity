@@ -290,7 +290,7 @@ in the whitened norm when weights are given).
     **U_r = (2 + 2κ₂)·ε_T‖b‖₂ + ε_T‖A_s‖₂‖x̂_s‖₂ + γ_(n+1)(‖b‖₂ + √n‖A_s‖₂‖x̂_s‖₂)**,
 
   on ‖r̂ − r‖₂ (absolute; in the weighted or whitened norm when the problem is). The ‖A_s‖‖x̂_s‖
-  terms dominate when ‖A_s‖₂‖x_s‖₂ ≫ ‖b‖₂, as for Filip (8.4·10⁷ against 7.7).
+  terms dominate when ‖A_s‖₂‖x_s‖₂ ≫ ‖b‖₂, as for Filip (7.6·10⁷ against 7.7).
 
 **Why A1 over A2.** The normal equations square the condition number: their computed solution
 satisfies a bound of order κ₂(A)²u even when r = 0 (Higham 2002, §20.4), and forming AᵀA can lose
@@ -648,6 +648,90 @@ small problem, the inputs and references of a sample of the large ones) and run 
 byte-for-byte regeneration in CI, as for `gauss_legendre`; (d) commit only the SHA-256 of each
 full table plus its regeneration command, the CI job regenerating and comparing the hashes.
 
+**Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this
+ADR quotes from the 7.1 generator is listed below; `vectors_gen lsq-verify` (the CI job `lsq
+generator`) recomputes each one and fails unless it rounds to the digits written (`N_T` exactly),
+and a pytest check does the same for the figures that are cheap to compute. A change of the
+generator that moves a figure therefore needs this block, and the prose that quotes it, to change
+with it.
+
+```adr-figures
+N_T m=512 n=31 = 80354
+N_T m=8300 n=31 = 1287494
+N_T m=12500 n=31 = 1938494
+N_T m=82 n=11 = 4864
+N_T m=64 n=4 = 1410
+N_T u F64 m=12500 n=31 = 2.2e-10
+N_T u DD m=12500 n=31 = 2.4e-25
+eps_T F64 m=512 n=31 = 5.0e-11
+eps_T DD m=512 n=31 = 5.5e-26
+eps_T F64 m=8300 n=31 = 8.0e-10
+eps_T DD m=8300 n=31 = 8.8e-25
+eps_T F64 m=12500 n=31 = 1.2e-9
+eps_T DD m=12500 n=31 = 1.3e-24
+eps_T F64 m=64 n=4 = 3.1e-13
+1/(2 eps_T) F64 m=8300 n=31 = 6.3e8
+1/(2 eps_T) F64 m=12500 n=31 = 4.2e8
+Filip F64 kappa2 = 4.7e9
+Filip F64 eps_T = 1.8e-12
+Filip F64 kappa2 eps_T = 8.4e-3
+Filip F64 n kappa2 eps_T = 0.092
+Filip F64 norm_r = 0.028
+Filip F64 norm_As norm_xs = 7.6e7
+Filip F64 norm_b = 7.7
+Filip F64 1/kappa2 = 2.1e-10
+Filip F64 residual term = 1.7
+Filip F64 W_x = 3.2e-2
+Filip DD eps_T = 2.0e-27
+Filip DD W_x = 3.5e-17
+Filip F64 shift = 2.5e-8
+Wampler2 F64 shift = 6.3e-14
+Longley F64 shift = 1.9e-15
+GLS rho=0.5 kappa2_V = 9.0
+GLS rho=0.5 F64 eps_W = 2.3e-11
+GLS rho=0.5 F64 eps_G = 4.7e-11
+GLS rho=0.9 kappa2_V = 319
+GLS rho=0.9 F64 eps_W = 8.3e-10
+GLS rho=0.9 F64 eps_G = 1.7e-9
+GLS rho=0.999 kappa2_V = 1.25e5
+GLS rho=0.999 cond2_RVT = 351
+GLS rho=0.999 F64 eps_W = 3.3e-7
+GLS rho=0.999 F64 eps_G = 6.5e-7
+KAHAN F64 min pivot ratio/tau_r = 3.1
+KAHAN DD min pivot ratio/tau_r = 3.0
+KAHAN F64 sigma_min/sigma_max = 2.9e-23
+KAHAN DD sigma_min/sigma_max = 2.8e-39
+KAHAN F64 pivot ratio |r_11/r_nn| = 4.9e13
+KAHAN DD pivot ratio |r_11/r_nn| = 2.2e29
+KAHAN F64 kappa2/kappa1 estimate = 2.2
+KAHAN DD kappa2/kappa1 estimate = 2.9
+KAHAN F64 kappa1 estimate eps_T = 5.2e10
+KAHAN DD kappa1 estimate eps_T = 4.6e11
+appendix step = 0.162
+appendix pivot = 0.0337
+appendix qr_col = 0.0155
+appendix b = 0.0131
+appendix backsub = 0.227
+appendix ls_total = 0.00828
+appendix quick step = 0.238
+ops GLS count/F max = 0.88
+ops GLS count/bound max = 0.69
+ops other count/F max (F > 1e5) = 1.04
+ops count/bound max = 0.81
+```
+
+**The double-double calibration model (added 2026-12-07 at the referee's review).** The model's
+double-double is mpmath at 106 bits with every operation correctly rounded, **not** the
+double-word algorithms of the backend, and it reads every input rounded to 106 bits (a double
+word holds up to 107 significant bits, more when the low word is far below the high one: 282 of
+the 900 entries of the double-double KAHAN design need between 107 and 113 bits). Its statuses,
+ranks, Jacobi sweep counts and estimator iteration counts for double-double rows are therefore
+calibrated on an approximation: each such registered row carries that caveat in its provenance,
+and 7.2 verifies it against the Rust double-double output (the status, rank, sweep and iteration
+of every double-double row taken from the Rust run and compared with the model's), never against
+the model alone. The f64 model is exact binary64 (equal to mpmath at 53 bits on every registered
+row, which never underflows), so the f64 rows are not affected.
+
 **Test families** (the ADR fixes the families and sizes; the generator fixes the entries):
 * `WELL`: A = U·diag(σ)·Vᵀ with U, V products of Householder reflectors from fixed vectors,
   σ geometric with κ₂ = 10, 10⁴, 10⁸ (f64 and double-double) and 10¹² , 10²⁰ (double-double),
@@ -667,13 +751,18 @@ full table plus its regeneration command, the CI job regenerating and comparing 
   diag(s^(i−1))·(I − c·U) (U the strict upper triangle of ones, s = sin θ, c = cos θ, b = 1),
   ρ = 10⁻¹⁰: a row scaling, which keeps the column order under pivoting (every column has unit norm
   before it, and the scaling breaks the ties at every step) without moving σ_min by more than the
-  factor 1 − 3·10⁻⁹. After rounding the data (binary64 or double word), σ_min/σ_max is about 1/8 of
-  the smallest pivot s^29, so the window "every pivot above τ_r, σ_min/σ_max below it" is narrow:
-  s^29 ∈ (τ_r, about 7.6·τ_r). The generator takes θ = 0.344 (f64: s^29 = 2.0·10⁻¹⁴ ≈ 3τ_r,
-  τ_r = 30·2⁻⁵² = 6.7·10⁻¹⁵, σ_min/σ_max of the rounded A_s about 2.6·10⁻¹⁵, κ₂(A_s) = 3.5·10²²) and
-  θ = 0.0974 (double-double: s^29 ≈ 3τ_r, τ_r = 30·2⁻¹⁰⁴, κ₂(A_s) = 3.6·10³⁸); the calibration model
-  keeps the column order, accepts all 30 pivots and returns rank 30 with status `IllConditioned`
-  (κ̂₁ε_T = 5.2·10¹⁰ in f64, 4.6·10¹¹ in double-double) in both precisions.
+  factor 1 − 3·10⁻⁹. θ is chosen so that the smallest pivot s^29 sits just above τ_r (rank test
+  passed with a margin of about 3): θ = 0.344 in f64 (τ_r = 30·2⁻⁵² = 6.7·10⁻¹⁵) and θ = 0.0974 in
+  double-double (τ_r = 30·2⁻¹⁰⁴ = 1.5·10⁻³⁰). *Corrected again 2026-12-07 at the referee's review:
+  the earlier "σ_min/σ_max about 1/8 of the smallest pivot, a narrow window" was an artefact of a
+  generator bug (signs dropped) and is withdrawn.* What the rows register, with the generator's
+  numbers (`adr-figures` block): the calibration model keeps the column order and accepts all 30
+  pivots, the smallest |r_kk|/|r_11| being 3.1·τ_r (f64) and 3.0·τ_r (double-double), so C1
+  reports **rank 30**, although σ_min/σ_max of the rounded A_s is 2.9·10⁻²³ (f64) and 2.8·10⁻³⁹
+  (double-double), about 10⁸·τ_r below the tolerance; the pivot ratio |r_11|/|r_nn| (4.9·10¹³ and
+  2.2·10²⁹) underestimates κ₂(A_s) (3.5·10²² and 3.6·10³⁸) by about 10⁹, while κ̂₁ of D1 is within a
+  factor 2.2 (f64) and 2.9 (double-double) of κ₂, so κ̂₁ε_T = 5.2·10¹⁰ and 4.6·10¹¹ and the status is
+  **`IllConditioned`** in both precisions. The tests check every one of these statements.
 * `TRENDHARM`: columns 1, t, t², sin ν_i t, cos ν_i t (i = 1..14, two pairs of nearly equal
   frequencies), n = 31, t on a uniform binary64 grid in [−1, 1], ν_i binary64 with |ν_i t| ≤ 10³;
   the consumer's shape, generic. Sizes **m = 512** and **m = 12 500** (the consumer's largest). The
@@ -696,13 +785,15 @@ full table plus its regeneration command, the CI job regenerating and comparing 
   under `tests/vectors/nist-strd/` (28 318 bytes, retrieved 2026-12-07; works of the US Government,
   public domain, REUSE annotation `LicenseRef-NIST-Public-Domain` with each file's source URL and
   SHA-256), so no test needs the network; the CI job `lsq generator` downloads them once more and
-  compares them with the pins, as a drift check. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
-  5.2·10⁹, N_T = 4864, ε_T = √11·γ_4864 = 1.8·10⁻¹², κ₂ε_T = 9.3·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
-  Rank: every |r_kk| ≥ σ_min(A_s) and |r_11| ≤ ‖A_s‖₂, so |r_kk|/|r_11| ≥ 1/κ₂ = 1.9·10⁻¹⁰, far above
-  τ_r = 1.8·10⁻¹⁴: rank 11. Status: κ̂₁ ≤ κ₁(R_s) ≤ n·κ₂ = 5.7·10¹⁰ (up to rounding), so
-  κ̂₁ε_T ≤ 0.10 < 1/2: **`FullRank`**. Bound (proved, with the derived constant of Appendix A):
-  W_x = 3.5·10⁻² (the κ₂² residual term contributes 1.7 of the factor 3.7), so the stated bound
-  assures about one digit of D⁻¹x in f64 (in double-double, ε_T = 2.0·10⁻²⁷ and W_x ≈ 4·10⁻¹⁷); the
+  compares them with the pins, as a drift check. **Filip in f64** (computed by the 7.1 generator from the binary64 design, with the
+  equilibration as corrected on 2026-12-07; `vectors_gen lsq-figures`, checked against the
+  `adr-figures` block below): κ₂(A_s) = 4.7·10⁹, N_T = 4864, ε_T = √11·γ_4864 = 1.8·10⁻¹²,
+  κ₂ε_T = 8.4·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 7.6·10⁷, ‖b‖₂ = 7.7.
+  Rank: every |r_kk| ≥ σ_min(A_s) and |r_11| ≤ ‖A_s‖₂, so |r_kk|/|r_11| ≥ 1/κ₂ = 2.1·10⁻¹⁰, far above
+  τ_r = 1.8·10⁻¹⁴: rank 11. Status: κ̂₁ ≤ κ₁(R_s) ≤ n·κ₂ = 5.2·10¹⁰ (up to rounding), so
+  κ̂₁ε_T ≤ 0.092 < 1/2: **`FullRank`**. Bound (proved, with the derived constant of Appendix A):
+  W_x = 3.2·10⁻² (the κ₂² residual term contributes 1.7 of the factor 3.7), so the stated bound
+  assures about one digit of D⁻¹x in f64 (in double-double, ε_T = 2.0·10⁻²⁷ and W_x = 3.5·10⁻¹⁷); the
   registered row is `-FWD` ≤ 1 in units of W_x against the rounded-data reference (2.5·10⁻⁸ from the
   exact-data solution, so f64 Filip is not compared with NIST). **Double-double NIST rows** compare
   each estimate, standard deviation and the residual standard deviation with the certificate with
@@ -775,7 +866,7 @@ residual 2mn; covariance 2n³/3; Cholesky n³/3; whitening m³/3 + m²n **+ 12m�
 κ̂₁(R_V): at most 12 triangular solves of order m, m² operations each; *added 2026-12-07 after the
 ROADMAP 7.1 generator:* without it the GLS counts were 1.28·F at m = 64, n = 4, inside the bound only
 through the additive term, at 0.99 of it; with it the model's GLS counts are 0.88·F and 0.69 of the
-bound, and the largest count/F over the other problems with F > 10⁵ is 1.04 (WELL and TRENDHARM at m = 512)); Jacobi 12n per
+bound, and the largest count/F over the other problems with F > 10⁵ is 1.04 (WELL and TRENDHARM at m = 512), every count staying below 0.81 of its bound); Jacobi 12n per
 rotation with vectors (6n without). Counting the division of the norm pass in F is what keeps the margin honest:
 without it, F would be 3mn² and the true count about 1.17·F, leaving 7 % for everything of lower
 order; with it, the 25 % margin covers only the O(m + n²) terms (reflector formation, back
@@ -829,7 +920,7 @@ the options considered are kept below each decision.
   about 5 times looser than with c = 1. The numerical check of Appendix A, as repeated by the 7.1 generator
   (corrected 2026-12-07), observed at most 0.162 of the per-reflector bound γ_(5L+31) (about 6
   times below it; 0.238 on the smaller matrices of the pytest subset), 0.0155 of the per-QR-column
-  bound γ_(j(5m+31)), 0.0077 of the whole-solve bound γ_(n(5m+32)) and 0.256 of the
+  bound γ_(j(5m+31)), 0.00828 of the whole-solve bound γ_(n(5m+32)) and 0.227 of the
   back-substitution bound γ_k.
 * **DP-3 (was OPEN-3), eigen-solver order cap: (a) a hard cap N = 64, `DimensionTooLarge` above.**
   Maintainer decision, relayed 2026-12-06 (Q3a). Options considered: (a) a hard cap; (b) no cap,
@@ -857,8 +948,8 @@ the options considered are kept below each decision.
   (Appendix A), so the `-BWD`, `-FWD` and `-RES` rows are proved bounds, not engineering targets.
 * Bad: that constant (about 5mn·u) is a worst-case count: in the check of Appendix A the largest
   observed error was 0.162 of the per-reflector bound (about 6 times below it; 0.238 on the
-  smaller pytest matrices), 0.0155 of the per-QR-column bound (about 65 times), 0.0077 of the
-  whole-solve bound and 0.256 of the back-substitution bound (measured by the 7.1 generator,
+  smaller pytest matrices), 0.0155 of the per-QR-column bound (about 65 times), 0.00828 of the
+  whole-solve bound and 0.227 of the back-substitution bound (measured by the 7.1 generator,
   corrected 2026-12-07); it lowers the `IllConditioned` boundary by about 5 against c = 1.
   The Jacobi bound keeps an empirical factor 8 and the covariance and GLS units stay first order;
   both are labelled, and a failure would be a golden-change with its reason.
@@ -1127,8 +1218,9 @@ worst of 200 seeded 12×4 matrices with entries from {±1, ±(1 + 2⁻⁵²), ±
 Largest observed/bound ratios: one reflector application (`step`) against γ_(5L+31), **0.162** (the
 nearly equal columns; **0.238** for the 200×6 nearly equal columns of the pytest subset); the pivot
 column (`pivot`) against γ_(5L+31), 0.0337; QR column j (`qr_col`) against γ_(j(5m+31)),
-**0.0155**; Δb (`b`) against γ_(n(5m+31)), 0.0134; back substitution (`backsub`, the
-Oettli–Prager componentwise backward error) against γ_k, 0.256; the whole solve (`ls_total`),
-(‖Δ_j‖₂ + ω‖r̂_j‖₂)/‖a_j‖₂ against γ_(n(5m+32)), **0.0077**. No ratio came near 1; the generator's
+**0.0155**; Δb (`b`) against γ_(n(5m+31)), 0.0131; back substitution (`backsub`, the
+Oettli–Prager componentwise backward error) against γ_k, 0.227; the whole solve (`ls_total`),
+(‖Δ_j‖₂ + ω‖r̂_j‖₂)/‖a_j‖₂ against γ_(n(5m+32)), **0.00828** (with the equilibration as corrected;
+`vectors_gen lsq-verify` checks these figures against the `adr-figures` block). No ratio came near 1; the generator's
 tests fail if one reaches it. (The drafting script had reported 0.16, 0.034, 0.016, 0.015, 0.23
 and 0.0081.)
