@@ -676,10 +676,13 @@ leaves `lsq_trendharm`, which has no such problem, to that job. What runs offlin
 every problem with committed inputs, which includes both TRENDHARM m = 12 500 runs except their
 `-RES` rows (`r` is not committed). What does not: every row of the 22 WELL m = 512 problems not
 sampled (their inputs `A`, `b` and their `r`, `C` exist only in the full table; their `x` is
-committed) and the two TRENDHARM m = 12 500 `-RES` rows. **Entry condition for those rows
-(ROADMAP 7.4):** a Rust test reads the regenerated full tables, after checking each against its
-`LSQ-GOLDEN-*-FULL-ROWS` pin (row count and content SHA-256); it runs in CI (in or after the
-`lsq generator` job), and when the tables are absent it fails, it never skips.
+committed) and the two TRENDHARM m = 12 500 `-RES` rows. **Entry condition for those rows (ROADMAP
+7.4):** a Rust test reads the regenerated full tables, after checking each against its
+`LSQ-GOLDEN-*-FULL-ROWS` pin (row count and content SHA-256); it runs in a required status check,
+either because `lsq generator (full check, TST-006)` becomes required in the Protect Main ruleset or
+because the test runs in a job that is already required, in place before 7.4 merges (today that job
+is advisory; the maintainer decides which route), and when the tables are absent it fails, it never
+skips.
 
 **Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this
 ADR quotes from the 7.1 generator is listed below; `vectors_gen lsq-verify` (the CI job `lsq

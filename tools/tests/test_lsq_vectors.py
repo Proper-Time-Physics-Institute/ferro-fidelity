@@ -198,45 +198,112 @@ def test_model_outputs_are_within_the_registered_error_rows(
     assert any(vid in f for f in lv.model_findings(reg, run, tables, tight))
 
 
-# Verifies: TST-002, NUM-021
-def test_registered_units_are_never_below_the_exact_unit(
-    vectors: dict[str, dict[str, Any]], tables: dict[str, lv.Table]
-) -> None:
-    """W_x and U_r recomputed at 256 bits from the table strings, without lsq_vectors' units.
+def _gamma(k: int, prec: str) -> Any:
+    """gamma_k = k u/(1 - k u) as an mpf, from the exact rational (ADR-0011)."""
+    u = lsq_model.UNIT_ROUNDOFF[prec]
+    g = Fraction(k) * u / (1 - k * u)
+    return mp.mpf(g.numerator) / g.denominator
 
-    Each registered tolerance must be at least the exact unit (a written bound is rounded up,
-    never tightened). Checked on every -FWD and -RES row of the unweighted problems without V.
+
+def exact_units(  # noqa: PLR0915 - one formula per row kind
+    vectors: dict[str, dict[str, Any]], tables: dict[str, lv.Table]
+) -> dict[str, Any]:
+    """Every unit built from table scalars, recomputed at 256 bits from the table strings.
+
+    Independent of lsq_vectors' unit code: only the metadata (problem size, weights, V, the rows
+    used) comes from ``lsq_vectors.info_from_table``; the formulas are ADR-0011's, written out
+    here. Covers -BWD, -FWD, -RES, -COV of every full-rank least-squares run (weighted and GLS
+    included), and the NIST -SIGMA-J<j>, -CERT-EST-J<j>, -CERT-SD-J<j> and -CERT-RSD rows.
     """
-    checked = 0
+    out: dict[str, Any] = {}
     with mp.workprec(256):
-        for vid in sorted(vectors):
-            if not vid.endswith("-FWD"):
-                continue
-            stem = vid.removesuffix("-FWD")
+        for stem in _stems(vectors, "-RANK"):
             table = tables[_table_of(stem)]
             info = lv.info_from_table(stem, table)
-            if info.weighted or info.covariance:
+            p = info.problem
+            if p.family in ("CHOL", "EIG") or vectors[f"{stem}-RANK"]["value"] < p.n:
                 continue
-            name, m, n, prec = info.problem.name, info.problem.m, info.problem.n, info.precision
+            name, m, n, prec = p.name, info.rows_used, p.n, info.precision
+
+            def val(qty: str, i: str = "", j: str = "", t: lv.Table = table, nm: str = name) -> Any:
+                return mp.mpf(t.get(nm, qty, i, j).split(",")[0])
+
             k, a_s, x_s, b, r = (
-                mp.mpf(table.get(name, q))
-                for q in ("kappa2", "norm_As", "norm_xs", "norm_b", "norm_r")
+                val(q) for q in ("kappa2", "norm_As", "norm_xs", "norm_b", "norm_r")
             )
-            u = lsq_model.UNIT_ROUNDOFF[prec]
-            big_n = n * (5 * m + 32) + 2
-            gamma_t = Fraction(big_n) * u / (1 - big_n * u)
-            gamma_1 = Fraction(n + 1) * u / (1 - (n + 1) * u)
-            eps = mp.sqrt(n) * mp.mpf(gamma_t.numerator) / gamma_t.denominator
+            g_t = _gamma(n * (5 * m + 32) + 2, prec)
+            eps_t = mp.sqrt(n) * g_t
+            eps_w = mp.mpf(0)
+            if info.covariance:
+                eps_w = mp.sqrt(mp.mpf(m) / 2) * m * _gamma(m + 1, prec) * val("kappa2_V")
+                eps_w += _gamma(m, prec) * val("cond2_RVT")
+            eps = eps_t + mp.sqrt(n) * eps_w
+            if f"{stem}-BWD" in vectors:
+                out[f"{stem}-BWD"] = g_t + eps_w
+            if f"{stem}-FWD" not in vectors:
+                continue
             ke = k * eps
             w_x = ke / (1 - ke) * (2 + (k + 1) * r / (a_s * x_s))
             xs_up = (1 + w_x) * x_s
-            g1 = mp.mpf(gamma_1.numerator) / gamma_1.denominator
-            u_r = (2 + 2 * k) * eps * b + eps * a_s * xs_up + g1 * (b + mp.sqrt(n) * a_s * xs_up)
-            for unit, row in ((w_x, vectors[vid]), (u_r, vectors[f"{stem}-RES"])):
-                tol = Fraction(row["tolerance"]["abs"])
-                assert tol >= lsq_model.mpf_fraction(unit), row["id"]
-                checked += 1
-    assert checked > 0
+            u_r = (2 + 2 * k) * (eps_t + eps_w) * b + eps * a_s * xs_up
+            u_r += _gamma(n + 1, prec) * (b + mp.sqrt(n) * a_s * xs_up)
+            w_c = (2 + 2 * n) * k**2 * eps
+            out[f"{stem}-FWD"], out[f"{stem}-RES"] = w_x, u_r
+            if f"{stem}-COV" in vectors:
+                out[f"{stem}-COV"] = w_c
+            if p.family != "NIST":
+                continue
+            dof = m - n
+            g2 = _gamma(m + 2, prec)
+            s_up = (val("residual_sd") + u_r / mp.sqrt(dof)) / (1 - g2)
+            u_s = u_r / mp.sqrt(dof) + g2 * s_up
+            c_norm = (k / a_s) ** 2
+            label = f"{name.rsplit('-', 1)[0]}-EXACT"
+            five = 5 * mp.mpf(10) ** -15
+            for j in range(n):
+                e = int(table.get(name, "e", "", str(j)))
+                cjj = val("C", str(j), str(j))
+                u_sig = mp.sqrt(cjj) * (u_s + s_up * w_c * c_norm / (2 * cjj * mp.mpf(4) ** e))
+                out[f"{stem}-SIGMA-J{j}"] = u_sig
+                if prec == "DD":
+                    cert_x = val("cert_estimate", "", str(j), nm=label)
+                    cert_sd = val("cert_sd", "", str(j), nm=label)
+                    out[f"{stem}-CERT-EST-J{j}"] = (
+                        five * abs(cert_x) + w_x * x_s * mp.mpf(2) ** -e
+                        + abs(val("delta_x", "", str(j)))
+                    )  # fmt: skip
+                    out[f"{stem}-CERT-SD-J{j}"] = (
+                        five * abs(cert_sd) + u_sig + abs(val("delta_sd", "", str(j)))
+                    )
+            if prec == "DD":
+                cert = val("cert_residual_sd", nm=label)
+                out[f"{stem}-CERT-RSD"] = five * abs(cert) + u_s + abs(val("delta_residual_sd"))
+    return out
+
+
+def unit_shortfalls(vectors: dict[str, dict[str, Any]], units: dict[str, Any]) -> list[str]:
+    """The rows whose registered tolerance is below the exact unit."""
+    return [
+        vid
+        for vid, unit in units.items()
+        if Fraction(vectors[vid]["tolerance"]["abs"]) < lsq_model.mpf_fraction(unit)
+    ]
+
+
+# Verifies: TST-002, NUM-021, NUM-023
+def test_registered_units_are_never_below_the_exact_unit(
+    vectors: dict[str, dict[str, Any]], tables: dict[str, lv.Table]
+) -> None:
+    """Every unit built from table scalars, recomputed independently: tolerance >= exact unit.
+
+    A written bound is rounded up to binary64, never tightened. Every registered row of the kinds
+    of :func:`exact_units` is covered (and each covered id is a registered row).
+    """
+    units = exact_units(vectors, tables)
+    assert unit_shortfalls(vectors, units) == []
+    kind = re.compile(r"-(BWD|FWD|RES|COV|SIGMA-J\d+|CERT-EST-J\d+|CERT-SD-J\d+|CERT-RSD)$")
+    registered = {vid for vid in vectors if kind.search(vid) and vid.split("-")[2] != "CHOL"}
+    assert set(units) == registered
 
 
 # --- the committed subsets --------------------------------------------------------------------

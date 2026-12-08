@@ -24,7 +24,8 @@
 # tolerance 5e-15|v| + U_v + Delta_v. -FWD, -RES and -COV only where kappa_2(A_s) eps < 1 (eps =
 # eps_T, or eps_G with V); -BWD only for m <= 128 and full rank (rank n). The rows of a problem
 # whose inputs are not committed (the WELL m = 512 problems not sampled, the residual of
-# TRENDHARM m = 12 500) run against the regenerated full tables (ADR-0011, Evidence).
+# TRENDHARM m = 12 500) run against the regenerated full tables, in a required status check
+# before ROADMAP 7.4 merges (the `lsq generator` job is advisory today; ADR-0011, Evidence).
 # The notes give each row's class: proved bound, engineering target, calibrated, exact,
 # specification or published-derived. Double-double calibrated rows are provisional until the
 # Rust double-double output is compared with them (ADR-0011 Evidence, correction of 2026-12-08).
