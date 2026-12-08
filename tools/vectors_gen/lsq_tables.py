@@ -319,8 +319,16 @@ def problem_lines(table: str, *, small: bool = False) -> list[str]:
     return out
 
 
-def table_body(spec: TableSpec, *, small: bool = False) -> tuple[list[str], str]:
-    """Return the ``# problem:`` lines and the data rows of a table."""
+def table_body(
+    spec: TableSpec, *, small: bool = False, select: Callable[[str], bool] | None = None
+) -> tuple[list[str], str]:
+    """Return the ``# problem:`` lines and the data rows of a table.
+
+    ``select`` (ROADMAP 7.2, the fast pin check of the committed subsets) keeps the data rows of
+    the problems whose name it accepts; the ``# problem:`` lines always list every problem. The
+    NIST certificate rows (``NIST-<name>-EXACT``) are not problems and are written only without
+    ``select``. Without ``select`` the output is that of ROADMAP 7.1, unchanged.
+    """
     if spec.table not in FAMILY_TABLES:
         msg = f"unknown least-squares table {spec.table!r}"
         raise TableError(msg)
@@ -328,13 +336,17 @@ def table_body(spec: TableSpec, *, small: bool = False) -> tuple[list[str], str]
     try:
         failures: list[str] = []
         for p in lsq_problems(spec.table, small=small):
+            if select is not None and not select(p.name):
+                continue
             _write_lsq_inputs(w, p)
             _write_lsq_refs(w, p, spec.prec, spec.check_prec, spec.digits)
             if p.family == "NIST":
                 _write_nist_rounded_extra(w, p, spec.prec, spec.digits)
-        if spec.table == "lsq_nist":
+        if spec.table == "lsq_nist" and select is None:
             failures += _write_nist_extra(w, spec.prec, spec.digits, small=small)
         for q in matrix_problems(spec.table, small=small):
+            if select is not None and not select(q.name):
+                continue
             _write_matrix(w, q, spec.prec, spec.check_prec, spec.digits)
     except (ref.ReferenceError, probs.ProblemError, nist.NistError) as exc:
         raise TableError(str(exc)) from exc
@@ -431,7 +443,8 @@ def backward_ratio(p: LsqProblem, run: model.LsqRun) -> tuple[Num, bool]:
 #: Appended to every double-double line of the model report (ADR-0011, Evidence).
 DD_CAVEAT = (
     " [double-double model: mpmath at 106 bits with inputs rounded to 106 bits, not the "
-    "double-word algorithms; to be verified against the Rust output in 7.2]"
+    "double-word algorithms; to be verified against the Rust output in ROADMAP 7.3 (Cholesky), "
+    "7.4 (least squares), 7.5 (GLS) and 7.6 (eigen), corrected 2026-12-08]"
 )
 
 
