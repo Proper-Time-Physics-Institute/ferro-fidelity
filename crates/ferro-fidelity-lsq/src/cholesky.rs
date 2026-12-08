@@ -17,8 +17,10 @@ pub enum CholeskyStatus {
     /// Every pivot `d_j` was positive and finite: the upper triangle holds `R̂`, and every result
     /// field is finite.
     Factored,
-    /// The first pivot `d_j` that is not positive (zero or negative) is reported in
-    /// [`CholeskyResult::column`] (1-based) and [`CholeskyResult::pivot`].
+    /// The first pivot `d_j` that is not positive and finite (zero, negative, `±∞` or NaN; with
+    /// finite inputs a non-finite pivot only arises for a matrix that is not positive definite,
+    /// as `r_pj² ≤ a_jj` for a positive definite one) is reported in [`CholeskyResult::column`]
+    /// (1-based) and [`CholeskyResult::pivot`] (ADR-0011, F1).
     NotPositiveDefinite,
     /// A NaN or `±∞` in the upper triangle of the input (checked before any work; the slice is
     /// untouched).
@@ -27,9 +29,9 @@ pub enum CholeskyStatus {
     InvalidInput,
     /// `work.len() < cholesky_work_len(n)` (the slice is untouched).
     WorkspaceTooSmall,
-    /// A non-finite value from finite inputs: a pivot `d_j` (reported in
-    /// [`CholeskyResult::column`] and [`CholeskyResult::pivot`]), or the minimum pivot ratio or
-    /// the condition estimate after a completed factorization (column 0).
+    /// The minimum pivot ratio or the condition estimate of a completed factorization is not
+    /// finite (column 0; `a` then holds the complete `R̂`). A non-finite pivot is
+    /// [`CholeskyStatus::NotPositiveDefinite`], never `Overflow` (ADR-0011, F1 and Overflow).
     Overflow,
 }
 
@@ -40,8 +42,7 @@ pub struct CholeskyResult<T> {
     /// Why the factorization stopped.
     pub status: CholeskyStatus,
     /// The 1-based column `j` of the pivot that stopped the factorization
-    /// ([`CholeskyStatus::NotPositiveDefinite`], or [`CholeskyStatus::Overflow`] at a pivot);
-    /// 0 otherwise.
+    /// ([`CholeskyStatus::NotPositiveDefinite`]); 0 otherwise.
     pub column: usize,
     /// The pivot `d_j = a_jj − Σ_(p<j) r_pj²` of [`column`](Self::column); NaN when `column` is 0.
     pub pivot: T,
@@ -100,9 +101,10 @@ fn square(n: usize) -> Option<usize> {
 /// **Algorithm** (ADR-0011, F1), column by column, every sum in increasing `p`:
 /// for `j = 1..n`, `r_ij = (a_ij − Σ_(p<i) r_pi r_pj)/r_ii` for `i < j` (`s = a_ij`, then
 /// `s ← fl(s − fl(r_pi·r_pj))`), then `d_j = a_jj − Σ_(p<j) r_pj²` and `r_jj = √d_j`. If `d_j`
-/// is zero or negative the run stops with [`CholeskyStatus::NotPositiveDefinite`]; if it is not
-/// finite (only possible through overflow, the inputs being finite), with
-/// [`CholeskyStatus::Overflow`]; either way reporting `j` and `d_j`. Columns before `j` then hold
+/// is not positive and finite (zero, negative, `±∞` or NaN) the run stops with
+/// [`CholeskyStatus::NotPositiveDefinite`], reporting `j` and `d_j` (with finite inputs a
+/// non-finite `d_j` means that `Σ r_pj²` overflowed, which cannot happen for a positive definite
+/// matrix, where `r_pj² ≤ a_jj`). Columns before `j` then hold
 /// the factor of the leading `(j − 1) × (j − 1)` block, the entries of column `j` above the
 /// diagonal hold `r_ij`, and the diagonal entry of column `j` and the columns after it are
 /// untouched. After a completed factorization: the smallest `fl(fl(r_jj²)/a_jj)`, and
@@ -110,8 +112,8 @@ fn square(n: usize) -> Option<usize> {
 /// read from the upper triangle; computed before the factorization overwrites it) and `est` the
 /// Hager–Higham estimate of `‖A⁻¹‖₁` with `A⁻¹x` evaluated as `R̂⁻¹(R̂⁻ᵀx)` by the two triangular
 /// substitutions of [`cholesky_solve`] (ADR-0011, D1). A non-finite ratio or estimate is
-/// [`CholeskyStatus::Overflow`] (column 0), so a [`CholeskyStatus::Factored`] result carries
-/// finite fields only.
+/// [`CholeskyStatus::Overflow`] (column 0, the final scan of ADR-0011 "Overflow"); `a` then holds
+/// the complete `R̂`. So a [`CholeskyStatus::Factored`] result carries finite fields only.
 ///
 /// **Checks before any work**, in this order, each leaving `a` untouched:
 /// [`CholeskyStatus::InvalidInput`] (`n = 0`, `n²` overflows, `a.len() < n²`),
@@ -120,7 +122,8 @@ fn square(n: usize) -> Option<usize> {
 ///
 /// **Stated bounds** (ADR-0011, F1; Higham 2002, Thms 10.3 and 10.7, cited, to be verified
 /// against the 2nd edition), with `u = 2⁻⁵³` (f64) or `u = 10·2⁻¹⁰⁶` (double-double, from the
-/// proved bounds of its operations) and `γ_k = ku/(1 − ku)`, barring underflow and overflow:
+/// proved bounds of its operations) and `γ_k = ku/(1 − ku)`, barring underflow and overflow (for
+/// double-double: data whose nonzero entries lie in `[2⁻⁴⁰⁰, 2⁴⁰⁰]`, ADR-0011 "Arithmetic model"):
 /// a completed factorization satisfies `R̂ᵀR̂ = A + ΔA` with `|ΔA| ≤ γ_(n+1)|R̂ᵀ||R̂|`
 /// componentwise; and the factorization completes whenever
 /// `λ_min(D⁻¹AD⁻¹) > nγ_(n+1)/(1 − γ_(n+1))`, `D = diag(a_ii)^(1/2)`. The condition estimate is
@@ -187,10 +190,7 @@ pub fn cholesky<T: Real>(a: &mut [T], n: usize, work: &mut [T]) -> CholeskyResul
             let r = at(a, p + j * n);
             d -= r * r;
         }
-        if !Real::is_finite(d) {
-            return CholeskyResult::stopped(CholeskyStatus::Overflow, j + 1, d);
-        }
-        if d <= T::ZERO {
+        if !Real::is_finite(d) || d <= T::ZERO {
             return CholeskyResult::stopped(CholeskyStatus::NotPositiveDefinite, j + 1, d);
         }
         let r_jj = Real::sqrt(d);

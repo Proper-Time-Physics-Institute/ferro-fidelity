@@ -8,7 +8,9 @@
 //! solve residual `max |b − Ax̂|_i/(|R̂ᵀ||R̂||x̂|)_i` of `cholesky_solve` against the -CHOL-SOLVE
 //! row (both evaluated exactly: astro-float at a precision where every operation of the measure is
 //! exact, and the comparison `num ≤ tol·den` made exactly), and `q = κ̂₁/κ₁ − 1` against the -COND
-//! row, `κ₁` the table's 45-digit reference.
+//! row, `κ₁` the table's 45-digit reference. For a breakdown run, the reported pivot `d_j` is
+//! printed with its difference from the table's exact pivot (`breakdown`, rational `LDLᵀ`), for
+//! information: no row registers it.
 //!
 //! The double-double -STATUS and -COLUMN rows are provisional calibrations of ROADMAP 7.2
 //! (calibrated on mpmath at 106 bits, not on the double-word arithmetic of the backend); this
@@ -182,6 +184,26 @@ fn measure<R: Real>(tag: &str, p: &CholProblem) -> Measured {
             "{id}-COLUMN: column {}, expected {column}",
             res.column
         ));
+    }
+
+    // Informational (no row registers it): the breakdown pivot d_j against the table's exact
+    // pivot (`breakdown`, j = 1, rational LDLᵀ). The computed d_j carries the rounding of the
+    // earlier columns (f64 INDEF-N8: -1.9999999999999964 against -2, as the binary64 model).
+    if res.status == CholeskyStatus::NotPositiveDefinite {
+        let mut cc = consts();
+        let exact_pivot = parse_dec(&p.breakdown[&1], &mut cc);
+        let (h, l) = res.pivot.to_parts();
+        let diff = if h.is_finite() {
+            let got = big_f64(h, P).add(&big_f64(l, P), P, RM);
+            to_f64(&got.sub(&exact_pivot, P, RM).abs())
+        } else {
+            f64::INFINITY
+        };
+        println!(
+            "{id}: breakdown pivot {:?}, table {}, |difference| {diff:e}",
+            res.pivot.to_f64(),
+            p.breakdown[&1]
+        );
     }
 
     let (mut bwd, mut solve, mut cond_q, mut q_seen) = (None, None, None, None);

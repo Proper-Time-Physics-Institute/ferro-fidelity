@@ -267,24 +267,32 @@ fn breakdown_leaves_later_columns_untouched() {
     breakdown_leaves_later_columns::<DoubleDouble>();
 }
 
-/// An overflow at a pivot: A = [[2⁻¹⁰⁰⁰, 2¹⁰⁰⁰], [·, 1]] gives `r_11 = 2⁻⁵⁰⁰`, `r_12 = 2¹⁵⁰⁰ = ∞`
-/// and a non-finite `d_2`, reported as `Overflow` at column 2 with that pivot.
-fn overflow_at_pivot<R: Real>() {
+/// A pivot that is not finite: A = [[2⁻¹⁰⁰⁰, 2¹⁰⁰⁰], [·, 1]] (determinant negative, so not
+/// positive definite) gives `r_11 = 2⁻⁵⁰⁰`, `r_12 = 2¹⁵⁰⁰ = ∞` and a non-finite `d_2`, which
+/// ADR-0011 F1 reports as `NotPositiveDefinite` at column 2 with that pivot (never `Overflow`).
+fn non_finite_pivot<R: Real>() {
     let big = Real::powi(R::TWO, 1000);
     let mut a = [R::ONE / big, R::from_f64(f64::NAN), big, R::ONE];
     let mut work = [R::ZERO; 4];
     let res = cholesky(&mut a, 2, &mut work);
-    assert_eq!(res.status, CholeskyStatus::Overflow);
+    assert_eq!(res.status, CholeskyStatus::NotPositiveDefinite);
     assert_eq!(res.column, 2);
     assert!(!Real::is_finite(res.pivot));
     assert!(res.cond_estimate.is_nan() && res.min_pivot_ratio.is_nan());
+    assert_eq!(res.estimator_iterations, 0);
 }
 
+/// A non-finite pivot `d_j` stops the factorization with `NotPositiveDefinite`, reporting `j` and
+/// `d_j` (ADR-0011 F1). History: the test name predates the maintainer's decision at the review of
+/// PR #39 (2026-12-08); the first version of the crate reported such a pivot as `Overflow`. The
+/// name is kept because renaming a test needs the ratchet's approval; the body checks the decided
+/// behaviour.
+///
 /// Verifies: NUM-024, API-005
 #[test]
 fn overflow_at_a_pivot_is_reported() {
-    overflow_at_pivot::<f64>();
-    overflow_at_pivot::<DoubleDouble>();
+    non_finite_pivot::<f64>();
+    non_finite_pivot::<DoubleDouble>();
 }
 
 /// An overflow of the condition estimate after a completed factorization:
@@ -353,7 +361,8 @@ fn solve_rejects_factors_no_factored_run_returns() {
 
 /// The guaranteed behaviour on an arbitrary input: a status for every input, no panic; a
 /// `Factored` result has finite fields, a finite upper triangle and the strict lower triangle
-/// untouched; `NotPositiveDefinite` reports a finite pivot `≤ 0` and a column in `1..=n`; a solve
+/// untouched; `NotPositiveDefinite` reports a pivot that is not positive and finite and a column
+/// in `1..=n`; a solve
 /// with the factor is `Solved` with a finite `b` or `Overflow` with `b` NaN.
 fn check_any<R: Real>(n: usize, entries: &[f64], rhs: &[f64], spoil: Option<usize>) {
     let mut a: Vec<R> = entries.iter().map(|&v| R::from_f64(v)).collect();
@@ -387,7 +396,8 @@ fn check_any<R: Real>(n: usize, entries: &[f64], rhs: &[f64], spoil: Option<usiz
         }
         CholeskyStatus::NotPositiveDefinite => {
             assert!((1..=n).contains(&res.column));
-            assert!(Real::is_finite(res.pivot) && res.pivot <= R::ZERO);
+            // Not positive and finite: zero, negative, infinite or NaN (ADR-0011, F1).
+            assert!(!(Real::is_finite(res.pivot) && res.pivot > R::ZERO));
         }
         CholeskyStatus::NonFiniteInput => {
             assert!(spoil.is_some());

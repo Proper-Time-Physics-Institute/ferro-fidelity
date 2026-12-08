@@ -28,7 +28,7 @@ assert_eq!(b, [1.0, 2.0]);
 * **Cholesky** (`cholesky`, NUM-024): unpivoted `A = RᵀR` in place on the upper triangle of a
   column-major slice (the strict lower triangle is neither read nor written), column by column,
   every inner product in increasing index, stopping at the first pivot `d_j` that is not positive
-  with its column and value (`NotPositiveDefinite`), a non-finite pivot being `Overflow`. Reports
+  with its column and value (`NotPositiveDefinite`, also for a non-finite pivot). Reports
   the smallest ratio `r_jj²/a_jj` and `κ̂₁(A) = ‖A‖₁·est(‖A⁻¹‖₁)`. Stated bounds (Higham 2002,
   Thms 10.3 and 10.7, cited; to be verified against the 2nd edition): `|R̂ᵀR̂ − A| ≤
   γ_(n+1)|R̂ᵀ||R̂|` componentwise, and completion whenever `λ_min(D⁻¹AD⁻¹) > nγ_(n+1)/(1 −
