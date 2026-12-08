@@ -306,9 +306,10 @@ through Higham 2002, §19.4; the section number could not be confirmed by the re
 verified against the 2nd edition**, as are the claims attributed to these two papers, which were not
 opened). Their row-wise bound involves a growth factor that is exponential in
 n in the worst case and small in practice; this ADR therefore registers no row-wise unit. The
-stiff-weight rows of GRADED use the same normwise units (ε_T, W_x, U_r) as every other row, and
+stiff-weight rows of GRADED use the same normwise units (ε_T, W_x, U_r) as every other row, and,
+with the condition of the `-FWD` and `-RES` rows (κ₂(A_s)·ε_T < 1 with the oracle's κ₂; Evidence),
 those are proved for either row order: the columnwise analysis of Appendix A does not depend on the
-order of the rows. What sorting buys (row-wise accuracy of the lightly weighted rows) is observed in
+order of the rows. A stiff-weight row whose κ₂ε_T ≥ 1 registers its status and rank only. What sorting buys (row-wise accuracy of the lightly weighted rows) is observed in
 those rows, not claimed.
 
 **Full observation covariance** V (m×m, symmetric positive definite; the upper triangle is read):
@@ -579,8 +580,11 @@ pins them (ROADMAP 7.7).
 * **Proved constants:** the least-squares `-BWD` rows (**proved bound, rigorous**: Theorem A7,
   derived in Appendix A from the arithmetic model alone); the least-squares `-FWD` and `-RES` rows
   (**proved bound, rigorous**, resting on Theorem A7 and on Wedin's perturbation theorem as cited,
-  which this ADR quotes and does not re-derive), on every non-GLS family including the GRADED
-  stiff-weight rows (normwise units, any row order); the Cholesky rows (Thms 10.3, 10.4, 10.7 with
+  which this ADR quotes and does not re-derive), registered only on rows where the oracle's exact
+  κ₂(A_s) satisfies κ₂(A_s)·ε_T < 1 (where W_x and U_r are defined and Wedin's theorem applies;
+  `FullRank` does not imply it, as κ₂ can reach n·κ₁ and κ̂₁ underestimates κ₁), on every non-GLS
+  family including the GRADED stiff-weight rows (normwise units, any row order); a row without
+  that condition registers its status and rank only; the Cholesky rows (Thms 10.3, 10.4, 10.7 with
   γ_(n+1) and γ_(3n+1), cited); and the first-order Jacobi relative bound (Cor. 3.4, with the
   empirical factor 8 named in the row).
 * **Engineering targets:** the `-COV` rows (W_C, a first-order argument), the GLS rows (ε_W is
@@ -619,7 +623,9 @@ model's SHA-256, its command and its value.
   m×n = 20×5, 100×10, 512×31; consistent (r = 0) and inconsistent (‖r‖/‖b‖ = 10⁻³ and 0.5) data.
 * `GRADED`: the WELL matrices with columns scaled by 2^(±40) (tests equilibration: errors must not
   grow) and with rows scaled by weights spanning 10^(±12) (stiff weights; Powell & Reid's ordering
-  issue), each with sorted and reverse-sorted row order.
+  issue), each with sorted and reverse-sorted row order. `-FWD` and `-RES` only where the oracle's
+  κ₂(A_s)·ε_T < 1 (then proved for their normwise units, for either row order); otherwise status
+  and rank only.
 * `NEARRANK`: σ_min/σ_max = 10·τ_r and τ_r/10 (expected full rank and rank n − 1).
 * `RANKDEF`: integer matrices with an exact dependency (a column the sum of two others, a duplicate
   column, a zero column, m_used < n by zero weights): exact rank from rational arithmetic.
@@ -687,7 +693,11 @@ afford the m×(n + m) singular values; D is the solver's power-of-two scaling, w
 reproduces). **Proved, rigorous:** Theorem A7 exhibits a perturbation with
 ‖[ΔA, Δb]‖_F² ≤ γ_(N_T)²(‖A_s‖_F² + ‖b‖₂²); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
 of W_x, bound 1 (**proved, rigorous**, given Wedin's theorem as cited); `-RES`: ‖r̂ − r‖₂ in units
-of U_r (derived above), bound 1 (**proved, rigorous**, likewise); `-COV`: in units of W_C, bound 1
+of U_r (derived above), bound 1 (**proved, rigorous**, likewise). `-FWD` and `-RES` are registered,
+and proved, **only where the oracle's exact κ₂(A_s) gives κ₂(A_s)·ε_T < 1**: W_x and U_r are
+defined, and Wedin's theorem applies, only then, and status `FullRank` does not imply it (κ₂ can
+be up to n·κ₁, and κ̂₁ underestimates κ₁; GRADED rows with weights beyond 10^(±12) can break it).
+Any other row registers its status and rank only (and `-BWD` where m ≤ 128); `-COV`: in units of W_C, bound 1
 (**engineering target**, first order); `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA` (**engineering
 target**: first order, inherits W_C and linearises √C_jj): max_j |σ̂_j − σ_j|/U_σ,j, bound 1, an
 **absolute** unit so that it holds when s = 0 (Wampler1 and Wampler2 are exact fits of the decimal
@@ -758,8 +768,10 @@ the options considered are kept below each decision.
   in γ̃_mn. Consequences, as foreseen: the `-BWD`, `-FWD` and `-RES` rows are proved (Error model);
   the `FullRank`/`IllConditioned` boundary 1/(2ε_T) moves down by a factor of about 5 (at m = 8300,
   n = 31 in f64 from 3.1·10⁹ to 6.3·10⁸), so more fits are flagged; every least-squares unit is
-  about 5 times looser than with c = 1. The numerical check of Appendix A observed at most 1.6 % of
-  the derived columnwise bound.
+  about 5 times looser than with c = 1. The numerical check of Appendix A observed at most 0.16 of
+  the per-reflector bound γ_(5L+31) (about 6 times below it), 0.016 of the per-QR-column bound
+  γ_(j(5m+31)), 0.0081 of the whole-solve bound γ_(n(5m+32)) and 0.23 of the back-substitution
+  bound γ_k.
 * **DP-3 (was OPEN-3), eigen-solver order cap: (a) a hard cap N = 64, `DimensionTooLarge` above.**
   Maintainer decision, relayed 2026-12-06 (Q3a). Options considered: (a) a hard cap; (b) no cap,
   bounds tested only up to 64; (c) a larger cap such as 128. Consequences: a sweep costs about 6n³
@@ -784,8 +796,10 @@ the options considered are kept below each decision.
 * Bad: about twice the work of the normal equations, plus about 50 % for recomputed column norms.
 * Good: the least-squares backward error has an explicit constant derived line by line in this ADR
   (Appendix A), so the `-BWD`, `-FWD` and `-RES` rows are proved bounds, not engineering targets.
-* Bad: that constant (about 5mn·u) is a worst-case count, more than 60 times the largest error observed
-  in the check of Appendix A; it lowers the `IllConditioned` boundary by about 5 against c = 1.
+* Bad: that constant (about 5mn·u) is a worst-case count: in the check of Appendix A the largest
+  observed error was 0.16 of the per-reflector bound (about 6 times below it), 0.016 of the
+  per-QR-column bound (about 60 times), 0.0081 of the whole-solve bound and 0.23 of the
+  back-substitution bound; it lowers the `IllConditioned` boundary by about 5 against c = 1.
   The Jacobi bound keeps an empirical factor 8 and the covariance and GLS units stay first order;
   both are labelled, and a failure would be a golden-change with its reason.
 * Bad: whitening by Cholesky is inaccurate for an ill-conditioned V (reported, not prevented); QR

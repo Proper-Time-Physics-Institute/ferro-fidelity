@@ -1192,7 +1192,11 @@ acceptance: >-
   the -BWD rows (normwise backward error of the equilibrated problem,
   Walden-Karlson-Sun with theta = 1, relative to ||[A_s, b]||_F, at most 1
   in units of gamma_(N_T), for m <= 128), the -FWD rows (at most 1 in
-  units of W_x) and the -RES rows (at most 1 in units of U_r); the NIST
+  units of W_x) and the -RES rows (at most 1 in units of U_r), these two
+  registered only where the oracle's exact kappa_2(A_s) eps_T < 1 (W_x
+  and U_r are defined and Wedin's theorem applies only then; full rank
+  does not imply it), any other row registering status and rank only;
+  the NIST
   estimate rows of Norris, Pontius, NoInt1, NoInt2, Filip, Longley and
   Wampler1-5 (f64 Filip FullRank with rank 11, N_T = 4864, eps_T =
   1.8e-12, its -FWD unit W_x about 3.5e-2; the
@@ -1234,7 +1238,8 @@ notes: >-
   1.3e-24 at m = 12500. The double-double u covers the proved operation
   bounds of tests/vectors/real-backends.toml (largest: division, 9.8 *
   2^-106). The stiff-weight rows of GRADED use the same normwise units,
-  proved for either row order; no row-wise bound is registered (the
+  proved for either row order where kappa_2(A_s) eps_T < 1 (otherwise
+  status and rank only); no row-wise bound is registered (the
   row-wise bound of Cox & Higham involves a growth factor that is
   exponential in n in the worst case). The values are produced by the
   generator of ROADMAP 7.1 and registered in 7.2, before any
