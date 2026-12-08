@@ -12,3 +12,6 @@ rustc-ice-*.txt
 .pytest_cache/
 __pycache__/
 .venv/
+
+# NIST StRD data sets downloaded by tools/vectors_gen/lsq_nist.py (not committed)
+tools/.cache/

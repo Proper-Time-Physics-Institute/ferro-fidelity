@@ -1,0 +1,443 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for the least-squares part of ``vectors_gen`` (ROADMAP 7.1; TST-006, ADR-0011).
+
+The generator's problems, references, NIST certificate check, calibration model and numerical
+check of ADR-0011 Appendix A are tested on the pytest subset of the problems (``small``); the CI
+step ``vectors_gen lsq-verify`` runs the full set. Independent checks: exact rational ranks and
+Cholesky factors against their constructions, the Pascal factor against the binomial
+coefficients, the 1-2-1 eigenvalues against their closed form, the AR(1) Cholesky factor against
+its closed form, the backward error against the singular values of the full m x (n + m) matrix,
+the f64 model against mpmath at 53 bits, the NIST hashes recorded in ADR-0011. The NIST tests
+download the data sets (``vectors_gen.lsq_nist.fetch``; network). No numeric literal is an
+expected value (TST-001).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import subprocess
+import sys
+from collections.abc import Iterator
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+from mpmath import mp, mpf
+
+from vectors_gen import golden, lsq_appendix, lsq_nist, lsq_tables
+from vectors_gen import lsq_model as model
+from vectors_gen import lsq_problems as probs
+from vectors_gen import lsq_reference as ref
+
+TOOLS = Path(__file__).resolve().parent.parent
+ADR = TOOLS.parent / "docs" / "adr" / "0011-least-squares.md"
+PREC, CHECK, DIGITS = golden.DEFAULT_PREC, golden.DEFAULT_CHECK_PREC, golden.DEFAULT_DIGITS
+BOTH = ("F64", "DD")
+
+
+def _small_runs() -> Iterator[lsq_tables.Registered]:
+    """The registered runs of the pytest subset, without the slow double-double m = 512 runs."""
+    for reg in lsq_tables.registered_runs(small=True):
+        p = reg.problem
+        if isinstance(p, probs.LsqProblem) and reg.precision == "DD" and p.m > 128:
+            continue
+        yield reg
+
+
+@pytest.fixture(scope="module")
+def runs() -> list[tuple[lsq_tables.Registered, lsq_tables.Run]]:
+    return [(reg, lsq_tables.execute(reg)) for reg in _small_runs()]
+
+
+@pytest.fixture(scope="module")
+def nist_texts() -> dict[str, str]:
+    return {ds.name: lsq_nist.fetch(ds).decode("utf-8") for ds in lsq_nist.DATASETS}
+
+
+# --- the calibration model --------------------------------------------------------------------
+
+
+# Verifies: TST-006, NUM-021
+def test_f64_model_equals_mpmath_at_53_bits() -> None:
+    p = probs.well_problems(((20, 5),))[4]
+    floats = model.solve_lsq("F64", p.m, p.n, p.a, p.b)
+    mp53 = model.solve_lsq("F64", p.m, p.n, p.a, p.b, arith=model.MpArith("F64"))
+    assert [Fraction(v) for v in floats.x] == [model.mpf_fraction(v) for v in mp53.x]
+    assert (floats.status, floats.rank, floats.ops) == (mp53.status, mp53.rank, mp53.ops)
+    assert Fraction(floats.cond_estimate) == model.mpf_fraction(mp53.cond_estimate)
+
+
+# Verifies: TST-006, NUM-021
+def test_underflow_and_overflow_monitors_see_their_events() -> None:
+    f = model.F64()
+    tiny = math.ldexp(1.0, -600)
+    f.mul(tiny, tiny)
+    f.mul(math.ldexp(1.0, model.UNDERFLOW_LOG2["F64"] + 2), math.ldexp(1.0, -10))
+    assert f.underflows == 2
+    f.mul(math.ldexp(1.0, 1000), math.ldexp(1.0, 100))
+    assert f.overflows == 1
+    d = model.MpArith("DD")
+    d.mul(d.num(math.ldexp(1.0, -500)), d.num(math.ldexp(1.0, -480)))
+    assert d.underflows == 1
+    d.mul(d.num(math.ldexp(1.0, -400)), d.num(math.ldexp(1.0, -400)))
+    assert d.underflows == 1
+    assert f.ops == 3
+    assert d.ops == 2
+
+
+# Verifies: TST-006, NUM-021, NUM-024, NUM-025
+def test_no_registered_run_of_the_subset_underflows(
+    runs: list[tuple[lsq_tables.Registered, lsq_tables.Run]],
+) -> None:
+    assert lsq_tables.underflow_findings(runs) == []
+    assert lsq_tables.equilibration_findings(runs) == []
+    assert len(runs) > len(lsq_tables.FAMILY_TABLES)
+
+
+# Verifies: NUM-021
+def test_operation_counts_are_within_the_ops_bound(
+    runs: list[tuple[lsq_tables.Registered, lsq_tables.Run]],
+) -> None:
+    for reg, run in runs:
+        if isinstance(run, model.LsqRun) and run.ops_formula:
+            bound = model.ops_bound(run.rows_used, reg.problem.n, run.ops_formula)
+            assert run.ops <= bound, reg.run_id
+
+
+# Verifies: NUM-021
+def test_model_backward_errors_are_within_gamma_nt(
+    runs: list[tuple[lsq_tables.Registered, lsq_tables.Run]],
+) -> None:
+    checked = 0
+    for reg, run in runs:
+        p = reg.problem
+        if isinstance(run, model.LsqRun) and isinstance(p, probs.LsqProblem) and p.m <= 30:
+            value, same_d = lsq_tables.backward_ratio(p, run)
+            assert same_d, reg.run_id
+            if mp.isfinite(value):
+                assert value <= 1, reg.run_id
+                checked += 1
+    assert checked > 0
+
+
+# Verifies: NUM-022
+def test_estimator_is_a_lower_estimate_of_kappa1(
+    runs: list[tuple[lsq_tables.Registered, lsq_tables.Run]],
+) -> None:
+    for reg, run in runs:
+        if isinstance(run, model.LsqRun) and run.rank:
+            slack = 1 + 4 * run.rank * run.rank * model.UNIT_ROUNDOFF[run.precision]
+            with mp.workprec(PREC):
+                limit = run.kappa1_r * mpf(slack.numerator) / slack.denominator
+                assert run.cond_estimate <= limit, reg.run_id
+            assert 1 <= run.estimator_iterations <= model.ESTIMATOR_MAX_ITER
+
+
+# Verifies: NUM-022
+def test_rankdef_exact_ranks_and_model_ranks() -> None:
+    expected = {"SUM": 4, "DUP": 4, "ZERO": 4, "ZW": 3}
+    for p in probs.rankdef_problems():
+        rows = [i for i in range(p.m) if p.weights is None or probs.dd_value(p.weights[i]) > 0]
+        cols = [[probs.dd_value(p.a[j * p.m + i]) for i in rows] for j in range(p.n)]
+        kind = p.name.split("-")[1]
+        assert probs.exact_rank(cols) == expected[kind]
+        for prec in BOTH:
+            run = model.solve_lsq(prec, p.m, p.n, p.a, p.b, weights=p.weights)
+            assert run.status == "RankDeficient"
+            assert run.rank == expected[kind]
+            assert all(run.x[j] == 0 for j in run.pivots[run.rank :])
+
+
+# Verifies: NUM-022
+def test_kahan_pivots_above_tau_while_sigma_min_is_below() -> None:
+    for p in probs.kahan_problems():
+        run = model.solve_lsq(p.precision, p.m, p.n, p.a, p.b)
+        r11 = abs(run.r_factor[0][0])
+        tau = model.default_rank_tol(p.m, p.n, p.precision)
+        assert run.pivots == list(range(p.n))
+        assert all(abs(run.r_factor[j][j]) > r11 * mpf(tau) for j in range(p.n))
+        assert ref.sigma_ratio(p.a, p.m, p.n) < mpf(tau)
+        assert (run.rank, run.status) == (p.n, "IllConditioned")
+
+
+# Verifies: NUM-022
+def test_nearrank_ratios_and_model_ranks() -> None:
+    for p in probs.nearrank_problems(((20, 5),)):
+        run = model.solve_lsq(p.precision, p.m, p.n, p.a, p.b)
+        assert run.rank == (p.n if "-FULL-" in p.name else p.n - 1), p.name
+
+
+# Verifies: NUM-021
+def test_equilibration_exponents_agree_and_round_down_on_a_tie() -> None:
+    for k in range(-5, 6):
+        tie = Fraction(2) ** (2 * k + 1)  # norm^2 at the tie norm = 2^(k + 1/2)
+        assert ref.exponent_from_square(tie) == k + 1
+        for q in (tie * (1 - Fraction(1, 1000)), tie * (1 + Fraction(1, 1000)), tie / 2):
+            norm = mpf(q.numerator) / q.denominator
+            with mp.workprec(256):
+                e_model = model.equilibration_exponent(mp.sqrt(norm))
+            assert ref.exponent_from_square(q) == e_model
+    assert model.equilibration_exponent(0.0) == ref.exponent_from_square(Fraction(0)) == 0
+
+
+# --- references -------------------------------------------------------------------------------
+
+
+# Verifies: NUM-021
+def test_backward_error_equals_the_full_singular_value_formula() -> None:
+    p = probs.well_problems(((20, 5),))[2]
+    sp = ref.scaled_problem(p, PREC)
+    run = model.solve_lsq("F64", p.m, p.n, p.a, p.b)
+    with mp.workprec(PREC):
+        y = [mpf(v) for v in run.x_scaled]
+        perm = run.pivots
+        cols = [sp.cols[j] for j in perm]
+        eta = ref.backward_error(cols, sp.b, y)
+        r = [sp.b[i] - mp.fsum(cols[j][i] * y[j] for j in range(p.n)) for i in range(p.m)]
+        nr2, ny2 = mp.fsum(v * v for v in r), mp.fsum(v * v for v in y)
+        phi = mp.sqrt(ny2 / (1 + ny2) * nr2 / ny2)
+        big = mp.matrix(p.m, p.n + p.m)
+        for i in range(p.m):
+            for j in range(p.n):
+                big[i, j] = cols[j][i]
+            for k in range(p.m):
+                big[i, p.n + k] = phi * ((1 if i == k else 0) - r[i] * r[k] / nr2)
+        brute = min(phi, *mp.svd_r(big, compute_uv=False))
+        assert abs(eta - brute) <= brute * mpf(2) ** (-PREC // 2)
+        unit = eta / mp.sqrt(mp.fsum(v * v for c in cols for v in c) + mp.fsum(v * v for v in sp.b))
+        g = model.gamma(model.n_total(p.m, p.n), "F64")
+        assert unit <= mpf(g.numerator) / g.denominator
+
+
+# Verifies: NUM-021
+def test_forward_and_residual_errors_within_their_units() -> None:
+    for p in probs.well_problems(((20, 5),)):
+        r = ref.lsq_reference(p, PREC, CHECK, DIGITS)
+        run = model.solve_lsq(p.precision, p.m, p.n, p.a, p.b)
+        e = model.eps_t(p.m, p.n, p.precision)
+        with mp.workprec(PREC):
+            if r.kappa2 * e >= 1:
+                continue
+            xs_hat = [mpf(v) * mpf(2) ** ex for v, ex in zip(run.x, r.exps, strict=True)]
+            xs_ref = [mpf(v) * mpf(2) ** ex for v, ex in zip(r.x, r.exps, strict=True)]
+            err = mp.sqrt(mp.fsum((a - b) ** 2 for a, b in zip(xs_hat, xs_ref, strict=True)))
+            wx = ref.forward_unit(r.kappa2, e, r.norm_r, r.norm_as, r.norm_xs)
+            assert err / r.norm_xs <= wx, p.name
+            rres = [mpf(v) for v in r.r]
+            dres = mp.sqrt(mp.fsum((mpf(a) - b) ** 2 for a, b in zip(run.residuals, rres,
+                                                                      strict=True)))  # fmt: skip
+            g = model.gamma(p.n + 1, p.precision)
+            gq = mpf(g.numerator) / g.denominator
+            ur = ref.residual_unit(
+                r.kappa2, e, n=p.n, gamma_n1=gq, norm_b=r.norm_b, norm_as=r.norm_as,
+                norm_xs=r.norm_xs,
+            )  # fmt: skip
+            assert dres <= ur, p.name
+
+
+# Verifies: TST-006, NUM-021
+def test_reference_disagreement_fails() -> None:
+    with mp.workprec(PREC), pytest.raises(ref.ReferenceError):
+        ref._agree("x", [[mpf(1)], [mpf(1) + mpf(10) ** -40]], DIGITS, floor=False)
+    assert ref._agree("r", [[mpf(10) ** -60], [mpf(0)]], DIGITS, floor=True, scale=mpf(1)) == ["0"]
+
+
+# Verifies: NUM-024
+def test_pascal_factor_is_binomial_and_breakdowns_are_exact() -> None:
+    for p in probs.chol_problems(small=True):
+        cr = ref.chol_reference(p, PREC, CHECK, DIGITS)
+        run = model.cholesky(p.precision if p.precision != "BOTH" else "F64", p.a, p.n)
+        if "PASCAL" in p.name:
+            k = 0
+            for j in range(p.n):
+                for i in range(j + 1):
+                    assert Fraction(cr.r[k]) == math.comb(j, i)
+                    k += 1
+        if "INDEF" in p.name or "ZEROPIV" in p.name:
+            found = re.search(r"breakdown at column (\d+)", p.note)
+            assert found is not None
+            col = int(found.group(1))
+            assert cr.breakdown == col
+            assert (run.status, run.column) == ("NotPositiveDefinite", col)
+        if "THM107" in p.name:
+            g = model.gamma(p.n + 1, p.precision)
+            gq = mpf(g.numerator) / g.denominator
+            assert cr.lambda_min_h > p.n * gq / (1 - gq)
+            assert run.status == "Factored"
+
+
+# Verifies: NUM-025
+def test_tridiagonal_eigenvalues_equal_the_closed_form() -> None:
+    p = next(q for q in probs.eig_problems(small=True) if "TRIDIAG121" in q.name)
+    er = ref.eig_reference(p, PREC, CHECK, DIGITS)
+    with mp.workprec(PREC):
+        closed = [2 - 2 * mp.cos(j * mp.pi / (p.n + 1)) for j in range(1, p.n + 1)]
+        assert er.values == [ref.fmt(v, DIGITS) for v in closed]
+    for prec in BOTH:
+        run = model.jacobi(prec, p.a, p.n)
+        assert run.status == "Converged"
+        with mp.workprec(PREC):
+            assert all(abs(mpf(a) - b) <= 2 * p.n * run.sweeps * mpf(2) ** -50
+                       for a, b in zip(run.values, closed, strict=True))  # fmt: skip
+
+
+# Verifies: NUM-025
+def test_jacobi_edge_cases() -> None:
+    diag = next(q for q in probs.eig_problems(small=True) if "-DIAG-" in q.name)
+    run = model.jacobi("F64", diag.a, diag.n)
+    assert (run.status, run.rotations, run.sweeps) == ("Converged", 0, 1)
+    big = model.EIGEN_MAX_N + 1
+    assert model.jacobi("F64", [(1.0, 0.0)] * big * big, big).status == "DimensionTooLarge"
+    capped = next(q for q in probs.eig_problems(small=True) if "WILKINSON" in q.name)
+    assert model.jacobi("F64", capped.a, capped.n, max_sweeps=1).status == "SweepLimit"
+
+
+# Verifies: NUM-021
+def test_ar1_cholesky_factor_has_its_closed_form_and_notpd_breaks_at_its_column() -> None:
+    m = probs.GLS_M
+    exact_v = probs.ar1("0.5", m, "F64")  # rho = 1/2: every entry exact
+    p = probs.LsqProblem("v", "GLS", "F64", m, 1, (), (), cov=exact_v)
+    sp_low = None
+    with mp.workprec(PREC):
+        vm = mp.matrix(m, m)
+        for j in range(m):
+            for i in range(m):
+                vm[i, j] = mpf(probs.dd_value(p.cov[j * m + i]))  # type: ignore[index]
+        sp_low = mp.cholesky(vm)
+        rho = mpf(1) / 2
+        for i in range(m):
+            for j in range(i + 1):
+                closed = rho**i if j == 0 else rho ** (i - j) * mp.sqrt(1 - rho**2)
+                assert abs(sp_low[i, j] - closed) <= mpf(2) ** (-PREC + 8)
+    notpd = next(q for q in probs.gls_problems() if q.name == "GLS-NOTPD-F64")
+    assert notpd.cov is not None
+    mat = probs.MatrixProblem("V", "GLS", "F64", m, notpd.cov)
+    assert probs.exact_ldl(mat)[1] == probs.GLS_NOTPD_COLUMN
+    run = model.solve_lsq("F64", notpd.m, notpd.n, notpd.a, notpd.b, cov=notpd.cov)
+    assert (run.status, run.v_breakdown_column) == (
+        "CovarianceNotPositiveDefinite",
+        probs.GLS_NOTPD_COLUMN,
+    )
+
+
+# Verifies: NUM-021
+def test_trendharm_entries_clear_the_rounding_boundaries() -> None:
+    _, bad = probs.trendharm_design(64)
+    assert bad == []
+    mid = (Fraction(1) + Fraction(math.nextafter(1.0, 2.0))) / 2
+    assert probs.boundary_margin(mid) == 0
+    assert probs.dd_trig_bound() > 0
+
+
+# --- NIST StRD ----------------------------------------------------------------------------
+
+
+# Verifies: TST-006, NUM-021
+def test_nist_files_are_pinned_and_every_certificate_holds(nist_texts: dict[str, str]) -> None:
+    adr = ADR.read_text(encoding="utf-8")
+    for name in ("Longley", "Filip"):
+        assert lsq_nist.BY_NAME[name].sha256 in adr
+    assert len(lsq_nist.DATASETS) == 11
+    for ds in lsq_nist.DATASETS:
+        chk = lsq_nist.certificate_check(ds, nist_texts[ds.name])
+        assert chk.failures == [], chk.failures
+        assert chk.qr_digits_agree
+
+
+# Verifies: TST-006
+def test_nist_fetch_rejects_a_wrong_hash(tmp_path: Path) -> None:
+    ds = lsq_nist.BY_NAME["NoInt2"]
+    (tmp_path / "NoInt2.dat").write_bytes(b"not the data set")
+    with pytest.raises(lsq_nist.NistError):
+        lsq_nist.fetch(ds, tmp_path)
+
+
+# Verifies: NUM-021
+def test_nist_certificate_check_catches_a_wrong_value(nist_texts: dict[str, str]) -> None:
+    ds = lsq_nist.BY_NAME["Norris"]
+    text = nist_texts["Norris"].replace("-0.262323073774029", "-0.262323073774028", 1)
+    assert lsq_nist.certificate_check(ds, text).failures != []
+
+
+def _adr_figure(pattern: str) -> Fraction:
+    """A figure a.b·10⁻ᵏ of ADR-0011 matched by ``pattern`` (one group: the figure)."""
+    m = re.search(pattern, ADR.read_text(encoding="utf-8"), re.DOTALL)
+    assert m is not None
+    mant, exp = m.group(1).split("·10")
+    sup = str.maketrans("⁻⁰¹²³⁴⁵⁶⁷⁸⁹", "-0123456789")
+    return Fraction(mant) * Fraction(10) ** int(exp.translate(sup))
+
+
+# Verifies: NUM-021
+def test_nist_data_rounding_shifts_match_the_adr(nist_texts: dict[str, str]) -> None:
+    figures = {
+        "Filip": _adr_figure(r"largest relative coefficient shift is (\S+·10\S+);"),
+        "Wampler2": _adr_figure(r"for Wampler2,\s+(\S+·10\S+);"),
+        "Longley": _adr_figure(r"for Longley, (\S+·10\S+)\)"),
+    }
+    for name, figure in figures.items():
+        ds = lsq_nist.BY_NAME[name]
+        chk = lsq_nist.certificate_check(ds, nist_texts[name])
+        p = lsq_nist.rounded_problem(ds, nist_texts[name], "F64")
+        route, _ = ref.qr_route(p, CHECK)
+        shift = lsq_nist.rounding_shift(chk.exact.x, route.x)
+        assert Fraction(mp.nstr(shift, 2)) == figure, name
+
+
+# --- Appendix A ---------------------------------------------------------------------------
+
+
+# Verifies: NUM-021
+def test_appendix_a_observed_errors_stay_below_their_bounds() -> None:
+    _, worst = lsq_appendix.run(quick=True)
+    assert set(worst) == set(lsq_appendix.RATIOS)
+    assert all(v < 1 for v in worst.values()), worst
+
+
+# --- the tables ---------------------------------------------------------------------------
+
+
+# Verifies: TST-006
+def test_lsq_tables_are_listed_and_reject_sampling_options() -> None:
+    assert set(lsq_tables.FAMILY_TABLES) <= set(golden.TABLES)
+    for table in lsq_tables.FAMILY_TABLES:
+        with pytest.raises(golden.GoldenError):
+            golden.Params(table, rows=8).validate()
+    out = subprocess.run(
+        [sys.executable, "-m", "vectors_gen", "list"], cwd=TOOLS, check=True,
+        capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    assert all(t in out for t in lsq_tables.FAMILY_TABLES)
+
+
+# Verifies: TST-006, NUM-022
+def test_rankdef_table_is_deterministic_and_round_trips(tmp_path: Path) -> None:
+    table = "lsq_rankdef"
+    text = golden.generate(golden.Params(table))
+    assert text == golden.generate(golden.Params(table))
+    out = tmp_path / f"{table}.csv"
+    cmd = [sys.executable, "-m", "vectors_gen", "generate", table, "--out", str(out)]
+    subprocess.run(cmd, cwd=TOOLS, check=True)  # noqa: S603
+    assert out.read_bytes() == text.encode("utf-8")
+    assert golden.params_from_table(text) == golden.Params(table)
+    assert golden.check_table(out) == []
+    assert "rank_exact" in text
+    out.write_bytes(text.replace(",rank_exact,,,,,4", ",rank_exact,,,,,5", 1).encode("utf-8"))
+    assert golden.check_table(out) != []
+
+
+# Verifies: TST-006, NUM-021, NUM-023, NUM-024, NUM-025
+@pytest.mark.parametrize("table", ["lsq_well", "lsq_graded", "lsq_kahan", "lsq_gls", "lsq_chol",
+                                   "lsq_eig", "lsq_nist"])  # fmt: skip
+def test_small_tables_are_deterministic_with_agreeing_references(table: str) -> None:
+    first = golden.generate_lsq(golden.Params(table), small=True)
+    assert first == golden.generate_lsq(golden.Params(table), small=True)
+    header = [ln for ln in first.splitlines() if ln.startswith("#")]
+    assert any(ln.startswith("# command: ") for ln in header)
+    assert any(ln.startswith("# problem: ") for ln in header)
+    rows = [ln.split(",") for ln in first.splitlines() if not ln.startswith("#")][1:]
+    assert all(len(r) == len(lsq_tables.COLUMNS.split(",")) for r in rows)
+    quantities = {r[1] for r in rows}
+    assert {"A", "x"} <= quantities or {"A", "value"} <= quantities

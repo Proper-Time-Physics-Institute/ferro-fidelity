@@ -192,6 +192,72 @@ uv run python -m vectors_gen closed-forms
   the committed tables; the tests tie the two together (identical rational E_(n+1), nodes and
   weights equal to 10⁻⁶⁰).
 
+## The least-squares generator and calibration model (ADR-0011, ROADMAP 7.1)
+
+[ADR-0011](../../docs/adr/0011-least-squares.md) registers no vector values: its rows are
+produced by this generator, which lands **before** any table it produces (TST-006). Sub-step 7.1
+commits no table; the ten tables below are committed with ROADMAP 7.2.
+
+| Module | Content |
+|---|---|
+| [`lsq_problems.py`](lsq_problems.py) | the test problems of every family: WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG |
+| [`lsq_nist.py`](lsq_nist.py) | the 11 NIST StRD linear regression data sets: download, SHA-256 pins, parsing, certificate check, rounded problems |
+| [`lsq_reference.py`](lsq_reference.py) | references: QR at 256 and 384 bits and normal equations at 768 bits, kappa_2, backward error, exact Cholesky pivots, eigen-decompositions |
+| [`lsq_model.py`](lsq_model.py) | the calibration model: the algorithms of ADR-0011 at 53 and 106 bits, with operation counts and an underflow monitor |
+| [`lsq_appendix.py`](lsq_appendix.py) | the numerical check of ADR-0011 Appendix A |
+| [`lsq_tables.py`](lsq_tables.py) | the table format, the model report and the recomputed figures of the ADR |
+
+```sh
+uv run python -m vectors_gen generate lsq_well --out ../tests/vectors/golden/lsq_well.csv
+uv run python -m vectors_gen check ../tests/vectors/golden/lsq_well.csv  # once committed (7.2)
+uv run python -m vectors_gen lsq-model          # one line per registered run (--only, --small)
+uv run python -m vectors_gen lsq-nist           # fetch, verify, certificate-check the 11 files
+uv run python -m vectors_gen lsq-appendix-a     # Appendix A, numerically (--quick)
+uv run python -m vectors_gen lsq-figures        # N_T, eps_T, Filip, GLS figures of the ADR
+uv run python -m vectors_gen lsq-verify         # every table and every check (CI; --small)
+```
+
+* **Tables** `lsq_well`, `lsq_graded`, `lsq_nearrank`, `lsq_rankdef`, `lsq_kahan`,
+  `lsq_trendharm`, `lsq_nist`, `lsq_gls`, `lsq_chol`, `lsq_eig`: format
+  `ferro-fidelity-golden-csv/1`, the provenance header, one `# problem:` line per problem
+  (name, precision, size, construction), and the columns `problem,quantity,i,j,hi,lo,reference`
+  (0-based indices; inputs as exact double words, `lo = 0` for binary64; references to 45
+  digits). The quantities are listed in [`lsq_tables.py`](lsq_tables.py). `--rows` and `--seed`
+  do not apply: every construction draws from `make_rng` seeded with the first 8 bytes of
+  SHA-256("20261207:<construction name>") and exact binary64 operations, and every exact value is
+  rounded **once** to the data the solver receives (binary64 for f64 problems, the nearest double
+  word for double-double problems; precision `BOTH` when the two coincide).
+* **Two kinds of reference, never mixed.** Every accuracy reference (`x`, `r`, `C`, `kappa2`, ...)
+  is for the rounded data; only `cert_*` (NIST's strings) and `exact_*` (the exact solution of the
+  decimal data) refer to the decimal data, and `shift`, `delta_*` record the difference.
+* **Agreement.** The coefficients from QR at 256 and 384 bits and from the normal equations at
+  768 bits must give the same 45 digits; the residual and the covariance (written from the 384-bit
+  route) must give the same digits as the normal equations, components below 10⁻⁴⁵ of their
+  vector's scale being written as 0; kappa_2 and the eigen-decompositions agree between 256 and
+  384 bits. Any disagreement fails generation.
+* **NIST StRD** (public domain): the `.dat` files are **not committed**. `lsq_nist.fetch` downloads
+  each into `tools/.cache/nist-strd/` (git-ignored; `$FF_NIST_STRD_DIR` overrides it) and refuses a
+  file whose SHA-256 differs from the pin in `lsq_nist.DATASETS`. Every certified estimate,
+  standard deviation, residual standard deviation and R² must equal the exact rational solution
+  of the decimal data rounded to 15 digits (a certified 0 exactly 0), and mpmath's QR at 256 bits
+  must equal the exact solution to 45 digits. The pytest NIST tests and `lsq-verify` need network
+  access on a fresh checkout.
+* **Calibration model** (`lsq_model.py`, the analogue of `tools/quad_calibration.py`): the
+  algorithms exactly as ADR-0011 specifies them, f64 as Python floats (equal to mpmath at 53 bits
+  with correct rounding whenever nothing underflows; a test compares them), double-double as
+  mpmath at 106 bits. Every +, −, ×, ÷ and √ is counted (the `-OPS` rows), and every result is
+  checked against the underflow threshold (2⁻¹⁰²² in f64, 2⁻⁹⁶⁹ in double-double) and for
+  overflow, so that assumption (N) of Appendix A is checked on every registered run (`lsq-model`
+  reports the findings; `lsq-verify` fails on any). Calibrated rows of 7.2 record this file's
+  SHA-256 and the command `cd tools && uv run python -m vectors_gen lsq-model`.
+* **Appendix A** (`lsq_appendix.py`): the matrices of the ADR's check (uniform instead of
+  Gaussian entries), run by the model's binary64 QR with an observer and compared at 256 bits with
+  the exact reflectors of the computed pivot columns; every observed/bound ratio must be below 1.
+* **Fast and full checks.** `tools/tests/test_vectors_gen_lsq.py` runs a subset (the small sizes
+  of each family, three NIST data sets in the tables, the quick Appendix A matrices, the model
+  without the double-double m = 512 runs); the CI job `lsq generator` runs `lsq-verify` on
+  everything, including the m = 12 500 problem.
+
 ## Changing a table or the generator
 
 Tables never change by hand and never change without the **golden-change route** (TST-003): a PR
