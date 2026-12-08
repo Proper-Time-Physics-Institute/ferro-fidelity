@@ -9,14 +9,14 @@ Cholesky factors against their constructions, the Pascal factor against the bino
 coefficients, the 1-2-1 eigenvalues against their closed form, the AR(1) Cholesky factor against
 its closed form, the backward error against the singular values of the full m x (n + m) matrix,
 the f64 model against mpmath at 53 bits, the NIST hashes recorded in ADR-0011. The tests never use
-the network: the NIST tests read the data sets from the cache (``tools/.cache/nist-strd`` or
-``$FF_NIST_STRD_DIR``, filled by ``vectors_gen lsq-nist``) and skip when a file is missing; a
-cached file whose SHA-256 differs from its pin fails. The CI job ``lsq generator`` downloads the
-files and runs the full check. No numeric literal is an expected value (TST-001).
+the network: the NIST tests read the committed data sets (``tests/vectors/nist-strd/``) with
+their SHA-256 pins enforced, so a changed file fails. No numeric literal is an expected value
+(TST-001).
 """
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import subprocess
@@ -40,12 +40,8 @@ BOTH = ("F64", "DD")
 
 
 def _small_runs() -> Iterator[lsq_tables.Registered]:
-    """The registered runs of the pytest subset, without the slow double-double m = 512 runs.
-
-    The NIST runs are included only when the data sets are cached (the tests never download).
-    """
-    families = [t for t in lsq_tables.FAMILY_TABLES if t != "lsq_nist" or not lsq_nist.missing()]
-    for reg in lsq_tables.registered_runs(small=True, families=families):
+    """The registered runs of the pytest subset, without the slow double-double m = 512 runs."""
+    for reg in lsq_tables.registered_runs(small=True):
         p = reg.problem
         if isinstance(p, probs.LsqProblem) and reg.precision == "DD" and p.m > 128:
             continue
@@ -59,15 +55,8 @@ def runs() -> list[tuple[lsq_tables.Registered, lsq_tables.Run]]:
 
 @pytest.fixture(scope="module")
 def nist_texts() -> dict[str, str]:
-    absent = lsq_nist.missing()
-    if absent:
-        pytest.skip(
-            f"NIST StRD files not cached ({', '.join(absent)}); run "
-            "`uv run python -m vectors_gen lsq-nist` to download them (the CI job "
-            "'lsq generator' runs these checks)"
-        )
-    # download=False: never the network; a pin mismatch raises (fails, never skips)
-    return {ds.name: lsq_nist.fetch(ds, download=False).decode("utf-8") for ds in lsq_nist.DATASETS}
+    # the committed files; a pin mismatch raises (the tests fail)
+    return {ds.name: lsq_nist.load(ds).decode("utf-8") for ds in lsq_nist.DATASETS}
 
 
 # --- the calibration model --------------------------------------------------------------------
@@ -358,10 +347,12 @@ def test_nist_pins_match_the_adr() -> None:
     assert all(re.fullmatch(r"[0-9a-f]{64}", ds.sha256) for ds in lsq_nist.DATASETS)
 
 
-# Verifies: TST-006, NUM-021
-def test_nist_offline_fetch_never_downloads(tmp_path: Path) -> None:
-    with pytest.raises(lsq_nist.NotCachedError):
-        lsq_nist.fetch(lsq_nist.BY_NAME["Norris"], tmp_path, download=False)
+# Verifies: TST-006
+def test_every_committed_nist_file_matches_its_pin() -> None:
+    files = sorted(p.name for p in lsq_nist.DATA_DIR.glob("*.dat"))
+    assert files == sorted(f"{ds.name}.dat" for ds in lsq_nist.DATASETS)
+    for ds in lsq_nist.DATASETS:
+        assert hashlib.sha256(lsq_nist.load(ds)).hexdigest() == ds.sha256
 
 
 # Verifies: TST-006, NUM-021
@@ -373,11 +364,11 @@ def test_every_nist_certificate_holds(nist_texts: dict[str, str]) -> None:
 
 
 # Verifies: TST-006
-def test_nist_fetch_rejects_a_wrong_hash(tmp_path: Path) -> None:
+def test_nist_load_rejects_a_wrong_hash(tmp_path: Path) -> None:
     ds = lsq_nist.BY_NAME["NoInt2"]
     (tmp_path / "NoInt2.dat").write_bytes(b"not the data set")
     with pytest.raises(lsq_nist.NistError):
-        lsq_nist.fetch(ds, tmp_path, download=False)
+        lsq_nist.load(ds, tmp_path)
 
 
 # Verifies: NUM-021
@@ -458,8 +449,6 @@ def test_rankdef_table_is_deterministic_and_round_trips(tmp_path: Path) -> None:
 @pytest.mark.parametrize("table", ["lsq_well", "lsq_graded", "lsq_kahan", "lsq_gls", "lsq_chol",
                                    "lsq_eig", "lsq_nist"])  # fmt: skip
 def test_small_tables_are_deterministic_with_agreeing_references(table: str) -> None:
-    if table == "lsq_nist" and lsq_nist.missing():
-        pytest.skip("NIST StRD files not cached; run `uv run python -m vectors_gen lsq-nist`")
     first = golden.generate_lsq(golden.Params(table), small=True)
     assert first == golden.generate_lsq(golden.Params(table), small=True)
     header = [ln for ln in first.splitlines() if ln.startswith("#")]

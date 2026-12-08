@@ -179,11 +179,11 @@ jobs:
 
   # TST-006, ROADMAP 7.1: the full check of the ADR-0011 least-squares generator. pytest runs a
   # subset; this job generates every least-squares table (all references must agree to 45 digits),
-  # downloads and certificate-checks the 11 NIST StRD files (pinned SHA-256), runs the numerical
-  # check of ADR-0011 Appendix A and the calibration model on every registered run (no underflow).
-  # Its own job, because the m = 12 500 problems take most of its time; the python job's pytest
-  # never uses the network (its NIST tests skip without the cached files). Not a required check
-  # (yet): requiring it is a later maintainer decision.
+  # certificate-checks the 11 committed NIST StRD files (pinned SHA-256), runs the numerical check
+  # of ADR-0011 Appendix A and the calibration model on every registered run (no underflow), and
+  # downloads the NIST files once more to compare them with their pins (a drift check; the only
+  # network use, never in pytest). Its own job, because the m = 12 500 problems take most of its
+  # time. Not a required check (yet): requiring it is a later maintainer decision.
   lsq-generator:
     name: lsq generator (full check, TST-006)
     runs-on: ubuntu-24.04
@@ -197,6 +197,8 @@ jobs:
         run: cd tools && uv sync --locked
       - name: vectors_gen lsq-verify (TST-006)
         run: (cd tools && uv run python -m vectors_gen lsq-verify)
+      - name: NIST StRD drift check (downloads, compares with the pins)
+        run: (cd tools && uv run python -m vectors_gen lsq-nist --download-check)
 
   reuse:
     name: reuse lint

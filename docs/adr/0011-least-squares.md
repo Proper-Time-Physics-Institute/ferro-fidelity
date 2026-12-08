@@ -690,9 +690,13 @@ full table plus its regeneration command, the CI job regenerating and comparing 
   observations), **Pontius** (lower; 3, 40), **NoInt1** (average; 1, 11, no intercept), **NoInt2**
   (average; 1, 3), **Filip** (higher; 11, 82; a degree-10 polynomial), **Longley** (higher; 7, 16;
   Longley 1967), **Wampler1** to **Wampler5** (higher; 6, 21; a degree-5 polynomial; **Wampler1 and Wampler2
-  are exact fits**, with certified residual standard deviation 0). The generator downloads each `.dat` file, pins its SHA-256, and
+  are exact fits**, with certified residual standard deviation 0). The generator pins each `.dat` file's SHA-256 and
   checks that its own 45-digit solution of the exact decimal data rounds to NIST's 15 certified
-  digits. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
+  digits. *Corrected 2026-12-07 after the ROADMAP 7.1 generator:* the 11 files are committed unmodified
+  under `tests/vectors/nist-strd/` (28 318 bytes, retrieved 2026-12-07; works of the US Government,
+  public domain, REUSE annotation `LicenseRef-NIST-Public-Domain` with each file's source URL and
+  SHA-256), so no test needs the network; the CI job `lsq generator` downloads them once more and
+  compares them with the pins, as a drift check. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
   5.2·10⁹, N_T = 4864, ε_T = √11·γ_4864 = 1.8·10⁻¹², κ₂ε_T = 9.3·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
   Rank: every |r_kk| ≥ σ_min(A_s) and |r_11| ≤ ‖A_s‖₂, so |r_kk|/|r_11| ≥ 1/κ₂ = 1.9·10⁻¹⁰, far above
   τ_r = 1.8·10⁻¹⁴: rank 11. Status: κ̂₁ ≤ κ₁(R_s) ≤ n·κ₂ = 5.7·10¹⁰ (up to rounding), so

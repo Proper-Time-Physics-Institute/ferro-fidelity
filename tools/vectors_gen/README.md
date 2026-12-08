@@ -201,7 +201,7 @@ commits no table; the ten tables below are committed with ROADMAP 7.2.
 | Module | Content |
 |---|---|
 | [`lsq_problems.py`](lsq_problems.py) | the test problems of every family: WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG |
-| [`lsq_nist.py`](lsq_nist.py) | the 11 NIST StRD linear regression data sets: download, SHA-256 pins, parsing, certificate check, rounded problems |
+| [`lsq_nist.py`](lsq_nist.py) | the 11 committed NIST StRD linear regression data sets: SHA-256 pins, parsing, certificate check, rounded problems |
 | [`lsq_reference.py`](lsq_reference.py) | references: QR at 256 and 384 bits and normal equations at 768 bits, kappa_2, backward error, exact Cholesky pivots, eigen-decompositions |
 | [`lsq_model.py`](lsq_model.py) | the calibration model: the algorithms of ADR-0011 at 53 and 106 bits, with operation counts and an underflow monitor |
 | [`lsq_appendix.py`](lsq_appendix.py) | the numerical check of ADR-0011 Appendix A |
@@ -211,7 +211,7 @@ commits no table; the ten tables below are committed with ROADMAP 7.2.
 uv run python -m vectors_gen generate lsq_well --out ../tests/vectors/golden/lsq_well.csv
 uv run python -m vectors_gen check ../tests/vectors/golden/lsq_well.csv  # once committed (7.2)
 uv run python -m vectors_gen lsq-model          # one line per registered run (--only, --small)
-uv run python -m vectors_gen lsq-nist           # fetch, verify, certificate-check the 11 files
+uv run python -m vectors_gen lsq-nist           # verify and certificate-check the 11 files
 uv run python -m vectors_gen lsq-appendix-a     # Appendix A, numerically (--quick)
 uv run python -m vectors_gen lsq-figures        # N_T, eps_T, Filip, GLS figures of the ADR
 uv run python -m vectors_gen lsq-verify         # every table and every check (CI; --small)
@@ -238,14 +238,16 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
 * **Equilibration.** Column j is scaled by 2^-e_j with the computed norm times 2^-e_j in
   [3/4, 3/2) (ADR-0011 as corrected after 7.1); the reference decides e_j
   exactly from the exact norm², and the model check fails if either model's exponent differs.
-* **NIST StRD** (public domain): the `.dat` files are **not committed**. `lsq_nist.fetch` downloads
-  each into `tools/.cache/nist-strd/` (git-ignored; `$FF_NIST_STRD_DIR` overrides it) and refuses a
-  file whose SHA-256 differs from the pin in `lsq_nist.DATASETS`. Every certified estimate,
+* **NIST StRD** (US Government work, public domain): the 11 `.dat` files are **committed**,
+  unmodified, under [`tests/vectors/nist-strd/`](../../tests/vectors/nist-strd/) (28 318 bytes;
+  retrieved 2026-12-07; REUSE annotation `LicenseRef-NIST-Public-Domain` in `REUSE.toml`, with
+  each file's source URL and SHA-256; `.gitattributes` keeps their CRLF bytes). `lsq_nist.load`
+  refuses a file whose SHA-256 differs from the pin in `lsq_nist.DATASETS`. Every certified estimate,
   standard deviation, residual standard deviation and R² must equal the exact rational solution
   of the decimal data rounded to 15 digits (a certified 0 exactly 0), and mpmath's QR at 256 bits
-  must equal the exact solution to 45 digits. The pytest tests never use the network: they read
-  the cache and skip when a file is missing (a cached file with a wrong hash fails); `lsq-nist`
-  and `lsq-verify` download, and the CI job `lsq generator` runs them.
+  must equal the exact solution to 45 digits. Nothing uses the network except
+  `lsq-nist --download-check`, which the CI job `lsq generator` runs as a drift check (each file
+  downloaded again and compared with its pin).
 * **Calibration model** (`lsq_model.py`, the analogue of `tools/quad_calibration.py`): the
   algorithms exactly as ADR-0011 specifies them, f64 as Python floats (equal to mpmath at 53 bits
   with correct rounding whenever nothing underflows; a test compares them), double-double as

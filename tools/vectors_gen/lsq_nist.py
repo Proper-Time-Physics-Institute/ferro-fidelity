@@ -4,10 +4,12 @@
 
 NIST Statistical Reference Datasets, linear least squares regression
 (https://www.itl.nist.gov/div898/strd/lls/lls.shtml; public domain, works of the US Government):
-Norris, Pontius, NoInt1, NoInt2, Filip, Longley and Wampler1 to Wampler5. The ``.dat`` files are
-**not committed**: :func:`fetch` downloads each into a local cache directory (default
-``tools/.cache/nist-strd``, or ``$FF_NIST_STRD_DIR``), and every file, cached or downloaded, must
-match the SHA-256 pinned in :data:`DATASETS` before it is read.
+Norris, Pontius, NoInt1, NoInt2, Filip, Longley and Wampler1 to Wampler5. The ``.dat`` files, as
+retrieved on 2026-12-07, are **committed** under ``tests/vectors/nist-strd/`` (28 318 bytes in all;
+REUSE annotation in ``REUSE.toml``), and :func:`load` refuses a file whose SHA-256 differs from the
+pin in :data:`DATASETS`, so nothing here needs the network. :func:`download_check` (``vectors_gen
+lsq-nist --download-check``, run by the CI job ``lsq generator``) downloads each file again and
+compares it with its pin, as a drift check.
 
 Two kinds of reference, never mixed (ADR-0011):
 
@@ -25,7 +27,6 @@ Two kinds of reference, never mixed (ADR-0011):
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import urllib.request
 from collections.abc import Callable
@@ -41,8 +42,7 @@ from vectors_gen.quadrature import solve_rational
 
 Num = Any
 BASE_URL = "https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/"
-DEFAULT_CACHE = Path(__file__).resolve().parents[1] / ".cache" / "nist-strd"
-CACHE_ENV = "FF_NIST_STRD_DIR"
+DATA_DIR = Path(__file__).resolve().parents[2] / "tests" / "vectors" / "nist-strd"
 CERT_DIGITS = 15
 CHECK_PREC = 256
 DIGITS = 45
@@ -92,49 +92,28 @@ DATASETS: tuple[Dataset, ...] = (
 BY_NAME = {d.name: d for d in DATASETS}
 
 
-def cache_dir() -> Path:
-    """Return the cache directory of the downloaded files."""
-    env = os.environ.get(CACHE_ENV)
-    return Path(env) if env else DEFAULT_CACHE
-
-
-class NotCachedError(NistError):
-    """A data set is not in the cache and downloading was not allowed (offline use)."""
-
-
-def missing(directory: Path | None = None) -> list[str]:
-    """Return the names of the data sets whose file is not in the cache."""
-    where = cache_dir() if directory is None else directory
-    return [ds.name for ds in DATASETS if not (where / f"{ds.name}.dat").is_file()]
-
-
-def fetch(ds: Dataset, directory: Path | None = None, *, download: bool = True) -> bytes:
-    """Return the verified bytes of ``ds``'s file, downloading it into the cache if needed.
-
-    A cached or downloaded file whose SHA-256 differs from the pin raises :class:`NistError`;
-    with ``download=False`` a file missing from the cache raises :class:`NotCachedError` (the
-    pytest tests then skip; they never use the network).
-    """
-    where = cache_dir() if directory is None else directory
-    path = where / f"{ds.name}.dat"
-    if path.is_file():
+def load(ds: Dataset, directory: Path | None = None) -> bytes:
+    """Return the committed bytes of ``ds``'s file; a SHA-256 other than the pin raises."""
+    path = (DATA_DIR if directory is None else directory) / f"{ds.name}.dat"
+    try:
         data = path.read_bytes()
-    elif not download:
-        msg = f"{ds.name}.dat is not in {where}; run `uv run python -m vectors_gen lsq-nist`"
-        raise NotCachedError(msg)
-    else:
-        url = BASE_URL + f"{ds.name}.dat"
-        req = urllib.request.Request(url, headers={"User-Agent": "vectors_gen"})  # noqa: S310
-        with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed https URL
-            data = resp.read()
-        if hashlib.sha256(data).hexdigest() == ds.sha256:
-            where.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+    except OSError as exc:
+        msg = f"{path}: cannot read the committed data set ({exc})"
+        raise NistError(msg) from exc
     got = hashlib.sha256(data).hexdigest()
     if got != ds.sha256:
         msg = f"{ds.name}.dat: sha256 {got}, pinned {ds.sha256}"
         raise NistError(msg)
     return data
+
+
+def download_check(ds: Dataset) -> list[str]:
+    """Download ``ds``'s file from NIST and compare it with its pin (a drift check; network)."""
+    url = BASE_URL + f"{ds.name}.dat"
+    req = urllib.request.Request(url, headers={"User-Agent": "vectors_gen"})  # noqa: S310
+    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed https URL
+        got = hashlib.sha256(resp.read()).hexdigest()
+    return [] if got == ds.sha256 else [f"{url}: sha256 {got}, pinned {ds.sha256}"]
 
 
 @dataclass(frozen=True)

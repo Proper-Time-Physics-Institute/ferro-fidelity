@@ -81,7 +81,7 @@ def _nist_problems(*, small: bool) -> list[LsqProblem]:
     out = []
     for name in names:
         ds = nist.BY_NAME[name]
-        text = nist.fetch(ds).decode("utf-8")
+        text = nist.load(ds).decode("utf-8")
         out += [nist.rounded_problem(ds, text, prec) for prec in ("F64", "DD")]
     return out
 
@@ -188,7 +188,7 @@ def _write_nist_extra(w: _Writer, prec: int, digits: int, *, small: bool) -> lis
     failures = []
     for name in names:
         ds = nist.BY_NAME[name]
-        text = nist.fetch(ds).decode("utf-8")
+        text = nist.load(ds).decode("utf-8")
         chk = nist.certificate_check(ds, text)
         failures += chk.failures
         parsed = nist.parse(text)
@@ -221,7 +221,7 @@ def _write_nist_rounded_extra(w: _Writer, p: LsqProblem, prec: int, digits: int)
     """sd, residual sd, the shift and the differences from the exact-data reference."""
     name = p.name.split("-")[1]
     ds = next(d for d in nist.DATASETS if d.name.upper() == name)
-    text = nist.fetch(ds).decode("utf-8")
+    text = nist.load(ds).decode("utf-8")
     chk = nist.certificate_check(ds, text)
     route, _ = ref.qr_route(p, max(prec, 384))
     with mp.workprec(max(prec, 384)):
@@ -509,7 +509,7 @@ def figures(*, small: bool = False) -> list[str]:
                 )
         for name in ("Filip",) if small else ("Filip", "Longley", "Wampler2"):
             ds = nist.BY_NAME[name]
-            text = nist.fetch(ds).decode("utf-8")
+            text = nist.load(ds).decode("utf-8")
             chk = nist.certificate_check(ds, text)
             for prec in model.PRECISIONS:
                 p = nist.rounded_problem(ds, text, prec)

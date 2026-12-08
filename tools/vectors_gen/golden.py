@@ -787,7 +787,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     model.add_argument("--only", default="", help="run only ids containing this substring")
     model.add_argument("--small", action="store_true", help="the pytest subset of problems")
-    sub.add_parser("lsq-nist", help="fetch, verify and certificate-check the NIST StRD data sets")
+    nist_p = sub.add_parser(
+        "lsq-nist", help="verify and certificate-check the committed NIST StRD data sets"
+    )
+    nist_p.add_argument(
+        "--download-check",
+        action="store_true",
+        help="also download each file from NIST and compare it with its pin (network)",
+    )
     appx = sub.add_parser("lsq-appendix-a", help="numerical check of ADR-0011 Appendix A")
     appx.add_argument("--quick", action="store_true", help="the smaller pytest matrices")
     sub.add_parser("lsq-figures", help="recompute ADR-0011's stated figures")
@@ -830,11 +837,16 @@ def lsq_model_findings(*, only: str = "", small: bool = False, verbose: bool = T
     return lsq_tables.underflow_findings(runs) + lsq_tables.equilibration_findings(runs)
 
 
-def lsq_nist_findings(*, verbose: bool = True) -> list[str]:
-    """Fetch every StRD file (pinned SHA-256) and check every certified value."""
+def lsq_nist_findings(*, verbose: bool = True, download_check: bool = False) -> list[str]:
+    """Check every committed StRD file (pinned SHA-256) and every certified value.
+
+    ``download_check`` also downloads each file and compares it with its pin (network).
+    """
     findings: list[str] = []
     for ds in lsq_nist.DATASETS:
-        chk = lsq_nist.certificate_check(ds, lsq_nist.fetch(ds).decode("utf-8"))
+        if download_check:
+            findings += lsq_nist.download_check(ds)
+        chk = lsq_nist.certificate_check(ds, lsq_nist.load(ds).decode("utf-8"))
         findings += chk.failures
         if verbose:
             state = "ok" if not chk.failures else "FAILED"
@@ -875,7 +887,7 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
     if args.cmd == "lsq-model":
         return lsq_model_findings(only=args.only, small=args.small)
     if args.cmd == "lsq-nist":
-        return lsq_nist_findings()
+        return lsq_nist_findings(download_check=args.download_check)
     if args.cmd == "lsq-appendix-a":
         return lsq_appendix_findings(quick=args.quick)
     if args.cmd == "lsq-figures":
