@@ -1176,8 +1176,10 @@ statement: >-
   (rows of weight 0 included, as prediction residuals), the weighted sum
   of squares over the rows of positive weight, the rows used and the
   degrees of freedom, and SHALL meet the error rows of
-  tests/vectors/least-squares.toml, whose units are eps_T = sqrt(n)
-  gamma_mn (backward error), the first-order Wedin bound W_x with
+  tests/vectors/least-squares.toml, whose units are gamma_(N_T) (backward
+  error) and eps_T = sqrt(n) gamma_(N_T) with N_T = n(5m + 32) + 2, m the
+  rows in the factorization (the constant derived in ADR-0011, Appendix
+  A, for the algorithm as specified there), the Wedin bound W_x with
   eps = eps_T and kappa_2 of the equilibrated design (forward error) and
   U_r = (2 + 2 kappa_2) eps_T ||b|| + eps_T ||A_s|| ||x_s|| +
   gamma_(n+1)(||b|| + sqrt(n) ||A_s|| ||x_s||) (residual), with
@@ -1187,11 +1189,13 @@ statement: >-
 acceptance: >-
   For every full-rank row of the WELL, GRADED, TRENDHARM, GLS and NIST
   families of tests/vectors/least-squares.toml in f64 and double-double:
-  the -BWD rows (normwise backward error, Walden-Karlson-Sun, at most 1 in
-  units of eps_T, for m <= 128), the -FWD rows (at most 1 in units of W_x)
-  and the -RES rows (at most 1 in units of U_r); the NIST estimate rows
-  of Norris, Pontius, NoInt1, NoInt2, Filip, Longley and Wampler1-5 (f64
-  Filip FullRank with rank 11, its -FWD unit W_x about 6.5e-3; the
+  the -BWD rows (normwise backward error of the equilibrated problem,
+  Walden-Karlson-Sun with theta = 1, relative to ||[A_s, b]||_F, at most 1
+  in units of gamma_(N_T), for m <= 128), the -FWD rows (at most 1 in
+  units of W_x) and the -RES rows (at most 1 in units of U_r); the NIST
+  estimate rows of Norris, Pontius, NoInt1, NoInt2, Filip, Longley and
+  Wampler1-5 (f64 Filip FullRank with rank 11, N_T = 4864, eps_T =
+  1.8e-12, its -FWD unit W_x about 3.5e-2; the
   double-double rows within 5e-15 |v_NIST| + U_v + Delta_v of the
   certificate, Delta_v the data-rounding shift computed by the
   generator); the TRENDHARM rows at m = 512 and m = 12500, n = 31; the
@@ -1205,10 +1209,12 @@ acceptance: >-
   1.25 F + 64(m + n^2), F the formula of ADR-0011 including the divisions
   of the norm pass).
 source: >-
-  Higham, N. J. 2002, Accuracy and Stability of Numerical Algorithms, 2nd
-  ed., SIAM, doi:10.1137/1.9780898718027 (Thms 19.4, 20.1, 20.3; section
-  19.4 row sorting after Powell & Reid 1969 and Cox & Higham 1998; all
-  Higham numbers to be verified against the 2nd edition);
+  ADR-0011, Appendix A (the backward error and its constant, derived from
+  the arithmetic model); Higham, N. J. 2002, Accuracy and Stability of
+  Numerical Algorithms, 2nd ed., SIAM, doi:10.1137/1.9780898718027 (Thm
+  20.1, Wedin's perturbation bound, cited; Thms 19.4 and 20.3 as pointers
+  only; section 19.4 row sorting after Powell & Reid 1969 and Cox & Higham
+  1998; all Higham numbers to be verified against the 2nd edition);
   Businger & Golub 1965, doi:10.1007/BF01436084; van der Sluis 1969,
   doi:10.1007/BF02165096; NIST StRD linear least squares regression data
   sets (public domain); ADR-0011.
@@ -1216,14 +1222,23 @@ source: >-
 parent: null
 related: [NUM-022, NUM-023, NUM-024, NUM-026, API-005, TST-006]
 notes: >-
-  Higham's gamma-tilde_k = c k u/(1 - c k u) leaves c unspecified; the
-  rows take c = 1 as an engineering target, not a proved constant
-  (ADR-0011). The double-double u covers the proved operation bounds of
-  tests/vectors/real-backends.toml (largest: division, 9.8 * 2^-106). The
-  stiff-weight rows of GRADED are engineering targets: the row-wise bound
-  of Cox & Higham involves a growth factor that is exponential in n in
-  the worst case. The values are produced by the generator of ROADMAP 7.1
-  and registered in 7.2, before any implementation.
+  Maintainer decision DP-2 (Q2b, relayed 2026-12-06): no c = 1 in
+  Higham's gamma-tilde; ADR-0011 Appendix A derives gamma_(5L+31) per
+  reflector application and N_T = n(5m + 32) + 2 for the solve (Higham's
+  gamma-tilde_mn with c = 5 + (32n + 2)/(mn)), under no underflow or
+  overflow and N_T u < 1; the solver sets eps_T = +inf when N_T u > 1/2.
+  The -BWD rows are proved bounds (rigorous); the -FWD and -RES rows are
+  proved bounds (rigorous) resting also on Wedin's theorem as cited; the
+  GLS rows stay first-order engineering targets (eps_W). At n = 31, eps_T
+  is 8.0e-10 (f64) and 8.8e-25 (double-double) at m = 8300, 1.2e-9 and
+  1.3e-24 at m = 12500. The double-double u covers the proved operation
+  bounds of tests/vectors/real-backends.toml (largest: division, 9.8 *
+  2^-106). The stiff-weight rows of GRADED use the same normwise units,
+  proved for either row order; no row-wise bound is registered (the
+  row-wise bound of Cox & Higham involves a growth factor that is
+  exponential in n in the worst case). The values are produced by the
+  generator of ROADMAP 7.1 and registered in 7.2, before any
+  implementation.
 ```
 
 ### NUM-022 — Numerical rank, condition estimate and status are always reported
@@ -1270,7 +1285,11 @@ notes: >-
   The default tau_r is the SVD-rank convention applied to the
   equilibrated pivots; in f64 it is 1.6e-15 at m = 7, 1.8e-14 at m = 80
   and 1.8e-12 at m = 8300, so it is close to the consumer's present fixed
-  1e-12 only for m of about 4500-8300 (ADR-0011, OPEN-1). The condition estimate is a lower
+  1e-12 only for m of about 4500-8300 (ADR-0011, maintainer decision
+  DP-1, Q1a, relayed 2026-12-06). A rank-deficient solve returns the
+  basic solution (DP-4, Q4a); the minimum-norm solution is deferred. With
+  eps_T of ADR-0011 Appendix A the ill-conditioned boundary
+  1/(2 eps_T) is 6.3e8 at m = 8300 and 4.2e8 at m = 12500 (n = 31, f64). The condition estimate is a lower
   estimate of kappa_1 in exact arithmetic and a proxy, not a bound, for
   the kappa_2 of the forward-error theorem.
 ```
@@ -1292,7 +1311,8 @@ statement: >-
   is 0), leaving the choice between C and s^2 C to the caller.
 acceptance: >-
   The -COV rows of tests/vectors/least-squares.toml (relative 2-norm error
-  of D^-1 C D^-1 at most 1 in units of W_C = (2 + 2n) kappa_2^2 eps_T) in
+  of D^-1 C D^-1 at most 1 in units of W_C = (2 + 2n) kappa_2^2 eps_T,
+  eps_T of NUM-021; a first-order engineering target) in
   f64 and double-double; the -SIGMA rows (engineering targets: first
   order, built on W_C and a linearisation of sqrt(C_jj), not a proved
   bound): max_j |sigma_hat_j - sigma_j| /
@@ -1393,7 +1413,8 @@ source: >-
 parent: null
 related: [NUM-023, API-005]
 notes: >-
-  Cor. 3.4 has max over the iterates of kappa(A_m) in place of
+  The order cap n <= 64 (DimensionTooLarge above) is maintainer decision
+  DP-3 (Q3a, relayed 2026-12-06). Cor. 3.4 has max over the iterates of kappa(A_m) in place of
   8 kappa(A_0); the factor 8 is empirical (Demmel and Veselic observed at
   most 1.82 in random tests, and isolated examples near 8 are reported),
   so the rows say so. The bound is first order in u.

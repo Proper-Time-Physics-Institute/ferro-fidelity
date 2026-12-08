@@ -304,5 +304,11 @@ source: >-
 parent: null
 related: [API-003, API-004, NUM-021, NUM-022, NUM-024, NUM-025, DEP-011]
 notes: >-
-  The status enums are #[non_exhaustive] (ADR-0006 pre-0.1 stability).
+  The status enums are #[non_exhaustive] (ADR-0006 pre-0.1 stability). Maintainer
+  decisions of ADR-0011 (relayed 2026-12-06): the default rank tolerance
+  is max(m, n) EPSILON (DP-1, Q1a); a rank-deficient solve returns the
+  basic solution with status RankDeficient, minimum-norm deferred (DP-4,
+  Q4a); the eigen-solver returns DimensionTooLarge for n > 64 (DP-3,
+  Q3a); the FullRank / IllConditioned boundary uses the derived eps_T of
+  ADR-0011 Appendix A (DP-2, Q2b).
 ```

@@ -49,8 +49,8 @@ rows, their quantities, their bound formulas and their targets.
 * **Backward stability with a stated bound.** Each algorithm comes with a theorem from the
   literature that bounds its backward error, quoted with its constant; forward errors are then
   bounded through a stated perturbation theorem and the problem's condition number. Where the
-  literature leaves a constant unspecified, the constant chosen here is labelled an engineering
-  target.
+  literature leaves a constant unspecified, this ADR derives one (the least-squares constant,
+  Appendix A) or labels the constant it chooses an engineering target.
 * Never silent: rank deficiency, ill-conditioning, a breakdown of Cholesky, an eigen-solver that
   did not meet its stopping test and non-finite or invalid inputs are statuses of the result, never
   a panic and never a result that looks normal (as ADR-0009 and ADR-0010).
@@ -154,7 +154,9 @@ dependency is `ferro-fidelity-real`.
 **Verification of citations.** Higham 2002 was not opened while drafting: every theorem, lemma,
 section and equation number quoted from it in this ADR, and the constant quoted with it, is **to be
 verified against the 2nd edition** before acceptance (Confirmation). Where a reviewer could not
-confirm a citation, it is marked so again in place.
+confirm a citation, it is marked so again in place. The backward error of the least-squares
+algorithm (Householder QR, back substitution) does **not** rest on those numbers: Appendix A
+derives it from the model below, line by line, and the Higham numbers next to it are pointers only.
 
 All bounds use the standard model of Higham 2002, §2.2: fl(x op y) = (x op y)(1 + δ), |δ| ≤ u, for
 op ∈ {+, −, ×, ÷} and √, with no underflow or overflow, and
@@ -173,17 +175,23 @@ op ∈ {+, −, ×, ÷} and √, with no underflow or overflow, and
 * `hypot` is **not** in the standard model: the f64 `hypot` is the pinned `libm` crate's, with an
   engineering bound of 2 ulp (REAL-F64-HYPOT-ULP, not proved), and the double-double `hypot` has a
   derived bound of 8·2⁻¹⁰⁶ (REAL-DD-HYPOT-REL-ERR). None of the algorithms below uses `hypot`, so
-  that every operation they perform is a basic operation or a square root covered by u.
-* γ̃_k = c·k·u / (1 − c·k·u) is Higham's notation for "a small integer constant c whose exact value
-  is unimportant" (§3.4). Where a theorem below is stated with γ̃, the registered rows take
-  **c = 1 as an engineering target**, not a proved constant (OPEN-2); rows with proved constants say
-  so. c also fixes the `FullRank`/`IllConditioned` boundary through ε_T.
-* Domain of the stated bounds: no underflow or overflow in the computation. The double-double
+  that every operation they perform is a basic operation or a square root covered by u. Negation,
+  |x|, comparisons, the sign test and multiplication by a power of two are exact in both backends
+  (within the domain below).
+* Higham writes γ̃_k = c·k·u / (1 − c·k·u) for "a small integer constant c whose exact value is
+  unimportant" (§3.4). This ADR uses **no** γ̃: for the least-squares algorithm exactly as specified
+  below, Appendix A derives (maintainer decision DP-2, Q2b) that the computed solution is the exact
+  solution of a problem perturbed by at most γ_(N_T) per column, with
+  **N_T = n(5m + 32) + 2**, i.e. Higham's γ̃_mn with c = 5 + (32n + 2)/(mn) (at most 6.1 for
+  m ≥ 32). N_T also fixes the `FullRank`/`IllConditioned` boundary through ε_T = √n·γ_(N_T).
+* Domain of the stated bounds: no underflow or overflow in the computation (assumption (N) of
+  Appendix A). The double-double
   backend loses relative accuracy where the low word becomes subnormal (below about 2⁻⁹⁶⁹), so its
   bounds are stated for data whose nonzero entries, after the power-of-two scalings below, lie in
   [2⁻⁴⁰⁰, 2⁴⁰⁰]; the tests use [2⁻⁶⁰, 2⁶⁰], as the backend's own property tests.
 
-For scale: m = 512, n = 31 gives γ_mn ≈ 1.8·10⁻¹² (f64) and 2.0·10⁻²⁷ (double-double).
+For scale: m = 512, n = 31 gives N_T = 80 354, γ_(N_T) ≈ 8.9·10⁻¹² and ε_T ≈ 5.0·10⁻¹¹ (f64),
+9.9·10⁻²⁷ and 5.5·10⁻²⁶ (double-double).
 
 ### Least squares (A1; NUM-021)
 **Equilibration.** Column j of A (after the row weights) is multiplied by d_j = 2^(−e_j), the power
@@ -201,21 +209,45 @@ rows k..m (a two-pass scaled sum of squares: the largest |entry| first, then the
 the entries divided by it, in row order, so it can neither overflow nor underflow for the domain
 above); (2) choose the column with the largest norm, the lowest index on ties, and swap it to
 position k (Businger & Golub 1965); (3) rank test (C1, below); (4) form the Householder reflector
-I − βvvᵀ with the sign that avoids cancellation, v_1 = x_1 + sign(x_1)‖x‖₂ (sign(0) = +1), β = 2/vᵀv
-(Higham 2002, §19.1; Golub & Van Loan 2013, Alg. 5.1.1); apply it to the remaining columns and to b.
+I − βvvᵀ of the pivot column x (rows k..m, length L = m − k + 1) with the sign that avoids
+cancellation (Higham 2002, §19.1; Golub & Van Loan 2013, Alg. 5.1.1), **exactly as follows**:
+σ̂ is the norm of x already computed in step (1) (not recomputed); v_1 = fl(x_1 + sign(x_1)·σ̂)
+(sign(0) = +1), v_i = x_i for i ≥ 2 (copied, not rounded); β = fl(1/fl(σ̂·|v_1|)), which is 2/vᵀv
+in exact arithmetic (vᵀv = 2σ|v_1|); for every other remaining column y and for b,
+s = fl(vᵀy) (increasing row index), t = fl(β·s), y_i ← fl(y_i − fl(t·v_i)); the pivot column itself
+is not transformed but set to r_kk = −sign(x_1)·σ̂ and exact zeros below.
 Norms are recomputed rather than downdated: downdating saves O(mn²/2) operations but its
 cancellation is a documented source of wrong rank decisions (Drmač & Bujanović 2008); recomputation
 also keeps the pivot order a function of computed values only. Then x̂_s = R_s⁻¹(Qᵀb)₁..k by back
-substitution, x̂ = P D x̂_s, and the residuals r̂ = b − Ax̂ are recomputed from the **original** A and
+substitution (row i: s = c_i, then s ← fl(s − fl(r_ij·x_j)) for j = i + 1, …, k, then
+x_i = fl(s/r_ii)), x̂ = P D x̂_s, and the residuals r̂ = b − Ax̂ are recomputed from the **original** A and
 b (not from the transformed b), so they are the residuals of the returned x̂; rss = ‖r̂‖₂² (weighted
 in the whitened norm when weights are given).
 
 **Stated bounds.**
-* **Backward error (Higham 2002, Thm 20.3, from Thm 19.4 and Lemma 19.3; column permutations and
-  power-of-two scalings are exact):** the computed x̂_s is the exact least-squares solution of
-  min ‖(A_s + ΔA)y − (b + Δb)‖₂ with ‖Δa_j‖₂ ≤ γ̃_mn‖a_j‖₂ for every column j and
-  ‖Δb‖₂ ≤ γ̃_mn‖b‖₂. Normwise, ‖ΔA‖₂ ≤ ‖ΔA‖_F ≤ γ̃_mn‖A_s‖_F ≤ √n·γ̃_mn‖A_s‖₂. Define
-  **ε_T = √n·γ_mn** (c = 1).
+* **Backward error (derived in Appendix A, Theorem A7; the analogue of Higham 2002, Thm 20.3 with
+  Thm 19.4 and Lemma 19.3, with an explicit constant; column permutations, row sorting and
+  power-of-two scalings are exact):** let m be the number of rows in the factorization (rows of
+  positive weight). If N_T·u < 1 and nothing underflows or overflows, the computed x̂_s is an exact
+  least-squares solution of min ‖(A_s + ΔA)y − (b + Δb)‖₂ (over the accepted columns) with
+
+    ‖Δa_j‖₂ ≤ γ_(N_T)‖a_j‖₂ for every column j,  ‖Δb‖₂ ≤ γ_(N_T)‖b‖₂,  **N_T = n(5m + 32) + 2**,
+
+  where A_s, b are the exactly weighted, equilibrated data (the +2 covers the rounding of the
+  weights). Per reflector application the error is at most γ_(5L+31) (Lemma A4), so to first order
+  ‖Δa_j‖₂/‖a_j‖₂ ≤ N_T·u ≈ 5mn·u. Normwise, ‖ΔA‖₂ ≤ ‖ΔA‖_F ≤ γ_(N_T)‖A_s‖_F ≤ √n·γ_(N_T)‖A_s‖₂.
+  Define **ε_T = √n·γ_(N_T)**. This is a proved bound, rigorous (not first order).
+  **When the condition fails:** the solver evaluates N_T·u; if N_T·u > 1/2 it sets ε_T = +∞, so a
+  full-rank solve is `IllConditioned`, never `FullRank`. At the consumer's sizes the condition holds
+  with a wide margin: m = 12 500, n = 31 gives N_T = 1 938 494, N_T·u = 2.2·10⁻¹⁰ (f64) and
+  2.4·10⁻²⁵ (double-double); it would fail in f64 only for mn above about 9·10¹⁴. ε_T at
+  FerroAstro's sizes (n = 31):
+
+  | m | N_T | ε_T f64 | ε_T double-double | 1/(2ε_T) f64 |
+  |---|---|---|---|---|
+  | 8 300 | 1 287 494 | 8.0·10⁻¹⁰ | 8.8·10⁻²⁵ | 6.3·10⁸ |
+  | 12 500 | 1 938 494 | 1.2·10⁻⁹ | 1.3·10⁻²⁴ | 4.2·10⁸ |
+
 * **Forward error (Wedin; Higham 2002, Thm 20.1):** if A_s has full rank and κ₂(A_s)·ε < 1, a
   perturbation with ‖ΔA‖₂ ≤ ε‖A_s‖₂, ‖Δb‖₂ ≤ ε‖b‖₂ changes the solution and residual by
 
@@ -225,14 +257,19 @@ in the whitened norm when weights are given).
   With ε = ε_T this is **W_x** (the unit of the forward-error rows) and **W_r** (the first term of
   the residual unit U_r below). The κ₂² term
   multiplies the relative residual: on a consistent problem (r = 0) the error is O(κ₂u), otherwise
-  O(κ₂²u·‖r‖/(‖A‖‖x‖)); this is a property of the problem, not of the method.
+  O(κ₂²u·‖r‖/(‖A‖‖x‖)); this is a property of the problem, not of the method. The theorem is
+  quoted, not re-derived in this ADR; as quoted it is a rigorous (not first-order) perturbation
+  bound, and its statement is among the Higham citations to be verified. With Theorem A7 supplying
+  ε = ε_T rigorously, W_x is a proved bound resting on that one cited theorem.
 * **Residual of the returned solution (derived here).** Let y = x̂_s be the exact solution of the
   perturbed problem, s = (b + Δb) − (A_s + ΔA)y its residual and r = b − A_s x_s the exact one. The
   residual of the returned x̂ in exact arithmetic is b − A_s y = s − Δb + ΔA·y, so
   r(x̂) − r = (s − r) − Δb + ΔA·y and ‖r(x̂) − r‖₂ ≤ (1 + 2κ₂)ε_T‖b‖₂ + ε_T‖b‖₂ + ε_T‖A_s‖₂‖x̂_s‖₂.
-  Forming b − Ax̂ in floating point adds at most γ_(n+1)(|b| + |A||x̂|) componentwise (Higham 2002,
-  §3.1, inner products), and ‖ |A_s||x̂_s| ‖₂ ≤ ‖A_s‖_F‖x̂_s‖₂ ≤ √n‖A_s‖₂‖x̂_s‖₂ (A x̂ = A_s x̂_s
-  exactly, D being powers of two). Hence the unit of the residual rows, to first order,
+  Forming b − Ax̂ in floating point (s = b_i, then s ← fl(s − fl(a_ij·x̂_j)), j increasing) adds at
+  most γ_(n+1)(|b| + |A||x̂|) componentwise (Lemma A2's counting: b_i carries n roundings, each
+  product at most n + 1), and ‖ |A_s||x̂_s| ‖₂ ≤ ‖A_s‖_F‖x̂_s‖₂ ≤ √n‖A_s‖₂‖x̂_s‖₂ (A x̂ = A_s x̂_s
+  exactly, D being powers of two). Hence the unit of the residual rows (rigorous, given Theorem A7
+  and the cited Wedin bound on ‖s − r‖₂),
 
     **U_r = (2 + 2κ₂)·ε_T‖b‖₂ + ε_T‖A_s‖₂‖x̂_s‖₂ + γ_(n+1)(‖b‖₂ + √n‖A_s‖₂‖x̂_s‖₂)**,
 
@@ -268,8 +305,11 @@ norm (or pivoted), and can be unstable otherwise (Powell & Reid 1969; Cox & High
 through Higham 2002, §19.4; the section number could not be confirmed by the referee and is **to be
 verified against the 2nd edition**, as are the claims attributed to these two papers, which were not
 opened). Their row-wise bound involves a growth factor that is exponential in
-n in the worst case and small in practice; this ADR therefore registers the stiff-weight rows as
-engineering targets (below), not as proved bounds.
+n in the worst case and small in practice; this ADR therefore registers no row-wise unit. The
+stiff-weight rows of GRADED use the same normwise units (ε_T, W_x, U_r) as every other row, and
+those are proved for either row order: the columnwise analysis of Appendix A does not depend on the
+order of the rows. What sorting buys (row-wise accuracy of the lightly weighted rows) is observed in
+those rows, not claimed.
 
 **Full observation covariance** V (m×m, symmetric positive definite; the upper triangle is read):
 V = R_VᵀR_V by F1, then R_Vᵀ[Ã, b̃] = [A, b] by forward substitution, then A1 on [Ã, b̃]. The
@@ -290,18 +330,19 @@ perturbation of the whitened problem of at most
 
   **ε_W = √(m/2)·m·γ_(m+1)·κ₂(V) + γ_m·cond₂(R_Vᵀ)**,
 
-which adds to the QR's. ε_W bounds each column; as for ε_T = √n·γ_mn, moving it to the 2-norm of
+which adds to the QR's. ε_W bounds each column; as for ε_T = √n·γ_(N_T), moving it to the 2-norm of
 the n-column matrix costs √n (‖ΔÃ‖₂ ≤ ‖ΔÃ‖_F ≤ ε_W‖Ã‖_F ≤ √n·ε_W‖Ã‖₂), while the data b̃ is a single
 column and needs no √n. So the GLS rows use **ε_G = ε_T + √n·ε_W** in place of ε_T in the `-BWD`
 unit (backward error measured on the exact whitened problem), in W_x and in the ‖A_s‖₂‖x̂_s‖₂ terms
 of U_r, and ε_T + ε_W in the ε‖b‖₂ terms of U_r (the residual rows measure the whitened residual). The oracle computes κ₂(V) and cond₂(R_Vᵀ) exactly. On the f64 AR(1)
-rows with m = 64 (ε_T = 5.7·10⁻¹⁴): ρ = 0.5, κ₂(V) = 9.0, ε_W = 2.3·10⁻¹¹; ρ = 0.9, κ₂(V) = 319,
+rows with m = 64 (n = 4: N_T = 1410, ε_T = 3.1·10⁻¹³): ρ = 0.5, κ₂(V) = 9.0, ε_W = 2.3·10⁻¹¹; ρ = 0.9, κ₂(V) = 319,
 ε_W = 8.3·10⁻¹⁰; **ρ = 0.999, κ₂(V) = 1.25·10⁵, cond₂(R_Vᵀ) = 351, ε_W = 3.3·10⁻⁷**; with n = 4,
 ε_G = 4.7·10⁻¹¹, 1.7·10⁻⁹ and **6.5·10⁻⁷** for the three ρ. ε_W is dominated by
 term (i), which is pessimistic by the factors √(m/2)·m. Comparing instead with the exact solution of
 the implementation's own computed whitened problem would allow ε_T alone, but would leave the
 whitening itself unchecked; this ADR keeps the comparison with the exact GLS solution and the
-derived ε_W, which is a true first-order statement. The result reports κ̂₁(R_V) (D1) so the caller
+derived ε_W, which is a true first-order statement: the GLS rows are therefore first-order
+engineering targets, although their ε_T part is proved. The result reports κ̂₁(R_V) (D1) so the caller
 can see an ill-conditioned V.
 **B3 rejected for now:** Paige's method is stable for ill-conditioned V but needs a generalized QR
 and more storage; no consumer use needs it yet.
@@ -310,12 +351,14 @@ and more storage; no consumer use needs it yet.
 The rank test is applied at step (3) of the factorization: pivot k is accepted when
 |r_kk| > τ_r·|r_11| (|r_11| is the largest column norm of A_s, in [1/√2, √2)), otherwise the
 factorization stops with rank k − 1 and the remaining columns are **set aside**: their coefficients
-are 0 (the basic solution; OPEN-4), their covariance rows and columns NaN, and their indices are the tail of
+are 0 (the basic solution: maintainer decision DP-4, Q4a), their covariance rows and columns NaN, and their indices are the tail of
 the reported pivot order. A zero design (|r_11| = 0) has rank 0. Default τ_r = max(m, n)·EPSILON
-(1.8·10⁻¹² for m = 8300 in f64; close to FerroAstro's 10⁻¹² only for m ≈ 4500-8300, see OPEN-1); the caller may set any τ_r ≥ 0; NaN
+(1.8·10⁻¹² for m = 8300 in f64; close to FerroAstro's 10⁻¹² only for m ≈ 4500-8300; maintainer decision DP-1, Q1a); the caller may set any τ_r ≥ 0; NaN
 or negative is replaced by the default and +∞ makes every design rank 0 (documented). The status:
 
-* `FullRank`: k = n and κ̂₁·ε_T < 1/2.
+* `FullRank`: k = n and κ̂₁·ε_T < 1/2, with ε_T = √n·γ_(N_T) of Theorem A7 (m the rows used; +∞
+  when N_T·u > 1/2); at n = 31 the boundary is κ̂₁ = 6.3·10⁸ for m = 8300 and 4.2·10⁸ for
+  m = 12 500 in f64.
 * `IllConditioned`: k = n but κ̂₁·ε_T ≥ 1/2: the Wedin bound with κ₂ ≈ κ̂₁ is no longer below one, so
   the solution is returned but no digit of it is assured by the stated bound.
 * `RankDeficient`: k < n (this includes m_used < n).
@@ -399,7 +442,7 @@ different question (rank of a semidefinite matrix), and LDLᵀ saves square root
 at these sizes.
 
 ### Symmetric eigen-solver (G1; NUM-025)
-Input: a symmetric n×n matrix (upper triangle read, the slice overwritten), n ≤ **N = 64** (OPEN-3)
+Input: a symmetric n×n matrix (upper triangle read, the slice overwritten), n ≤ **N = 64** (maintainer decision DP-3, Q3a)
 (`DimensionTooLarge` above). Cyclic Jacobi by rows, pairs (i, j), i < j, in the order
 (1,2), (1,3), …, (1,n), (2,3), …: a pair is skipped when h_ij = 0 or
 |h_ij| ≤ tol·√|h_ii|·√|h_jj| (square roots taken separately, so the test neither overflows nor
@@ -533,12 +576,17 @@ pins them (ROADMAP 7.7).
   workspace statuses, and an overflow during the computation (`Overflow`); no NaN or ∞ in a `FullRank`,
   `IllConditioned`, `Factored`, `Solved` or `Converged` output (a final scan); termination within the stated caps
   (factorization: n steps; estimator: 5 iterations; Jacobi: max_sweeps); determinism.
-* **Proved constants:** the Cholesky rows (Thms 10.3, 10.4, 10.7 with γ_(n+1) and γ_(3n+1)) and the
-  first-order Jacobi relative bound (Cor. 3.4, with the empirical factor 8 named in the row).
-* **Engineering targets:** every row built on γ̃ with c = 1 (least-squares backward and forward
-  errors, residuals, covariance, the GLS rows with ε_W), the `-SIGMA` rows (first order, built on
-  W_C and on a linearisation of √C_jj, so not a proved bound), the stiff-weight rows, the absolute Jacobi rows, the condition
-  estimator's ratio, the sweep counts and the operation counts.
+* **Proved constants:** the least-squares `-BWD` rows (**proved bound, rigorous**: Theorem A7,
+  derived in Appendix A from the arithmetic model alone); the least-squares `-FWD` and `-RES` rows
+  (**proved bound, rigorous**, resting on Theorem A7 and on Wedin's perturbation theorem as cited,
+  which this ADR quotes and does not re-derive), on every non-GLS family including the GRADED
+  stiff-weight rows (normwise units, any row order); the Cholesky rows (Thms 10.3, 10.4, 10.7 with
+  γ_(n+1) and γ_(3n+1), cited); and the first-order Jacobi relative bound (Cor. 3.4, with the
+  empirical factor 8 named in the row).
+* **Engineering targets:** the `-COV` rows (W_C, a first-order argument), the GLS rows (ε_W is
+  first order, so ε_G is), the `-SIGMA` rows (first order, built on W_C and on a linearisation of
+  √C_jj, so not a proved bound), the absolute Jacobi rows, the condition estimator's ratio, the
+  sweep counts and the operation counts.
 * **Not guaranteed:** that the rank equals the rank of the exact matrix (Kahan's matrix; the rows
   register it), that κ̂₁ is within a fixed factor of κ₁, or anything about data whose entries are
   themselves inexact (the bounds are for the computation on the data given).
@@ -587,7 +635,7 @@ model's SHA-256, its command and its value.
   double-double sin/cos error bound for its argument, so both sides get the same binary64 numbers
   (an entry that fails the check is reported and the frequency set changed). The m = 12 500 row
   registers the status, rank, κ̂₁ ratio, `-FWD`, `-RES` and `-OPS` (no `-BWD`: m > 128); its
-  threshold κ̂₁ for `IllConditioned` is 1/(2ε_T) ≈ 2.1·10⁹ in f64.
+  threshold κ̂₁ for `IllConditioned` is 1/(2ε_T) ≈ 4.2·10⁸ in f64 (ε_T = 1.2·10⁻⁹, N_T = 1 938 494).
 * `NIST`: the NIST StRD linear regression data sets, public domain, with NIST's certified values
   (estimates, their standard deviations, the residual standard deviation, R²; computed by NIST in
   500-digit arithmetic and given to 15 digits): **Norris** (lower difficulty; 2 parameters, 36
@@ -597,11 +645,12 @@ model's SHA-256, its command and its value.
   are exact fits**, with certified residual standard deviation 0). The generator downloads each `.dat` file, pins its SHA-256, and
   checks that its own 45-digit solution of the exact decimal data rounds to NIST's 15 certified
   digits. **Filip in f64** (computed for this ADR in mpmath from the binary64 design): κ₂(A_s) =
-  5.2·10⁹, ε_T = 3.3·10⁻¹³, κ₂ε_T = 1.7·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
+  5.2·10⁹, N_T = 4864, ε_T = √11·γ_4864 = 1.8·10⁻¹², κ₂ε_T = 9.3·10⁻³, ‖r‖₂ = 0.028, ‖A_s‖₂‖x_s‖₂ = 8.4·10⁷, ‖b‖₂ = 7.7.
   Rank: every |r_kk| ≥ σ_min(A_s) and |r_11| ≤ ‖A_s‖₂, so |r_kk|/|r_11| ≥ 1/κ₂ = 1.9·10⁻¹⁰, far above
   τ_r = 1.8·10⁻¹⁴: rank 11. Status: κ̂₁ ≤ κ₁(R_s) ≤ n·κ₂ = 5.7·10¹⁰ (up to rounding), so
-  κ̂₁ε_T ≤ 0.019 < 1/2: **`FullRank`**. Bound (with c = 1, OPEN-2): W_x = 6.5·10⁻³ (the κ₂² residual term
-  contributes 1.7 of the factor 3.7), so the stated bound assures about two digits of D⁻¹x in f64; the
+  κ̂₁ε_T ≤ 0.10 < 1/2: **`FullRank`**. Bound (proved, with the derived constant of Appendix A):
+  W_x = 3.5·10⁻² (the κ₂² residual term contributes 1.7 of the factor 3.7), so the stated bound
+  assures about one digit of D⁻¹x in f64 (in double-double, ε_T = 2.0·10⁻²⁷ and W_x ≈ 4·10⁻¹⁷); the
   registered row is `-FWD` ≤ 1 in units of W_x against the rounded-data reference (2.5·10⁻⁸ from the
   exact-data solution, so f64 Filip is not compared with NIST). **Double-double NIST rows** compare
   each estimate, standard deviation and the residual standard deviation with the certificate with
@@ -631,10 +680,15 @@ model's SHA-256, its command and its value.
 
 **Per row** (f64 and double-double; ids `LSQ-F64-…` and `LSQ-DD-…`): the status
 (`LSQ-STATUS-MISMATCHES`, a count that must be 0) and the rank; `-BWD`: the normwise backward
-error of x̂ (Waldén, Karlson & Sun 1995; Higham 2002, §20.7) in units of ε_T, bound 1 (for m ≤ 128,
-where the oracle can afford the m×(n + m) singular values); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
-of W_x, bound 1; `-RES`: ‖r̂ − r‖₂ in units of U_r (derived above), bound 1; `-COV`: in units of
-W_C, bound 1; `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA` (**engineering
+error of x̂_s = D⁻¹x̂ for (A_s, b), η_F = min{‖[ΔA, Δb]‖_F : x̂_s solves
+min ‖(A_s + ΔA)y − (b + Δb)‖₂} (Waldén, Karlson & Sun 1995, with their weight θ = 1; Higham 2002,
+§20.7), divided by ‖[A_s, b]‖_F, in units of γ_(N_T), bound 1 (for m ≤ 128, where the oracle can
+afford the m×(n + m) singular values; D is the solver's power-of-two scaling, which the oracle
+reproduces). **Proved, rigorous:** Theorem A7 exhibits a perturbation with
+‖[ΔA, Δb]‖_F² ≤ γ_(N_T)²(‖A_s‖_F² + ‖b‖₂²); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
+of W_x, bound 1 (**proved, rigorous**, given Wedin's theorem as cited); `-RES`: ‖r̂ − r‖₂ in units
+of U_r (derived above), bound 1 (**proved, rigorous**, likewise); `-COV`: in units of W_C, bound 1
+(**engineering target**, first order); `-COND`: κ̂₁/κ₁(R_s), target in [1/10, 1 + 2n·γ_n]; `-SIGMA` (**engineering
 target**: first order, inherits W_C and linearises √C_jj): max_j |σ̂_j − σ_j|/U_σ,j, bound 1, an
 **absolute** unit so that it holds when s = 0 (Wampler1 and Wampler2 are exact fits of the decimal
 data; on the rounded data Wampler1 stays exact and Wampler2 is nearly so):
@@ -670,47 +724,56 @@ threshold of 10⁻¹² and an error for any degenerate design) will not be repro
   (both within the stated bounds); results are not bit-identical to today's.
 * **Power-of-two scaling** instead of division by the column norm: no rounding in the scaling, norms
   in [1/√2, √2) instead of 1.
-* **Rank deficiency** returns a status and, pending OPEN-4 below, the basic solution, where FerroAstro
+* **Rank deficiency** returns a status and the basic solution (DP-4), where FerroAstro
   returns an error and no solution.
 * **m = n and zero columns** are accepted (FerroAstro requires m > n and rejects a zero column): m = n
   gives dof = 0 and s² = NaN; a zero column is set aside with status `RankDeficient`.
 * **The rank tolerance scales with m:** τ_r = max(m, n)·EPSILON is 1.6·10⁻¹⁵ at m = 7, 1.8·10⁻¹⁴ at
   m = 80, 1.0·10⁻¹² at m ≈ 4500 and 1.8·10⁻¹² at m = 8300 (f64), against a fixed 10⁻¹²: the small
   fits (m of a few dozen) accept nearly dependent designs that FerroAstro would reject today.
-* **A new `IllConditioned` status:** at m = 8300, n = 31, ε_T = 1.6·10⁻¹⁰, so designs with
-  κ̂₁ ≥ 1/(2ε_T) ≈ 3.1·10⁹ are flagged, although FerroAstro accepts them today (its test passes up to
+* **A new `IllConditioned` status:** at m = 8300, n = 31, ε_T = 8.0·10⁻¹⁰ (Appendix A), so designs
+  with κ̂₁ ≥ 1/(2ε_T) ≈ 6.3·10⁸ are flagged, although FerroAstro accepts them today (its test passes up to
   a pivot ratio of 10⁻¹², roughly κ up to 10¹²). Such a fit is still returned; the caller decides.
 * **Reproducibility.** The consumer's 10⁻¹¹ reproducibility of a slope comes from determinism
   (NUM-026: same bits for the same inputs and pinned commit on every target), **not** from the
-  error bounds, which at κ₂ = 10⁵ are at least 3·10⁻⁵ in f64 (W_x with ε_T = 1.6·10⁻¹⁰) and say how far
+  error bounds, which at κ₂ = 10⁵ are at least 1.6·10⁻⁴ in f64 (W_x ≥ 2κ₂ε_T with ε_T = 8.0·10⁻¹⁰) and say how far
   the result may be from the exact solution, not how far two runs differ.
 
-### Open points (maintainer decisions)
-* **OPEN-1, rank tolerance default.** Options: (a) τ_r = max(m, n)·EPSILON (proposed); (b) FerroAstro's
-  fixed 10⁻¹²; (c) τ_r tied to the backward error, e.g. ε_T·√n. Consequences: (a) scales with size
-  and precision and matches the SVD-rank convention, but is close to 10⁻¹² only for m ≈ 4500-8300 in
-  f64 (1.6·10⁻¹⁵ at m = 7, 1.8·10⁻¹⁴ at m = 80), so small fits accept nearly dependent designs; (b)
-  keeps today's decisions in f64 but is meaningless in double-double and ignores m; (c) is the most
-  conservative (about 10⁻⁹ at m = 8300, n = 31), rejecting designs that today succeed. Recommended: (a),
-  with the caller free to pass 10⁻¹².
-* **OPEN-2, the constant c in γ̃.** Options: (a) c = 1 as an engineering target (proposed); (b) derive
-  an explicit provable c from Higham's Householder lemmas before 7.2. Consequences: c sets every
-  least-squares unit **and** the `FullRank`/`IllConditioned` boundary through ε_T = √n·γ_mn (status
-  `IllConditioned` when κ̂₁ε_T ≥ 1/2): a provable c, likely larger, makes the rows proved but moves the
-  boundary down by the same factor (more fits flagged) and loosens every unit. Recommended: (a) now,
-  (b) as a later golden-change if the derivation is done.
-* **OPEN-3, eigen-solver order cap N = 64.** Options: (a) a hard cap, `DimensionTooLarge` above
-  (proposed); (b) no cap, bounds tested only up to 64; (c) a larger cap such as 128. Consequences: a
-  sweep costs about 6n³ operations, 1.6·10⁶ at n = 64, so a call costs 10⁷-2·10⁷ typically and at
-  most 8·10⁷ (50 sweeps); (b) allows untested sizes and calls of 50 × 6n³ (6·10⁸ at n = 128,
-  5·10⁹ at n = 256); (c) needs its own rows. Recommended: (a).
-* **OPEN-4, the result of a rank-deficient solve.** Options: (a) the basic solution (set-aside
-  columns 0, their covariance NaN) with status `RankDeficient` (proposed); (b) no solution, status
-  only (x and outputs NaN), today's FerroAstro behaviour; (c) the minimum-norm solution by a complete
-  orthogonal decomposition, deferred to a later ADR. Consequences: (a) gives the caller a usable fit
-  of the accepted columns and the pivot order shows which were dropped, but a caller that ignores
-  the status gets numbers; (b) cannot be misused but discards the diagnostic fit; (c) is the
-  canonical answer but needs more code and its own bounds. Recommended: (a).
+### Decided points (maintainer decisions, relayed 2026-12-06)
+The four points left open by the draft were decided by the maintainer (relayed 2026-12-06, "Q-lsq");
+the options considered are kept below each decision.
+* **DP-1 (was OPEN-1), rank tolerance default: (a) τ_r = max(m, n)·EPSILON**, caller-settable.
+  Maintainer decision, relayed 2026-12-06 (Q1a). Options considered: (a) τ_r = max(m, n)·EPSILON;
+  (b) FerroAstro's fixed 10⁻¹²; (c) τ_r tied to the backward error, e.g. ε_T·√n. Consequences: (a)
+  scales with size and precision and matches the SVD-rank convention, but is close to 10⁻¹² only for
+  m ≈ 4500-8300 in f64 (1.6·10⁻¹⁵ at m = 7, 1.8·10⁻¹⁴ at m = 80), so small fits accept nearly
+  dependent designs; (b) keeps today's decisions in f64 but is meaningless in double-double and
+  ignores m; (c) is the most conservative (about 4·10⁻⁹ at m = 8300, n = 31, with the derived
+  constant of Appendix A), rejecting designs that today succeed. A caller is free to pass 10⁻¹².
+* **DP-2 (was OPEN-2), the constant in γ̃: (b) derive an explicit provable constant before anything
+  ships; c = 1 is not used, not even as an engineering target.** Maintainer decision, relayed
+  2026-12-06 (Q2b). Options considered: (a) c = 1 as an engineering target; (b) a provable constant
+  derived from the Householder analysis for the algorithm specified here. Done in Appendix A: per
+  reflector application γ_(5L+31); for the solve N_T = n(5m + 32) + 2, i.e. c = 5 + (32n + 2)/(mn)
+  in γ̃_mn. Consequences, as foreseen: the `-BWD`, `-FWD` and `-RES` rows are proved (Error model);
+  the `FullRank`/`IllConditioned` boundary 1/(2ε_T) moves down by a factor of about 5 (at m = 8300,
+  n = 31 in f64 from 3.1·10⁹ to 6.3·10⁸), so more fits are flagged; every least-squares unit is
+  about 5 times looser than with c = 1. The numerical check of Appendix A observed at most 1.6 % of
+  the derived columnwise bound.
+* **DP-3 (was OPEN-3), eigen-solver order cap: (a) a hard cap N = 64, `DimensionTooLarge` above.**
+  Maintainer decision, relayed 2026-12-06 (Q3a). Options considered: (a) a hard cap; (b) no cap,
+  bounds tested only up to 64; (c) a larger cap such as 128. Consequences: a sweep costs about 6n³
+  operations, 1.6·10⁶ at n = 64, so a call costs 10⁷-2·10⁷ typically and at most 8·10⁷ (50
+  sweeps); (b) would allow untested sizes and calls of 50 × 6n³ (6·10⁸ at n = 128, 5·10⁹ at
+  n = 256); (c) would need its own rows.
+* **DP-4 (was OPEN-4), the result of a rank-deficient solve: (a) the basic solution** (set-aside
+  columns 0, their covariance NaN) with status `RankDeficient`; the minimum-norm solution is
+  deferred. Maintainer decision, relayed 2026-12-06 (Q4a). Options considered: (a) the basic
+  solution; (b) no solution, status only (x and outputs NaN), today's FerroAstro behaviour; (c) the
+  minimum-norm solution by a complete orthogonal decomposition, deferred to a later ADR.
+  Consequences: (a) gives the caller a usable fit of the accepted columns and the pivot order shows
+  which were dropped, but a caller that ignores the status gets numbers; (b) cannot be misused but
+  discards the diagnostic fit; (c) is the canonical answer but needs more code and its own bounds.
 
 ### Consequences
 * Good: one backward-stable method with column pivoting and equilibration covers full-rank,
@@ -719,14 +782,20 @@ threshold of 10⁻¹² and an error for any degenerate design) will not be repro
   accurate on positive definite matrices and its bound is the published one.
 * Good: no allocation; the raw residuals and the covariance come from the original data.
 * Bad: about twice the work of the normal equations, plus about 50 % for recomputed column norms.
-* Bad: the least-squares bounds take c = 1 in γ̃ and the Jacobi bound an empirical factor 8; both are
-  labelled, and a failure would be a golden-change with its reason.
+* Good: the least-squares backward error has an explicit constant derived line by line in this ADR
+  (Appendix A), so the `-BWD`, `-FWD` and `-RES` rows are proved bounds, not engineering targets.
+* Bad: that constant (about 5mn·u) is a worst-case count, more than 60 times the largest error observed
+  in the check of Appendix A; it lowers the `IllConditioned` boundary by about 5 against c = 1.
+  The Jacobi bound keeps an empirical factor 8 and the covariance and GLS units stay first order;
+  both are labelled, and a failure would be a golden-change with its reason.
 * Bad: whitening by Cholesky is inaccurate for an ill-conditioned V (reported, not prevented); QR
   with column pivoting can miss a rank deficiency (Kahan), which only the condition estimate shows.
 
 ### Confirmation
 Today, review of this ADR and of the draft requirements NUM-021 to NUM-026, API-005 and DEP-011;
-the maintainer's decisions on OPEN-1 to OPEN-4.
+the maintainer's decisions DP-1 to DP-4 are recorded (relayed 2026-12-06). Before 7.2, a
+separate-context referee checks Appendix A line by line (it is the basis of the proved
+least-squares rows), and the generator of 7.1 repeats its numerical check.
 Before acceptance, the theorem and section numbers quoted from Higham 2002 are checked against the
 second edition (the book was not opened while drafting; see More Information). With the
 implementation: the generator and its pytest checks (TST-006, ROADMAP 7.1) before the vector file;
@@ -827,3 +896,160 @@ Related: ADR-0001 (layers, growth rule), ADR-0002 (`Real`), ADR-0003 (vectors), 
 room), ADR-0008 (reproducibility rules), ADR-0009 and ADR-0010 (result-type pattern, termination
 reporting, calibration model); ROADMAP step 7; requirements NUM-021 to NUM-026, API-005, DEP-011,
 TST-006; issue #32 (the consumer requirement).
+
+## Appendix A. The least-squares backward error, derived
+Maintainer decision DP-2 (Q2b) asks for a provable constant for the algorithm specified in "Least
+squares (A1)" before anything ships. This appendix derives it from the arithmetic model alone, so
+that it can be checked line by line without Higham 2002 (which was not available while drafting;
+the proof follows the usual arrangement of a Householder backward error analysis, and the Higham
+numbers elsewhere in this ADR are pointers, not premises).
+
+**Model.** u = 2⁻⁵³ (f64) or 10·2⁻¹⁰⁶ (double-double, which covers every registered operation
+bound of `tests/vectors/real-backends.toml`: add and sub 3, mul 5, div and recip 9.8, sqrt 3.125, in
+units of 2⁻¹⁰⁶, each proved for normalised double-word operands, which every backend result is).
+For op ∈ {+, −, ×, ÷}, fl(x op y) = (x op y)(1 + δ) and fl(√x) = √x·(1 + δ) with |δ| ≤ u. Negation,
+|x|, comparisons, the sign test, copying and multiplication by a power of two are exact. **(N)** No
+operation underflows or overflows (in double-double, no low word is subnormal). For real p ≥ 1 with
+pu < 1, γ_p = pu/(1 − pu); p need not be an integer.
+
+**Lemma A1 (accumulating roundings).** Let I_p = [(1 − u)^p, (1 − u)^(−p)].
+* (a) |δ| ≤ u implies 1 + δ ∈ I_1 and 1/(1 + δ) ∈ I_1. [(1 + u)(1 − u) ≤ 1 gives 1 + u ≤ (1 − u)⁻¹,
+  and 1/(1 + u) ≥ 1 − u.]
+* (b) z ∈ I_p and z' ∈ I_q imply zz' ∈ I_(p+q), 1/z ∈ I_p and √z ∈ I_(p/2). [The exponents add,
+  change sign, halve.]
+* (c) I_p is an interval containing 1. So if z_i ∈ I_p and t_i ≥ 0, not all 0, then
+  Σt_iz_i/Σt_i ∈ I_p; and 1 + λ(z − 1) ∈ I_p for z ∈ I_p and λ ∈ [0, 1].
+* (d) If p ≥ 1, pu < 1 and z ∈ I_p, then |z − 1| ≤ γ_p. [Bernoulli: (1 − u)^p ≥ 1 − pu for p ≥ 1,
+  so (1 − u)^(−p) − 1 ≤ 1/(1 − pu) − 1 = γ_p, and 1 − (1 − u)^p ≤ pu ≤ γ_p.]
+* (e) For p, q ≥ 1 with (p + q)u < 1: γ_p ≤ γ_q when p ≤ q; (1 + γ_p)(1 + γ_q) ≤ 1 + γ_(p+q),
+  because (1 − pu)(1 − qu) ≥ 1 − (p + q)u, so γ_p + γ_q(1 + γ_p) ≤ γ_(p+q); 2γ_p ≤ γ_(2p);
+  u ≤ γ_1; and (1 + γ_p)^r − 1 ≤ γ_(rp) for an integer r ≥ 1 with rpu < 1, because
+  (1 − pu)^r ≥ 1 − rpu.
+
+**Lemma A2 (sums in a fixed order).** (i) If s_1 = fl(a_1b_1) and s_i = fl(s_(i−1) + fl(a_ib_i)) for
+i = 2, …, L, then s_L = Σ_i a_ib_iz_i with every z_i ∈ I_L: term 1 carries one product and L − 1
+additions, term i ≥ 2 one product and L − i + 1 additions. So |s_L − Σ_i a_ib_i| ≤ γ_L·Σ_i|a_ib_i|,
+and s_L/Σa_ib_i ∈ I_L when every a_ib_i ≥ 0 (A1(c)). (ii) If s_0 = c and
+s_j = fl(s_(j−1) − fl(a_jb_j)) for j = 1, …, q, write s_j = (s_(j−1) − a_jb_j(1 + ε_j))(1 + δ_j).
+Forward form: s_q = c·z_0 − Σ_j a_jb_jz_j with z_0 ∈ I_q and z_j ∈ I_(q−j+2) ⊂ I_(q+1). Backward
+form: dividing the j-th relation by Π_(l≤j)(1 + δ_l) and summing (it telescopes),
+s_q·w_0 = c − Σ_j a_jb_jw_j with w_0 = 1/Π_(l≤q)(1 + δ_l) ∈ I_q and w_j = (1 + ε_j)/Π_(l<j)(1 + δ_l)
+∈ I_j. The residual b − Ax̂ uses (ii) forward with q = n: error at most γ_(n+1)(|b| + |A||x̂|).
+
+**Lemma A3 (the norm).** Let x ∈ ℝ^L be nonzero floating-point numbers, σ = ‖x‖₂, M = max_i|x_i|
+(exact), q_i = fl(x_i/M), Ŝ the sum of fl(q_i·q_i) in the order of A2(i), σ̂ = fl(fl(√Ŝ)·M). Then
+**σ̂/σ ∈ I_(p_σ), p_σ = (L + 6)/2.** [fl(q_i·q_i) = (x_i/M)²(1 + δ)²(1 + δ'), a factor in I_3; the
+sum adds at most L − 1 factors, so every term carries a factor in I_(L+2) and, the terms being
+≥ 0, Ŝ/S ∈ I_(L+2) with S = σ²/M² (A1(c)); the square root halves the exponent and adds one
+rounding, the product by M one more: (L + 2)/2 + 2.]
+
+**Lemma A4 (one reflector application).** Let x ∈ ℝ^L (L = m − k + 1) be the computed pivot column at
+step k, rows k..m, x ≠ 0, s_x = sign(x_1) (sign(0) = +1), σ = ‖x‖₂, v = x + s_xσe_1,
+β = 1/(σ|v_1|) and P = I − βvvᵀ. As vᵀv = 2σ² + 2σ|x_1| = 2σ|v_1|, β = 2/vᵀv: P is symmetric and
+orthogonal, Px = −s_xσe_1, and β‖v‖₂² = 2. The algorithm computes σ̂ (A3), v̂_1 = fl(x_1 + s_xσ̂),
+v̂_i = x_i (i ≥ 2), β̂ = fl(1/fl(σ̂·|v̂_1|)), and for a column y ∈ ℝ^L (rows k..m of another
+remaining column, or of b) ŝ = fl(v̂ᵀy) (A2(i)), t̂ = fl(β̂·ŝ), ŷ'_i = fl(y_i − fl(t̂·v̂_i)).
+**Claim:** ‖ŷ' − Py‖₂ ≤ γ_(5L+31)‖y‖₂, and the stored pivot column −s_xσ̂e_1 satisfies
+‖−s_xσ̂e_1 − Px‖₂ ≤ γ_(p_σ)‖x‖₂ ≤ γ_(5L+31)‖x‖₂.
+1. v̂_1 = v_1(1 + ε_1) with 1 + ε_1 ∈ I_(p_σ+1). [x_1 and s_xσ̂ have the same sign, so
+   |x_1 + s_xσ̂| = |x_1| + σ̂, and (|x_1| + σ̂)/(|x_1| + σ) = 1 + λ(σ̂/σ − 1) with
+   λ = σ/(|x_1| + σ) ∈ (0, 1], in I_(p_σ) by A3 and A1(c); the addition adds I_1.] Let
+   p_1 = p_σ + 1 = (L + 8)/2; |ε_1| ≤ γ_(p_1).
+2. β̂ = β(1 + ε_β) with 1 + ε_β = (1 + δ_b)/[(1 + δ_a)·(σ̂/σ)·(1 + ε_1)], δ_a and δ_b the roundings
+   of the product and the quotient. [β̂ = (1 + δ_b)/(σ̂|v̂_1|(1 + δ_a)) and β = 1/(σ|v_1|).]
+3. Let w = βv(vᵀy), so Py = y − w, and ŵ_i = fl(t̂·v̂_i). By A2(i), ŝ = v̂ᵀy + e_s with
+   |e_s| ≤ γ_L‖v̂‖₂‖y‖₂, and ŵ_i = β̂ŝ(1 + δ_t)v̂_i(1 + δ_i) = βv_i(1 + g_i)ŝ, where
+   1 + g_i = (1 + ε_β)(1 + δ_t)(1 + δ_i)·v̂_i/v_i (g_i = 0 when v_i = 0, as then ŵ_i = w_i = 0).
+   For i = 1 the factor 1 + ε_1 cancels: 1 + g_1 = (1 + δ_b)(1 + δ_t)(1 + δ_1)/[(1 + δ_a)(σ̂/σ)]
+   ∈ I_(p_σ+4). For i ≥ 2, v̂_i = v_i and 1 + g_i ∈ I_(4+p_σ+p_1) = I_(L+11). So |g_i| ≤ γ_(L+11)
+   for every i (A1(d), (e)).
+4. ŵ_i − w_i = βv_iE_i with E_i = g_iŝ + (v̂ − v)ᵀy + e_s and (v̂ − v)ᵀy = ε_1v_1y_1. With
+   ‖v̂‖₂ ≤ (1 + γ_(p_1))‖v‖₂ and |ŝ| ≤ (1 + γ_L)‖v̂‖₂‖y‖₂, |E_i| ≤ ‖v‖₂‖y‖₂·X where
+   X = γ_(L+11)·Y + (Y − 1), Y = (1 + γ_L)(1 + γ_(p_1)) ≤ 1 + γ_(L+p_1) (A1(e)). Hence
+   X ≤ (1 + γ_(L+11))(1 + γ_(L+p_1)) − 1 ≤ γ_(2L+11+p_1) = γ_((5L+30)/2).
+5. ‖ŵ − w‖₂ = β(Σ_i v_i²E_i²)^(1/2) ≤ β‖v‖₂²‖y‖₂X = 2X‖y‖₂ ≤ γ_(5L+30)‖y‖₂ (A1(e)).
+6. ŷ'_i = (y_i − ŵ_i)(1 + δ'_i), so ŷ' − Py = (w − ŵ) + diag(δ')(y − ŵ), with
+   ‖y − ŵ‖₂ ≤ ‖Py‖₂ + ‖ŵ − w‖₂ = ‖y‖₂ + ‖ŵ − w‖₂. Hence
+   ‖ŷ' − Py‖₂ ≤ [(1 + u)(1 + γ_(5L+30)) − 1]‖y‖₂ ≤ γ_(5L+31)‖y‖₂ (A1(e), u ≤ γ_1).
+7. Pivot column: Px = −s_xσe_1 and |σ̂ − σ| ≤ γ_(p_σ)σ (A3, A1(d); p_σ ≥ 7/2).
+
+To first order the claim reads ‖ŷ' − Py‖₂ ≤ (5L + 31)u‖y‖₂: twice (β‖v‖₂² = 2) the sum of L + 11
+(β̂ and v̂_i: two norms, the formation of v̂_1 and four roundings), L (the inner product) and
+(L + 8)/2 (v̂_1 inside the inner product), plus 1 (the subtraction).
+
+**Lemma A5 (a sequence of orthogonal steps).** Let P_1, …, P_r be orthogonal, ẑ_0 = z and
+ẑ_l = P_lẑ_(l−1) + f_l with ‖f_l‖₂ ≤ δ‖ẑ_(l−1)‖₂. Then ẑ_r = P_r⋯P_1(z + Δz) with
+‖Δz‖₂ ≤ ((1 + δ)^r − 1)‖z‖₂; with δ = γ_K this is at most γ_(rK) (A1(e)). [‖ẑ_l‖₂ ≤ (1 + δ)‖ẑ_(l−1)‖₂,
+so ‖f_l‖₂ ≤ δ(1 + δ)^(l−1)‖z‖₂; ẑ_r = P_r⋯P_1z + Σ_l P_r⋯P_(l+1)f_l, so take
+Δz = Σ_l P_1ᵀ⋯P_lᵀf_l, and Σ_l δ(1 + δ)^(l−1) = (1 + δ)^r − 1.]
+
+**Lemma A6 (back substitution; the analogue of Higham 2002, Thm 8.5).** For R̂ upper triangular of
+order k with nonzero diagonal and the order of "Least squares" (row i: s = c_i,
+s ← fl(s − fl(r_ij·x_j)) for j = i + 1, …, k, x_i = fl(s/r_ii)), the computed x̂ satisfies
+(R̂ + ΔR)x̂ = c with |ΔR| ≤ γ_k|R̂| entrywise. [Row i has q = k − i terms; x̂_i = s_q(1 + δ)/r_ii, so
+by A2(ii) backward, r_iix̂_i·w_0/(1 + δ) + Σ_j r_ijx̂_jw_j = c_i with w_0/(1 + δ) ∈ I_(q+1) and
+w_j ∈ I_j ⊂ I_q; q + 1 ≤ k, so every factor is within γ_k of 1 (A1(d)).]
+
+**Theorem A7 (backward error of the least-squares solve).** Let m be the rows in the factorization
+(the rows of positive weight), n the columns, k ≤ n the accepted pivots, A_s and b the exactly
+weighted, equilibrated design and data, and **N_T = n(5m + 32) + 2**. If (N) holds and N_T·u < 1,
+the computed x̂_s minimises ‖(A_s + ΔA)y − (b + Δb)‖₂ over the k accepted columns, with
+**‖Δa_j‖₂ ≤ γ_(N_T)‖a_j‖₂** for each accepted column and **‖Δb‖₂ ≤ γ_(N_T)‖b‖₂**; hence
+‖ΔA‖₂ ≤ ‖ΔA‖_F ≤ γ_(N_T)‖A_s‖_F ≤ ε_T‖A_s‖₂ and ‖Δb‖₂ ≤ ε_T‖b‖₂ with ε_T = √n·γ_(N_T).
+1. Weights: every computed weighted entry is fl(fl(√w_i)·a_ij) = √w_i·a_ij·z with z ∈ I_2, so the
+   computed design Ã and data b̃ differ from A_s and b by at most γ_2 relatively in every entry,
+   hence in every column norm (without weights, Ã = A_s and b̃ = b). Row sorting, column swaps and
+   the power-of-two equilibration are exact.
+2. Let P_l be the exact reflector of Lemma A4 for the computed pivot column of step l, acting on
+   rows l..m (the identity on rows 1..l − 1), and Q = P_1⋯P_k, orthogonal. The column that becomes
+   pivot j is transformed at steps 1..j (j − 1 times as another column, once as the pivot); at each
+   step rows 1..l − 1 are untouched by both the algorithm and P_l, and on rows l..m Lemma A4 gives
+   an error at most γ_(5L+31) ≤ γ_(5m+31) times the column's norm. After step j its rows j + 1..m
+   are exact zeros, which every later P_l leaves unchanged, as does the algorithm. By Lemma A5 the
+   final column j of R̂ (with its zeros) is Qᵀ(ã_j + Δ_j), ‖Δ_j‖₂ ≤ γ_(j(5m+31))‖ã_j‖₂ ≤
+   γ_(n(5m+31))‖ã_j‖₂, and the transformed data are ĉ = Qᵀ(b̃ + Δ_b), ‖Δ_b‖₂ ≤ γ_(n(5m+31))‖b̃‖₂.
+3. The accepted pivots are nonzero (|r_kk| > τ_r|r_11| ≥ 0), so Lemma A6 applies to the leading k×k
+   block R̂_11: (R̂_11 + ΔR)x̂_s = ĉ_(1..k) with |ΔR| ≤ γ_k|R̂_11|, so ‖ΔR e_j‖₂ ≤ γ_n‖r̂_j‖₂ =
+   γ_n‖ã_j + Δ_j‖₂ ≤ γ_n(1 + γ_(n(5m+31)))‖ã_j‖₂.
+4. Put ΔÃ = [Δ_j] + Q[ΔR; 0]. Then Qᵀ(Ã_k + ΔÃ) = [R̂_11 + ΔR; 0] and
+   ‖(Ã_k + ΔÃ)y − (b̃ + Δ_b)‖₂ = ‖[(R̂_11 + ΔR)y − ĉ_(1..k); −ĉ_(k+1..m)]‖₂ ≥ ‖ĉ_(k+1..m)‖₂, with
+   equality at y = x̂_s: x̂_s is a least-squares solution of the perturbed problem. Its columns
+   satisfy ‖Δã_j‖₂ ≤ [γ_(n(5m+31)) + γ_n(1 + γ_(n(5m+31)))]‖ã_j‖₂ ≤ γ_(n(5m+32))‖ã_j‖₂ (A1(e)).
+5. Relative to A_s and b (step 1): ‖ã_j − a_j + Δã_j‖₂ ≤ [γ_2 + γ_(n(5m+32))(1 + γ_2)]‖a_j‖₂ ≤
+   γ_(n(5m+32)+2)‖a_j‖₂ = γ_(N_T)‖a_j‖₂, and likewise ‖Δb‖₂ ≤ γ_(n(5m+31)+2)‖b‖₂ ≤ γ_(N_T)‖b‖₂.
+   Every γ subscript used is at most N_T, so N_T·u < 1 makes every step valid.
+
+To first order ‖Δa_j‖₂/‖a_j‖₂ ≤ N_T·u ≈ 5mn·u, that is Higham's γ̃_mn with
+c = 5 + (32n + 2)/(mn).
+
+**What the constant does not use.** It bounds every column length L by m, every column by n
+reflectors (column j sees only j) and adds the worst cases of all roundings without cancellation;
+a count with Σ_(l≤j)(5(m − l + 1) + 31) would be smaller by about 5n²/2 in N_T, and a count against
+the exact reflector of the computed v̂ (whose β error is one norm, not two) would give about 3L per
+reflector. Neither is claimed here. (N) is an assumption of the bound: the solver does not detect
+underflow, so the generator of 7.1 checks that the calibration model sees none on every
+registered row. In the norm pass an underflowed square would be harmless (S ≥ 1, as the largest
+term is exactly 1), but elsewhere a gradual underflow adds an absolute error that the relative
+model does not cover.
+
+**When N_T·u < 1 fails, and the consumer's sizes.** The solver uses ε_T only when N_T·u ≤ 1/2 and
+otherwise sets ε_T = +∞ (status `IllConditioned` for a full-rank solve, never `FullRank`). At
+m = 12 500, n = 31, N_T = 1 938 494 and N_T·u = 2.2·10⁻¹⁰ in f64, 2.4·10⁻²⁵ in double-double; f64
+would need mn above about 9·10¹⁴ to fail. ε_T: 8.0·10⁻¹⁰ (f64) and 8.8·10⁻²⁵ (double-double) at
+m = 8300; 1.2·10⁻⁹ and 1.3·10⁻²⁴ at m = 12 500.
+
+**Numerical check (evidence, not proof).** The algorithm was simulated in binary64 exactly as
+specified (Python floats, round to nearest even, correctly rounded square root), and every computed
+quantity was compared in mpmath at 256 bits with the exact reflectors of the computed pivot
+columns: Gaussian matrices 20×5, 100×10, 512×31 and 2000×31; the monomials t⁰..t¹⁰ at 82 points of
+[−9, −3] (a Filip-like design); trend plus harmonics 2000×31 with two nearly equal frequency pairs;
+rows scaled by weights over 10^(±12), sorted and reversed (200×8); Kahan's matrix of order 30;
+1000×6 columns of nearly equal entries (the worst case for the recursive sums); 1500×8 entries
+1 + k·2⁻⁵² of alternating sign; pivot columns with x_1 = 0; and the worst of 200 random 12×4 matrices
+with entries from {±1, ±(1 + 2⁻⁵²), ±(1 − 2⁻⁵³), ±3, ±1/3}. Largest observed/bound ratios: one
+reflector application against γ_(5L+31), **0.16** (the nearly equal columns); the pivot column
+against γ_(5L+31), 0.034; QR column j against γ_(j(5m+31)), **0.016**; Δb against γ_(n(5m+31)),
+0.015; back substitution (the Oettli–Prager componentwise backward error) against γ_k, 0.23; the
+whole solve, (‖Δ_j‖₂ + ω‖r̂_j‖₂)/‖a_j‖₂ against γ_(n(5m+32)), **0.0081**. No ratio came near 1.
+The check script is kept outside the repository; ROADMAP 7.1 adds the same check to the
+generator's tests.

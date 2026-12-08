@@ -105,11 +105,16 @@ generator of 7.1 and are committed in 7.2, before any implementation (TST-002). 
 the families of ADR-0011 (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, GLS, CHOL, EIG and
 behaviour cases) and the NIST StRD linear regression data sets (Norris, Pontius, NoInt1, NoInt2,
 Filip, Longley, Wampler1-5). **Status: designed (ADR-0011 proposed); nothing implemented.**
+Maintainer decisions relayed 2026-12-06 (ADR-0011 DP-1 to DP-4): default rank tolerance
+max(m, n)·EPSILON; a provable constant in the least-squares backward error before anything ships,
+derived in ADR-0011 Appendix A (N_T = n(5m + 32) + 2, ε_T = √n·γ_(N_T); no c = 1); eigen-solver
+capped at n = 64 (`DimensionTooLarge` above); the basic solution for a rank-deficient solve,
+minimum-norm deferred.
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
-| 7.1 | Generator (mpmath) under `tools/vectors_gen/`: the test matrices of every family (double-word inputs where 53 bits do not suffice), the NIST StRD files downloaded with pinned SHA-256 and their certified values checked against a 45-digit solution, reference solutions by QR at 256 and 384 bits and by the normal equations at 768 bits (agreeing to 45 digits), κ₂, backward errors, exact rational ranks and Cholesky factors, eigen-decompositions at 256 and 384 bits; the calibration model (the algorithms of ADR-0011 at 53 and 106 bits) for statuses, ranks, sweeps, estimator ratios and operation counts; pytest checks; merged before anything it produces | `tools/` | TST-006, NUM-021 |
-| 7.2 | Pre-registration: `tests/vectors/least-squares.toml` (every row of ADR-0011's Evidence section, f64 and double-double, with bound units, targets and the model's hash where calibrated) and the golden tables under `tests/vectors/golden/`, before any Rust | `tests/` | TST-002, NUM-021 to NUM-025 |
+| 7.1 | Generator (mpmath) under `tools/vectors_gen/`: the test matrices of every family (double-word inputs where 53 bits do not suffice), the NIST StRD files downloaded with pinned SHA-256 and their certified values checked against a 45-digit solution, reference solutions by QR at 256 and 384 bits and by the normal equations at 768 bits (agreeing to 45 digits), κ₂, backward errors, exact rational ranks and Cholesky factors, eigen-decompositions at 256 and 384 bits; the calibration model (the algorithms of ADR-0011 at 53 and 106 bits) for statuses, ranks, sweeps, estimator ratios and operation counts, with a check that it sees no underflow on any registered row; the numerical check of ADR-0011 Appendix A (observed backward errors below γ_(5L+31) per reflector and γ_(N_T) per solve); pytest checks; merged before anything it produces | `tools/` | TST-006, NUM-021 |
+| 7.2 | Pre-registration: `tests/vectors/least-squares.toml` (every row of ADR-0011's Evidence section, f64 and double-double, with bound units built on ε_T = √n·γ_(N_T) of ADR-0011 Appendix A, targets and the model's hash where calibrated) and the golden tables under `tests/vectors/golden/`, before any Rust | `tests/` | TST-002, NUM-021 to NUM-025 |
 | 7.3 | New crate; result and status types, options, workspace sizing, input validation and the behaviour rows; Cholesky, its solve and the Hager–Higham condition estimator (CHOL rows) | `ferro-fidelity-lsq` | DEP-011, API-005, NUM-022, NUM-024 |
 | 7.4 | Householder QR with column pivoting on the equilibrated design, rank and status, diagonal weights with row sorting, residuals (WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST estimate rows) | `ferro-fidelity-lsq` | NUM-021, NUM-022 |
 | 7.5 | Covariance and whitening by Cholesky of a full V (COV, NIST -SIGMA and GLS rows) | `ferro-fidelity-lsq` | NUM-021, NUM-023 |
