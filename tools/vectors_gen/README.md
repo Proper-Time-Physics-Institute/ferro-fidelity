@@ -251,7 +251,11 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
 * **Calibration model** (`lsq_model.py`, the analogue of `tools/quad_calibration.py`): the
   algorithms exactly as ADR-0011 specifies them, f64 as Python floats (equal to mpmath at 53 bits
   with correct rounding whenever nothing underflows; a test compares them), double-double as
-  mpmath at 106 bits. Every +, −, ×, ÷ and √ is counted (the `-OPS` rows), and every result is
+  mpmath at 106 bits. **The double-double model is not the double-word algorithms of the
+  backend**: it rounds every operation correctly to 106 bits and reads every input rounded to 106
+  bits (282 of the 900 double-double KAHAN entries need up to 113), so its double-double statuses,
+  ranks, sweep and iteration counts are an approximation that 7.2 verifies against the Rust
+  output (ADR-0011, Evidence); `lsq-model` marks those lines. Every +, −, ×, ÷ and √ is counted (the `-OPS` rows), and every result is
   checked against the underflow threshold (2⁻¹⁰²² in f64, 2⁻⁹⁶⁹ in double-double) and for
   overflow, so that assumption (N) of Appendix A is checked on every registered run (`lsq-model`
   reports the findings; `lsq-verify` fails on any). Calibrated rows of 7.2 record this file's

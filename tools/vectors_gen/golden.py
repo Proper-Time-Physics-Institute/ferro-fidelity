@@ -64,7 +64,15 @@ from typing import Any
 import mpmath
 from mpmath import mp
 
-from vectors_gen import kronrod_rust, lsq_appendix, lsq_nist, lsq_tables, quadrature, roots
+from vectors_gen import (
+    kronrod_rust,
+    lsq_appendix,
+    lsq_figures,
+    lsq_nist,
+    lsq_tables,
+    quadrature,
+    roots,
+)
 from vectors_gen.sampling import DD, make_rng, to_dd
 from vectors_gen.specs import SPECS, MpReal, Spec
 
@@ -824,8 +832,10 @@ def _rust_kronrod(args: argparse.Namespace) -> list[str]:
     return []
 
 
-def lsq_model_findings(*, only: str = "", small: bool = False, verbose: bool = True) -> list[str]:
-    """Run the calibration model on every registered run; findings: underflow, overflow, D."""
+def lsq_model_runs(
+    *, only: str = "", small: bool = False, verbose: bool = True
+) -> tuple[list[str], list[tuple[lsq_tables.Registered, lsq_tables.Run]]]:
+    """Run the calibration model on every registered run; findings (underflow, overflow, D)."""
     runs = []
     for reg in lsq_tables.registered_runs(small=small):
         if only not in reg.run_id:
@@ -834,7 +844,13 @@ def lsq_model_findings(*, only: str = "", small: bool = False, verbose: bool = T
         runs.append((reg, run))
         if verbose:
             print(lsq_tables.format_run(reg, run), flush=True)
-    return lsq_tables.underflow_findings(runs) + lsq_tables.equilibration_findings(runs)
+    found = lsq_tables.underflow_findings(runs) + lsq_tables.equilibration_findings(runs)
+    return found, runs
+
+
+def lsq_model_findings(*, only: str = "", small: bool = False, verbose: bool = True) -> list[str]:
+    """Run the calibration model on every registered run; return the findings."""
+    return lsq_model_runs(only=only, small=small, verbose=verbose)[0]
 
 
 def lsq_nist_findings(*, verbose: bool = True, download_check: bool = False) -> list[str]:
@@ -858,19 +874,34 @@ def lsq_nist_findings(*, verbose: bool = True, download_check: bool = False) -> 
 
 def lsq_appendix_findings(*, quick: bool, verbose: bool = True) -> list[str]:
     """ADR-0011 Appendix A, numerically: every observed/bound ratio below 1."""
+    return lsq_appendix_worst(quick=quick, verbose=verbose)[0]
+
+
+def lsq_appendix_worst(*, quick: bool, verbose: bool = True) -> tuple[list[str], dict[str, float]]:
+    """Run the Appendix A check; return the findings and the worst ratios."""
     results, worst = lsq_appendix.run(quick=quick)
     if verbose:
         for name, r in results:
             print(f"{name}: " + ", ".join(f"{k} {v:.3g}" for k, v in r.items()), flush=True)
         print("worst observed/bound: " + ", ".join(f"{k} {v:.3g}" for k, v in worst.items()))
-    return [f"Appendix A: {k} ratio {v:.3g} >= 1" for k, v in worst.items() if v >= 1]
+    return [f"Appendix A: {k} ratio {v:.3g} >= 1" for k, v in worst.items() if v >= 1], worst
 
 
 def lsq_verify_findings(*, small: bool) -> list[str]:
     """Every least-squares check of ROADMAP 7.1 (the CI step runs the full form)."""
     findings = lsq_nist_findings()
-    findings += lsq_appendix_findings(quick=small)
-    findings += lsq_model_findings(small=small, verbose=False)
+    computed = lsq_figures.cheap_values()
+    found, worst = lsq_appendix_worst(quick=small)
+    findings += found
+    computed |= lsq_figures.appendix_values(worst, quick=small)
+    if not small:
+        computed |= lsq_figures.appendix_values(lsq_appendix_worst(quick=True)[1], quick=True)
+    found, runs = lsq_model_runs(small=small, verbose=False)
+    findings += found
+    if not small:
+        computed |= lsq_figures.ops_values(runs)
+    # the full form checks every figure ADR-0011 quotes from the generator
+    findings += lsq_figures.findings(computed, require_all=not small)
     for table in LSQ_TABLES:
         params = Params(table=table)
         try:
@@ -891,7 +922,7 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
     if args.cmd == "lsq-appendix-a":
         return lsq_appendix_findings(quick=args.quick)
     if args.cmd == "lsq-figures":
-        for line in lsq_tables.figures():
+        for line in lsq_figures.render(lsq_figures.cheap_values()):
             print(line)
         return []
     return lsq_verify_findings(small=args.small)

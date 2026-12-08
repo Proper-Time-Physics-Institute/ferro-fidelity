@@ -27,7 +27,10 @@ Rust implementation and produces no golden table. It follows ADR-0011 operation 
 ``math.sqrt``), which equal mpmath at 53 bits with every operation correctly rounded whenever no
 result underflows or overflows (the tests compare the two). Double-double: mpmath at 106 bits,
 every operation correctly rounded (an approximation of double-word arithmetic, not a bit-exact
-model; inputs are read rounded to 106 bits). Every operation +, -, x, / and sqrt is counted, as
+model; inputs are read rounded to 106 bits, although a double word can need up to 107 bits or
+more). Its double-double statuses, ranks, sweep and iteration counts are therefore calibrated on
+an approximation, which ROADMAP 7.2 verifies against the Rust double-double output. Every
+operation +, -, x, / and sqrt is counted, as
 the test-only counting backend of ADR-0011's ``-OPS`` rows counts them (multiplications by a power
 of two included; comparisons, ``|x|`` and negation are free). Every result is checked against the
 model's underflow threshold (f64: a nonzero result below 2^-1022 in magnitude, or a zero product

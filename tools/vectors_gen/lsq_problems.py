@@ -279,10 +279,7 @@ def nearrank_problems(
         sigma_ratio = default_ratio
     out = []
     for m, n in sizes:
-        rng = make_rng(problem_seed(f"NEARRANK-{m}X{n}"))
-        base = [[Fraction(_nonzero(rng, 1023), 1024) for _ in range(m)] for _ in range(n - 1)]
-        signs = [1 if rng.getrandbits(1) else -1 for _ in range(m)]
-        b = tuple(exact(Fraction(_nonzero(rng, 1023), 1024)) for _ in range(m))
+        base, signs, b = nearrank_parts(f"NEARRANK-{m}X{n}", m, n)
         for prec in ("F64", "DD"):
             tau = max(m, n) * Fraction(2) ** EPS_LOG2[prec]
             for label, target in (("FULL", 10 * tau), ("DEF", tau / 10)):
@@ -300,6 +297,24 @@ def nearrank_problems(
                           f"{float(target):.3g} (tau_r = {float(tau):.3g}); delta = {delta}"),
                 ))  # fmt: skip
     return out
+
+
+def nearrank_parts(
+    name: str, m: int, n: int
+) -> tuple[list[list[Fraction]], list[int], tuple[DD, ...]]:
+    """Return the seeded columns k 2^-10, the signs s_i and the data b of a NEARRANK design."""
+    rng = make_rng(problem_seed(name))
+    base = [[Fraction(_nonzero(rng, 1023), 1024) for _ in range(m)] for _ in range(n - 1)]
+    signs = [1 if rng.getrandbits(1) else -1 for _ in range(m)]
+    b = tuple(exact(Fraction(_nonzero(rng, 1023), 1024)) for _ in range(m))
+    return base, signs, b
+
+
+def nearrank_design(
+    name: str, base: list[list[Fraction]], signs: list[int], delta: Fraction, prec: str
+) -> tuple[DD, ...]:
+    """Return the NEARRANK design for ``delta`` (exactly representable, else ProblemError)."""
+    return _nearrank(name, base, signs, delta, prec)
 
 
 def _nearrank(
@@ -390,9 +405,10 @@ def rankdef_problems() -> list[LsqProblem]:
 
 KAHAN_N = 30
 #: Kahan's parameter theta per precision and the row-scaling perturbation rho (rows scaled by
-#: 1 - rho (i - 1)), which keeps the column order under pivoting without moving sigma_min. After
-#: rounding, sigma_min/sigma_max is about 1/8 of the smallest pivot s^29, so theta puts s^29 near
-#: 3 tau_r: every pivot above tau_r, sigma_min/sigma_max below it (checked by the tests).
+#: 1 - rho (i - 1)), which keeps the column order under pivoting without moving sigma_min. theta
+#: puts the smallest pivot s^29 at about 3 tau_r, so every pivot passes the rank test while
+#: sigma_min/sigma_max of the rounded data is about 1e-8 tau_r (2.9e-23 in f64, 2.8e-39 in
+#: double-double; checked by the tests and the adr-figures block of ADR-0011).
 KAHAN_THETA = {"F64": "0.344", "DD": "0.0974"}
 KAHAN_RHO = "1e-10"
 

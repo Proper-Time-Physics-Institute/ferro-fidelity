@@ -17,21 +17,23 @@ their SHA-256 pins enforced, so a changed file fails. No numeric literal is an e
 from __future__ import annotations
 
 import hashlib
+import itertools
 import math
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from fractions import Fraction
 from pathlib import Path
 
 import pytest
 from mpmath import mp, mpf
 
-from vectors_gen import golden, lsq_appendix, lsq_nist, lsq_tables
+from vectors_gen import golden, lsq_appendix, lsq_figures, lsq_nist, lsq_tables
 from vectors_gen import lsq_model as model
 from vectors_gen import lsq_problems as probs
 from vectors_gen import lsq_reference as ref
+from vectors_gen.sampling import make_rng, uniform
 
 TOOLS = Path(__file__).resolve().parent.parent
 ADR = TOOLS.parent / "docs" / "adr" / "0011-least-squares.md"
@@ -157,12 +159,23 @@ def test_rankdef_exact_ranks_and_model_ranks() -> None:
 def test_kahan_pivots_above_tau_while_sigma_min_is_below() -> None:
     for p in probs.kahan_problems():
         run = model.solve_lsq(p.precision, p.m, p.n, p.a, p.b)
-        r11 = abs(run.r_factor[0][0])
-        tau = model.default_rank_tol(p.m, p.n, p.precision)
-        assert run.pivots == list(range(p.n))
-        assert all(abs(run.r_factor[j][j]) > r11 * mpf(tau) for j in range(p.n))
-        assert ref.sigma_ratio(p.a, p.m, p.n) < mpf(tau)
-        assert (run.rank, run.status) == (p.n, "IllConditioned")
+        with mp.workprec(PREC):
+            r11 = abs(mpf(run.r_factor[0][0]))
+            tau = mpf(model.default_rank_tol(p.m, p.n, p.precision))
+            pivots = [abs(mpf(run.r_factor[j][j])) / r11 for j in range(p.n)]
+            ratio = ref.sigma_ratio(p.a, p.m, p.n)
+            # the column order is kept and the pivots decrease to just above tau_r (< 10 tau_r)
+            assert run.pivots == list(range(p.n))
+            assert all(a > b for a, b in itertools.pairwise(pivots))
+            assert tau < pivots[-1] < 10 * tau
+            # yet the matrix is numerically singular far beyond tau_r: C1 cannot see it
+            assert ratio < tau * mpf(10) ** -6
+            # the pivot ratio underestimates kappa_2 by more than 10^6; D1 does not (factor < n)
+            assert (1 / ratio) / (1 / pivots[-1]) > mpf(10) ** 6
+            assert 1 / ratio <= p.n * run.cond_estimate
+            assert run.cond_estimate <= 1 / ratio
+            assert (run.rank, run.status) == (p.n, "IllConditioned")
+            assert run.cond_estimate * run.eps_t >= 1 / mpf(2)
 
 
 # Verifies: NUM-022
@@ -411,6 +424,11 @@ def test_appendix_a_observed_errors_stay_below_their_bounds() -> None:
     _, worst = lsq_appendix.run(quick=True)
     assert set(worst) == set(lsq_appendix.RATIOS)
     assert all(v < 1 for v in worst.values()), worst
+    # the quick-set figure ADR-0011 quotes
+    assert (
+        lsq_figures.findings(lsq_figures.appendix_values(worst, quick=True), require_all=False)
+        == []
+    )
 
 
 # --- the tables ---------------------------------------------------------------------------
@@ -469,3 +487,90 @@ def test_equilibration_of_the_column_of_ones_agrees_in_both_models() -> None:
         assert run.exponents == sp.exps, prec
     ones = probs.LsqProblem("ones", "", "F64", 16, 1, ((1.0, 0.0),) * 16, ((1.0, 0.0),) * 16)
     assert ref.scaled_problem(ones, PREC).exps == [2]  # norm 4: scaled norm 1
+
+
+# --- the rules the model pins (each test fails under the named mutant) -------------------------
+
+
+# Verifies: NUM-022
+def test_pivot_ties_go_to_the_lowest_index_on_rankdef_dup() -> None:
+    # column 4 duplicates column 2: when both are largest, the lowest index (column 2) is taken;
+    # taking the highest index instead gives the order [4, 3, 0, 2, 1]
+    p = next(q for q in probs.rankdef_problems() if "-DUP-" in q.name)
+    for prec in BOTH:
+        assert model.solve_lsq(prec, p.m, p.n, p.a, p.b).pivots == [4, 1, 0, 2, 3]
+
+
+# Verifies: NUM-022
+def test_rank_tolerance_uses_max_of_m_and_n() -> None:
+    # last pivot ratio about 12 EPSILON: below max(m, n) EPSILON = 20 EPSILON (rank n - 1), above
+    # min(m, n) EPSILON = 5 EPSILON (rank n); the construction of NEARRANK, delta = 2^-48
+    m, n = 20, 5
+    base, signs, b = probs.nearrank_parts("RANKTOL-20X5", m, n)
+    a = probs.nearrank_design("RANKTOL", base, signs, Fraction(1, 2**48), "F64")
+    eps = Fraction(2) ** model.EPS_LOG2["F64"]
+    exact_ratio = model.solve_lsq("F64", m, n, a, b, rank_tol=Fraction(0))
+    rr = Fraction(abs(exact_ratio.r_factor[n - 1][n - 1])) / Fraction(
+        abs(exact_ratio.r_factor[0][0])
+    )
+    assert min(m, n) * eps < rr <= max(m, n) * eps
+    default = model.solve_lsq("F64", m, n, a, b)
+    assert (default.rank, default.status, default.rank_tol) == (
+        n - 1,
+        "RankDeficient",
+        max(m, n) * eps,
+    )
+    assert model.solve_lsq("F64", m, n, a, b, rank_tol=min(m, n) * eps).rank == n
+
+
+# Verifies: NUM-022
+def test_highams_alternative_vector_raises_the_estimate() -> None:
+    # a 4 x 4 triangular matrix (seeded) on which Hager's iteration stops low and Higham's
+    # alternative vector x_i = (-1)^(i+1) (1 + (i - 1)/(k - 1)) gives the larger estimate
+    k = 4
+    rng = make_rng(49)
+    r = [[uniform(rng, -1.0, 1.0) for _ in range(j + 1)] for j in range(k)]
+    for j in range(k):
+        r[j][j] += 1 / 5 if r[j][j] > 0 else -1 / 5
+    ar = model.F64()
+
+    def solve(x: Sequence[float]) -> list[float]:
+        return model.back_substitute(ar, r, x, k)
+
+    def solve_t(x: Sequence[float]) -> list[float]:
+        return model.forward_substitute_transpose(ar, r, x, k)
+
+    est = model.hager_estimate(ar, k, solve, solve_t)
+    alt = [(1 + i / (k - 1)) * (-1) ** i for i in range(k)]
+    est2 = 2 * sum(abs(v) for v in solve(alt)) / (3 * k)
+    norm1_inv = max(sum(abs(v) for v in solve([float(i == j) for i in range(k)])) for j in range(k))
+    assert est.value == est2
+    assert est2 <= norm1_inv  # a lower estimate of ||R^-1||_1 (the largest column sum)
+    first = solve([1 / k] * k)
+    assert est2 > sum(abs(v) for v in first)
+
+
+# Verifies: TST-006, NUM-021
+def test_adr_figures_match_the_generator() -> None:
+    # N_T, epsilon_T, Filip, the shifts, GLS and KAHAN; the Appendix A full-set ratios and the
+    # -OPS margins are checked by `vectors_gen lsq-verify` (the CI job), the quick set above
+    computed = lsq_figures.cheap_values()
+    assert lsq_figures.findings(computed, require_all=False) == []
+    stated = lsq_figures.stated()
+    full_only = {k for k in stated if k.startswith(("appendix ", "ops "))}
+    assert set(stated) - full_only <= set(computed)
+    for m, n in lsq_figures.SIZES:
+        assert int(stated[f"N_T m={m} n={n}"]) == model.n_total(m, n)
+
+
+# Verifies: TST-006
+def test_adr_figure_check_catches_a_drift() -> None:
+    text = lsq_figures.ADR.read_text(encoding="utf-8").replace(
+        "Filip F64 W_x = 3.2e-2", "Filip F64 W_x = 3.5e-2"
+    )
+    found = lsq_figures.findings({"Filip F64 W_x": mpf(3) / 100}, require_all=False, text=text)
+    assert len(found) == 1
+    assert (
+        lsq_figures.findings({"Filip F64 W_x": mpf(35) / 1000}, require_all=False, text=text) == []
+    )
+    assert lsq_figures.findings({}, require_all=True, text=text) != []

@@ -428,8 +428,20 @@ def backward_ratio(p: LsqProblem, run: model.LsqRun) -> tuple[Num, bool]:
         return eta / size / (mpf(g.numerator) / g.denominator), same_d
 
 
+#: Appended to every double-double line of the model report (ADR-0011, Evidence).
+DD_CAVEAT = (
+    " [double-double model: mpmath at 106 bits with inputs rounded to 106 bits, not the "
+    "double-word algorithms; to be verified against the Rust output in 7.2]"
+)
+
+
 def format_run(reg: Registered, run: Run) -> str:
-    """Return one line of the model report."""
+    """Return one line of the model report (double-double lines carry :data:`DD_CAVEAT`)."""
+    line = _format_run(reg, run)
+    return line + DD_CAVEAT if reg.precision == "DD" else line
+
+
+def _format_run(reg: Registered, run: Run) -> str:
     if isinstance(run, model.LsqRun):
         p = reg.problem
         bound = model.ops_bound(run.rows_used, p.n, run.ops_formula) if run.ops_formula else 0
@@ -489,51 +501,3 @@ def equilibration_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
         ):
             out.append(f"{reg.run_id}: the model's power-of-two scaling differs from D")
     return out
-
-
-# ------------------------------------------------------------------------------ figures
-def figures(*, small: bool = False) -> list[str]:
-    """Recompute ADR-0011's stated figures (N_T, eps_T, Filip, GLS, NIST shifts)."""
-    lines = []
-    with mp.workprec(256):
-        for m, n in ((512, 31), (8300, 31), (12500, 31), (82, 11), (64, 4)):
-            big = model.n_total(m, n)
-            for prec in model.PRECISIONS:
-                e = model.eps_t(m, n, prec)
-                g = model.gamma(big, prec)
-                lines.append(
-                    f"m = {m}, n = {n}, {prec}: N_T = {big}, N_T u = "
-                    f"{mp.nstr(_q(big * model.UNIT_ROUNDOFF[prec]), 3)}, gamma = "
-                    f"{mp.nstr(_q(g), 3)}, eps_T = {mp.nstr(e, 3)}, 1/(2 eps_T) = "
-                    f"{mp.nstr(1 / (2 * e), 3)}"
-                )
-        for name in ("Filip",) if small else ("Filip", "Longley", "Wampler2"):
-            ds = nist.BY_NAME[name]
-            text = nist.load(ds).decode("utf-8")
-            chk = nist.certificate_check(ds, text)
-            for prec in model.PRECISIONS:
-                p = nist.rounded_problem(ds, text, prec)
-                r = ref.lsq_reference(p, 256, 384, 45)
-                e = model.eps_t(p.m, p.n, prec)
-                wx = ref.forward_unit(r.kappa2, e, r.norm_r, r.norm_as, r.norm_xs)
-                route, _ = ref.qr_route(p, 384)
-                shift = nist.rounding_shift(chk.exact.x, route.x)
-                lines.append(
-                    f"{p.name}: kappa_2(A_s) = {mp.nstr(r.kappa2, 3)}, N_T = "
-                    f"{model.n_total(p.m, p.n)}, eps_T = {mp.nstr(e, 3)}, kappa_2 eps_T = "
-                    f"{mp.nstr(r.kappa2 * e, 3)}, ||r|| = {mp.nstr(r.norm_r, 3)}, "
-                    f"||A_s|| ||x_s|| = {mp.nstr(r.norm_as * r.norm_xs, 3)}, ||b|| = "
-                    f"{mp.nstr(r.norm_b, 3)}, W_x = {mp.nstr(wx, 3)}, n kappa_2 eps_T = "
-                    f"{mp.nstr(p.n * r.kappa2 * e, 3)}, shift from the exact data "
-                    f"{mp.nstr(shift, 3)}"
-                )
-        for p in probs.gls_problems():
-            if "NOTPD" in p.name or p.precision != "F64":
-                continue
-            t = ref.gls_terms(p)
-            lines.append(
-                f"{p.name}: kappa_2(V) = {mp.nstr(t['kappa2_V'], 3)}, cond_2(R_V^T) = "
-                f"{mp.nstr(t['cond2_RVT'], 3)}, eps_T = {mp.nstr(model.eps_t(p.m, p.n, 'F64'), 3)}"
-                f", eps_W = {mp.nstr(t['eps_W_F64'], 3)}, eps_G = {mp.nstr(t['eps_G_F64'], 3)}"
-            )
-    return lines
