@@ -17,8 +17,10 @@ certificate string verbatim). Quantities:
 * inputs: ``A`` (i, j), ``b`` (i), ``w`` (i), ``V`` (i <= j: the upper triangle the solver reads);
 * least-squares references (full rank only): ``x`` (j), ``r`` (i: the weighted or whitened
   residual of the rows used, by original row index), ``C`` ((A^T W A)^-1, i <= j), ``e`` (j: the
-  equilibration exponent, column j scaled by 2^-e_j), ``kappa2``, ``norm_As``, ``norm_xs``,
-  ``norm_b``, ``norm_r``, ``rank_exact`` (integer data), ``kappa2_V``, ``cond2_RVT``,
+  equilibration exponent, column j scaled by 2^-e_j), ``e_tie`` (j: a column whose norm is at a
+  tie 2^(e_j - 1/2), so that a solver's rounding may choose the exponent given instead),
+  ``kappa2``, ``norm_As``, ``norm_xs``, ``norm_b``, ``norm_r``, ``rank_exact`` (integer data),
+  ``kappa2_V``, ``cond2_RVT``,
   ``breakdown_V`` (j = 0: the 1-based column; j = 1: the exact pivot), ``sd`` (j) and
   ``residual_sd`` (NIST);
 * NIST, exact decimal data: ``cert_estimate``, ``cert_sd`` (j), ``cert_residual_sd``,
@@ -178,6 +180,8 @@ def _write_lsq_refs(w: _Writer, p: LsqProblem, prec: int, check: int, digits: in
             w.line(p.name, "C", i, j, value=r.cov[i * p.n + j])
     for j, e in enumerate(r.exps):
         w.line(p.name, "e", "", j, value=str(e))
+    for j in r.ties:  # the norm is at a tie: a solver may use e_j - 1 (as rounding decides)
+        w.line(p.name, "e_tie", "", j, value=str(r.exps[j] - 1))
     for k, v in r.scalars.items():
         w.line(p.name, k, value=v)
 
@@ -415,7 +419,7 @@ def backward_ratio(p: LsqProblem, run: model.LsqRun) -> tuple[Num, bool]:
     does not apply (rank deficient, m > 128, or N_T u > 1/2).
     """
     sp = ref.scaled_problem(p, ref_prec := 256)
-    same_d = sp.exps == run.exponents
+    same_d = not _d_differs(sp, run.exponents)
     if run.rank < p.n or len(sp.b) > BWD_MAX_M:
         return mp.nan, same_d
     with mp.workprec(ref_prec):
@@ -470,6 +474,14 @@ def underflow_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
     return out
 
 
+def _d_differs(sp: ref.Scaled, exps: list[int]) -> bool:
+    """Whether the model's exponents differ from the oracle's anywhere but at a tie column."""
+    return any(
+        a != b and not (j in sp.ties and a - 1 == b)
+        for j, (a, b) in enumerate(zip(sp.exps, exps, strict=True))
+    )
+
+
 def equilibration_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
     """Return the least-squares runs whose equilibration differs from the oracle's D."""
     out = []
@@ -479,7 +491,7 @@ def equilibration_findings(runs: Sequence[tuple[Registered, Run]]) -> list[str]:
             isinstance(run, model.LsqRun)
             and isinstance(p, LsqProblem)
             and run.r_factor
-            and ref.scaled_problem(p, 256).exps != run.exponents
+            and _d_differs(ref.scaled_problem(p, 256), run.exponents)
         ):
             out.append(f"{reg.run_id}: the model's power-of-two scaling differs from D")
     return out

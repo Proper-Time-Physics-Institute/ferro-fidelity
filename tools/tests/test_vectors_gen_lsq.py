@@ -441,3 +441,15 @@ def test_small_tables_are_deterministic_with_agreeing_references(table: str) -> 
     assert all(len(r) == len(lsq_tables.COLUMNS.split(",")) for r in rows)
     quantities = {r[1] for r in rows}
     assert {"A", "x"} <= quantities or {"A", "value"} <= quantities
+
+
+# Verifies: NUM-021
+def test_equilibration_ties_are_named_and_accepted_only_at_their_column() -> None:
+    p = probs.trendharm_problems((512,))[0]
+    sp = ref.scaled_problem(p, PREC)
+    assert sp.ties == [0]  # the column of ones: ||1|| = sqrt(512) = 2^4.5
+    other = list(sp.exps)
+    other[0] -= 1
+    assert not lsq_tables._d_differs(sp, other)
+    other[1] -= 1
+    assert lsq_tables._d_differs(sp, other)

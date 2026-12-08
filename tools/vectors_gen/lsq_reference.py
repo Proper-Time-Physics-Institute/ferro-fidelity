@@ -93,6 +93,7 @@ class Scaled:
     rows: list[int]
     raw_cols: list[list[Num]]  # unequilibrated (weighted or whitened) design
     chol_v: Any = None  # lower Cholesky factor of V (GLS)
+    ties: list[int] = field(default_factory=list)  # columns whose norm is at a tie 2^(e - 1/2)
 
 
 def scaled_problem(p: LsqProblem, prec: int) -> Scaled:
@@ -127,7 +128,21 @@ def scaled_problem(p: LsqProblem, prec: int) -> Scaled:
                   for j in range(n)]  # fmt: skip
         exps = [exponent_from_square(s) for s in sq]
         cols = [[v * mpf(2) ** -e for v in c] for c, e in zip(raw, exps, strict=True)]
-        return Scaled(cols, list(b), exps, rows, raw, lv)
+        ties = [j for j, (s, e) in enumerate(zip(sq, exps, strict=True)) if _at_tie(s, e)]
+        return Scaled(cols, list(b), exps, rows, raw, lv, ties)
+
+
+#: A column norm within a relative 2^-TIE_LOG2 of a tie 2^(e - 1/2) of the equilibration is "at a
+#: tie": its exponent then depends on the rounding of the computed norm (for example the column of
+#: ones with m = 2^(2k+1) rows, whose norm is exactly 2^(k + 1/2)).
+TIE_LOG2 = 40
+
+
+def _at_tie(sq: Num, e: int) -> bool:
+    if sq == 0:
+        return False
+    q = to_fraction(sq) / Fraction(2) ** (2 * e - 1)
+    return abs(q - 1) < Fraction(1, 2**TIE_LOG2)
 
 
 def _lower_solve(low: Num, c: Sequence[Num], m: int) -> list[Num]:
@@ -234,6 +249,7 @@ class LsqReference:
     scalars: dict[str, str]
     exps: list[int]
     rows: list[int]
+    ties: list[int]
     kappa2: Num
     norm_as: Num
     norm_xs: Num
@@ -271,7 +287,7 @@ def lsq_reference(p: LsqProblem, prec: int, check_prec: int, digits: int) -> Lsq
         "norm_b": fmt(nb, digits),
         "norm_r": _agree("norm_r", [[nr], [nrn]], digits, floor=True, scale=nb)[0],
     }
-    ref = LsqReference(x, r, cov, scal, sp.exps, sp.rows, k2, nas, nxs, nb, nr)
+    ref = LsqReference(x, r, cov, scal, sp.exps, sp.rows, sp.ties, k2, nas, nxs, nb, nr)
     if p.cov is not None:
         ref.gls = gls_terms(p, check_prec)
         scal["kappa2_V"] = fmt(ref.gls["kappa2_V"], digits)

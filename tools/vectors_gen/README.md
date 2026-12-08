@@ -235,6 +235,11 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
   route) must give the same digits as the normal equations, components below 10⁻⁴⁵ of their
   vector's scale being written as 0; kappa_2 and the eigen-decompositions agree between 256 and
   384 bits. Any disagreement fails generation.
+* **Ties of the equilibration.** A column whose exact norm is within a relative 2⁻⁴⁰ of a tie
+  2^(e − 1/2) (the column of ones of the m = 512 trend-plus-harmonics design: √512 = 2^4.5) gets
+  the exponent of the "rounded down on a tie" rule, and an `e_tie` line names the other exponent
+  a solver may choose from its rounded norm (the f64 and the double-double models choose
+  differently there); the model check accepts either at a tie column only.
 * **NIST StRD** (public domain): the `.dat` files are **not committed**. `lsq_nist.fetch` downloads
   each into `tools/.cache/nist-strd/` (git-ignored; `$FF_NIST_STRD_DIR` overrides it) and refuses a
   file whose SHA-256 differs from the pin in `lsq_nist.DATASETS`. Every certified estimate,
