@@ -64,7 +64,15 @@ from typing import Any
 import mpmath
 from mpmath import mp
 
-from vectors_gen import kronrod_rust, quadrature, roots
+from vectors_gen import (
+    kronrod_rust,
+    lsq_appendix,
+    lsq_figures,
+    lsq_nist,
+    lsq_tables,
+    quadrature,
+    roots,
+)
 from vectors_gen.sampling import DD, make_rng, to_dd
 from vectors_gen.specs import SPECS, MpReal, Spec
 
@@ -99,8 +107,11 @@ GL_TABLE = "gauss_legendre"
 # the whole table takes about a minute, so pytest checks this subset and CI also runs the full
 # byte-for-byte ``vectors_gen check`` on the file (TST-006).
 LEGENDRE_CHECK_ORDERS: tuple[int, ...] = (*range(5, 33), 64, 128)
+# The ADR-0011 least-squares tables (ROADMAP 7.1; not committed before 7.2): their seeds are
+# fixed per construction (vectors_gen.lsq_problems.LSQ_SEED), so they take no --rows or --seed.
+LSQ_TABLES = lsq_tables.FAMILY_TABLES
 # Tables with one row per mathematical object and no sampled inputs: no --rows, no --seed.
-UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE)
+UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE, *LSQ_TABLES)
 TABLES = (*sorted(SPECS), *UNSAMPLED)
 
 SOURCE_HASH_RE = re.compile(r"^# generator_source_sha256: [0-9a-f]{64}$", re.MULTILINE)
@@ -250,6 +261,8 @@ def generate(params: Params) -> str:
         return generate_kronrod(params)
     if params.table == GL_TABLE:
         return generate_legendre(params)
+    if params.table in LSQ_TABLES:
+        return generate_lsq(params)
     spec = SPECS[params.table]
     rows = sample(spec, params.rows, params.seed)
     out = io.StringIO()
@@ -545,6 +558,33 @@ def _legendre_text(params: Params, orders: Sequence[int]) -> str:
     return out.getvalue()
 
 
+def generate_lsq(params: Params, *, small: bool = False) -> str:
+    """Return a least-squares table of ADR-0011 (ROADMAP 7.1; :mod:`vectors_gen.lsq_tables`).
+
+    ``small`` restricts the table to the pytest subset of its problems (a different text, never
+    written to ``tests/vectors/golden/``; its command line is that of the full table).
+    """
+    spec = lsq_tables.TableSpec(params.table, params.prec, params.check_prec, params.digits)
+    try:
+        problems, body = lsq_tables.table_body(spec, small=small)
+    except lsq_tables.TableError as exc:
+        raise GoldenError(str(exc)) from exc
+    out = io.StringIO()
+    w = out.write
+    _header_start(w)
+    w("# golden-change route and a new pin (TST-003, TST-006, ADR-0011).\n")
+    w(f"# format: {FORMAT}\n")
+    for line in lsq_tables.header_lines(spec):
+        w(line + "\n")
+    for line in problems:
+        w(line + "\n")
+    w(f"# generator_source_sha256: {source_sha256()}\n")
+    w(f"# command: {params.command()}\n")
+    w(lsq_tables.COLUMNS + "\n")
+    w(body)
+    return out.getvalue()
+
+
 def data_rows(text: str) -> int:
     """Count the data rows of a table: lines that are neither comments nor the column header."""
     lines = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
@@ -750,6 +790,26 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser(
         "closed-forms", help="check every closed form of quadrature.toml by mpmath quadrature"
     )
+    model = sub.add_parser(
+        "lsq-model", help="run the ADR-0011 calibration model (one line per run)"
+    )
+    model.add_argument("--only", default="", help="run only ids containing this substring")
+    model.add_argument("--small", action="store_true", help="the pytest subset of problems")
+    nist_p = sub.add_parser(
+        "lsq-nist", help="verify and certificate-check the committed NIST StRD data sets"
+    )
+    nist_p.add_argument(
+        "--download-check",
+        action="store_true",
+        help="also download each file from NIST and compare it with its pin (network)",
+    )
+    appx = sub.add_parser("lsq-appendix-a", help="numerical check of ADR-0011 Appendix A")
+    appx.add_argument("--quick", action="store_true", help="the smaller pytest matrices")
+    sub.add_parser("lsq-figures", help="recompute ADR-0011's stated figures")
+    verify = sub.add_parser(
+        "lsq-verify", help="generate every least-squares table and run every lsq check"
+    )
+    verify.add_argument("--small", action="store_true", help="the pytest subset")
     rust = sub.add_parser(
         "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
     )
@@ -772,6 +832,102 @@ def _rust_kronrod(args: argparse.Namespace) -> list[str]:
     return []
 
 
+def lsq_model_runs(
+    *, only: str = "", small: bool = False, verbose: bool = True
+) -> tuple[list[str], list[tuple[lsq_tables.Registered, lsq_tables.Run]]]:
+    """Run the calibration model on every registered run; findings (underflow, overflow, D)."""
+    runs = []
+    for reg in lsq_tables.registered_runs(small=small):
+        if only not in reg.run_id:
+            continue
+        run = lsq_tables.execute(reg)
+        runs.append((reg, run))
+        if verbose:
+            print(lsq_tables.format_run(reg, run), flush=True)
+    found = lsq_tables.underflow_findings(runs) + lsq_tables.equilibration_findings(runs)
+    return found, runs
+
+
+def lsq_model_findings(*, only: str = "", small: bool = False, verbose: bool = True) -> list[str]:
+    """Run the calibration model on every registered run; return the findings."""
+    return lsq_model_runs(only=only, small=small, verbose=verbose)[0]
+
+
+def lsq_nist_findings(*, verbose: bool = True, download_check: bool = False) -> list[str]:
+    """Check every committed StRD file (pinned SHA-256) and every certified value.
+
+    ``download_check`` also downloads each file and compares it with its pin (network).
+    """
+    findings: list[str] = []
+    for ds in lsq_nist.DATASETS:
+        if download_check:
+            findings += lsq_nist.download_check(ds)
+        chk = lsq_nist.certificate_check(ds, lsq_nist.load(ds).decode("utf-8"))
+        findings += chk.failures
+        if verbose:
+            state = "ok" if not chk.failures else "FAILED"
+            print(f"{ds.name}: sha256 {ds.sha256}; {chk.checked} certified values {state}; "
+                  f"QR at 256 bits equal to the exact solution to 45 digits: "
+                  f"{chk.qr_digits_agree}", flush=True)  # fmt: skip
+    return findings
+
+
+def lsq_appendix_findings(*, quick: bool, verbose: bool = True) -> list[str]:
+    """ADR-0011 Appendix A, numerically: every observed/bound ratio below 1."""
+    return lsq_appendix_worst(quick=quick, verbose=verbose)[0]
+
+
+def lsq_appendix_worst(*, quick: bool, verbose: bool = True) -> tuple[list[str], dict[str, float]]:
+    """Run the Appendix A check; return the findings and the worst ratios."""
+    results, worst = lsq_appendix.run(quick=quick)
+    if verbose:
+        for name, r in results:
+            print(f"{name}: " + ", ".join(f"{k} {v:.3g}" for k, v in r.items()), flush=True)
+        print("worst observed/bound: " + ", ".join(f"{k} {v:.3g}" for k, v in worst.items()))
+    return [f"Appendix A: {k} ratio {v:.3g} >= 1" for k, v in worst.items() if v >= 1], worst
+
+
+def lsq_verify_findings(*, small: bool) -> list[str]:
+    """Every least-squares check of ROADMAP 7.1 (the CI step runs the full form)."""
+    findings = lsq_nist_findings()
+    computed = lsq_figures.cheap_values()
+    found, worst = lsq_appendix_worst(quick=small)
+    findings += found
+    computed |= lsq_figures.appendix_values(worst, quick=small)
+    if not small:
+        computed |= lsq_figures.appendix_values(lsq_appendix_worst(quick=True)[1], quick=True)
+    found, runs = lsq_model_runs(small=small, verbose=False)
+    findings += found
+    if not small:
+        computed |= lsq_figures.ops_values(runs)
+    # the full form checks every figure ADR-0011 quotes from the generator
+    findings += lsq_figures.findings(computed, require_all=not small)
+    for table in LSQ_TABLES:
+        params = Params(table=table)
+        try:
+            text = generate_lsq(params, small=small)
+        except GoldenError as exc:
+            findings.append(f"{table}: {exc}")
+            continue
+        print(f"{table}: {data_rows(text)} rows, all references agree", flush=True)
+    return findings
+
+
+def _lsq_command(args: argparse.Namespace) -> list[str]:
+    """Run one of the ``lsq-*`` commands of ROADMAP 7.1; return the findings."""
+    if args.cmd == "lsq-model":
+        return lsq_model_findings(only=args.only, small=args.small)
+    if args.cmd == "lsq-nist":
+        return lsq_nist_findings(download_check=args.download_check)
+    if args.cmd == "lsq-appendix-a":
+        return lsq_appendix_findings(quick=args.quick)
+    if args.cmd == "lsq-figures":
+        for line in lsq_figures.render(lsq_figures.cheap_values()):
+            print(line)
+        return []
+    return lsq_verify_findings(small=args.small)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point; returns the process exit code."""
     args = build_parser().parse_args(argv)
@@ -785,6 +941,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{GK_TABLE}: Gauss-Kronrod pairs {pairs} on [-1, 1]; no sampling")
             first, last = quadrature.LEGENDRE_N[0], quadrature.LEGENDRE_N[-1]
             print(f"{GL_TABLE}: Gauss-Legendre nodes and weights, n = {first}..{last}; no sampling")
+            for table in LSQ_TABLES:
+                print(f"{table}: {lsq_tables.DESCRIPTION[table]}; not committed before ROADMAP 7.2")
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -797,9 +955,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             findings = closed_form_findings(verbose=True)
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
+        elif args.cmd.startswith("lsq-"):
+            findings = _lsq_command(args)
         else:
             findings = [f for p in args.paths for f in check_table(p)]
-    except (GoldenError, kronrod_rust.RustTableError, OSError) as exc:
+    except (GoldenError, kronrod_rust.RustTableError, lsq_nist.NistError, OSError) as exc:
         print(f"vectors_gen: {exc}", file=sys.stderr)
         return 2
     for f in findings:

@@ -1,0 +1,3 @@
+# The NIST StRD data files are kept byte for byte as published (CRLF line ends): their SHA-256 is
+# pinned in tools/vectors_gen/lsq_nist.py, so git must never convert them.
+tests/vectors/nist-strd/*.dat -text

@@ -1,0 +1,11 @@
+NIST Statistical Reference Datasets (StRD), linear least squares regression
+https://www.itl.nist.gov/div898/strd/lls/lls.shtml
+
+The data files under tests/vectors/nist-strd/ were developed by employees of the National
+Institute of Standards and Technology (NIST), an agency of the United States Government, in the
+course of their official duties. Pursuant to Title 17, Section 105 of the United States Code, they
+are not subject to copyright protection in the United States and are in the public domain. They
+are redistributed unmodified (byte for byte as retrieved on 2026-12-07; the SHA-256 of each file is
+recorded in REUSE.toml and pinned in tools/vectors_gen/lsq_nist.py). NIST assumes no
+responsibility for their use by other parties and makes no guarantees, expressed or implied, about
+their quality, reliability, or any other characteristic.

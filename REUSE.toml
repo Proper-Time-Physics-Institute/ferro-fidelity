@@ -2,7 +2,7 @@ version = 1
 
 # Files that cannot carry a comment header, or carry the licence text itself.
 [[annotations]]
-path = ["NOTICE", "LICENSE", "LICENSES/**", ".gitignore"]
+path = ["NOTICE", "LICENSE", "LICENSES/**", ".gitignore", ".gitattributes"]
 SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -17,3 +17,25 @@ path = [
 ]
 SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
 SPDX-License-Identifier = "Apache-2.0"
+
+# NIST Statistical Reference Datasets, linear least squares regression (ADR-0011, ROADMAP 7.1):
+# the 11 data files as published, unmodified, retrieved 2026-12-07 from
+# https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/<name>.dat. Works of the US Government
+# (NIST), not subject to copyright in the United States (17 U.S.C. 105). SHA-256 of each file
+# (also pinned in tools/vectors_gen/lsq_nist.py, which refuses any other bytes):
+#   Filip.dat     403b34689e401d915cb28bd69311d3ca5c3007d88d3b670b00e3203042315072
+#   Longley.dat   fc4b0c824f8f0b834eb8e7d1c4c7e0b3cebdd7987bcb085e8f5e1007582480ea
+#   NoInt1.dat    d8234c428dedaa9de23b67df7d04aeee83befae73ceb6b38321b224955a9b667
+#   NoInt2.dat    a71c2810b1edcef8fec6b864c20c5f9d9908e530282a174772ce610999ca7c69
+#   Norris.dat    5ab6906c68a9c4b2eb1661c0cd7d2a09f5a469a6d4e05b6b691f190f5f7b944f
+#   Pontius.dat   de60baa5dc66fd804f9316f895bc5aa2b8f791c09d1ecc1ec39f8b199b8c15c7
+#   Wampler1.dat  8bcd6f00dbe8c307ebc5c971e12b950eb3cdb75afbc2b38573082b5fcb0d7fbc
+#   Wampler2.dat  01ba5f08b5b9f84431f3754216e006939a80264a1caa69fe08b3cbc543f9ee3e
+#   Wampler3.dat  c5b025f6ebf0365de92d80e478ad826b01a6dfdafb71964ea8bae7eec993ce53
+#   Wampler4.dat  dcff32075a52ecf31af70dad340776237544b1a29b5034a40f8b3e6b607cf9c1
+#   Wampler5.dat  c4e260a6638db61287bfea75a2dd3b324c86c5d40931ddc6d8fab0c0305ffa39
+[[annotations]]
+path = "tests/vectors/nist-strd/*.dat"
+precedence = "override"
+SPDX-FileCopyrightText = "National Institute of Standards and Technology (NIST), US Government work"
+SPDX-License-Identifier = "LicenseRef-NIST-Public-Domain"
