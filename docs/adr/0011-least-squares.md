@@ -194,14 +194,30 @@ For scale: m = 512, n = 31 gives N_T = 80 354, γ_(N_T) ≈ 8.9·10⁻¹² and �
 9.9·10⁻²⁷ and 5.5·10⁻²⁶ (double-double).
 
 ### Least squares (A1; NUM-021)
-**Equilibration.** Column j of A (after the row weights) is multiplied by d_j = 2^(−e_j), the power
-of two nearest to 1/‖a_j‖₂ (rounded down in the exponent on a tie), so the scaled columns have
-norms in [1/√2, √2). A power-of-two scaling is exact (no rounding and no change of significand), so
+**Equilibration.** Column j of A (after the row weights) is multiplied by d_j = 2^(−e_j), where e_j
+is decided on the **computed** norm σ̂_j (the two-pass scaled sum of step (1) below): with
+σ̂_j = f·2^p, f ∈ [1/2, 1) its floating-point significand and exponent, e_j = p if f ≥ 3/4 and
+e_j = p − 1 otherwise, so the scaled columns have norms σ̂_j·d_j in [3/4, 3/2). *Corrected
+2026-12-07 after the ROADMAP 7.1 generator:* the draft rule "the power of two nearest to 1/‖a_j‖₂,
+rounded down in the exponent on a tie" puts its boundaries at 2^(k+1/2), where common exact norms
+lie (a column of ones of m = 2·4^k rows): the column of ones of the m = 512 TRENDHARM design has
+norm √512 = 2^4.5, its rounded norms fall on either side, and the f64 model chose e = 5 where the
+double-double model chose e = 4. A boundary at a power of two (scaled norms in [1/2, 1)) was tried
+and rejected: unit-norm columns, as in Kahan's matrix or any normalised data, then straddle it
+(norm 1 against 1 − ε), which halves some columns and not others and changed KAHAN's pivot order.
+The boundary (3/2)·2^k is the cheapest that avoids both: it is dyadic, so the decision is an
+exponent extraction and one exact comparison of the significand with 3/4, with no rounded operation
+and no rounded constant such as √2; it is far from 1 and from √2 (normalised columns, columns of
+ones of m = 2·4^k rows); and the exact norms that lie on it ((3/2)·2^k, for example a column of ones
+of m = 9·4^j rows) are computed exactly by the two-pass sum when M divides the entries into dyadic
+quotients, so every backend agrees there. The oracle decides e_j exactly from ‖a_j‖₂², and the
+generator's model check fails if the f64 or the double-double model's exponent differs from the
+oracle's on any registered row. A power-of-two scaling is exact (no rounding and no change of significand), so
 the computed factorization of A_s = A D is the computed factorization of A with every column scaled
 exactly, and the bounds below are stated for A_s and the scaled unknowns D⁻¹x. By van der Sluis
 (1969; Higham 2002, Thm 7.5), exactly equal column norms would put κ₂(A_s) within a factor √n of the
-smallest condition number over all column scalings; with norms in [1/√2, √2), whose ratio is below
-2, the factor is **2√n**, and the scaling makes the rank test scale-invariant. A
+smallest condition number over all column scalings; with norms in [3/4, 3/2), whose ratio is below 2,
+the factor is **2√n**, and the scaling makes the rank test scale-invariant. A
 zero column is not scaled (d_j = 1) and is set aside by the rank test.
 
 **Factorization.** For k = 1, 2, …: (1) recompute the 2-norms of the remaining columns k..n over
@@ -299,7 +315,12 @@ row, including the rows with w_i = 0, which are therefore prediction residuals o
 the fit (what a delete-one-block jack-knife needs); rss, the degrees of freedom and s² use only the
 rows with w_i > 0, weighted. Before the QR, the rows are sorted by decreasing ∞-norm of the
 weighted row (a stable sort on the computed norms with the original index as tie-break, into the
-index workspace). **Why sorting (B1 over B2):** with weights spanning many orders of magnitude,
+index workspace). *Made precise 2026-12-07 after the ROADMAP 7.1 generator (as its model does):* the
+sort is done only with diagonal weights (`Weights::Diagonal`), never without weights or with a full
+V; it covers the rows of positive weight; its key for row i is max_j |fl(fl(√w_i)·a_ij)| over the
+design row only (the weighted data b_i is not part of the key), from the computed weighted entries,
+with no further rounding (|x| and comparisons are exact); decreasing key, ties by increasing
+original row index. **Why sorting (B1 over B2):** with weights spanning many orders of magnitude,
 column-pivoted Householder QR is row-wise backward stable when the rows are sorted by decreasing
 norm (or pivoted), and can be unstable otherwise (Powell & Reid 1969; Cox & Higham 1998, cited
 through Higham 2002, §19.4; the section number could not be confirmed by the referee and is **to be
@@ -350,7 +371,7 @@ and more storage; no consumer use needs it yet.
 
 ### Rank and statuses (C1; NUM-022)
 The rank test is applied at step (3) of the factorization: pivot k is accepted when
-|r_kk| > τ_r·|r_11| (|r_11| is the largest column norm of A_s, in [1/√2, √2)), otherwise the
+|r_kk| > τ_r·|r_11| (|r_11| is the largest column norm of A_s, in [3/4, 3/2)), otherwise the
 factorization stops with rank k − 1 and the remaining columns are **set aside**: their coefficients
 are 0 (the basic solution: maintainer decision DP-4, Q4a), their covariance rows and columns NaN, and their indices are the tail of
 the reported pivot order. A zero design (|r_11| = 0) has rank 0. Default τ_r = max(m, n)·EPSILON
@@ -617,6 +638,16 @@ mpmath at 53 and 106 bits with every operation correctly rounded, used to regist
 ranks, sweep counts and estimator ratios that no theorem fixes; each calibrated row records the
 model's SHA-256, its command and its value.
 
+**Size of the golden tables (decided in 7.2; added 2026-12-07 after the ROADMAP 7.1 generator).**
+The full tables are large: `lsq_well` 453 816 rows (34 MB), `lsq_trendharm` 430 522 rows, the
+other eight together about 69 000 rows (`lsq_gls` 19 738, `lsq_graded` 18 360, `lsq_eig` 9 818,
+`lsq_nist` 6 282, `lsq_nearrank` 5 800, `lsq_chol` 5 498, `lsq_kahan` 2 980, `lsq_rankdef` 420),
+mostly the inputs and residual vectors of the m = 512 and m = 12 500 problems. 7.2 chooses one of:
+(a) commit them as they are; (b) commit them compressed; (c) commit a stratified subset (every
+small problem, the inputs and references of a sample of the large ones) and run the full
+byte-for-byte regeneration in CI, as for `gauss_legendre`; (d) commit only the SHA-256 of each
+full table plus its regeneration command, the CI job regenerating and comparing the hashes.
+
 **Test families** (the ADR fixes the families and sizes; the generator fixes the entries):
 * `WELL`: A = U·diag(σ)·Vᵀ with U, V products of Householder reflectors from fixed vectors,
   σ geometric with κ₂ = 10, 10⁴, 10⁸ (f64 and double-double) and 10¹² , 10²⁰ (double-double),
@@ -631,7 +662,18 @@ model's SHA-256, its command and its value.
   column, a zero column, m_used < n by zero weights): exact rank from rational arithmetic.
 * `KAHAN`: Kahan's matrix (n = 30, with the usual small diagonal perturbation that keeps its column
   order under pivoting, its parameter chosen so that σ_min is below τ_r while every pivot is above
-  it): registers that C1 reports full rank and that the status is `IllConditioned`.
+  it): registers that C1 reports full rank and that the status is `IllConditioned`. *Corrected
+  2026-12-07 after the ROADMAP 7.1 generator:* the construction is R = diag(1 − ρ(i − 1))·
+  diag(s^(i−1))·(I − c·U) (U the strict upper triangle of ones, s = sin θ, c = cos θ, b = 1),
+  ρ = 10⁻¹⁰: a row scaling, which keeps the column order under pivoting (every column has unit norm
+  before it, and the scaling breaks the ties at every step) without moving σ_min by more than the
+  factor 1 − 3·10⁻⁹. After rounding the data (binary64 or double word), σ_min/σ_max is about 1/8 of
+  the smallest pivot s^29, so the window "every pivot above τ_r, σ_min/σ_max below it" is narrow:
+  s^29 ∈ (τ_r, about 7.6·τ_r). The generator takes θ = 0.344 (f64: s^29 = 2.0·10⁻¹⁴ ≈ 3τ_r,
+  τ_r = 30·2⁻⁵² = 6.7·10⁻¹⁵, σ_min/σ_max of the rounded A_s about 2.6·10⁻¹⁵, κ₂(A_s) = 3.5·10²²) and
+  θ = 0.0974 (double-double: s^29 ≈ 3τ_r, τ_r = 30·2⁻¹⁰⁴, κ₂(A_s) = 3.6·10³⁸); the calibration model
+  keeps the column order, accepts all 30 pivots and returns rank 30 with status `IllConditioned`
+  (κ̂₁ε_T = 5.2·10¹⁰ in f64, 4.6·10¹¹ in double-double) in both precisions.
 * `TRENDHARM`: columns 1, t, t², sin ν_i t, cos ν_i t (i = 1..14, two pairs of nearly equal
   frequencies), n = 31, t on a uniform binary64 grid in [−1, 1], ν_i binary64 with |ν_i t| ≤ 10³;
   the consumer's shape, generic. Sizes **m = 512** and **m = 12 500** (the consumer's largest). The
@@ -691,7 +733,15 @@ min ‖(A_s + ΔA)y − (b + Δb)‖₂} (Waldén, Karlson & Sun 1995, with thei
 §20.7), divided by ‖[A_s, b]‖_F, in units of γ_(N_T), bound 1 (for m ≤ 128, where the oracle can
 afford the m×(n + m) singular values; D is the solver's power-of-two scaling, which the oracle
 reproduces). **Proved, rigorous:** Theorem A7 exhibits a perturbation with
-‖[ΔA, Δb]‖_F² ≤ γ_(N_T)²(‖A_s‖_F² + ‖b‖₂²); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
+‖[ΔA, Δb]‖_F² ≤ γ_(N_T)²(‖A_s‖_F² + ‖b‖₂²). *How 7.2 evaluates it (added 2026-12-07 after the
+ROADMAP 7.1 generator):* η_F needs high precision, so the Rust test does not compute it. A 7.2
+test exports the Rust solution x̂ of every `-BWD` row (f64 and double-double, exact as hex double
+words) to a file; the generator (`vectors_gen.lsq_reference.backward_error`, at 256 bits, with σ_min
+of [A_s, φ(I − r̂r̂ᵀ/‖r̂‖²)] taken on the invariant subspace span(A_s, r̂) and φ² on its complement)
+evaluates η_F/‖[A_s, b]‖_F/γ_(N_T) for each exported x̂ and a pytest check requires it ≤ 1, as the
+quadrature rows compared the implementation with the calibration model. The generator already
+reports this ratio for the model's own solutions (`vectors_gen lsq-model`; at most 5.7·10⁻³ of the
+bound on the registered rows); `-FWD`: ‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ in units
 of W_x, bound 1 (**proved, rigorous**, given Wedin's theorem as cited); `-RES`: ‖r̂ − r‖₂ in units
 of U_r (derived above), bound 1 (**proved, rigorous**, likewise). `-FWD` and `-RES` are registered,
 and proved, **only where the oracle's exact κ₂(A_s) gives κ₂(A_s)·ε_T < 1**: W_x and U_r are
@@ -717,8 +767,12 @@ counts +, −, ×, ÷, √, at most **1.25·F + 64(m + n²)**, where F sums ever
 and mn of the algorithm as specified here: reflector application 2mn² − 2n³/3 (a dot product and an
 update, 4L operations per column of length L); recomputed norms by the two-pass scaled sum, three
 operations per entry (a division, a product, a sum), 1.5mn² − n³/2; Qᵀb 4mn; weights 2mn;
-residual 2mn; covariance 2n³/3; Cholesky n³/3; whitening m³/3 + m²n; Jacobi 12n per rotation with
-vectors (6n without). Counting the division of the norm pass in F is what keeps the margin honest:
+residual 2mn; covariance 2n³/3; Cholesky n³/3; whitening m³/3 + m²n **+ 12m²** (the estimator of
+κ̂₁(R_V): at most 12 triangular solves of order m, m² operations each; *added 2026-12-07 after the
+ROADMAP 7.1 generator:* without it the GLS counts were 1.28·F at m = 64, n = 4, inside the bound only
+through the additive term, at 0.99 of it; with it the model's GLS counts are 0.88·F and 0.69 of the
+bound, and the largest count/F over the other problems with F > 10⁵ is 1.04 (WELL and TRENDHARM at m = 512)); Jacobi 12n per
+rotation with vectors (6n without). Counting the division of the norm pass in F is what keeps the margin honest:
 without it, F would be 3mn² and the true count about 1.17·F, leaving 7 % for everything of lower
 order; with it, the 25 % margin covers only the O(m + n²) terms (reflector formation, back
 substitution, estimator, sorting), and the additive 64(m + n²) covers small problems where those
@@ -733,7 +787,7 @@ threshold of 10⁻¹² and an error for any degenerate design) will not be repro
 * **Column pivoting.** The order of elimination differs, so the coefficients differ in the last bits
   (both within the stated bounds); results are not bit-identical to today's.
 * **Power-of-two scaling** instead of division by the column norm: no rounding in the scaling, norms
-  in [1/√2, √2) instead of 1.
+  in [3/4, 3/2) instead of 1.
 * **Rank deficiency** returns a status and the basic solution (DP-4), where FerroAstro
   returns an error and no solution.
 * **m = n and zero columns** are accepted (FerroAstro requires m > n and rejects a zero column): m = n
@@ -768,10 +822,11 @@ the options considered are kept below each decision.
   in γ̃_mn. Consequences, as foreseen: the `-BWD`, `-FWD` and `-RES` rows are proved (Error model);
   the `FullRank`/`IllConditioned` boundary 1/(2ε_T) moves down by a factor of about 5 (at m = 8300,
   n = 31 in f64 from 3.1·10⁹ to 6.3·10⁸), so more fits are flagged; every least-squares unit is
-  about 5 times looser than with c = 1. The numerical check of Appendix A observed at most 0.16 of
-  the per-reflector bound γ_(5L+31) (about 6 times below it), 0.016 of the per-QR-column bound
-  γ_(j(5m+31)), 0.0081 of the whole-solve bound γ_(n(5m+32)) and 0.23 of the back-substitution
-  bound γ_k.
+  about 5 times looser than with c = 1. The numerical check of Appendix A, as repeated by the 7.1 generator
+  (corrected 2026-12-07), observed at most 0.162 of the per-reflector bound γ_(5L+31) (about 6
+  times below it; 0.238 on the smaller matrices of the pytest subset), 0.0155 of the per-QR-column
+  bound γ_(j(5m+31)), 0.0077 of the whole-solve bound γ_(n(5m+32)) and 0.256 of the
+  back-substitution bound γ_k.
 * **DP-3 (was OPEN-3), eigen-solver order cap: (a) a hard cap N = 64, `DimensionTooLarge` above.**
   Maintainer decision, relayed 2026-12-06 (Q3a). Options considered: (a) a hard cap; (b) no cap,
   bounds tested only up to 64; (c) a larger cap such as 128. Consequences: a sweep costs about 6n³
@@ -797,9 +852,10 @@ the options considered are kept below each decision.
 * Good: the least-squares backward error has an explicit constant derived line by line in this ADR
   (Appendix A), so the `-BWD`, `-FWD` and `-RES` rows are proved bounds, not engineering targets.
 * Bad: that constant (about 5mn·u) is a worst-case count: in the check of Appendix A the largest
-  observed error was 0.16 of the per-reflector bound (about 6 times below it), 0.016 of the
-  per-QR-column bound (about 60 times), 0.0081 of the whole-solve bound and 0.23 of the
-  back-substitution bound; it lowers the `IllConditioned` boundary by about 5 against c = 1.
+  observed error was 0.162 of the per-reflector bound (about 6 times below it; 0.238 on the
+  smaller pytest matrices), 0.0155 of the per-QR-column bound (about 65 times), 0.0077 of the
+  whole-solve bound and 0.256 of the back-substitution bound (measured by the 7.1 generator,
+  corrected 2026-12-07); it lowers the `IllConditioned` boundary by about 5 against c = 1.
   The Jacobi bound keeps an empirical factor 8 and the covariance and GLS units stay first order;
   both are labelled, and a failure would be a golden-change with its reason.
 * Bad: whitening by Cholesky is inaccurate for an ill-conditioned V (reported, not prevented); QR
@@ -1052,18 +1108,23 @@ m = 12 500, n = 31, N_T = 1 938 494 and N_T·u = 2.2·10⁻¹⁰ in f64, 2.4·10
 would need mn above about 9·10¹⁴ to fail. ε_T: 8.0·10⁻¹⁰ (f64) and 8.8·10⁻²⁵ (double-double) at
 m = 8300; 1.2·10⁻⁹ and 1.3·10⁻²⁴ at m = 12 500.
 
-**Numerical check (evidence, not proof).** The algorithm was simulated in binary64 exactly as
-specified (Python floats, round to nearest even, correctly rounded square root), and every computed
-quantity was compared in mpmath at 256 bits with the exact reflectors of the computed pivot
-columns: Gaussian matrices 20×5, 100×10, 512×31 and 2000×31; the monomials t⁰..t¹⁰ at 82 points of
-[−9, −3] (a Filip-like design); trend plus harmonics 2000×31 with two nearly equal frequency pairs;
-rows scaled by weights over 10^(±12), sorted and reversed (200×8); Kahan's matrix of order 30;
-1000×6 columns of nearly equal entries (the worst case for the recursive sums); 1500×8 entries
-1 + k·2⁻⁵² of alternating sign; pivot columns with x_1 = 0; and the worst of 200 random 12×4 matrices
-with entries from {±1, ±(1 + 2⁻⁵²), ±(1 − 2⁻⁵³), ±3, ±1/3}. Largest observed/bound ratios: one
-reflector application against γ_(5L+31), **0.16** (the nearly equal columns); the pivot column
-against γ_(5L+31), 0.034; QR column j against γ_(j(5m+31)), **0.016**; Δb against γ_(n(5m+31)),
-0.015; back substitution (the Oettli–Prager componentwise backward error) against γ_k, 0.23; the
-whole solve, (‖Δ_j‖₂ + ω‖r̂_j‖₂)/‖a_j‖₂ against γ_(n(5m+32)), **0.0081**. No ratio came near 1.
-The check script is kept outside the repository; ROADMAP 7.1 adds the same check to the
-generator's tests.
+**Numerical check (evidence, not proof).** *Corrected 2026-12-07: the figures below are those of
+the check as ROADMAP 7.1 added it to the generator (`tools/vectors_gen/lsq_appendix.py`,
+`vectors_gen lsq-appendix-a`), which replace the figures of the drafting script.* The algorithm is
+run in binary64 exactly as specified (the calibration model's QR, Python floats, round to nearest
+even, correctly rounded square root), and every computed quantity is compared in mpmath at 256 bits
+with the exact reflectors of the computed pivot columns: matrices with seeded uniform entries in
+[−1, 1) (in place of the drafting script's Gaussian ones) 20×5, 100×10, 512×31 and 2000×31; the
+monomials t⁰..t¹⁰ at 82 points of [−9, −3] (a Filip-like design); trend plus harmonics 2000×31
+with two nearly equal frequency pairs; rows scaled by weights over 10^(±12), sorted and reversed
+(200×8); Kahan's matrix of order 30; 1000×6 columns of nearly equal entries (the worst case for the
+recursive sums); 1500×8 entries 1 + k·2⁻⁵² of alternating sign; pivot columns with x_1 = 0; and the
+worst of 200 seeded 12×4 matrices with entries from {±1, ±(1 + 2⁻⁵²), ±(1 − 2⁻⁵³), ±3, ±1/3}.
+Largest observed/bound ratios: one reflector application (`step`) against γ_(5L+31), **0.162** (the
+nearly equal columns; **0.238** for the 200×6 nearly equal columns of the pytest subset); the pivot
+column (`pivot`) against γ_(5L+31), 0.0337; QR column j (`qr_col`) against γ_(j(5m+31)),
+**0.0155**; Δb (`b`) against γ_(n(5m+31)), 0.0134; back substitution (`backsub`, the
+Oettli–Prager componentwise backward error) against γ_k, 0.256; the whole solve (`ls_total`),
+(‖Δ_j‖₂ + ω‖r̂_j‖₂)/‖a_j‖₂ against γ_(n(5m+32)), **0.0077**. No ratio came near 1; the generator's
+tests fail if one reaches it. (The drafting script had reported 0.16, 0.034, 0.016, 0.015, 0.23
+and 0.0081.)
