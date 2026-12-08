@@ -196,7 +196,8 @@ uv run python -m vectors_gen closed-forms
 
 [ADR-0011](../../docs/adr/0011-least-squares.md) registers no vector values: its rows are
 produced by this generator, which lands **before** any table it produces (TST-006). Sub-step 7.1
-commits no table; the ten tables below are committed with ROADMAP 7.2.
+committed no table; ROADMAP 7.2 committed the ten tables below (two of them as subsets, see "The
+committed tables and the vector file of ROADMAP 7.2") and `tests/vectors/least-squares.toml`.
 
 | Module | Content |
 |---|---|
@@ -206,6 +207,7 @@ commits no table; the ten tables below are committed with ROADMAP 7.2.
 | [`lsq_model.py`](lsq_model.py) | the calibration model: the algorithms of ADR-0011 at 53 and 106 bits, with operation counts and an underflow monitor |
 | [`lsq_appendix.py`](lsq_appendix.py) | the numerical check of ADR-0011 Appendix A |
 | [`lsq_tables.py`](lsq_tables.py) | the table format, the model report and the recomputed figures of the ADR |
+| [`lsq_vectors.py`](lsq_vectors.py) | ROADMAP 7.2: the subset rule of the committed tables, the vector file, the `-BWD` export format |
 
 ```sh
 uv run python -m vectors_gen generate lsq_well --out ../tests/vectors/golden/lsq_well.csv
@@ -215,6 +217,9 @@ uv run python -m vectors_gen lsq-nist           # verify and certificate-check t
 uv run python -m vectors_gen lsq-appendix-a     # Appendix A, numerically (--quick)
 uv run python -m vectors_gen lsq-figures        # N_T, eps_T, Filip, GLS figures of the ADR
 uv run python -m vectors_gen lsq-verify         # every table and every check (CI; --small)
+uv run python -m vectors_gen lsq-subset <full table> --out ../tests/vectors/golden/lsq_well.csv
+uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
+    --out ../tests/vectors/least-squares.toml   # runs the whole model (about 10 minutes)
 ```
 
 * **Tables** `lsq_well`, `lsq_graded`, `lsq_nearrank`, `lsq_rankdef`, `lsq_kahan`,
@@ -254,8 +259,12 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
   mpmath at 106 bits. **The double-double model is not the double-word algorithms of the
   backend**: it rounds every operation correctly to 106 bits and reads every input rounded to 106
   bits (282 of the 900 double-double KAHAN entries need up to 113), so its double-double statuses,
-  ranks, sweep and iteration counts are an approximation that 7.2 verifies against the Rust
-  output (ADR-0011, Evidence); `lsq-model` marks those lines. Every +, −, ×, ÷ and √ is counted (the `-OPS` rows), and every result is
+  ranks, sweep and iteration counts are an approximation to be verified against the Rust
+  output (ADR-0011, Evidence); `lsq-model` marks those lines. *Corrected 2026-12-08 (ROADMAP
+  7.2):* 7.2 lands no Rust, so the double-double rows are registered as provisional calibrations
+  (each says so in its notes) and the comparison runs in the sub-step that lands each solver:
+  7.3 (Cholesky), 7.4 (least squares), 7.5 (GLS), 7.6 (eigen). The model's own docstring still
+  says 7.2: it is left unchanged so that its SHA-256, recorded by the calibrated rows, stays. Every +, −, ×, ÷ and √ is counted (the `-OPS` rows), and every result is
   checked against the underflow threshold (2⁻¹⁰²² in f64, 2⁻⁹⁶⁹ in double-double) and for
   overflow, so that assumption (N) of Appendix A is checked on every registered run (`lsq-model`
   reports the findings; `lsq-verify` fails on any). Calibrated rows of 7.2 record this file's
@@ -263,6 +272,41 @@ uv run python -m vectors_gen lsq-verify         # every table and every check (C
 * **Appendix A** (`lsq_appendix.py`): the matrices of the ADR's check (uniform instead of
   Gaussian entries), run by the model's binary64 QR with an observer and compared at 256 bits with
   the exact reflectors of the computed pivot columns; every observed/bound ratio must be below 1.
+* **The committed tables and the vector file of ROADMAP 7.2** (ADR-0011 Evidence, "Size of the
+  golden tables", option (c), decided 2026-12-08). `lsq_vectors.keep_row` selects the committed
+  rows from a table's `# problem:` lines: every row of a problem with m <= 128 and of every
+  Cholesky and eigen problem; for m > 128, the scalar references and the exponents `e` of every
+  problem, and every other row of the sampled problems only (TRENDHARM's design `A` never: the
+  Rust test forms it). The sample is, per stratum (family, m) with m <= 4096, the problem with the
+  smallest SHA-256 of `"20261207:lsq-subset:<problem>"`. `lsq-subset` writes the committed form of
+  a full table: unchanged when nothing is dropped (eight tables), otherwise the header, four
+  `# subset` lines (rule, sample, full row count, full content SHA-256 = the hash without the
+  `generator_source_sha256` line) and the kept rows. Pins: `LSQ-GOLDEN-<TABLE>-ROWS` (the
+  committed file) and `LSQ-GOLDEN-<TABLE>-FULL-ROWS` (a full table that is not committed), in
+  `tests/vectors/least-squares.toml`. `lsq-vectors` assembles that file from the committed tables
+  and every model run (`lsq_vectors.run_rows`; the rows do not depend on whether the tables are
+  full or committed). `lsq-verify` (CI job `lsq generator`) regenerates every full table, checks
+  each committed file against the rule's rows of it byte for byte (the generator hash line
+  excepted), regenerates the vector file byte for byte and checks the model's own outputs against
+  every registered error row (`lsq_vectors.model_findings`). The pytest pin check
+  (`golden.check_lsq_fast`) regenerates the header and the rows of the problems with m <= 128,
+  which is every byte of the eight whole tables, and leaves `lsq_trendharm` to the CI job;
+  `tools/tests/test_lsq_vectors.py` recomputes every error row from the committed tables and
+  regenerates every row of the pytest runs. **The `-BWD` export** (format
+  `ferro-fidelity-lsq-bwd-export/1`: a `# format:` line, the column line `run_id,j,hi,lo`, one
+  line per coefficient of the returned x, exact double words in `float.hex()`) is read by
+  `lsq_vectors.parse_bwd_export`; `lsq_vectors.bwd_export_findings` evaluates
+  eta_F/||[A_s, b]||_F at 256 bits for each `-BWD` row; the Rust test that writes the file comes
+  with ROADMAP 7.4 (7.5 for GLS).
+* **Ambient precision (found in 7.2).** Two computations of 7.1 run at mpmath's ambient precision
+  instead of a fixed one: `geometric(mpf(10) ** k10, n)` evaluates 10^k10 before entering its
+  working precision (10^24 needs 56 bits, so `CHOL-SPD-K1E24-DD` changes when `mp.prec` is
+  raised), and `lsq_reference.chol_reference` divides the extreme eigenvalues for `kappa2_H`
+  outside its working precision, so the committed `kappa2_H` values are binary64 quotients
+  printed to 45 digits (no vector row reads `kappa2_H`). The command line runs at the default 53
+  bits, as the committed tables assume, and the 7.2 checks (`check_lsq_fast`, `lsq-verify`)
+  generate inside `mp.workprec(53)`. Fixing either would change committed tables, so it waits
+  for a golden-change PR (TST-006: the generator change lands first).
 * **Fast and full checks.** `tools/tests/test_vectors_gen_lsq.py` runs a subset (the small sizes
   of each family, three NIST data sets in the tables, the quick Appendix A matrices, the model
   without the double-double m = 512 runs); the CI job `lsq generator` runs `lsq-verify` on
