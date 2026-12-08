@@ -271,3 +271,44 @@ notes: >-
   max_level sums the outermost terms of the cut sides only, and the
   estimate after level 0 alone is +inf. No registered row changed.
 ```
+
+### API-005 — Least-squares API: generic, slice-based, always-reporting, allocation-free
+
+```yaml
+id: API-005
+title: "Least-squares, Cholesky and eigen entry points are generic over Real, take column-major caller slices and a caller workspace, return a result with a status for every input, and never panic or allocate"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every public entry point of ferro-fidelity-lsq SHALL be a function
+  generic over T: Real taking matrices as column-major caller slices with
+  their dimensions, the outputs and a workspace of reals and indices as
+  caller slices (sizes given by public functions), and SHALL return a
+  #[must_use] result struct with a #[non_exhaustive] status enum, for
+  every input, without panicking, without allocating and without a Result
+  error path. The least-squares solver SHALL read the design and data
+  without modifying them and SHALL report the raw residual of every row,
+  including rows of weight 0; Cholesky and the eigen-solver SHALL read only
+  the upper triangle of their symmetric input.
+acceptance: >-
+  The exact behaviour rows of tests/vectors/least-squares.toml in both
+  precisions; a doc test per entry point shows the result fields; a test
+  passes slices one element short of every required length and gets the
+  status, not a panic; the crate builds with no_std and has no alloc
+  dependency (DEP-011).
+source: >-
+  ADR-0011; ADR-0009 and ADR-0010 (the result-type pattern); AGENTS.md
+  rules 3 and 5.
+  Consumer requirement, issue #32 (consumer:ferroastro).
+parent: null
+related: [API-003, API-004, NUM-021, NUM-022, NUM-024, NUM-025, DEP-011]
+notes: >-
+  The status enums are #[non_exhaustive] (ADR-0006 pre-0.1 stability). Maintainer
+  decisions of ADR-0011 (relayed 2026-12-06): the default rank tolerance
+  is max(m, n) EPSILON (DP-1, Q1a); a rank-deficient solve returns the
+  basic solution with status RankDeficient, minimum-norm deferred (DP-4,
+  Q4a); the eigen-solver returns DimensionTooLarge for n > 64 (DP-3,
+  Q3a); the FullRank / IllConditioned boundary uses the derived eps_T of
+  ADR-0011 Appendix A (DP-2, Q2b).
+```
