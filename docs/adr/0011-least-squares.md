@@ -402,6 +402,14 @@ scaling (two passes), so they cannot overflow by themselves, and the one place w
 could be absorbed silently (a Jacobi ζ = ∞, giving t = 0) is handled explicitly (below). A final
 scan guarantees that no `FullRank`, `IllConditioned`, `RankDeficient`, `Factored` or `Converged`
 result carries a non-finite output (the NaN entries of set-aside columns excepted, as stated).
+*Clarified 2026-12-08 (ROADMAP 7.3, maintainer decision at the review of PR #39):* "the Cholesky
+pivots" in the list above means the check of F1: a pivot d_j that is not positive and finite,
+including ±∞ or NaN, stops the factorization with `NotPositiveDefinite` (for V,
+`CovarianceNotPositiveDefinite`), reporting j and d_j, never `Overflow`. With finite inputs d_j can
+become non-finite only if Σ fl(r_pj²) overflows, which a positive definite matrix cannot cause
+(r_pj² ≤ a_jj), so a non-finite pivot is evidence of indefiniteness. The final scan applies to
+the other Cholesky outputs: a completed factorization whose minimum pivot ratio or condition
+estimate is not finite is `Overflow` (column 0, the factor complete in the slice).
 
 **Why C1 over C2:** a fixed threshold ignores m and the precision (10⁻¹² is meaningless in
 double-double). The default ties the threshold to the size and the backend, in the convention of

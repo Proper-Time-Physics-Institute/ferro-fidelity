@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-lsq"
+description = "Dense least squares, Cholesky and a small symmetric eigen-solver (L2) over the Real trait, with caller-provided storage and a status on every result (ADR-0011)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_lsq"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-011), forwarded to it. No feature changes a result
+# (NUM-026): `std` only forwards to ferro-fidelity-real/std (this crate itself never links the
+# standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-011, ADR-0011).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the exact evaluation of the Cholesky backward-error and residual measures and
+# the condition-estimate ratios against the references of tests/vectors/golden/lsq_chol.csv.
+# Dev-dependency only.
+astro-float.workspace = true
+# proptest (MIT OR Apache-2.0): the property test of the guaranteed behaviour. Dev-dependency only.
+proptest.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

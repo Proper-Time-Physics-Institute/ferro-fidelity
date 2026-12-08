@@ -25,7 +25,7 @@ kept from getting worse.
 |---|---|---|
 | **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
 | **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | **`ferro-fidelity-special`** |
-| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, **`-quad`**, `-lsq`, `-fft`, `-rng` |
+| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, **`-quad`**, **`-lsq`**, `-fft`, `-rng` |
 | **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
 
 A crate depends only on crates in its own or lower layers, never upward, and the graph has no
@@ -52,6 +52,15 @@ reporting the value, error estimate, evaluations and reason it stopped), designe
 generator (ROADMAP 6.1) and the crate with its result types, the run-time Gauss–Legendre rule and
 the committed Gauss–Kronrod tables (6.2) have landed; the adaptive driver (6.3) and tanh–sinh
 (6.4) follow.
+
+Package D, dense least squares in L2 (`ferro-fidelity-lsq`: weighted least squares by Householder
+QR with column pivoting, rank and condition reporting, covariance, Cholesky and a small symmetric
+eigen-solver, each result with a status), is designed in
+[ADR-0011](docs/adr/0011-least-squares.md) (proposed) with its vectors pre-registered in
+`tests/vectors/least-squares.toml`, on FerroAstro's consumer requirement (issue #32). The generator
+(ROADMAP 7.1), the vectors (7.2) and the crate with Cholesky, its solve and the Hager–Higham
+condition estimate (7.3) have landed; least squares (7.4), covariance and whitening (7.5) and the
+eigen-solver (7.6) follow.
 
 ## Consumers
 
