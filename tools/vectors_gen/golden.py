@@ -995,6 +995,7 @@ def lsq_verify_findings(*, small: bool) -> list[str]:
     # the full form checks every figure ADR-0011 quotes from the generator
     findings += lsq_figures.findings(computed, require_all=not small)
     committed: dict[str, str] = {}
+    full_tables: dict[str, str] = {}
     for table in LSQ_TABLES:
         params = Params(table=table)
         try:
@@ -1005,9 +1006,10 @@ def lsq_verify_findings(*, small: bool) -> list[str]:
             continue
         print(f"{table}: {data_rows(text)} rows, all references agree", flush=True)
         if not small:
+            full_tables[table] = text
             findings += _committed_lsq_findings(table, text, committed)
     if not small:
-        findings += _vector_file_findings(runs, committed)
+        findings += _vector_file_findings(runs, committed, full_tables)
     return findings
 
 
@@ -1028,16 +1030,22 @@ def _committed_lsq_findings(table: str, full: str, committed: dict[str, str]) ->
         fresh = SOURCE_HASH_RE.sub(lambda _m: recorded.group(0), fresh, count=1)
     committed[table] = fresh
     rows, sha = lsq_vectors.data_rows(full), lsq_vectors.content_sha256(full)
-    kind = " (subset)" if fresh != full else ""
+    kind = " (subset)" if lsq_vectors.SUBSET_FULL_RE.search(fresh) else " (whole)"
     print(f"{table}: full table {rows} rows, content sha256 {sha}; committed "
           f"{data_rows(fresh)} rows{kind}", flush=True)  # fmt: skip
     return findings
 
 
 def _vector_file_findings(
-    runs: Sequence[tuple[lsq_tables.Registered, lsq_tables.Run]], committed: Mapping[str, str]
+    runs: Sequence[tuple[lsq_tables.Registered, lsq_tables.Run]],
+    committed: Mapping[str, str],
+    full_tables: Mapping[str, str],
 ) -> list[str]:
-    """ROADMAP 7.2: tests/vectors/least-squares.toml regenerated from every run, byte for byte."""
+    """ROADMAP 7.2: tests/vectors/least-squares.toml regenerated from every run, byte for byte.
+
+    The model's outputs are then checked against the error rows with the full tables' references
+    (the committed subsets lack those of the problems not sampled).
+    """
     path = lsq_vectors.VECTOR_FILE
     if not path.is_file() or set(committed) != set(LSQ_TABLES):
         return [f"{path.name}: missing, or a table is missing"]
@@ -1055,7 +1063,7 @@ def _vector_file_findings(
     # the model's own outputs within every registered error row (a sanity check, not a test of
     # the Rust: no bound or target may already fail in the model's arithmetic)
     by_id = {str(row["id"]): row for row in rows}
-    tables = {name: lsq_vectors.parse_table(t) for name, t in committed.items()}
+    tables = {name: lsq_vectors.parse_table(t) for name, t in full_tables.items()}
     for reg, run in runs:
         found += lsq_vectors.model_findings(reg, run, tables, by_id)
     print(f"{path.name}: the model's outputs checked against the error rows", flush=True)
