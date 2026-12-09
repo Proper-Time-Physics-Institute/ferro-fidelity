@@ -373,11 +373,10 @@ fn cholesky_rows_double_double() {
     assert_clean("DD", &runs);
 }
 
-/// LSQ-STATUS-MISMATCHES over the CHOL runs and (ROADMAP 7.4) the committed least-squares runs
-/// of the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows (f64 and
-/// double-double); the 22 WELL m = 512 runs whose inputs are not committed are counted in
-/// `full_tables.rs`, and the GLS and eigen -STATUS rows are added by 7.5 and 7.6, which land
-/// those solvers.
+/// LSQ-STATUS-MISMATCHES over the CHOL runs, (ROADMAP 7.4) the committed least-squares runs of
+/// the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows and (7.5) the GLS runs (f64
+/// and double-double); the 22 WELL m = 512 runs whose inputs are not committed are counted in
+/// `full_tables.rs`, and the eigen -STATUS rows are added by 7.6, which lands that solver.
 ///
 /// Verifies: NUM-024, NUM-021, NUM-022
 #[test]
