@@ -707,8 +707,8 @@ committed) and the two TRENDHARM m = 12 500 `-RES` rows. **Entry condition for t
 7.4):** a Rust test reads the regenerated full tables, after checking each against its
 `LSQ-GOLDEN-*-FULL-ROWS` pin (row count and content SHA-256); it runs in a required status check,
 either because `lsq generator (full check, TST-006)` becomes required in the Protect Main ruleset or
-because the test runs in a job that is already required, in place before 7.4 merges (today that job
-is advisory; the maintainer decides which route), and when the tables are absent it fails, it never
+because the test runs in a job that is already required, in place before 7.4 merges (*decided 2026-12-08:* the maintainer
+made `lsq generator (full check, TST-006)` a required check before 7.4 merged), and when the tables are absent it fails, it never
 skips.
 
 **Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this

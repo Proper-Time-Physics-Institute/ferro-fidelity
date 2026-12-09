@@ -282,8 +282,8 @@ uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
   `"20261207:lsq-subset:<problem>"`. The rows whose data stay in the full tables only (the WELL
   m = 512 problems not sampled, the TRENDHARM m = 12 500 `-RES` rows) have the entry condition of
   ROADMAP 7.4 (a test on the regenerated, pin-checked full tables that runs in a required status
-  check, either the `lsq generator` job made required or a job already required, the maintainer
-  deciding which before 7.4 merges, as that job is advisory today; it fails, never skips, when
+  check, the `lsq generator` job, made required by the maintainer on 2026-12-08 before 7.4 merged;
+  it fails, never skips, when
   the tables are absent). `lsq-subset` writes the committed form of
   a full table: unchanged when nothing is dropped (eight tables), otherwise the header, four
   `# subset` lines (rule, sample, full row count, full content SHA-256 = the hash without the
