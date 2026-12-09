@@ -338,7 +338,8 @@ V = R_VᵀR_V by F1, then R_Vᵀ[Ã, b̃] = [A, b] by forward substitution, then
 residuals are reported both whitened (r̃ = b̃ − Ãx̂, whose ‖r̃‖₂² is the χ² of the fit) and raw
 (b − Ax̂, from the original data). Overflow in the whitening (R_V⁻ᵀ applied to A or b) is detected
 by the finiteness checks below and reported as `Overflow`. Cost m³/3 + m²n + O(m²) operations and m² storage, so it is for
-small m (hundreds); a caller with a banded or block-diagonal V should whiten itself. A Cholesky
+small m (hundreds); a caller with a banded or block-diagonal V should whiten itself.
+*Clarified 2026-12-08 (ROADMAP 7.5, at the referee's review of PR #48):* the implementation forms the whitened residual r̃ = b̃ − Ãx̂ by repeating the same forward substitutions for b̃ and each column of Ã (bit-identical values), at a cost of +m²n, so the whitening costs m³/3 + 2m²n + O(m²). This is a choice, not a necessity: R_V uses only the upper triangle of its m² storage, so the strict lower triangle could hold Ã when n ≤ (m − 1)/2 (every registered GLS run, m = 64, n = 4); recomputing keeps one code path for every shape and `lsq_workspace_len` unchanged. F and the registered `-OPS` rows are unchanged. A Cholesky
 breakdown of V is `CovarianceNotPositiveDefinite`, with the column and pivot reported in
 `v_breakdown_column` and `v_breakdown_pivot`, and no solution. **Accuracy (derived here, first order).** Write R = R_V and Ã = R⁻ᵀA. (i) The computed factor
 satisfies R̂ᵀR̂ = V + ΔV with |ΔV| ≤ γ_(m+1)|R̂ᵀ||R̂| (Thm 10.3), so ‖ΔV‖₂ ≤ m·γ_(m+1)‖V‖₂ (as
@@ -946,6 +947,7 @@ without it, F would be 3mn² and the true count about 1.17·F, leaving 7 % for e
 order; with it, the 25 % margin covers only the O(m + n²) terms (reflector formation, back
 substitution, estimator, sorting), and the additive 64(m + n²) covers small problems where those
 dominate. Timing is not registered (no benchmark gate).
+*Clarified 2026-12-08 (ROADMAP 7.5, at the referee's review of PR #48):* F is unchanged, although the implementation spends m²n more on the whitening than F counts (it forms the whitened residual r̃ by repeating the forward substitutions; Weights and whitening, B1): the Rust GLS counts, measured with the residuals, the whitened residuals and the covariance requested, are 0.771 of the bound (0.99·F), against the model's 0.69 of the bound; the registered rows are unchanged.
 
 **How 7.2 registered the rows (added 2026-12-08, ROADMAP 7.2).** `tests/vectors/least-squares.toml`
 is generated (`vectors_gen lsq-vectors`) from the committed tables and the calibration model, never
