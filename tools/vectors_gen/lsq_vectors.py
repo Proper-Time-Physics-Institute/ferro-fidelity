@@ -112,6 +112,16 @@ VERIFIED = (
     "Pre-registered in ROADMAP 7.2 on 2026-12-08, before any implementation of "
     "ferro-fidelity-lsq exists; not yet measured."
 )
+#: Rows registered after ROADMAP 7.2 (id fragment -> retrieved, verified_by): the Hilbert
+#: eigenproblems of issue #38, added 2026-12-09 before the eigen-solver of ROADMAP 7.6.
+LATER_REGISTRATIONS = {
+    "-EIG-HILBERT-": (
+        "2026-12-09",
+        "Pre-registered on 2026-12-09 (issue #38, maintainer decision: Hilbert eigenproblems "
+        "added to the EIG family), before the eigen-solver of ROADMAP 7.6 exists; not yet "
+        "measured.",
+    ),
+}
 PROVED_RATIONALE = (
     "Proved bound, pre-registered before any implementation; a measurement above it is a defect "
     "of the implementation, never a reason to widen the bound (TST-003, TST-004)."
@@ -377,6 +387,10 @@ def _row(  # noqa: PLR0913 - the fields of a vector row
     kind: str = "defined",
     citation: str = ADR_CITATION,
 ) -> Row:
+    retrieved, verified = next(
+        (later for frag, later in LATER_REGISTRATIONS.items() if frag in vid),
+        (RETRIEVED, VERIFIED),
+    )
     return {
         "id": vid,
         "requirement": list(requirement),
@@ -386,10 +400,10 @@ def _row(  # noqa: PLR0913 - the fields of a vector row
         "kind": kind,
         "source": source,
         "citation": citation,
-        "retrieved": RETRIEVED,
+        "retrieved": retrieved,
         "tolerance": dict(tolerance),
         "tolerance_rationale": rationale,
-        "verified_by": VERIFIED,
+        "verified_by": verified,
         "notes": notes,
     }
 

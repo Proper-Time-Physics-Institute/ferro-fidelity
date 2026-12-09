@@ -889,7 +889,27 @@ change.
   Jacobi), the 1-2-1 tridiagonal matrix (eigenvalues 2 − 2cos(jπ/(n + 1)), n = 8, 32, 64),
   Wilkinson's W₂₁⁺ (pairs of close eigenvalues), the identity plus a rank-one matrix (a repeated
   eigenvalue), indefinite matrices with prescribed spectra, a diagonal matrix (zero rotations), n =
-  1, 2 and 64.
+  1, 2 and 64. *Added 2026-12-09 (issue #38; maintainer decision 2026-12-09), before ROADMAP 7.6:*
+  NUM-025's acceptance names Hilbert matrices among the positive definite matrices of the
+  `-EIG-REL` rows, but this list had none. The family therefore also has the **Hilbert matrices
+  H_ij = 1/(i + j − 1), n = 4, 8 and 12**, rounded once to binary64 (f64) and to the nearest double
+  word (double-double), the construction of the CHOL family's Hilbert matrices n = 4..12 at the two
+  ends and the middle of that range (`EIG-HILBERT-N<n>-F64`, `-DD`). Why n ≤ 12: the oracle finds
+  the rounded binary64 Hilbert matrix positive definite up to n = 13 and indefinite from n = 14,
+  where no `-EIG-REL` row could be registered, and n = 12 already gives κ(A_0) = 6.0·10¹⁵ (f64) and
+  6.1·10¹⁵ (double-double), against 7.4·10³ (n = 4) and 5.9·10⁹ (n = 8); all are far below the
+  n ≤ 64 cap, and the oracle (eigsy at 256 and 384 bits, agreeing to 45 digits) resolves every
+  eigenvalue and gives every eigenvector a reference. With the model's rotations the Cor. 3.4 unit
+  B is 5.9·10⁻⁸, 0.51 and 1.7·10⁶ in f64 (n = 4, 8, 12) and 7.5·10⁻²³, 6.7·10⁻¹⁶ and 2.4·10⁻⁹ in
+  double-double: the f64 n = 12 `-EIG-REL` and `-EIG-VEC` rows are registered but do not constrain
+  (B > 1); its `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` and `-SWEEPS` rows do. Each of the six runs
+  registers `-STATUS`, `-SWEEPS`, `-EIG-REL`, `-EIG-VEC`, `-EIG-ABS`, `-EIG-ORTH` and `-EIG-RESID`
+  (42 rows); the double-double `-STATUS` and `-SWEEPS` rows are provisional calibrations to be
+  compared with the Rust output in 7.6, like the other double-double rows. The problems come last
+  in the family, so every earlier row of `lsq_eig` and of the vector file is unchanged; `lsq_eig`
+  grows from 9 818 to 10 574 rows and the ten committed tables from 10 807 622 to 10 865 319 bytes
+  (the figures in "Size of the golden tables" are those of 7.2). The calibration model
+  (`lsq_model.py`) is unchanged, so the model SHA-256 the calibrated rows cite is unchanged.
 * **Behaviour** (exact rows): NaN or ±∞ in A, b, a weight or V; m or n zero; wrong slice lengths; a
   negative weight; a workspace one short; all-zero design; Wampler1's zero residual (s² = 0, dof
   15); m = n square; m < n; n = 65 eigenproblem; a sweep cap of 1; overflow (entries near 2¹⁰⁰⁰
