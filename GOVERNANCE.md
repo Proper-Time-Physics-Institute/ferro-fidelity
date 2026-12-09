@@ -60,7 +60,11 @@ roles. **ptpi-builder** opens agents' PRs, so a PR's author is never a maintaine
 the current head counts for the ratchet's `approval` findings. The rule it follows is a working
 rule, not a permission boundary:
 - it approves only from a session that did not author the PR;
-- its approval text cites a separate-context referee verdict at the same head SHA.
+- its approval text cites a separate-context referee verdict at the same head SHA;
+- it never applies or removes the `hold` or `golden-change` labels. Because it is listed as a
+  maintainer, `tools/governance.py` would count such a label event as a maintainer's, and the App's
+  `pull_requests: write` permission is enough to label. Holds and golden changes stay with the human
+  maintainer.
 
 The residual risk becomes this: any session holding the reviewer key can approve. The key is
 readable by two local accounts, so the rule depends on those sessions following it. Every
