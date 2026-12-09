@@ -3,8 +3,21 @@
 //! Dense least squares, Cholesky and a small symmetric eigen-solver over [`Real`] (layer L2,
 //! ADR-0011, DEP-011).
 //!
-//! This release (ROADMAP sub-step 7.3) holds:
+//! This release (ROADMAP sub-steps 7.3 and 7.4) holds:
 //!
+//! * **Least squares** ([`solve_least_squares`]; NUM-021, NUM-022): `min ‖W^(1/2)(b − Ax)‖₂` by
+//!   Householder QR with column pivoting (Businger & Golub 1965; norms recomputed at every step,
+//!   lowest index on ties) on the design with every column scaled exactly by a power of two to a
+//!   computed norm in `[3/4, 3/2)`, with diagonal weights applied as row scaling by `√w_i` and the
+//!   rows sorted by decreasing `∞`-norm (ADR-0011, B1), the rank test
+//!   `|r_kk| > τ_r·|r_11|` (default `τ_r = max(m_used, n)·EPSILON`), the basic solution when
+//!   rank-deficient, the raw residuals of every row from the original data, `rss`, the degrees of
+//!   freedom and `κ̂₁(R_s)`; statuses `FullRank`, `IllConditioned` (`κ̂₁·ε_T ≥ 1/2`) and
+//!   `RankDeficient`. Stated bound (ADR-0011, Theorem A7 of Appendix A, proved): the computed
+//!   scaled solution solves exactly a problem perturbed by at most `γ_(N_T)` per column,
+//!   `N_T = n(5m + 32) + 2`; forward and residual errors through Wedin's theorem (cited). The
+//!   covariance output and the whitening by a full `V` land in sub-step 7.5 (until then they are
+//!   reported as [`LsqStatus::InvalidInput`]).
 //! * **Cholesky** ([`cholesky`]; NUM-024): unpivoted `A = RᵀR` in place on the upper triangle of a
 //!   column-major slice, column by column with every inner product in increasing index, stopping
 //!   at the first pivot that is not positive and reporting its column and value
@@ -17,10 +30,10 @@
 //!   estimator in Higham's form, at most 5 iterations plus Higham's alternative vector, giving
 //!   `κ̂₁(A) = ‖A‖₁·est(‖A⁻¹‖₁)`, reported by [`cholesky`] with its iteration count. It is a lower
 //!   estimate of `κ₁` in exact arithmetic, an engineering quantity and not a bound.
-//! * **The types of the least-squares solver** of sub-step 7.4 ([`Weights`], [`LsqOptions`] with
-//!   the rank tolerance in force, [`LsqOutputs`], [`LsqWorkspace`], [`lsq_workspace_len`],
-//!   [`LsqStatus`], [`LsqResult`]) and of the eigen-solver of sub-step 7.6 ([`EigenOptions`],
-//!   [`EigenStatus`], [`EigenResult`]), fixed now so that those sub-steps extend them.
+//! * **The types of the least-squares solver** ([`Weights`], [`LsqOptions`] with the rank
+//!   tolerance in force, [`LsqOutputs`], [`LsqWorkspace`], [`lsq_workspace_len`], [`LsqStatus`],
+//!   [`LsqResult`]) and of the eigen-solver of sub-step 7.6 ([`EigenOptions`], [`EigenStatus`],
+//!   [`EigenResult`]), fixed in 7.3 so that the later sub-steps extend them.
 //!
 //! Here `γ_k = ku/(1 − ku)` with `u = 2⁻⁵³` for f64 and `u = 10·2⁻¹⁰⁶` for double-double (the
 //! proved bounds of its basic operations, ADR-0011 "Arithmetic model"), barring underflow and
@@ -34,11 +47,14 @@
 //! function, and returns a `#[must_use]` result (or status) with a `#[non_exhaustive]` status enum
 //! for every input: nothing panics, nothing allocates, nothing returns a `Result`. Invalid,
 //! non-finite and too-short inputs are statuses; so is an overflow from finite inputs, and no
-//! [`CholeskyStatus::Factored`] or [`SolveStatus::Solved`] result carries a non-finite value.
+//! [`CholeskyStatus::Factored`] or [`SolveStatus::Solved`] result carries a non-finite value, nor
+//! does a [`LsqStatus::FullRank`], [`LsqStatus::IllConditioned`] or [`LsqStatus::RankDeficient`]
+//! result (apart from the documented NaN of `s²` when `dof = 0` and the `+∞` estimate at rank 0).
 //!
 //! **Determinism** (NUM-026): the reproducibility rules of NUM-006 (round to nearest, no fused
-//! operation that is not written, a fixed order of every sum, ties of the estimator's index to
-//! the lowest index), so the same inputs give bit-identical outputs on every target.
+//! operation that is not written, a fixed order of every sum, ties of the estimator's index, the
+//! pivot and the row sort to the lowest index), so the same inputs give bit-identical outputs on
+//! every target.
 //!
 //! The crate is `no_std` without `alloc`, with the same `std` and `libm` features as
 //! `ferro-fidelity-real`, neither of which changes a result, and builds for wasm32 (DEP-011).
@@ -73,6 +89,7 @@
 mod cholesky;
 mod eigen_types;
 mod estimator;
+mod lsq;
 mod lsq_types;
 
 pub use cholesky::{
@@ -83,6 +100,7 @@ pub use eigen_types::{
 };
 pub use estimator::ESTIMATOR_MAX_ITERATIONS;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
+pub use lsq::solve_least_squares;
 pub use lsq_types::{
     LsqOptions, LsqOutputs, LsqResult, LsqStatus, LsqWorkspace, Weights, WeightsKind,
     lsq_workspace_len,

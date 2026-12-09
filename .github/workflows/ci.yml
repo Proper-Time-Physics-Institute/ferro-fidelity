@@ -183,7 +183,14 @@ jobs:
   # of ADR-0011 Appendix A and the calibration model on every registered run (no underflow), and
   # downloads the NIST files once more to compare them with their pins (a drift check; the only
   # network use, never in pytest). Its own job, because the m = 12 500 problems take most of its
-  # time. Not a required check (yet): requiring it is a later maintainer decision.
+  # time. A required check since 2026-12-08 (maintainer decision; Protect Main ruleset).
+  # ROADMAP 7.4 (entry condition for the rows whose data are not committed): the job also
+  # regenerates the full tables lsq_well and lsq_trendharm into $RUNNER_TEMP/lsq-full and runs the
+  # Rust test crates/ferro-fidelity-lsq/tests/full_tables.rs on them (the 22 WELL m = 512 problems
+  # not sampled, the TRENDHARM m = 12 500 -RES rows, the TRENDHARM design). The test checks each
+  # table against its LSQ-GOLDEN-*-FULL-ROWS pin first and fails, never skips, when a table is
+  # missing. ROADMAP 7.4 requires it to run in a required status check: this job was made
+  # required on 2026-12-08, before 7.4 merged (maintainer decision).
   lsq-generator:
     name: lsq generator (full check, TST-006)
     runs-on: ubuntu-24.04
@@ -199,6 +206,21 @@ jobs:
         run: (cd tools && uv run python -m vectors_gen lsq-verify)
       - name: NIST StRD drift check (downloads, compares with the pins)
         run: (cd tools && uv run python -m vectors_gen lsq-nist --download-check)
+      - name: Regenerate the full tables lsq_well and lsq_trendharm (ROADMAP 7.4)
+        run: >-
+          mkdir -p "$RUNNER_TEMP/lsq-full" && (cd tools
+          && uv run python -m vectors_gen generate lsq_well --out "$RUNNER_TEMP/lsq-full/lsq_well.csv"
+          && uv run python -m vectors_gen generate lsq_trendharm --out "$RUNNER_TEMP/lsq-full/lsq_trendharm.csv")
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Rust rows of the full tables (ROADMAP 7.4; fails, never skips, without the tables)
+        env:
+          FF_LSQ_FULL_TABLES: ${{ runner.temp }}/lsq-full
+        run: cargo nextest run --release -p ferro-fidelity-lsq --features full-tables --test full_tables --no-capture
 
   reuse:
     name: reuse lint

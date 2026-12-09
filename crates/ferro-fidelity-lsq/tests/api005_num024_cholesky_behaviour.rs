@@ -5,11 +5,11 @@
 //! `tests/vectors/least-squares.toml`, and the guarantees of ADR-0011 (Error model, Overflow, API)
 //! that no row states with a number.
 //!
-//! Rows evaluated in full here: `LSQ-BEHAV-NONFINITE-CHOL-MISMATCHES` and
-//! `LSQ-BEHAV-OVERFLOW-SOLVE-MISMATCHES`. Rows of which this sub-step evaluates the Cholesky runs
-//! only (their least-squares and eigen runs need the solvers of ROADMAP 7.4 and 7.6, which add
-//! them): `LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES`, `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES` and
-//! `LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES`.
+//! Rows evaluated in full here: `LSQ-BEHAV-NONFINITE-CHOL-MISMATCHES`,
+//! `LSQ-BEHAV-OVERFLOW-SOLVE-MISMATCHES` and, with the least-squares runs added by ROADMAP 7.4,
+//! `LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES`. Rows of which the Cholesky and (since 7.4) the
+//! least-squares runs are evaluated, their eigen runs needing the solver of ROADMAP 7.6, which
+//! adds them: `LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES` and `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES`.
 
 #![allow(
     clippy::unwrap_used,
@@ -126,14 +126,17 @@ fn zero_dimension_mismatches<R: Real>() -> usize {
     mismatches
 }
 
-/// LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES, the Cholesky runs (f64 and double-double); the
-/// least-squares and eigen runs of the row come with ROADMAP 7.4 and 7.6.
+/// LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES, the Cholesky runs and (ROADMAP 7.4) the least-squares
+/// runs, f64 and double-double; the eigen runs of the row come with ROADMAP 7.6.
 ///
-/// Verifies: NUM-024, API-005
+/// Verifies: NUM-024, NUM-021, API-005
 #[test]
 fn zero_dimension_cholesky_runs() {
     let row = Bound::load("LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES");
-    let m = zero_dimension_mismatches::<f64>() + zero_dimension_mismatches::<DoubleDouble>();
+    let m = zero_dimension_mismatches::<f64>()
+        + zero_dimension_mismatches::<DoubleDouble>()
+        + common::lsq::zero_dimension_lsq_mismatches::<f64>()
+        + common::lsq::zero_dimension_lsq_mismatches::<DoubleDouble>();
     assert_eq!(m, row.exact_integer(), "{}", row.id);
 }
 
@@ -171,14 +174,17 @@ fn wrong_length_mismatches<R: Real>() -> usize {
     mismatches
 }
 
-/// LSQ-BEHAV-WRONG-LENGTH-MISMATCHES, the Cholesky runs (f64 and double-double); the
-/// least-squares and eigen runs of the row come with ROADMAP 7.4 and 7.6.
+/// LSQ-BEHAV-WRONG-LENGTH-MISMATCHES, the Cholesky runs and (ROADMAP 7.4) the least-squares
+/// runs, f64 and double-double; the eigen runs of the row come with ROADMAP 7.6.
 ///
-/// Verifies: NUM-024, API-005
+/// Verifies: NUM-024, NUM-021, API-005
 #[test]
 fn wrong_length_cholesky_runs() {
     let row = Bound::load("LSQ-BEHAV-WRONG-LENGTH-MISMATCHES");
-    let m = wrong_length_mismatches::<f64>() + wrong_length_mismatches::<DoubleDouble>();
+    let m = wrong_length_mismatches::<f64>()
+        + wrong_length_mismatches::<DoubleDouble>()
+        + common::lsq::wrong_length_lsq_mismatches::<f64>()
+        + common::lsq::wrong_length_lsq_mismatches::<DoubleDouble>();
     assert_eq!(m, row.exact_integer(), "{}", row.id);
 }
 
@@ -195,14 +201,17 @@ fn workspace_short_mismatches<R: Real>() -> usize {
     usize::from(res.status != CholeskyStatus::WorkspaceTooSmall || !same_bits(&a, &before))
 }
 
-/// LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES, the Cholesky runs (f64 and double-double); the
-/// least-squares runs of the row come with ROADMAP 7.4.
+/// LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES, every run of the row: the Cholesky runs and (ROADMAP
+/// 7.4) the least-squares runs, f64 and double-double.
 ///
-/// Verifies: NUM-024, API-005
+/// Verifies: NUM-024, NUM-021, API-005
 #[test]
 fn workspace_short_cholesky_runs() {
     let row = Bound::load("LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES");
-    let m = workspace_short_mismatches::<f64>() + workspace_short_mismatches::<DoubleDouble>();
+    let m = workspace_short_mismatches::<f64>()
+        + workspace_short_mismatches::<DoubleDouble>()
+        + common::lsq::workspace_short_lsq_mismatches::<f64>()
+        + common::lsq::workspace_short_lsq_mismatches::<DoubleDouble>();
     assert_eq!(m, row.exact_integer(), "{}", row.id);
 }
 

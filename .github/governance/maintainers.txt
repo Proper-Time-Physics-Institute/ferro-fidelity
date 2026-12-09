@@ -5,6 +5,14 @@
 # `golden-change`) and reviews by these logins count in the hold and ratchet checks, which read
 # this file from the BASE branch. Keep it in step with .github/CODEOWNERS (checked by pytest).
 # An agent that runs under a listed account can satisfy these checks; agents and PR authors
-# therefore need their own accounts (GOVERNANCE.md). Until a separate PR-author account exists,
-# this is an open residual risk.
+# therefore need their own accounts (GOVERNANCE.md).
+#
+# ptpi-reviewer[bot] (the organisation's ptpi-reviewer GitHub App) is listed by the owner's decision
+# of 2026-12-08: it approves a PR only from a session that did not author it, citing a separate-
+# context referee verdict at the same head SHA. It never applies or removes the `hold` or
+# `golden-change` labels: those stay human decisions, although tools/governance.py would count them
+# (working rule). PRs are opened by the ptpi-builder App. GitHub
+# CODEOWNERS cannot name an App, so App logins (ending in [bot]) are exempt from the CODEOWNERS
+# match (tools/tests/test_governance.py).
 temoTxt
+ptpi-reviewer[bot]

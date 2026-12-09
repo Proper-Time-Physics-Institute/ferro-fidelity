@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
 //! The weights, options, outputs, workspace, status and result types of the least-squares solver
-//! (ADR-0011, H1; API-005, NUM-022). The solver itself lands in ROADMAP sub-step 7.4; these types
-//! and the workspace sizing are fixed here so that it extends them.
+//! (ADR-0011, H1; API-005, NUM-022), fixed in ROADMAP sub-step 7.3; the solver
+//! [`solve_least_squares`](crate::solve_least_squares) of sub-step 7.4 uses them.
 
 use crate::estimator::real_from_usize;
 use ferro_fidelity_real::Real;
@@ -173,7 +173,8 @@ pub struct LsqResult<T> {
     pub cond_estimate: T,
     /// Main-loop iterations of the estimator (at most 5).
     pub estimator_iterations: u32,
-    /// The rank tolerance `τ_r` in force ([`LsqOptions::rank_tol_in_force`]).
+    /// The rank tolerance `τ_r` in force ([`LsqOptions::rank_tol_in_force`] with `m` the rows
+    /// used).
     pub rank_tolerance: T,
     /// `κ̂₁(R_V)` of the Cholesky factor of `V` (NaN without `V`).
     pub cov_cond_estimate: T,

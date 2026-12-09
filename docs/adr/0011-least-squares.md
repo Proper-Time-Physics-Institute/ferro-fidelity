@@ -411,6 +411,25 @@ become non-finite only if Σ fl(r_pj²) overflows, which a positive definite mat
 the other Cholesky outputs: a completed factorization whose minimum pivot ratio or condition
 estimate is not finite is `Overflow` (column 0, the factor complete in the slice).
 
+*Clarified 2026-12-08 (ROADMAP 7.4, at the referee's review of PR #43):* (i) In C1 and in
+ε_T, m is the number of **rows used** (the rows of positive weight, m_used), as in the
+calibration model: the default is τ_r = max(m_used, n)·EPSILON and `rank_tolerance` reports it.
+(ii) The `FullRank`/`IllConditioned` test is evaluated **conservatively** in the backend's
+arithmetic, so that rounding can only move a run towards `IllConditioned`: `FullRank` is reported
+only when fl(fl(κ̂₁·ε̂_T)·fl(1 + 8u)) < 1/2, ε̂_T the computed ε_T; the factor 1 + 8u covers the
+five roundings of ε̂_T and of the product and the two of the safeguard itself (the derivation is
+in the source, `conservatively_below_half`), so this implies κ̂₁·ε_T < 1/2 for the exact ε_T and
+the Error-model guarantee ("`IllConditioned` whenever the rank is n and κ̂₁ε_T ≥ 1/2") holds. No
+registered status lies near the boundary. (iii) A rank-0 `RankDeficient` result (zero design,
+every pivot rejected, no row used) reports `cond_estimate = +∞` with 0 estimator iterations, as
+the calibration model does: there is no factor to estimate. It is an exception to the final scan
+("no non-finite output"), like the NaN entries of set-aside columns and the NaN s² when
+m_used = k. (iv) A result without a solution (`InvalidInput`, `NonFiniteInput`,
+`WorkspaceTooSmall`, `Overflow`, and later `CovarianceNotPositiveDefinite`) reports
+`rows_used = 0` and `dof = 0` besides rank 0 and NaN outputs; the calibration model's failure
+result (`_failed`) records rows_used = m instead. No row registers either field for those
+statuses.
+
 **Why C1 over C2:** a fixed threshold ignores m and the precision (10⁻¹² is meaningless in
 double-double). The default ties the threshold to the size and the backend, in the convention of
 SVD-based rank (σ_max·max(m, n)·EPSILON) applied to the equilibrated pivots. **Over C3:** strong
@@ -688,8 +707,8 @@ committed) and the two TRENDHARM m = 12 500 `-RES` rows. **Entry condition for t
 7.4):** a Rust test reads the regenerated full tables, after checking each against its
 `LSQ-GOLDEN-*-FULL-ROWS` pin (row count and content SHA-256); it runs in a required status check,
 either because `lsq generator (full check, TST-006)` becomes required in the Protect Main ruleset or
-because the test runs in a job that is already required, in place before 7.4 merges (today that job
-is advisory; the maintainer decides which route), and when the tables are absent it fails, it never
+because the test runs in a job that is already required, in place before 7.4 merges (*decided 2026-12-08:* the maintainer
+made `lsq generator (full check, TST-006)` a required check before 7.4 merged), and when the tables are absent it fails, it never
 skips.
 
 **Figures quoted from the generator (added 2026-12-07 at the referee's review).** Every number this

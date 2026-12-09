@@ -41,29 +41,29 @@ pub(crate) fn real_from_usize<T: Real>(k: usize) -> T {
     T::from_f64(f64::from(hi)) * two32 + T::from_f64(f64::from(lo))
 }
 
-/// Solve `Rᵀx = c` in place (`x` holds `c` on entry), `R` the upper triangle of the column-major
-/// `n × n` slice `r` (entry `(i, j)` at `r[i + j·n]`): `s = c_i`, then `s ← fl(s − fl(r_pi·x_p))`
-/// for `p = 0, …, i − 1`, then `x_i = fl(s/r_ii)`.
-pub(crate) fn forward_substitute_transpose<T: Real>(r: &[T], n: usize, x: &mut [T]) {
+/// Solve `Rᵀx = c` in place (`x` holds `c` on entry), `R` the leading `n × n` upper triangle of
+/// the column-major slice `r` with leading dimension `ld ≥ n` (entry `(i, j)` at `r[i + j·ld]`):
+/// `s = c_i`, then `s ← fl(s − fl(r_pi·x_p))` for `p = 0, …, i − 1`, then `x_i = fl(s/r_ii)`.
+pub(crate) fn forward_substitute_transpose<T: Real>(r: &[T], ld: usize, n: usize, x: &mut [T]) {
     for i in 0..n {
         let mut s = at(x, i);
         for p in 0..i {
-            s -= at(r, p + i * n) * at(x, p);
+            s -= at(r, p + i * ld) * at(x, p);
         }
-        put(x, i, s / at(r, i + i * n));
+        put(x, i, s / at(r, i + i * ld));
     }
 }
 
 /// Solve `Rx = c` in place (`x` holds `c` on entry), `R` as in [`forward_substitute_transpose`]:
 /// row `i` from the last: `s = c_i`, then `s ← fl(s − fl(r_ij·x_j))` for `j = i + 1, …, n − 1`,
 /// then `x_i = fl(s/r_ii)` (ADR-0011, back substitution).
-pub(crate) fn back_substitute<T: Real>(r: &[T], n: usize, x: &mut [T]) {
+pub(crate) fn back_substitute<T: Real>(r: &[T], ld: usize, n: usize, x: &mut [T]) {
     for i in (0..n).rev() {
         let mut s = at(x, i);
         for j in i + 1..n {
-            s -= at(r, i + j * n) * at(x, j);
+            s -= at(r, i + j * ld) * at(x, j);
         }
-        put(x, i, s / at(r, i + i * n));
+        put(x, i, s / at(r, i + i * ld));
     }
 }
 

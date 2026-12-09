@@ -373,15 +373,17 @@ fn cholesky_rows_double_double() {
     assert_clean("DD", &runs);
 }
 
-/// LSQ-STATUS-MISMATCHES over the CHOL runs (f64 and double-double), the part of that count that
-/// ROADMAP 7.3 can evaluate: the least-squares, GLS and eigen -STATUS rows are added by 7.4 to
-/// 7.6, which land those solvers.
+/// LSQ-STATUS-MISMATCHES over the CHOL runs and (ROADMAP 7.4) the committed least-squares runs
+/// of the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows (f64 and
+/// double-double); the 22 WELL m = 512 runs whose inputs are not committed are counted in
+/// `full_tables.rs`, and the GLS and eigen -STATUS rows are added by 7.5 and 7.6, which land
+/// those solvers.
 ///
-/// Verifies: NUM-024, NUM-022
+/// Verifies: NUM-024, NUM-021, NUM-022
 #[test]
 fn status_mismatches_over_cholesky_runs() {
     let problems = chol_problems();
-    let mut mismatches = 0_usize;
+    let mut mismatches = common::lsq::committed_status_mismatches();
     for tag in ["F64", "DD"] {
         let runs = if tag == "F64" {
             run_all::<f64>(tag, &problems)
