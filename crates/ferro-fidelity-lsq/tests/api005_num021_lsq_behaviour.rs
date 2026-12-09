@@ -391,6 +391,138 @@ fn overflow_in_the_whitening() {
     assert_eq!(m, row.exact_integer(), "{}", row.id);
 }
 
+// --- the other Overflow checks (no row; ADR-0011, Overflow) ----------------------------------
+//
+// Each test below makes one finiteness check of `solve_least_squares` that no registered row
+// reaches the first to see a non-finite value, from finite inputs, in f64 (where the operations
+// are traced below) and double-double (whose double-word products may overflow at an earlier check
+// near the top of the range; the status must be `Overflow` either way). Checked by disabling each
+// check in turn (ROADMAP 7.5, at the referee's review of PR #48): the covariance and the `κ̂₁(R_V)`
+// tests then fail. The whitened-data and whitened-residual checks are reached but are never the
+// only detector: a non-finite `b̃` propagates into `x̂` (or, at rank 0, into `r̃`), and a
+// non-finite `r̃` into `ρ` and `rss`, whose later checks also report `Overflow`; so those two tests
+// cannot fail with their check alone disabled (the whitened-residual test was shown to fail with
+// that check and the `rss` check both disabled). They stay as regression tests of the status.
+
+/// A call with every output requested, `V` given column-major `m × m` (both triangles).
+fn v_call<R: Real>(a: Vec<R>, m: usize, n: usize, b: Vec<R>, v: Vec<R>) -> Call<R> {
+    Call {
+        a,
+        m,
+        n,
+        b,
+        w: None,
+        v: Some(v),
+        options: LsqOptions::default(),
+        x_len: n,
+        pivots_len: n,
+        residuals_len: Some(m),
+        whitened_len: Some(m),
+        covariance_len: Some(n * n),
+        reals_short: 0,
+        indices_short: 0,
+    }
+}
+
+/// `c·I` of order `m`, column-major.
+fn scaled_identity<R: Real>(m: usize, c: R) -> Vec<R> {
+    (0..m * m)
+        .map(|k| if k % m == k / m { c } else { R::ZERO })
+        .collect()
+}
+
+/// A covariance entry overflows: column 0 of WELL-20X5-K1E1-R1E-3 times `2^−k`,
+/// `k = MAX_EXP/2 + MAX_EXP/8` (640). The equilibration undoes the scaling, so the factor, `x̂`
+/// (`x̂_0` about `2^k`), the residuals and `κ̂₁` are finite, but `C_00` is about `2^(2k)`, beyond
+/// the binary64 range: the check of the covariance (step 7) reports `Overflow`.
+fn overflow_covariance<R: Real>() -> bool {
+    let well = problem("lsq_well", "WELL-20X5-K1E1-R1E-3", R::NAME);
+    let mut c = Call::<R>::from_problem(&well).all_outputs();
+    let k = f64::MAX_EXP / 2 + f64::MAX_EXP / 8;
+    let s = Real::powi(R::TWO, -k);
+    for i in 0..c.m {
+        c.a[i] *= s;
+    }
+    is_failure(&c.run(), LsqStatus::Overflow)
+}
+
+/// Verifies: API-005, NUM-023
+#[test]
+fn overflow_of_a_covariance_entry() {
+    assert!(overflow_covariance::<f64>());
+    assert!(overflow_covariance::<DoubleDouble>());
+}
+
+/// The whitened data overflow while the whitened design does not: GLS-RHO0.5 with `V` scaled by
+/// the first and only `b` by the second power of two of `LSQ-BEHAV-OVERFLOW-WHITENING-MISMATCHES`
+/// (`2⁻⁶⁰⁰`, `2⁸⁰⁰`): `Ã` is about `2³⁰⁰·A` (finite), `b̃` about `2¹¹⁰⁰` (the check of `b̃`, step 1).
+fn overflow_whitened_data<R: Real>() -> bool {
+    let k = powers_of_two("LSQ-BEHAV-OVERFLOW-WHITENING-MISMATCHES");
+    let gls = problem("lsq_gls", "GLS-RHO0.5", R::NAME);
+    let mut c = Call::<R>::from_problem(&gls).all_outputs();
+    let (sv, sb) = (Real::powi(R::TWO, k[0]), Real::powi(R::TWO, k[1]));
+    for v in c.v.as_mut().unwrap() {
+        *v *= sv;
+    }
+    for v in &mut c.b {
+        *v *= sb;
+    }
+    is_failure(&c.run(), LsqStatus::Overflow)
+}
+
+/// Verifies: API-005, NUM-021
+#[test]
+fn overflow_of_the_whitened_data_only() {
+    assert!(overflow_whitened_data::<f64>());
+    assert!(overflow_whitened_data::<DoubleDouble>());
+}
+
+/// A whitened residual overflows while every raw residual is finite: `m = 4`, `n = 1`,
+/// `A = (1, 1, 1, 1)ᵀ`, `V = 2⁻⁸·I` (so `R_V = 2⁻⁴·I` and the whitening multiplies by 16 exactly),
+/// `b = (0, h, h, −h)/16` with `h = (1/2 + 1/4 + 1/16)·MAX`. In f64: `b̃ = (0, h, h, −h)`, finite;
+/// the reflector's inner product stays within `1.2·h` and the transformed data within `1.17·h`
+/// (below `MAX`); `x̂ = h/64` (the mean of `b̃` over `Ã = 16·A`); the raw residuals are at most
+/// `5h/64` in magnitude; but `r̃_3 = −h − 16·x̂ = −1.25h ≈ −1.016·MAX` overflows (the check of the
+/// whitened residuals, step 6).
+fn overflow_whitened_residual<R: Real>() -> bool {
+    let (m, n) = (4, 1);
+    let max = R::from_f64(f64::MAX);
+    let h = max * R::HALF + max * R::HALF * R::HALF + max * Real::powi(R::HALF, 4);
+    let sixteenth = Real::powi(R::HALF, 4);
+    let b = vec![R::ZERO, h * sixteenth, h * sixteenth, -h * sixteenth];
+    let v = scaled_identity(m, Real::powi(R::HALF, 8));
+    let c = v_call(vec![R::ONE; m], m, n, b, v);
+    is_failure(&c.run(), LsqStatus::Overflow)
+}
+
+/// Verifies: API-005, NUM-021
+#[test]
+fn overflow_of_a_whitened_residual() {
+    assert!(overflow_whitened_residual::<f64>());
+    assert!(overflow_whitened_residual::<DoubleDouble>());
+}
+
+/// `κ̂₁(R_V)` is not finite although `V` is positive definite and finite: `V = diag(2¹⁰²³, 2⁻¹⁰⁷⁴)`
+/// (the largest power of two and the smallest subnormal number, `m = 2`, `n = 1`, `A = b = (1, 1)ᵀ`),
+/// so `R_V = diag(2^511.5, 2⁻⁵³⁷)` factors, but `‖R_V‖₁·est ≈ 2^1048.5` overflows (the check of
+/// `κ̂₁(R_V)`, step 1). With normal entries only, `κ₁(R_V) ≤ m·κ₂(R_V) = m·√κ₂(V)` stays far
+/// below `MAX` for these sizes, hence the subnormal entry.
+fn overflow_cov_condition<R: Real>() -> bool {
+    let (m, n) = (2, 1);
+    let big = Real::powi(R::TWO, f64::MAX_EXP - 1);
+    let tiny = R::from_f64(f64::from_bits(1));
+    let v = vec![big, R::ZERO, R::ZERO, tiny];
+    let c = v_call(vec![R::ONE; m], m, n, vec![R::ONE; m], v);
+    is_failure(&c.run(), LsqStatus::Overflow)
+}
+
+/// Verifies: API-005, NUM-022
+#[test]
+fn overflow_of_the_condition_estimate_of_v() {
+    assert!(overflow_cov_condition::<f64>());
+    assert!(overflow_cov_condition::<DoubleDouble>());
+}
+
 // --- guarantees without a numeric row (ADR-0011: Rank and statuses, Weights, API) -------------
 
 /// Zero-weight rows: excluded from the fit (the same solution as the problem without them), their
@@ -479,12 +611,9 @@ fn diagonal_weights_sort_the_rows() {
     row_order_invariance::<DoubleDouble>();
 }
 
-/// The release limit that remains after ROADMAP 7.5: whitened residuals requested without `V`
-/// (without weights, and with diagonal weights) are `InvalidInput`. Until 7.5 this test also
-/// required `Weights::Covariance` and a requested covariance to be `InvalidInput`, the
-/// placeholders of 7.4 that 7.5 removes; the covariance and the whitening are now checked by
-/// `covariance_outputs`, `whitening_by_a_multiple_of_the_identity` and the registered runs.
-fn not_yet_available<R: Real>() {
+/// Whitened residuals requested without `V` (without weights, and with diagonal weights) are
+/// `InvalidInput` (ADR-0011, API: the whitened residuals go with `Weights::Covariance` only).
+fn whitened_without_v<R: Real>() {
     let well = problem("lsq_well", "WELL-20X5-K1E1-R1E-3", R::NAME);
     let mut c = Call::<R>::from_problem(&well);
     c.whitened_len = Some(c.m);
@@ -497,9 +626,9 @@ fn not_yet_available<R: Real>() {
 
 /// Verifies: API-005
 #[test]
-fn covariance_and_whitening_are_not_in_this_release() {
-    not_yet_available::<f64>();
-    not_yet_available::<DoubleDouble>();
+fn whitened_residuals_without_v_are_invalid() {
+    whitened_without_v::<f64>();
+    whitened_without_v::<DoubleDouble>();
 }
 
 /// The result invariants of a normal status: pivots a permutation, the accepted rank, the
