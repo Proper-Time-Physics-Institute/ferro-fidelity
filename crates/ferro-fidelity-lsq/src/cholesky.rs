@@ -206,12 +206,12 @@ pub fn cholesky<T: Real>(a: &mut [T], n: usize, work: &mut [T]) -> CholeskyResul
         n,
         work,
         |v: &mut [T]| {
-            forward_substitute_transpose(r, n, v);
-            back_substitute(r, n, v);
+            forward_substitute_transpose(r, n, n, v);
+            back_substitute(r, n, n, v);
         },
         |v: &mut [T]| {
-            forward_substitute_transpose(r, n, v);
-            back_substitute(r, n, v);
+            forward_substitute_transpose(r, n, n, v);
+            back_substitute(r, n, n, v);
         },
     );
     let cond = a_norm * est.value;
@@ -299,10 +299,10 @@ pub fn cholesky_solve<T: Real>(r: &[T], n: usize, b: &mut [T]) -> SolveStatus {
     if !b.iter().all(|&v| Real::is_finite(v)) {
         return SolveStatus::NonFiniteInput;
     }
-    forward_substitute_transpose(r, n, b);
+    forward_substitute_transpose(r, n, n, b);
     let mut finite = b.iter().all(|&v| Real::is_finite(v));
     if finite {
-        back_substitute(r, n, b);
+        back_substitute(r, n, n, b);
         finite = b.iter().all(|&v| Real::is_finite(v));
     }
     if finite {

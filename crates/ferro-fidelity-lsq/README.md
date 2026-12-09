@@ -7,9 +7,11 @@ Dense least squares, Cholesky and a small symmetric eigen-solver over the `Real`
 and double-double (layer L2 of ferro-fidelity; [ADR-0011](../../docs/adr/0011-least-squares.md)).
 Not published yet (pre-0.1).
 
-**Contents** (ROADMAP sub-step 7.3): Cholesky factorization, its solve and the Hager–Higham
-condition estimate; the result, status, option and workspace types of the least-squares solver
-(7.4) and of the eigen-solver (7.6), which those sub-steps fill in.
+**Contents** (ROADMAP sub-steps 7.3 and 7.4): the least-squares solver (Householder QR with column
+pivoting on the equilibrated design, diagonal weights with row sorting, rank, status, residuals and
+condition estimate), Cholesky factorization, its solve and the Hager–Higham condition estimate; the
+types of the eigen-solver (7.6). The covariance output and the whitening by a full observation
+covariance follow in 7.5 (until then `solve_least_squares` reports them as `InvalidInput`).
 
 ```rust
 use ferro_fidelity_lsq::{CholeskyStatus, SolveStatus, cholesky, cholesky_solve, cholesky_work_len};
@@ -25,6 +27,18 @@ assert_eq!(cholesky_solve(&a, 2, &mut b), SolveStatus::Solved);
 assert_eq!(b, [1.0, 2.0]);
 ```
 
+* **Least squares** (`solve_least_squares`, NUM-021, NUM-022): `min ‖W^(1/2)(b − Ax)‖₂` by
+  Householder QR with column pivoting (column norms recomputed at every step by a two-pass scaled
+  sum, lowest index on ties) on the design with each column scaled exactly by a power of two to a
+  computed norm in `[3/4, 3/2)`; diagonal weights as row scaling by `√w_i`, the rows of positive
+  weight sorted by decreasing `∞`-norm, rows of weight 0 left out of the fit and reported as
+  prediction residuals; the rank test `|r_kk| > τ_r·|r_11|` (default `max(m_used, n)·EPSILON`),
+  the basic solution when rank-deficient, the raw residuals `b − Ax̂` from the original data,
+  `rss`, `dof` and `κ̂₁(R_s)`; `FullRank`, `IllConditioned` (`κ̂₁·ε_T ≥ 1/2`, `ε_T = √n·γ_(N_T)`,
+  `N_T = n(5m + 32) + 2`) or `RankDeficient`. Stated bound (ADR-0011 Appendix A, Theorem A7,
+  proved): the computed scaled solution solves exactly a problem perturbed by at most `γ_(N_T)` in
+  each column and in `b`; forward and residual errors by Wedin's theorem (Higham 2002, Thm 20.1,
+  cited). Workspace `m·n + 2m + 4n` reals and `m + n` indices (`lsq_workspace_len`).
 * **Cholesky** (`cholesky`, NUM-024): unpivoted `A = RᵀR` in place on the upper triangle of a
   column-major slice (the strict lower triangle is neither read nor written), column by column,
   every inner product in increasing index, stopping at the first pivot `d_j` that is not positive
@@ -42,6 +56,16 @@ assert_eq!(b, [1.0, 2.0]);
   `cholesky_work_len` (`2n` reals), a status for every input (`InvalidInput`, `WorkspaceTooSmall`,
   `NonFiniteInput` checked before any work, the slice untouched), no panic, no allocation; no
   `Factored` or `Solved` result carries a non-finite value.
+
+**Measured** on the pre-registered least-squares rows of `tests/vectors/least-squares.toml` (the
+WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST runs, 61 in f64 and 79 in double-double,
+22 of them on the regenerated full tables; `tests/num021_num022_least_squares.rs`,
+`tests/full_tables.rs`, evaluated against the tables' 45-digit references): every status and rank
+as registered (the double-double ones were provisional calibrations); largest `-FWD` measure
+2.4·10⁻³ of its bound (f64) and 1.0·10⁻³ (double-double), `-RES` 2.6·10⁻³ and 4.3·10⁻⁴, the
+NIST certificate rows (double-double) at most 0.89 of their tolerance, every `-COND` ratio inside
+its target, `-BWD` (evaluated by `tools/tests/test_lsq_bwd_export.py`) at most 2.6·10⁻³ of its
+bound (f64) and 2.4·10⁻⁴ (double-double), the operation counts at most 0.812 of their bound.
 
 **Measured** on the pre-registered CHOL rows of `tests/vectors/least-squares.toml` (63 runs in f64
 and double-double; `tests/num024_cholesky.rs`, evaluated exactly): every status and breakdown

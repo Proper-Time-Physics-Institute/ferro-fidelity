@@ -5,7 +5,8 @@
 //! `tests/vectors/golden/lsq_chol.csv` (format `ferro-fidelity-golden-csv/1`,
 //! tools/vectors_gen/README.md) and exact arithmetic (astro-float at a precision at which every
 //! sum and product used here is exact). Adapted from ferro-fidelity-quad's `tests/common/mod.rs`
-//! (each crate's tests stand alone).
+//! (each crate's tests stand alone). The least-squares tables and solves of ROADMAP 7.4 are in
+//! [`lsq`].
 
 #![allow(
     clippy::unwrap_used,
@@ -15,6 +16,7 @@
     clippy::panic,
     clippy::too_many_lines,
     clippy::suboptimal_flops,
+    clippy::needless_range_loop,
     unreachable_pub,
     dead_code,
     reason = "test helper: a missing or malformed vector or table is a test failure; each test \
@@ -26,6 +28,9 @@ use ferro_fidelity_lsq::{CholeskyStatus, Real};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+
+pub mod counting;
+pub mod lsq;
 
 /// Precision (bits) of the exact measures. Every value here is a binary64 number, a double word
 /// (the exact sum of two binary64 numbers), or a product of at most three such values: each is an
@@ -169,7 +174,7 @@ impl CholProblem {
     }
 }
 
-fn parse_hex(s: &str) -> f64 {
+pub fn parse_hex(s: &str) -> f64 {
     let (neg, s) = match s.strip_prefix('-') {
         Some(r) => (true, r),
         None => (false, s),

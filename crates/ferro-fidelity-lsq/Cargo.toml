@@ -24,6 +24,10 @@ default = ["std"]
 # works.
 std = ["ferro-fidelity-real/std"]
 libm = ["ferro-fidelity-real/libm"]
+# Test-only, changes no result and no library code: builds the test `full_tables`, which reads the
+# regenerated full golden tables (ROADMAP 7.4 entry condition) and is run by the CI job
+# `lsq generator (full check, TST-006)`; without the tables it fails, it never skips.
+full-tables = []
 
 [dependencies]
 # The only run-time dependency (DEP-011, ADR-0011).
@@ -34,10 +38,16 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 # the condition-estimate ratios against the references of tests/vectors/golden/lsq_chol.csv.
 # Dev-dependency only.
 astro-float.workspace = true
+# sha2 (RustCrypto, MIT OR Apache-2.0): the content SHA-256 of the full tables (tests/full_tables.rs).
+sha2.workspace = true
 # proptest (MIT OR Apache-2.0): the property test of the guaranteed behaviour. Dev-dependency only.
 proptest.workspace = true
 # The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
 toml.workspace = true
+
+[[test]]
+name = "full_tables"
+required-features = ["full-tables"]
 
 [lints]
 workspace = true
