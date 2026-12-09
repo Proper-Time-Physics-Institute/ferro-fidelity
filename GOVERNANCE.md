@@ -51,4 +51,21 @@ that the author could not satisfy; this repository intends to start with both.
 
 Every maintainer-only rule identifies people by GitHub login. If an agent runs under the
 maintainer's account, it can approve, label and clear holds as the maintainer, and none of the
-checks bind it. Until the separate PR-author account exists, this risk is open.
+checks bind it.
+
+*Update 2026-12-08 (owner decision).* Two GitHub Apps of the organisation now carry the agent
+roles. **ptpi-builder** opens agents' PRs, so a PR's author is never a maintainer login.
+**ptpi-reviewer** posts referee reports and approves. It is listed in
+[maintainers.txt](.github/governance/maintainers.txt) as `ptpi-reviewer[bot]`, so its approval of
+the current head counts for the ratchet's `approval` findings. The rule it follows is a working
+rule, not a permission boundary:
+- it approves only from a session that did not author the PR;
+- its approval text cites a separate-context referee verdict at the same head SHA;
+- it never applies or removes the `hold` or `golden-change` labels. Because it is listed as a
+  maintainer, `tools/governance.py` would count such a label event as a maintainer's, and the App's
+  `pull_requests: write` permission is enough to label. Holds and golden changes stay with the human
+  maintainer.
+
+The residual risk becomes this: any session holding the reviewer key can approve. The key is
+readable by two local accounts, so the rule depends on those sessions following it. Every
+approval names its verdict and SHA, which makes it auditable after the fact.
