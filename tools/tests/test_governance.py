@@ -82,7 +82,13 @@ def test_pr_number_from_events() -> None:
 
 # Verifies: ORG-008
 def test_codeowners_match_the_maintainer_list() -> None:
-    maintainers = gov.load_maintainers(ROOT / ".github" / "governance" / "maintainers.txt")
+    # GitHub CODEOWNERS cannot name a GitHub App, so App logins (``…[bot]``) in the maintainer
+    # list are exempt from the match; every human maintainer must still own every pattern.
+    maintainers = frozenset(
+        m
+        for m in gov.load_maintainers(ROOT / ".github" / "governance" / "maintainers.txt")
+        if not m.endswith("[bot]")
+    )
     assert maintainers
     owners: set[str] = set()
     for raw in (ROOT / ".github" / "CODEOWNERS").read_text(encoding="utf-8").splitlines():
