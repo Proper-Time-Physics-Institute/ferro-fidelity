@@ -91,6 +91,45 @@ fn square(n: usize) -> Option<usize> {
     n.checked_mul(n)
 }
 
+/// The factorization loop of F1 (ADR-0011) on the leading `n × n` upper triangle of the
+/// column-major slice `a` with leading dimension `ld ≥ n`, in place: for `j = 0, …, n − 1`,
+/// `r_ij = fl(fl(a_ij − Σ_(p<i) r_pi·r_pj)/r_ii)` for `i < j` (each sum `s ← fl(s − fl(r_pi·r_pj))`
+/// in increasing `p`), then `d_j = a_jj − Σ_(p<j) r_pj²` in the same order and `r_jj = fl(√d_j)`.
+/// `on_pivot(j, a_jj, r_jj)` is called after each completed column. Returns `None` when every
+/// column completes, or `Some((j + 1, d_j))` (the 1-based column and the pivot) at the first
+/// `d_j` that is not positive and finite, columns before it holding the factor of the leading
+/// block. Shared by [`cholesky`] and the whitening by `V` of the least-squares solver, so that
+/// both run the same operations in the same order.
+pub(crate) fn factor_upper<T: Real>(
+    a: &mut [T],
+    ld: usize,
+    n: usize,
+    mut on_pivot: impl FnMut(usize, T, T),
+) -> Option<(usize, T)> {
+    for j in 0..n {
+        for i in 0..j {
+            let mut s = at(a, i + j * ld);
+            for p in 0..i {
+                s -= at(a, p + i * ld) * at(a, p + j * ld);
+            }
+            put(a, i + j * ld, s / at(a, i + i * ld));
+        }
+        let a_jj = at(a, j + j * ld);
+        let mut d = a_jj;
+        for p in 0..j {
+            let r = at(a, p + j * ld);
+            d -= r * r;
+        }
+        if !Real::is_finite(d) || d <= T::ZERO {
+            return Some((j + 1, d));
+        }
+        let r_jj = Real::sqrt(d);
+        put(a, j + j * ld, r_jj);
+        on_pivot(j, a_jj, r_jj);
+    }
+    None
+}
+
 /// Unpivoted Cholesky factorization `A = RᵀR` in place (ADR-0011, F1; NUM-024).
 ///
 /// `a` is a column-major `n × n` symmetric matrix of which only the upper triangle (entries
@@ -176,29 +215,14 @@ pub fn cholesky<T: Real>(a: &mut [T], n: usize, work: &mut [T]) -> CholeskyResul
     }
 
     let mut min_ratio = T::ZERO;
-    for j in 0..n {
-        for i in 0..j {
-            let mut s = at(a, i + j * n);
-            for p in 0..i {
-                s -= at(a, p + i * n) * at(a, p + j * n);
-            }
-            put(a, i + j * n, s / at(a, i + i * n));
-        }
-        let a_jj = at(a, j + j * n);
-        let mut d = a_jj;
-        for p in 0..j {
-            let r = at(a, p + j * n);
-            d -= r * r;
-        }
-        if !Real::is_finite(d) || d <= T::ZERO {
-            return CholeskyResult::stopped(CholeskyStatus::NotPositiveDefinite, j + 1, d);
-        }
-        let r_jj = Real::sqrt(d);
-        put(a, j + j * n, r_jj);
+    let breakdown = factor_upper(a, n, n, |j, a_jj, r_jj| {
         let ratio = (r_jj * r_jj) / a_jj;
         if j == 0 || ratio < min_ratio {
             min_ratio = ratio;
         }
+    });
+    if let Some((column, d)) = breakdown {
+        return CholeskyResult::stopped(CholeskyStatus::NotPositiveDefinite, column, d);
     }
 
     let r: &[T] = a;

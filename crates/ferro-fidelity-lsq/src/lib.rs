@@ -3,21 +3,25 @@
 //! Dense least squares, Cholesky and a small symmetric eigen-solver over [`Real`] (layer L2,
 //! ADR-0011, DEP-011).
 //!
-//! This release (ROADMAP sub-steps 7.3 and 7.4) holds:
+//! This release (ROADMAP sub-steps 7.3, 7.4 and 7.5) holds:
 //!
 //! * **Least squares** ([`solve_least_squares`]; NUM-021, NUM-022): `min ‖W^(1/2)(b − Ax)‖₂` by
 //!   Householder QR with column pivoting (Businger & Golub 1965; norms recomputed at every step,
 //!   lowest index on ties) on the design with every column scaled exactly by a power of two to a
 //!   computed norm in `[3/4, 3/2)`, with diagonal weights applied as row scaling by `√w_i` and the
-//!   rows sorted by decreasing `∞`-norm (ADR-0011, B1), the rank test
+//!   rows sorted by decreasing `∞`-norm, or a full observation covariance `V` applied by whitening
+//!   with its Cholesky factor, `R_Vᵀ[Ã, b̃] = [A, b]` (ADR-0011, B1), the rank test
 //!   `|r_kk| > τ_r·|r_11|` (default `τ_r = max(m_used, n)·EPSILON`), the basic solution when
-//!   rank-deficient, the raw residuals of every row from the original data, `rss`, the degrees of
-//!   freedom and `κ̂₁(R_s)`; statuses `FullRank`, `IllConditioned` (`κ̂₁·ε_T ≥ 1/2`) and
-//!   `RankDeficient`. Stated bound (ADR-0011, Theorem A7 of Appendix A, proved): the computed
-//!   scaled solution solves exactly a problem perturbed by at most `γ_(N_T)` per column,
-//!   `N_T = n(5m + 32) + 2`; forward and residual errors through Wedin's theorem (cited). The
-//!   covariance output and the whitening by a full `V` land in sub-step 7.5 (until then they are
-//!   reported as [`LsqStatus::InvalidInput`]).
+//!   rank-deficient, the raw residuals of every row from the original data (and the whitened
+//!   residuals with `V`), `rss`, the degrees of freedom, `κ̂₁(R_s)` (and `κ̂₁(R_V)`), and, when
+//!   requested, the unscaled covariance `(AᵀWA)⁻¹ = P D (R_sᵀR_s)⁻¹ D Pᵀ` from the triangular
+//!   inverse of the factor (ADR-0011, E1; NUM-023); statuses `FullRank`, `IllConditioned`
+//!   (`κ̂₁·ε_T ≥ 1/2`), `RankDeficient` and `CovarianceNotPositiveDefinite` (a Cholesky breakdown
+//!   of `V`, its column and pivot reported). Stated bound (ADR-0011, Theorem A7 of Appendix A,
+//!   proved): the computed scaled solution solves exactly a problem perturbed by at most
+//!   `γ_(N_T)` per column, `N_T = n(5m + 32) + 2`; forward and residual errors through Wedin's
+//!   theorem (cited). The whitening adds `ε_W` per column and the covariance is within `W_C`, both
+//!   first-order engineering targets (ADR-0011, B1 and E1).
 //! * **Cholesky** ([`cholesky`]; NUM-024): unpivoted `A = RᵀR` in place on the upper triangle of a
 //!   column-major slice, column by column with every inner product in increasing index, stopping
 //!   at the first pivot that is not positive and reporting its column and value

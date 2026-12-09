@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The weights, options, outputs, workspace, status and result types of the least-squares solver
 //! (ADR-0011, H1; API-005, NUM-022), fixed in ROADMAP sub-step 7.3; the solver
-//! [`solve_least_squares`](crate::solve_least_squares) of sub-step 7.4 uses them.
+//! [`solve_least_squares`](crate::solve_least_squares) of sub-steps 7.4 and 7.5 uses them.
 
 use crate::estimator::real_from_usize;
 use ferro_fidelity_real::Real;

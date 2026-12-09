@@ -59,9 +59,9 @@ eigen-solver, each result with a status), is designed in
 [ADR-0011](docs/adr/0011-least-squares.md) (proposed) with its vectors pre-registered in
 `tests/vectors/least-squares.toml`, on FerroAstro's consumer requirement (issue #32). The generator
 (ROADMAP 7.1), the vectors (7.2), the crate with Cholesky, its solve and the Hager–Higham
-condition estimate (7.3) and the least-squares solver with column pivoting, diagonal weights and
-rank reporting (7.4) have landed; covariance and whitening (7.5) and the eigen-solver (7.6)
-follow.
+condition estimate (7.3), the least-squares solver with column pivoting, diagonal weights and
+rank reporting (7.4), and the parameter covariance and the whitening by the Cholesky factor of a
+full observation covariance (7.5) have landed; the eigen-solver (7.6) follows.
 
 ## Consumers
 

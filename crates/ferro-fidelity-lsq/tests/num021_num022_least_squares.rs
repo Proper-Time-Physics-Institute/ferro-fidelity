@@ -1,34 +1,42 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! The registered least-squares runs (ROADMAP sub-step 7.4; NUM-021, NUM-022): every run of the
-//! WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows of
+//! The registered least-squares runs (ROADMAP sub-steps 7.4 and 7.5; NUM-021, NUM-022, NUM-023):
+//! every run of the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST and (7.5) GLS rows of
 //! `tests/vectors/least-squares.toml` in f64 and double-double whose inputs are committed in
 //! `tests/vectors/golden/lsq_*.csv` (every run except the 22 WELL m = 512 problems that the
 //! committed subset does not sample, which `full_tables.rs` runs on the regenerated full tables).
 //!
-//! For each run, with the default options and the residuals requested (the covariance is not
-//! requested: it lands in ROADMAP 7.5, and no output checked here depends on it):
-//! * the status against its -STATUS row and the rank against its -RANK row;
+//! For each run, with the default options and the residuals and the covariance requested (and,
+//! with `V`, the whitened residuals), as every run's quantity says:
+//! * the status against its -STATUS row and the rank against its -RANK row (GLS-NOTPD, whose `V`
+//!   is not positive definite: the breakdown column against its -VBREAK-COLUMN row instead);
 //! * -FWD: `‖D⁻¹(x̂ − x)‖₂/‖D⁻¹x‖₂ ≤ tol`, `x` the table's 45-digit reference and `D` the oracle's
 //!   power-of-two scaling (the table's `e`);
 //! * -RES: `‖r̂ − r‖₂ ≤ tol`, `r̂` the returned raw residual (times `√w_i`, evaluated exactly, for
-//!   weighted problems) and `r` the table's reference (weighted, rows of positive weight); the
-//!   -RES rows of TRENDHARM m = 12 500, whose `r` is not committed, run in `full_tables.rs`;
+//!   weighted problems; the returned whitened residual for GLS) and `r` the table's reference
+//!   (weighted, rows of positive weight; whitened for GLS); the -RES rows of TRENDHARM m = 12 500,
+//!   whose `r` is not committed, run in `full_tables.rs`;
 //! * -COND: `q = κ̂₁/κ₁(R_s) − 1` within `[L, tol]` (`L = −0.9`, from the row), `κ₁(R_s)` the
 //!   exact 1-norm condition number of the computed factor, read from the workspace (the solver
 //!   documents that it holds `R_s` on return) and inverted at 1024 bits;
-//! * -CERT-EST-J<j> and -CERT-RSD (double-double NIST runs): `|x̂_j − v| ≤ tol` and
-//!   `|√s² − v| ≤ tol` against NIST's certified value `v` (the -CERT-SD rows need the covariance
-//!   and run in ROADMAP 7.5);
+//! * -COV (7.5): `‖D⁻¹(Ĉ − C)D⁻¹‖₂/‖D⁻¹CD⁻¹‖₂ ≤ tol`, `Ĉ` the returned covariance and `C` the
+//!   table's reference, the symmetric 2-norms evaluated by cyclic Jacobi at 192 bits
+//!   (`measures::sym_norm2`);
+//! * -SIGMA-J<j> (7.5; NIST): `|σ̂_j − σ_j| ≤ tol`, `σ̂_j = √(ŝ²·Ĉ_jj)` from the returned residual
+//!   variance and covariance (evaluated exactly, the square root at 384 bits) and `σ_j` the
+//!   table's `sd`;
+//! * -CERT-EST-J<j>, -CERT-RSD and (7.5) -CERT-SD-J<j> (double-double NIST runs): `|x̂_j − v| ≤ tol`,
+//!   `|√s² − v| ≤ tol` and `|σ̂_j − v| ≤ tol` against NIST's certified value `v`;
 //! * -BWD: not evaluated here (it needs `η_F` at 256 bits); `bwd_export_matches_the_committed_file`
-//!   writes every -BWD run's `x̂` in the `ferro-fidelity-lsq-bwd-export/1` format and requires it
+//!   writes every -BWD run's `x̂` (GLS included since 7.5) in the
+//!   `ferro-fidelity-lsq-bwd-export/1` format and requires it
 //!   to equal the committed `tests/data/lsq_bwd_export.csv` byte for byte, which the pytest
 //!   `tools/tests/test_lsq_bwd_export.py` evaluates with `vectors_gen.lsq_vectors.bwd_export_findings`.
 //!
 //! The double-double -STATUS and -RANK rows are provisional calibrations of ROADMAP 7.2 (mpmath at
 //! 106 bits, not the double-word arithmetic of the backend); this test is their verification
-//! against the Rust double-double output, which 7.2 deferred to 7.4. The f64 model is exact
-//! binary64 and the solver follows it operation by operation.
+//! against the Rust double-double output, which 7.2 deferred to 7.4 (7.5 for GLS). The f64 model
+//! is exact binary64 and the solver follows it operation by operation.
 //!
 //! One double-double run follows a different pivot order from the 106-bit model, found by the
 //! referee's independent reproduction at the review of PR #43 (noted 2026-12-08):
@@ -89,7 +97,7 @@ fn committed_problems(tag: &str) -> (Vec<LsqProblem>, Vec<String>) {
     (run, deferred)
 }
 
-/// The least-squares -STATUS ids of the families of ROADMAP 7.4 for `tag`.
+/// The least-squares -STATUS ids of the families of ROADMAP 7.4 and 7.5 for `tag`.
 fn status_ids(tag: &str) -> BTreeSet<String> {
     [
         "WELL",
@@ -99,6 +107,7 @@ fn status_ids(tag: &str) -> BTreeSet<String> {
         "KAHAN",
         "TRENDHARM",
         "NIST",
+        "GLS",
     ]
     .iter()
     .flat_map(|fam| ids_matching(&format!("LSQ-{tag}-{fam}-"), "-STATUS"))
@@ -168,9 +177,10 @@ fn assert_clean(tag: &str, runs: &[Measured]) {
     assert!(failures.is_empty(), "{tag}: {} failure(s)", failures.len());
 }
 
-/// Every committed least-squares run in f64: -STATUS, -RANK, -FWD, -RES, -COND.
+/// Every committed least-squares run in f64: -STATUS, -RANK, -VBREAK-COLUMN, -FWD, -RES, -COND,
+/// -COV, -SIGMA-J<j>.
 ///
-/// Verifies: NUM-021, NUM-022
+/// Verifies: NUM-021, NUM-022, NUM-023
 #[test]
 fn least_squares_rows_f64() {
     let runs = run_all::<f64>("F64");
@@ -178,9 +188,10 @@ fn least_squares_rows_f64() {
 }
 
 /// Every committed least-squares run in double-double: -STATUS, -RANK (the provisional
-/// calibrations of 7.2, verified here), -FWD, -RES, -COND, -CERT-EST-J<j>, -CERT-RSD.
+/// calibrations of 7.2, verified here), -VBREAK-COLUMN, -FWD, -RES, -COND, -COV, -SIGMA-J<j>,
+/// -CERT-EST-J<j>, -CERT-RSD, -CERT-SD-J<j>.
 ///
-/// Verifies: NUM-021, NUM-022
+/// Verifies: NUM-021, NUM-022, NUM-023
 #[test]
 fn least_squares_rows_double_double() {
     let runs = run_all::<DoubleDouble>("DD");
@@ -241,10 +252,10 @@ fn bwd_export() -> String {
             sols.insert(id, x);
         }
     }
-    // Every -BWD row of the families of 7.4 has a solution (the GLS rows are ROADMAP 7.5's).
+    // Every least-squares -BWD row has a solution (GLS included since ROADMAP 7.5).
     let wanted: BTreeSet<String> = ids_matching("LSQ-", "-BWD")
         .into_iter()
-        .filter(|id| !id.contains("-GLS-") && !id.ends_with("-CHOL-BWD"))
+        .filter(|id| !id.ends_with("-CHOL-BWD"))
         .map(|id| id.strip_suffix("-BWD").unwrap().to_owned())
         .collect();
     assert_eq!(sols.keys().cloned().collect::<BTreeSet<_>>(), wanted);
@@ -255,7 +266,7 @@ fn bwd_export() -> String {
     out.push_str("# SPDX-License-Identifier: Apache-2.0\n");
     // REUSE-IgnoreEnd
     out.push_str(
-        "# The x_hat of every -BWD run of ROADMAP 7.4 (f64 and double-double), written by \
+        "# The x_hat of every least-squares -BWD run of ROADMAP 7.4 and 7.5 (f64 and double-double), written by \
          crates/ferro-fidelity-lsq/tests/num021_num022_least_squares.rs; never edit by hand. \
          Evaluated by tools/tests/test_lsq_bwd_export.py (vectors_gen.lsq_vectors.bwd_export_findings).\n",
     );

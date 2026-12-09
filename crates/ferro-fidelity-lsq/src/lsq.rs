@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
 //! The least-squares solver: Householder QR with column pivoting on the column-equilibrated
-//! design, diagonal weights with row sorting, the rank test, the condition estimate, the basic
-//! solution and the residuals (ADR-0011, A1, B1, C1, D1 and H1; NUM-021, NUM-022, API-005).
+//! design, diagonal weights with row sorting, the whitening by the Cholesky factor of a full
+//! observation covariance `V`, the rank test, the condition estimate, the basic solution, the
+//! residuals and the unscaled covariance (ADR-0011, A1, B1, C1, D1, E1 and H1; NUM-021, NUM-022,
+//! NUM-023, API-005).
 //!
 //! Every operation is written in the order ADR-0011 fixes, which is also the order of the
-//! calibration model `tools/vectors_gen/lsq_model.py` (`solve_lsq`), so that the results are a
-//! function of the inputs only (NUM-026). The callers' slices are accessed through `at` and `put`
-//! after their lengths are checked; an index outside a slice (unreachable) reads NaN and writes
-//! nothing, which the finiteness checks then report.
+//! calibration model `tools/vectors_gen/lsq_model.py` (`solve_lsq`, `_covariance`), so that the
+//! results are a function of the inputs only (NUM-026). The callers' slices are accessed through
+//! `at` and `put` after their lengths are checked; an index outside a slice (unreachable) reads
+//! NaN and writes nothing, which the finiteness checks then report.
 
+use crate::cholesky::factor_upper;
 use crate::estimator::{
     at, back_substitute, forward_substitute_transpose, hager_higham, nan, norm1, put,
     real_from_usize,
@@ -211,28 +214,34 @@ fn long_enough<T>(s: &[T], need: Option<usize>) -> bool {
 }
 
 /// Solve the weighted linear least-squares problem `min ‖W^(1/2)(b − Ax)‖₂` by Householder QR
-/// with column pivoting on the column-equilibrated design (ADR-0011, A1, B1, C1, D1; NUM-021,
-/// NUM-022, API-005).
+/// with column pivoting on the column-equilibrated design (ADR-0011, A1, B1, C1, D1, E1; NUM-021,
+/// NUM-022, NUM-023, API-005).
 ///
 /// `a` is the column-major `m × n` design (entry `(i, j)` at `a[i + j·m]`), `b` the `m` data;
-/// both are read only. `weights` is [`Weights::None`] or [`Weights::Diagonal`] (`m` weights
-/// `w_i = 1/σ_i² ≥ 0`; a row of weight 0 is left out of the fit). `options` holds the rank
-/// tolerance. `out` receives `x̂` (`n`), the pivot order (`n`) and, when requested, the `m` raw
-/// residuals. `ws` is the caller's workspace, at least [`lsq_workspace_len`] long.
-///
-/// **Not in this release** (ROADMAP sub-step 7.5, which lands the covariance and the whitening):
-/// [`Weights::Covariance`] and a requested [`LsqOutputs::covariance`] are reported as
-/// [`LsqStatus::InvalidInput`] (after the length, workspace and finiteness checks below), and
-/// [`LsqOutputs::whitened_residuals`] must be `None`.
+/// both are read only. `weights` is [`Weights::None`], [`Weights::Diagonal`] (`m` weights
+/// `w_i = 1/σ_i² ≥ 0`; a row of weight 0 is left out of the fit) or [`Weights::Covariance`] (a
+/// symmetric positive definite observation covariance `V`, column-major `m × m`, of which only the
+/// upper triangle is read; `W = V⁻¹`). `options` holds the rank tolerance. `out` receives `x̂`
+/// (`n`), the pivot order (`n`) and, when requested, the `m` raw residuals, the `m` whitened
+/// residuals (with `V` only) and the unscaled covariance (`n × n`). `ws` is the caller's
+/// workspace, at least [`lsq_workspace_len`] long.
 ///
 /// **Algorithm** (ADR-0011, in this order):
-/// 1. *Weights* (only [`Weights::Diagonal`]): for each row of positive weight, `fl(√w_i)` and the
+/// 1. *Weights.* [`Weights::Diagonal`]: for each row of positive weight, `fl(√w_i)` and the
 ///    weighted entries `fl(fl(√w_i)·a_ij)`, `fl(fl(√w_i)·b_i)`; the rows of positive weight
 ///    (`m_used` of them) are sorted by decreasing key `max_j |fl(fl(√w_i)·a_ij)|` (the design row
-///    only), ties by increasing original row index. Without weights every row is used, unsorted.
-/// 2. *Equilibration*: column `j` of the weighted design is multiplied by `2^(−e_j)`, `e_j`
-///    decided on its computed norm `σ̂_j` (the two-pass scaled sum) so that `σ̂_j·2^(−e_j)` lies in
-///    `[3/4, 3/2)` (a zero column is not scaled). The products are exact.
+///    only), ties by increasing original row index. [`Weights::Covariance`] (whitening, B1): the
+///    Cholesky factor `V = R_VᵀR_V` by F1 (the order of [`cholesky`](crate::cholesky)), stopping
+///    with [`LsqStatus::CovarianceNotPositiveDefinite`] at the first pivot `d_j` that is not
+///    positive and finite (column `j` 1-based and `d_j` in [`LsqResult::v_breakdown_column`] and
+///    [`LsqResult::v_breakdown_pivot`]); then `κ̂₁(R_V) = fl(‖R_V‖₁·est)`, `est` the Hager–Higham
+///    estimate of `‖R_V⁻¹‖₁` (D1), reported as [`LsqResult::cov_cond_estimate`]; then
+///    `R_Vᵀ[Ã, b̃] = [A, b]` by forward substitution, column by column (row `i`: `s = a_ij`,
+///    `s ← fl(s − fl(r_pi·s_p))` for `p = 0, …, i − 1`, then `fl(s/r_ii)`); every row is used and
+///    none is sorted. Without weights every row is used, unsorted.
+/// 2. *Equilibration*: column `j` of the weighted (or whitened) design is multiplied by
+///    `2^(−e_j)`, `e_j` decided on its computed norm `σ̂_j` (the two-pass scaled sum) so that
+///    `σ̂_j·2^(−e_j)` lies in `[3/4, 3/2)` (a zero column is not scaled). The products are exact.
 /// 3. *Factorization*, for `k = 1, 2, …, min(m_used, n)`: the norms of the remaining columns over
 ///    rows `k..m_used` are recomputed (two-pass scaled sum, increasing row index); the column of
 ///    largest norm (lowest index on ties) is swapped to position `k`; the rank test accepts the
@@ -249,16 +258,29 @@ fn long_enough<T>(s: &[T], need: Option<usize>) -> bool {
 ///    `‖R_s⁻¹‖₁` by triangular solves with `R_s` (ADR-0011, D1); `+∞` with iterations 0 when the
 ///    rank is 0.
 /// 6. *Residuals* from the **original** `A` and `b` for every row (rows of weight 0 included, as
-///    prediction residuals): `s = b_i`, `s ← fl(s − fl(a_ij·x̂_j))` for `j = 0, …, n − 1`; then
-///    `rss = fl(ρ·ρ)` with `ρ` the two-pass norm of the weighted residuals `fl(√w_i·r_i)` of the
-///    rows of positive weight (increasing row index; the raw residuals without weights),
+///    prediction residuals): `s = b_i`, `s ← fl(s − fl(a_ij·x̂_j))` for `j = 0, …, n − 1`. With
+///    `V`, the whitened residuals `r̃ = b̃ − Ãx̂` in the same order (`s = b̃_i`,
+///    `s ← fl(s − fl(ã_ij·x̂_j))`), from `b̃` and the columns of `Ã` formed again by the forward
+///    substitutions of step 1, which give the same values bit for bit (the workspace does not keep
+///    `Ã`, which the factorization overwrites). Then `rss = fl(ρ·ρ)` with `ρ` the two-pass norm
+///    of the weighted residuals `fl(√w_i·r_i)` of the rows of positive weight (increasing row
+///    index), of the whitened residuals with `V`, of the raw residuals without weights;
 ///    `dof = m_used − k` and `s² = fl(rss/dof)` (NaN when `dof = 0`).
-/// 7. *Status*: [`LsqStatus::RankDeficient`] when `k < n` (including `m_used < n`); otherwise
+/// 7. *Covariance* (only when requested; E1): `X = R_s⁻¹` by column-oriented back substitution
+///    (column `j`: `x_jj = fl(1/r_jj)`, then for `i = j − 1, …, 0`: `s = 0`,
+///    `s ← fl(s − fl(r_it·x_tj))` for `t = i + 1, …, j`, `x_ij = fl(s/r_ii)`), then
+///    `(C_s)_ij = Σ_(t ≥ j) x_it·x_jt` for `i ≤ j` (increasing `t`: the first product, then
+///    `fl(s + fl(x_it·x_jt))`), each times `2^(−e_pᵢ − e_pⱼ)` (exact), placed at
+///    `(p_i, p_j)` and `(p_j, p_i)` of the caller's slice (`p` the pivot order): the unscaled
+///    `(AᵀWA)⁻¹ = P D (R_sᵀR_s)⁻¹ D Pᵀ`, column-major `n × n`, both triangles. The rows and
+///    columns of the set-aside columns are NaN; at rank 0 every entry is NaN.
+/// 8. *Status*: [`LsqStatus::RankDeficient`] when `k < n` (including `m_used < n`); otherwise
 ///    [`LsqStatus::FullRank`] when `κ̂₁·ε_T < 1/2` and [`LsqStatus::IllConditioned`] when not,
 ///    with `ε_T = √n·γ_(N_T)`, `N_T = n(5·m_used + 32) + 2` (`+∞` when `N_T·u > 1/2`), evaluated
 ///    conservatively in the backend's arithmetic: `FullRank` only when
 ///    `fl(fl(κ̂₁·ε̂_T)·fl(1 + 8u)) < 1/2`, which implies `κ̂₁·ε_T < 1/2` for the exact `ε_T`, so
 ///    rounding can only move a run towards `IllConditioned` (see `conservatively_below_half`).
+///    With `V` the status uses the same `ε_T` (of the whitened problem, `m_used = m`).
 ///
 /// The rank tolerance in force is [`LsqOptions::rank_tol_in_force`]`(m_used, n)`: the default is
 /// `max(m_used, n)·EPSILON` (as the calibration model, with `m` the rows used).
@@ -270,32 +292,40 @@ fn long_enough<T>(s: &[T], need: Option<usize>) -> bool {
 /// `whitened_residuals` given without [`Weights::Covariance`]);
 /// [`LsqStatus::WorkspaceTooSmall`] (a workspace slice shorter than [`lsq_workspace_len`]);
 /// [`LsqStatus::NonFiniteInput`] (a NaN or `±∞` in `a`, `b`, a weight or the upper triangle of
-/// `V`); [`LsqStatus::InvalidInput`] (a negative weight; then [`Weights::Covariance`] or a
-/// requested covariance, not in this release). **Overflow** ([`LsqStatus::Overflow`], the work
-/// discarded): a weighted entry, a column norm (which includes every pivot `|r_kk|`), `x̂`, a
-/// residual, `rss` or the condition estimate (when the rank is at least 1) that is not finite.
-/// For every status without a solution `x` and the requested outputs are NaN, the pivots the
-/// identity, the rank, rows used and degrees of freedom 0, the other real fields NaN. So a
-/// [`LsqStatus::FullRank`], [`LsqStatus::IllConditioned`] or [`LsqStatus::RankDeficient`]
-/// result carries finite outputs only, except the documented NaN of `s²` when `dof = 0` and the
-/// `+∞` condition estimate of a rank-0 result.
+/// `V`); [`LsqStatus::InvalidInput`] (a negative weight). A Cholesky breakdown of `V`
+/// ([`LsqStatus::CovarianceNotPositiveDefinite`]) is found at step 1, before the factorization.
+/// **Overflow** ([`LsqStatus::Overflow`], the work discarded): a weighted entry, a whitened entry
+/// of `Ã` or `b̃`, `κ̂₁(R_V)`, a column norm (which includes every pivot `|r_kk|`), `x̂`, a raw or
+/// whitened residual, `rss`, the condition estimate (when the rank is at least 1) or a covariance
+/// entry of the accepted columns that is not finite. For every status without a solution `x` and
+/// the requested outputs are NaN, the pivots the identity, the rank, rows used and degrees of
+/// freedom 0, the other real fields NaN (and, for `CovarianceNotPositiveDefinite`, the breakdown
+/// column and pivot reported). So a [`LsqStatus::FullRank`], [`LsqStatus::IllConditioned`] or
+/// [`LsqStatus::RankDeficient`] result carries finite outputs only, except the documented NaN of
+/// `s²` when `dof = 0`, the `+∞` condition estimate of a rank-0 result, the NaN covariance rows
+/// and columns of the set-aside columns, and `cov_cond_estimate`, NaN without `V`.
 ///
 /// **On return** (any status with a solution) the first `m·n` reals of `ws.reals` hold the
 /// transformed, equilibrated design with leading dimension `m`: its leading `k × k` upper
 /// triangle is the computed factor `R_s` in pivot order (rows and columns of the scaled,
-/// permuted problem), which the tests use to evaluate `κ₁(R_s)` exactly.
+/// permuted problem), which the tests use to evaluate `κ₁(R_s)` exactly. With `V`, the reals
+/// from `m·n + 2m + 4n` on hold the upper triangle of `R_V` (leading dimension `m`).
 ///
 /// **Stated bounds** (ADR-0011, Least squares; `u = 2⁻⁵³` for f64, `10·2⁻¹⁰⁶` for double-double,
 /// barring underflow and overflow, double-double data with nonzero entries in `[2⁻⁴⁰⁰, 2⁴⁰⁰]`
 /// after the scalings): the computed scaled solution `x̂_s` is the exact least-squares solution
 /// of a problem `(A_s + ΔA, b + Δb)` over the accepted columns with `‖Δa_j‖₂ ≤ γ_(N_T)‖a_j‖₂` per
-/// column and `‖Δb‖₂ ≤ γ_(N_T)‖b‖₂` (Theorem A7 of ADR-0011 Appendix A, proved); hence, by
-/// Wedin's theorem as cited (Higham 2002, Thm 20.1, to be verified against the 2nd edition), when
-/// `κ₂(A_s)·ε_T < 1` the forward error of `x̂_s` is at most `W_x` and the residual error at most
-/// `U_r` (ADR-0011). The condition estimate is an engineering quantity, a lower estimate of
-/// `κ₁(R_s)` in exact arithmetic. The rank is not guaranteed to be the rank of the exact matrix
-/// (Kahan's matrix; the KAHAN rows register it). The pre-registered rows are in
-/// `tests/vectors/least-squares.toml`.
+/// column and `‖Δb‖₂ ≤ γ_(N_T)‖b‖₂` (Theorem A7 of ADR-0011 Appendix A, proved; for `V`, of the
+/// computed whitened problem); hence, by Wedin's theorem as cited (Higham 2002, Thm 20.1, to be
+/// verified against the 2nd edition), when `κ₂(A_s)·ε_T < 1` the forward error of `x̂_s` is at
+/// most `W_x` and the residual error at most `U_r` (ADR-0011). With `V` the whitening adds a
+/// columnwise relative perturbation of at most `ε_W = √(m/2)·m·γ_(m+1)·κ₂(V) + γ_m·cond₂(R_Vᵀ)`
+/// (first order, derived in ADR-0011 B1), so the units use `ε_G = ε_T + √n·ε_W`: an engineering
+/// target, not a proved bound. The covariance is within `W_C = (2κ₂² + 2n·κ₂²)·ε_T` relative
+/// (`ε_G` with `V`) in the scaled 2-norm, a first-order engineering target (ADR-0011, E1). The
+/// condition estimates are engineering quantities, lower estimates of `κ₁` in exact arithmetic.
+/// The rank is not guaranteed to be the rank of the exact matrix (Kahan's matrix; the KAHAN rows
+/// register it). The pre-registered rows are in `tests/vectors/least-squares.toml`.
 ///
 /// ```
 /// use ferro_fidelity_lsq::{
@@ -310,23 +340,45 @@ fn long_enough<T>(s: &[T], need: Option<usize>) -> bool {
 /// let (nr, ni) = lsq_workspace_len(m, n, WeightsKind::None);
 /// let (mut reals, mut indices) = (vec![0.0; nr], vec![0; ni]);
 /// let (mut x, mut pivots, mut residuals) = ([0.0; 2], [0; 2], [0.0; 4]);
+/// let mut cov = [0.0; 4];
 /// let res = solve_least_squares(
 ///     &a, m, n, &b, Weights::None, &LsqOptions::default(),
 ///     LsqOutputs { x: &mut x, pivots: &mut pivots, residuals: Some(&mut residuals),
-///                  whitened_residuals: None, covariance: None },
+///                  whitened_residuals: None, covariance: Some(&mut cov) },
 ///     LsqWorkspace { reals: &mut reals, indices: &mut indices },
 /// );
 /// assert_eq!(res.status, LsqStatus::FullRank);
 /// assert_eq!((res.rank, res.rows_used, res.dof), (2, 4, 2));
 /// assert!((x[0] - 1.0).abs() < 1e-14 && (x[1] - 2.0).abs() < 1e-14);
 /// assert!(residuals.iter().all(|r| r.abs() < 1e-14));
+/// // (AᵀA)⁻¹ = [[0.7, −0.3], [−0.3, 0.2]] for these abscissae.
+/// assert!((cov[0] - 0.7).abs() < 1e-14 && (cov[3] - 0.2).abs() < 1e-14);
+/// assert!((cov[1] + 0.3).abs() < 1e-14 && cov[1] == cov[2]);
+///
+/// // The same line with a full observation covariance V = 2·I: whitened by its Cholesky factor.
+/// let mut v = [0.0; 16];
+/// for i in 0..4 {
+///     v[i + 4 * i] = 2.0;
+/// }
+/// let (nr, ni) = lsq_workspace_len(m, n, WeightsKind::Covariance);
+/// let (mut reals, mut indices) = (vec![0.0; nr], vec![0; ni]);
+/// let mut whitened = [0.0; 4];
+/// let res = solve_least_squares(
+///     &a, m, n, &b, Weights::Covariance(&v), &LsqOptions::default(),
+///     LsqOutputs { x: &mut x, pivots: &mut pivots, residuals: None,
+///                  whitened_residuals: Some(&mut whitened), covariance: Some(&mut cov) },
+///     LsqWorkspace { reals: &mut reals, indices: &mut indices },
+/// );
+/// assert_eq!(res.status, LsqStatus::FullRank);
+/// assert!((x[0] - 1.0).abs() < 1e-14 && (x[1] - 2.0).abs() < 1e-14);
+/// // (AᵀV⁻¹A)⁻¹ = 2 (AᵀA)⁻¹.
+/// assert!((cov[0] - 1.4).abs() < 1e-14 && (cov[3] - 0.4).abs() < 1e-14);
+/// assert!(res.cov_cond_estimate >= 1.0);
 /// ```
 #[allow(
-    clippy::too_many_lines,
     clippy::too_many_arguments,
     clippy::needless_pass_by_value,
-    reason = "one routine in the order of ADR-0011, as the calibration model's solve_lsq, with \
-              the signature of ADR-0011 H1 (the outputs and the workspace are taken by value)"
+    reason = "the signature of ADR-0011 H1 (the outputs and the workspace are taken by value)"
 )]
 pub fn solve_least_squares<T: Real>(
     a: &[T],
@@ -338,6 +390,62 @@ pub fn solve_least_squares<T: Real>(
     out: LsqOutputs<'_, T>,
     ws: LsqWorkspace<'_, T>,
 ) -> LsqResult<T> {
+    let mut out = out;
+    match solve(a, m, n, b, weights, options, &mut out, ws) {
+        Ok(res) => res,
+        Err(f) => {
+            let mut res = failed(f.status, m, n, out);
+            res.v_breakdown_column = f.column;
+            res.v_breakdown_pivot = f.pivot;
+            res
+        }
+    }
+}
+
+/// A solve that returns no solution: its status and, for
+/// [`LsqStatus::CovarianceNotPositiveDefinite`], the 1-based column and the pivot of the
+/// breakdown of `V` (0 and NaN otherwise).
+struct Failure<T> {
+    status: LsqStatus,
+    column: usize,
+    pivot: T,
+}
+
+impl<T: Real> Failure<T> {
+    fn of(status: LsqStatus) -> Self {
+        Self {
+            status,
+            column: 0,
+            pivot: nan(),
+        }
+    }
+}
+
+/// The exponent `e_j` kept in the index workspace (0 for an index outside it, unreachable).
+fn exponent(exps: &[usize], j: usize) -> i32 {
+    exps.get(j)
+        .and_then(|&v| i32::try_from(v).ok())
+        .map_or(0, |v| v - EXPONENT_OFFSET)
+}
+
+/// The body of [`solve_least_squares`]: the outputs are filled by the caller on a failure.
+#[allow(
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::needless_pass_by_value,
+    reason = "one routine in the order of ADR-0011, as the calibration model's solve_lsq"
+)]
+fn solve<T: Real>(
+    a: &[T],
+    m: usize,
+    n: usize,
+    b: &[T],
+    weights: Weights<'_, T>,
+    options: &LsqOptions<T>,
+    out: &mut LsqOutputs<'_, T>,
+    ws: LsqWorkspace<'_, T>,
+) -> Result<LsqResult<T>, Failure<T>> {
+    let overflow = || Failure::of(LsqStatus::Overflow);
     // --- checks before any work ----------------------------------------------------------------
     let mn = m.checked_mul(n);
     let mm = m.checked_mul(m);
@@ -361,11 +469,11 @@ pub fn solve_least_squares<T: Real>(
             .is_none_or(|r| r.len() >= m && matches!(weights, Weights::Covariance(_)))
         && out.covariance.as_deref().is_none_or(|c| long_enough(c, nn));
     let (Some(mn), true) = (mn, lengths_ok) else {
-        return failed(LsqStatus::InvalidInput, m, n, out);
+        return Err(Failure::of(LsqStatus::InvalidInput));
     };
     let (need_reals, need_indices) = lsq_workspace_len(m, n, weights.kind());
     if ws.reals.len() < need_reals || ws.indices.len() < need_indices {
-        return failed(LsqStatus::WorkspaceTooSmall, m, n, out);
+        return Err(Failure::of(LsqStatus::WorkspaceTooSmall));
     }
     let finite_slice = |s: &[T], len: usize| s.iter().take(len).all(|&v| Real::is_finite(v));
     let mut finite = finite_slice(a, mn) && finite_slice(b, m);
@@ -377,41 +485,75 @@ pub fn solve_least_squares<T: Real>(
         }
     }
     if !finite {
-        return failed(LsqStatus::NonFiniteInput, m, n, out);
+        return Err(Failure::of(LsqStatus::NonFiniteInput));
     }
     if let Weights::Diagonal(w) = weights {
         if w.iter().take(m).any(|&v| v < T::ZERO) {
-            return failed(LsqStatus::InvalidInput, m, n, out);
+            return Err(Failure::of(LsqStatus::InvalidInput));
         }
-    }
-    if matches!(weights, Weights::Covariance(_)) || out.covariance.is_some() {
-        // The covariance output and the whitening by V land in ROADMAP 7.5.
-        return failed(LsqStatus::InvalidInput, m, n, out);
     }
 
     // --- workspace -------------------------------------------------------------------------------
-    // reals: the working design (m·n, leading dimension m), the data (m), √w (m), then 4n: the
-    // column norms / scaled solution (n), unused (n), the estimator's vectors (2n).
-    // indices: the sorted row order (m), the equilibration exponents (n).
+    // reals: the working design (m·n, leading dimension m), the data (m) and √w (m) (together the
+    // estimator's 2m vectors for R_V), then 4n: the column norms / scaled solution (n), a line of
+    // the covariance (n), the estimator's vectors (2n); then, with V, R_V (m², leading
+    // dimension m). indices: the sorted row order (m), the equilibration exponents (n).
     // The lengths were checked above, so every split succeeds.
     let split = ws
         .reals
         .split_at_mut_checked(mn)
         .and_then(|(design, rest)| {
-            let (data, rest) = rest.split_at_mut_checked(m)?;
-            let (sqrt_w, rest) = rest.split_at_mut_checked(m)?;
+            let (pair, rest) = rest.split_at_mut_checked(m.checked_mul(2)?)?;
             let (norms, rest) = rest.split_at_mut_checked(n)?;
-            let (_spare, est_work) = rest.split_at_mut_checked(n)?;
-            Some((design, data, sqrt_w, norms, est_work))
+            let (line, rest) = rest.split_at_mut_checked(n)?;
+            let (est_work, rv) = rest.split_at_mut_checked(n.checked_mul(2)?)?;
+            Some((design, pair, norms, line, est_work, rv))
         });
-    let (Some((design, data, sqrt_w, norms, est_work)), Some((order, exps))) =
+    let (Some((design, pair, norms, line, est_work, rv)), Some((order, exps))) =
         (split, ws.indices.split_at_mut_checked(m))
     else {
-        return failed(LsqStatus::WorkspaceTooSmall, m, n, out);
+        return Err(Failure::of(LsqStatus::WorkspaceTooSmall));
     };
-    let pivots = out.pivots;
+    let pivots: &mut [usize] = &mut *out.pivots;
 
-    // --- 1. weights and row sorting ------------------------------------------------------------
+    // --- 1. weights, or the Cholesky factor of V and its condition estimate ---------------------
+    let mut cov_cond = nan();
+    if let Weights::Covariance(v) = weights {
+        for j in 0..m {
+            for i in 0..=j {
+                put(rv, i + j * m, at(v, i + j * m));
+            }
+        }
+        if let Some((column, pivot)) = factor_upper(rv, m, m, |_, _, _| {}) {
+            return Err(Failure {
+                status: LsqStatus::CovarianceNotPositiveDefinite,
+                column,
+                pivot,
+            });
+        }
+        let r: &[T] = rv;
+        let est = hager_higham(
+            m,
+            pair,
+            |v: &mut [T]| back_substitute(r, m, m, v),
+            |v: &mut [T]| forward_substitute_transpose(r, m, m, v),
+        );
+        let mut r_norm = T::ZERO;
+        for j in 0..m {
+            let s = norm1_column(r, m, j);
+            if j == 0 || s > r_norm {
+                r_norm = s;
+            }
+        }
+        cov_cond = r_norm * est.value;
+        if !Real::is_finite(cov_cond) {
+            return Err(overflow());
+        }
+    }
+    let rv: &[T] = rv;
+    let Some((data, sqrt_w)) = pair.split_at_mut_checked(m) else {
+        return Err(Failure::of(LsqStatus::WorkspaceTooSmall));
+    };
     let mut used = 0_usize;
     match weights {
         Weights::Diagonal(w) => {
@@ -425,12 +567,7 @@ pub fn solve_least_squares<T: Real>(
                     for j in 0..n {
                         let v = s * at(a, i + j * m);
                         if !Real::is_finite(v) {
-                            return failed(
-                                LsqStatus::Overflow,
-                                m,
-                                n,
-                                out_from(pivots, out.x, out.residuals),
-                            );
+                            return Err(overflow());
                         }
                         let av = Real::abs(v);
                         if j == 0 || av > key {
@@ -470,17 +607,27 @@ pub fn solve_least_squares<T: Real>(
             for (p, &i) in rows.iter().enumerate() {
                 let v = at(sqrt_w, i) * at(b, i);
                 if !Real::is_finite(v) {
-                    return failed(
-                        LsqStatus::Overflow,
-                        m,
-                        n,
-                        out_from(pivots, out.x, out.residuals),
-                    );
+                    return Err(overflow());
                 }
                 put(data, p, v);
             }
         }
-        Weights::None | Weights::Covariance(_) => {
+        Weights::Covariance(_) => {
+            // R_Vᵀ[Ã, b̃] = [A, b], column by column (B1).
+            used = m;
+            for j in 0..n {
+                let col = design.get_mut(j * m..(j + 1) * m).unwrap_or_default();
+                whiten(rv, m, col, |i| at(a, i + j * m));
+                if !col.iter().all(|&v| Real::is_finite(v)) {
+                    return Err(overflow());
+                }
+            }
+            whiten(rv, m, data, |i| at(b, i));
+            if !data.iter().all(|&v| Real::is_finite(v)) {
+                return Err(overflow());
+            }
+        }
+        Weights::None => {
             used = m;
             for k in 0..mn {
                 put(design, k, at(a, k));
@@ -497,12 +644,7 @@ pub fn solve_least_squares<T: Real>(
         let col = (0..used).map(|i| at(design, i + j * m));
         let sigma = norm2(col);
         if !Real::is_finite(sigma) {
-            return failed(
-                LsqStatus::Overflow,
-                m,
-                n,
-                out_from(pivots, out.x, out.residuals),
-            );
+            return Err(overflow());
         }
         let e = equilibration_exponent(sigma);
         if let Some(slot) = exps.get_mut(j) {
@@ -514,11 +656,6 @@ pub fn solve_least_squares<T: Real>(
             }
         }
     }
-    let exponent = |exps: &[usize], j: usize| -> i32 {
-        exps.get(j)
-            .and_then(|&v| i32::try_from(v).ok())
-            .map_or(0, |v| v - EXPONENT_OFFSET)
-    };
 
     // --- 3. factorization ----------------------------------------------------------------------
     for (j, p) in pivots.iter_mut().take(n).enumerate() {
@@ -532,12 +669,7 @@ pub fn solve_least_squares<T: Real>(
         for j in k..n {
             let v = norm2((k..used).map(|i| at(design, i + j * m)));
             if !Real::is_finite(v) {
-                return failed(
-                    LsqStatus::Overflow,
-                    m,
-                    n,
-                    out_from(pivots, out.x, out.residuals),
-                );
+                return Err(overflow());
             }
             put(norms, j, v);
             if j == k || v > sigma {
@@ -612,7 +744,7 @@ pub fn solve_least_squares<T: Real>(
         put(xs, i, at(data, i));
     }
     back_substitute(design, m, rank, xs);
-    let x = out.x;
+    let x: &mut [T] = &mut *out.x;
     for v in x.iter_mut().take(n) {
         *v = T::ZERO;
     }
@@ -622,12 +754,7 @@ pub fn solve_least_squares<T: Real>(
         let v = at(xs, i);
         let v = if e == 0 { v } else { mul_pow2(v, -e) };
         if !Real::is_finite(v) {
-            return failed(
-                LsqStatus::Overflow,
-                m,
-                n,
-                out_from(pivots, x, out.residuals),
-            );
+            return Err(overflow());
         }
         put(x, j, v);
     }
@@ -650,12 +777,7 @@ pub fn solve_least_squares<T: Real>(
         }
         let cond = r_norm * est.value;
         if !Real::is_finite(cond) {
-            return failed(
-                LsqStatus::Overflow,
-                m,
-                n,
-                out_from(pivots, x, out.residuals),
-            );
+            return Err(overflow());
         }
         (cond, est.iterations)
     } else {
@@ -663,11 +785,11 @@ pub fn solve_least_squares<T: Real>(
     };
 
     // --- 6. residuals --------------------------------------------------------------------------
-    let mut residuals = out.residuals;
-    let (residuals_finite, rho) = {
-        let res: &mut [T] = match residuals.as_deref_mut() {
+    let x: &[T] = x;
+    let raw_finite = {
+        let res: &mut [T] = match out.residuals.as_deref_mut() {
             Some(r) => r,
-            None => data,
+            None => &mut *data,
         };
         let mut all_finite = true;
         for i in 0..m {
@@ -678,29 +800,57 @@ pub fn solve_least_squares<T: Real>(
             all_finite &= Real::is_finite(s);
             put(res, i, s);
         }
-        let rho = match weights {
-            Weights::Diagonal(w) => {
-                for i in 0..m {
-                    if at(w, i) > T::ZERO {
-                        put(sqrt_w, i, at(sqrt_w, i) * at(res, i));
-                    }
-                }
-                let sw: &[T] = sqrt_w;
-                norm2((0..m).filter(|&i| at(w, i) > T::ZERO).map(|i| at(sw, i)))
-            }
-            Weights::None | Weights::Covariance(_) => {
-                let r: &[T] = res;
-                norm2((0..m).map(|i| at(r, i)))
-            }
-        };
-        (all_finite, rho)
+        all_finite
     };
-    if !residuals_finite {
-        return failed(LsqStatus::Overflow, m, n, out_from(pivots, x, residuals));
+    if !raw_finite {
+        return Err(overflow());
     }
+    let rho = match weights {
+        Weights::Diagonal(w) => {
+            let res: &[T] = match out.residuals.as_deref() {
+                Some(r) => r,
+                None => data,
+            };
+            for i in 0..m {
+                if at(w, i) > T::ZERO {
+                    put(sqrt_w, i, at(sqrt_w, i) * at(res, i));
+                }
+            }
+            let sw: &[T] = sqrt_w;
+            norm2((0..m).filter(|&i| at(w, i) > T::ZERO).map(|i| at(sw, i)))
+        }
+        Weights::Covariance(_) => {
+            // r̃ = b̃ − Ãx̂ (the raw residuals in `data`, if any, are no longer needed); the
+            // columns of Ã formed again in √w's place.
+            let wr: &mut [T] = match out.whitened_residuals.as_deref_mut() {
+                Some(r) => r,
+                None => &mut *data,
+            };
+            whiten(rv, m, wr, |i| at(b, i));
+            for j in 0..n {
+                whiten(rv, m, sqrt_w, |i| at(a, i + j * m));
+                let xj = at(x, j);
+                for i in 0..m {
+                    put(wr, i, at(wr, i) - at(sqrt_w, i) * xj);
+                }
+            }
+            if !wr.iter().take(m).all(|&v| Real::is_finite(v)) {
+                return Err(overflow());
+            }
+            let wr: &[T] = wr;
+            norm2((0..m).map(|i| at(wr, i)))
+        }
+        Weights::None => {
+            let res: &[T] = match out.residuals.as_deref() {
+                Some(r) => r,
+                None => data,
+            };
+            norm2((0..m).map(|i| at(res, i)))
+        }
+    };
     let rss = rho * rho;
     if !Real::is_finite(rss) {
-        return failed(LsqStatus::Overflow, m, n, out_from(pivots, x, residuals));
+        return Err(overflow());
     }
     let dof = used - rank;
     let residual_variance = if dof > 0 {
@@ -709,7 +859,14 @@ pub fn solve_least_squares<T: Real>(
         nan()
     };
 
-    // --- 7. status -----------------------------------------------------------------------------
+    // --- 7. covariance -------------------------------------------------------------------------
+    if let Some(c) = out.covariance.as_deref_mut() {
+        if !covariance(design, m, rank, n, pivots, exps, line, c) {
+            return Err(overflow());
+        }
+    }
+
+    // --- 8. status -----------------------------------------------------------------------------
     let status = if rank < n {
         LsqStatus::RankDeficient
     } else if conservatively_below_half(cond, eps_t::<T>(used, n)) {
@@ -717,7 +874,7 @@ pub fn solve_least_squares<T: Real>(
     } else {
         LsqStatus::IllConditioned
     };
-    LsqResult {
+    Ok(LsqResult {
         status,
         rank,
         rows_used: used,
@@ -727,10 +884,113 @@ pub fn solve_least_squares<T: Real>(
         cond_estimate: cond,
         estimator_iterations: iterations,
         rank_tolerance: tau,
-        cov_cond_estimate: nan(),
+        cov_cond_estimate: cov_cond,
         v_breakdown_column: 0,
         v_breakdown_pivot: nan(),
+    })
+}
+
+/// `y = R_V⁻ᵀc` into `y` (its first `m` entries), `c_i = source(i)`, by the forward substitution
+/// of step 1 (`R_V` the upper triangle of `rv`, leading dimension `m`).
+fn whiten<T: Real>(rv: &[T], m: usize, y: &mut [T], source: impl Fn(usize) -> T) {
+    for i in 0..m {
+        put(y, i, source(i));
     }
+    forward_substitute_transpose(rv, m, m, y);
+}
+
+/// The unscaled covariance of E1 (step 7 of [`solve_least_squares`]) into `c` (`n × n`,
+/// column-major, leading dimension `n`), from the accepted `k × k` factor `R_s` (the upper
+/// triangle of `r`, leading dimension `ld`), the pivot order and the equilibration exponents;
+/// `line` (`n` reals) is scratch. Returns whether every entry of the accepted block is finite.
+///
+/// In place, without further workspace: `X = R_s⁻¹` is formed in the upper triangle of the leading
+/// `k × k` block; `(C_s)_ij` (`i ≤ j`), computed for `i = 0, 1, …` and `j = i, i + 1, …`, is stored
+/// at `(j, i)`, which no later product reads (they read rows `i' ≥ i` of `X` in columns `t ≥ j`,
+/// and `(i, i)` only before `(C_s)_ii` replaces it); the block is then made symmetric and its rows
+/// and columns are moved to the original column order (a permutation applied cycle by cycle, which
+/// copies values and rounds nothing).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the factor, its dimensions, the pivot order, the exponents, the scratch line and the output"
+)]
+fn covariance<T: Real>(
+    r: &[T],
+    ld: usize,
+    k: usize,
+    n: usize,
+    pivots: &[usize],
+    exps: &[usize],
+    line: &mut [T],
+    c: &mut [T],
+) -> bool {
+    fill_nan(c, n.saturating_mul(n));
+    // X = R_s⁻¹, column by column.
+    for j in 0..k {
+        put(c, j + j * n, T::ONE / at(r, j + j * ld));
+        for i in (0..j).rev() {
+            let mut s = T::ZERO;
+            for t in i + 1..=j {
+                s -= at(r, i + t * ld) * at(c, t + j * n);
+            }
+            put(c, i + j * n, s / at(r, i + i * ld));
+        }
+    }
+    // C_s = XXᵀ, scaled by D on both sides, into the lower triangle.
+    let pivot = |i: usize| pivots.get(i).copied().unwrap_or(i);
+    for i in 0..k {
+        for j in i..k {
+            let mut s = at(c, i + j * n) * at(c, j + j * n);
+            for t in j + 1..k {
+                s += at(c, i + t * n) * at(c, j + t * n);
+            }
+            let e = exponent(exps, pivot(i)) + exponent(exps, pivot(j));
+            put(c, j + i * n, if e == 0 { s } else { mul_pow2(s, -e) });
+        }
+    }
+    let mut finite = true;
+    for j in 0..k {
+        for i in 0..j {
+            put(c, i + j * n, at(c, j + i * n));
+        }
+        for i in 0..k {
+            finite &= Real::is_finite(at(c, i + j * n));
+        }
+    }
+    // Entry (i, j) to (p_i, p_j): the columns, then the rows.
+    for columns in [true, false] {
+        let index = |l: usize, q: usize| if columns { q + l * n } else { l + q * n };
+        for s in 0..n {
+            // `s` leads its cycle when no index of the cycle is below it.
+            let mut t = pivot(s);
+            let mut steps = 0;
+            while t != s && t > s && steps < n {
+                t = pivot(t);
+                steps += 1;
+            }
+            if t != s {
+                continue;
+            }
+            for q in 0..n {
+                put(line, q, at(c, index(s, q)));
+            }
+            let mut t = pivot(s);
+            let mut steps = 0;
+            while t != s && steps < n {
+                for q in 0..n {
+                    let held = at(line, q);
+                    put(line, q, at(c, index(t, q)));
+                    put(c, index(t, q), held);
+                }
+                t = pivot(t);
+                steps += 1;
+            }
+            for q in 0..n {
+                put(c, index(s, q), at(line, q));
+            }
+        }
+    }
+    finite
 }
 
 /// `|r_0j| + … + |r_jj|` of column `j` of the upper triangle (leading dimension `ld`), summed in
@@ -739,20 +999,4 @@ fn norm1_column<T: Real>(r: &[T], ld: usize, j: usize) -> T {
     let start = j.saturating_mul(ld);
     r.get(start..start.saturating_add(j + 1))
         .map_or_else(nan, norm1)
-}
-
-/// The outputs again, for a failure detected after the outputs were split up (the whitened
-/// residuals and the covariance are `None` there: both are rejected before any work).
-fn out_from<'a, T>(
-    pivots: &'a mut [usize],
-    x: &'a mut [T],
-    residuals: Option<&'a mut [T]>,
-) -> LsqOutputs<'a, T> {
-    LsqOutputs {
-        x,
-        pivots,
-        residuals,
-        whitened_residuals: None,
-        covariance: None,
-    }
 }

@@ -17,8 +17,9 @@
 //! which has no full tables, does not build it; the `lsq generator` job runs it with
 //! `--features full-tables`.
 //!
-//! For each run: the status (-STATUS), the rank (-RANK), -FWD, -RES, -COND as in
-//! `num021_num022_least_squares.rs` and, for f64, -OPS as in `num021_operation_counts.rs`; the
+//! For each run: the status (-STATUS), the rank (-RANK), -FWD, -RES, -COND and (ROADMAP 7.5)
+//! -COV as in `num021_num022_least_squares.rs` and, for f64, -OPS as in
+//! `num021_operation_counts.rs` (with the covariance requested since 7.5); the
 //! double-double -STATUS and -RANK rows are the provisional calibrations of ROADMAP 7.2, verified
 //! here for these runs. Their status mismatches complete `LSQ-STATUS-MISMATCHES` (the committed
 //! runs are counted in `num024_cholesky.rs`).
