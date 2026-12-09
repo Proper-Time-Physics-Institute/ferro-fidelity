@@ -1167,7 +1167,7 @@ statement: >-
   design, generic over Real and tested in f64 and double-double, by
   Householder QR with column pivoting (column norms recomputed at every
   step, lowest index on ties) on the design with every column scaled
-  exactly by a power of two to a 2-norm in [1/sqrt(2), sqrt(2)), with
+  exactly by a power of two to a 2-norm in [3/4, 3/2), with
   diagonal weights applied as row scaling by sqrt(w_i) and the rows
   sorted by decreasing infinity-norm (stable on the original index), or
   with a full symmetric positive definite observation covariance V applied
