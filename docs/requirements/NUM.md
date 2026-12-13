@@ -1570,9 +1570,12 @@ statement: >-
   (exact whenever the value has at most 53 significant bits, in particular
   for W <= 53), and SHALL convert a binary64 number to a format by rounding
   its exact value once with a caller-given mode, in a checked form (None
-  for NaN, an infinity or an out-of-range result) and a saturating form
-  (NaN to zero, +infinity to MAX, -infinity to MIN, any other value
-  clamped: the rule of Rust's float-to-integer `as` cast). There SHALL be
+  for NaN, an infinity or an out-of-range result) and a saturating form.
+  The saturating form SHALL first round the exact value with the
+  caller-chosen mode and only then apply the special-value and clamping
+  rule of Rust's float-to-integer `as` cast (NaN to zero, +infinity to
+  MAX, -infinity to MIN, an out-of-range rounded value to the nearer end);
+  it does not adopt that cast's truncation. There SHALL be
   no wrapping conversion from binary64. No conversion SHALL be implicit.
 acceptance: >-
   FIXED-TO-F64-EXACT-ERR (0 ulp) for every value of every format with
@@ -1588,12 +1591,12 @@ source: >-
   ADR-0007 and its 2026-12-12 amendment (proposed); IEEE Std 754-2019,
   section 4.3 (rounding-direction attributes) and section 3.4 (binary64
   encoding); The Rust Reference, "Type cast expressions", numeric cast
-  from a float to an integer (the saturating rule for NaN and the
-  infinities).
+  from a float to an integer (its special-value and clamping rule only;
+  the rounding is the caller's mode).
 parent: null
 related: [NUM-027, API-006]
 notes: >-
-  Every value of every format, and every widening product, lies in the
-  normal range of binary64 (magnitudes between 2^-128 and 2^128), so no
-  subnormal or overflow case arises in the conversion to binary64.
+  Every non-zero value of every format, and every non-zero widening
+  product, lies in the normal range of binary64, so no subnormal or
+  overflow case arises in the conversion to binary64.
 ```

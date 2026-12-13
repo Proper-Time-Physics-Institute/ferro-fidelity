@@ -59,16 +59,20 @@ accept or change before the crate merges (the ADR stays `proposed`):
   `saturating_div` follows a registered convention, `MAX` for a positive dividend, `MIN` for a
   negative one and zero for `0/0` (vector rows FIXED-SATDIV-*).
 * **Floating point.** `to_f64(mode)` rounds once to binary64 (exact when `W ≤ 53`);
-  `checked_from_f64` and `saturating_from_f64` round the exact binary64 value once. NaN gives
-  `None` or zero, +∞ `None` or `MAX`, −∞ `None` or `MIN`: the rule of Rust's float-to-integer
-  `as` cast. There is no wrapping conversion from `f64`.
+  `checked_from_f64` and `saturating_from_f64` round the exact binary64 value once with the
+  caller's mode; only then does the saturating form apply the special-value and clamping rule of
+  Rust's float-to-integer `as` cast: NaN gives `None` or zero, +∞ `None` or `MAX`, −∞ `None` or
+  `MIN`, an out-of-range rounded value `None` or the nearer end (the cast's truncation is not
+  adopted). There is no wrapping conversion from `f64`.
 * **Evidence.** The definitions are pre-registered in `tests/vectors/fixed-point.toml`; the kernels
   are compared with an independent rational reference over every format with `W ≤ 8` (all
   operand pairs, all modes; requantization between every pair of such formats), the typed API on
   every format with `W ≤ 4` and listed formats of 8 bits, wide formats by property tests,
   and an exact-rational golden table (`tests/vectors/golden/fixed_point.csv`, Python `fractions`).
   The default test suite runs a sample (formats up to 5 and 4 bits); the full set of formats up to
-  8 bits runs in release in the CI step "fixed-point exhaustive (release)" on every PR.
+  8 bits runs in release in the CI step "fixed-point exhaustive (release)" on every PR. Until the
+  L3 oracle crate exists, the in-crate exact reference (rational arithmetic on 320-bit integers in
+  the crate's tests) stands in for it as the independent oracle of the large formats.
 
 **Not claimed by this amendment** (follow-ups, not decisions):
 

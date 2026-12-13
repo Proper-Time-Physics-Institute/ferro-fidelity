@@ -75,6 +75,29 @@ def test_place_saturates_and_wraps_by_definition() -> None:
             assert (wrap - v) % modulus == 0
 
 
+def check_f64_rounding(y: float, x: Fraction, mode: str) -> None:
+    """Assert that binary64 ``y`` is ``x`` or the neighbour of ``x`` that ``mode`` selects."""
+    if Fraction(y) == x:
+        return
+    if Fraction(y) < x:
+        lo, hi = y, math.nextafter(y, math.inf)
+    else:
+        lo, hi = math.nextafter(y, -math.inf), y
+    assert Fraction(lo) < x < Fraction(hi)
+    d_lo, d_hi = x - Fraction(lo), Fraction(hi) - x
+    if mode == "floor":
+        want = lo
+    elif mode == "trunc":
+        want = lo if x > 0 else hi
+    elif d_lo != d_hi:
+        want = lo if d_lo < d_hi else hi
+    elif mode == "half_even":
+        want = lo if fp.significand(lo) % 2 == 0 else hi
+    else:
+        want = lo if abs(lo) > abs(hi) else hi
+    assert y == want, (x, mode)
+
+
 # Verifies: TST-006, NUM-029
 @pytest.mark.parametrize("mode", fp.MODES)
 def test_to_f64_returns_the_correct_neighbour(mode: str) -> None:
@@ -84,26 +107,7 @@ def test_to_f64_returns_the_correct_neighbour(mode: str) -> None:
             raw = (1 << (53 + shift)) + k
             for sign in (1, -1):
                 x = Fraction(sign * raw, 1 << 30)
-                y = fp.to_f64(x, mode)
-                if Fraction(y) == x:
-                    continue
-                if Fraction(y) < x:
-                    lo, hi = y, math.nextafter(y, math.inf)
-                else:
-                    lo, hi = math.nextafter(y, -math.inf), y
-                assert Fraction(lo) < x < Fraction(hi)
-                d_lo, d_hi = x - Fraction(lo), Fraction(hi) - x
-                if mode == "floor":
-                    want = lo
-                elif mode == "trunc":
-                    want = lo if x > 0 else hi
-                elif d_lo != d_hi:
-                    want = lo if d_lo < d_hi else hi
-                elif mode == "half_even":
-                    want = lo if fp.significand(lo) % 2 == 0 else hi
-                else:
-                    want = lo if abs(lo) > abs(hi) else hi
-                assert y == want, (x, mode)
+                check_f64_rounding(fp.to_f64(x, mode), x, mode)
 
 
 # Verifies: TST-006
@@ -148,9 +152,50 @@ def test_table_rejects_sampling_options() -> None:
         golden.Params(table=golden.FIXED_TABLE, rows=1).validate()
 
 
-# Verifies: TST-006, NUM-027
+def _three(want: tuple[str, int, int]) -> tuple[str, str, str]:
+    return want[0], str(want[1]), str(want[2])
+
+
+def rounded_result(fields: list[str]) -> tuple[fp.Fmt, int]:
+    """Return the target format and ``R`` of the exact result of an add, sub, neg, mul or
+    requant row (for add, sub and neg the exact result is an integer, which ``R`` keeps)."""
+    op, mode, fmt_name, out_name, a, b = fields[:6]
+    fmt = fp.parse_format(fmt_name)
+    x, y = int(a), (0 if b == "-" else int(b))
+    if op == "requant":
+        out = fp.parse_format(out_name)
+        return out, brute(Fraction(x << out.frac, 1 << fmt.frac), mode)
+    exact = {
+        "add": Fraction(x + y),
+        "sub": Fraction(x - y),
+        "neg": Fraction(-x),
+        "mul": Fraction(x * y, 1 << fmt.frac),
+    }[op]
+    return fmt, brute(exact, mode)
+
+
+def expected_div_row(mode: str, fmt: fp.Fmt, a: int, b: int) -> tuple[str, str, str]:
+    """Checked and saturating only; by zero: none and MAX/MIN/0 by the dividend's sign."""
+    if b == 0:
+        return "none", str(fmt.hi if a > 0 else fmt.lo if a < 0 else 0), "-"
+    c, s_, _ = fp.place(fmt, brute(Fraction(a << fmt.frac, b), mode))
+    return c, str(s_), "-"
+
+
+def expected_from_f64_row(mode: str, fmt: fp.Fmt, x: float) -> tuple[str, str, str]:
+    """Return the ``from_f64`` row of ``x``: the special values by their registered rule (NaN:
+    none and 0; an infinity: none and the end of its sign), others by the brute-force rounding."""
+    if math.isnan(x):
+        return "none", "0", "-"
+    if math.isinf(x):
+        return "none", str(fmt.hi if x > 0 else fmt.lo), "-"
+    c, s_, _ = fp.place(fmt, brute(Fraction(x) * (1 << fmt.frac), mode))
+    return c, str(s_), "-"
+
+
+# Verifies: TST-006, NUM-027, NUM-028, NUM-029
 def test_every_row_satisfies_its_definition() -> None:
-    """Re-derive every rounded row from the table's own inputs with the brute-force rounding."""
+    """Re-derive every row of the table from its own inputs (no op is skipped)."""
     lines = [
         ln
         for ln in golden.generate(golden.Params(table=golden.FIXED_TABLE)).splitlines()
@@ -158,27 +203,23 @@ def test_every_row_satisfies_its_definition() -> None:
     ][1:]
     seen_ops: set[str] = set()
     for line in lines:
-        op, mode, fmt_name, out_name, a, b, checked, sat, wrap = line.split(",")
+        fields = line.split(",")
+        op, mode, fmt_name, _, a, b, checked, sat, wrap = fields
         seen_ops.add(op)
         fmt = fp.parse_format(fmt_name)
-        if op == "mul":
-            t = Fraction(int(a) * int(b), 1 << fmt.frac)
+        got = (checked, sat, wrap)
+        if op == "to_f64":
+            assert (sat, wrap) == ("-", "-"), line
+            check_f64_rounding(fp.f64_from_bits(checked), Fraction(int(a), 1 << fmt.frac), mode)
+        elif op == "from_f64":
+            assert got == expected_from_f64_row(mode, fmt, fp.f64_from_bits(a)), line
         elif op == "div":
-            # Checked and saturating only; by zero: none and MAX/MIN/0 by the dividend's sign.
-            assert wrap == "-", line
-            if int(b) == 0:
-                end = fmt.hi if int(a) > 0 else fmt.lo if int(a) < 0 else 0
-                assert (checked, int(sat)) == ("none", end), line
-                continue
-            want = fp.place(fmt, brute(Fraction(int(a) << fmt.frac, int(b)), mode))
-            assert (checked, int(sat)) == want[:2], line
-            continue
-        elif op == "requant":
-            t = Fraction(int(a) << fp.parse_format(out_name).frac, 1 << fmt.frac)
-            fmt = fp.parse_format(out_name)
+            assert got == expected_div_row(mode, fmt, int(a), int(b)), line
+        elif op == "to_int":
+            assert got == (str(brute(Fraction(int(a), 1 << fmt.frac), mode)), "-", "-"), line
         else:
-            continue
-        assert fp.place(fmt, brute(t, mode)) == (checked, int(sat), int(wrap)), line
+            target, v = rounded_result(fields)
+            assert got == _three(fp.place(target, v)), line
     assert {
         "add",
         "sub",

@@ -189,12 +189,12 @@ verified_by = "crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs.
 [[vector]]
 id = "FIXED-SATDIV-POS-BY-ZERO"
 requirement = ["NUM-028"]
-quantity = "saturating_div(x, 0) - MAX for every listed format, every positive x of the listed values (MAX, EPSILON) and every mode; checked_div(x, 0) is None"
+quantity = "saturating_div(x, 0) - MAX for every listed format, every positive x of the listed values (MAX, EPSILON) and every mode; checked_div(x, 0) is None. On Fixed<1, 0> the row is vacuous: MAX = 0 and EPSILON = 0, so no listed dividend is positive"
 value = 0
 unit = "LSB of the format (each listed Q format)"
 kind = "defined"
 source = "Registered convention (NUM-028, ADR-0007 amendment): a positive dividend divided by zero saturates to MAX, the end its sign points to. Division has no wrapping form."
-citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+citation = "Registered convention, not mathematics: docs/adr/0007-fixed-point-separate-from-real.md (the 2026-12-12 amendment, Operations) and docs/requirements/NUM.md (NUM-028), maintainer decision on the amendment"
 retrieved = "2026-12-13"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
@@ -203,12 +203,12 @@ verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered
 [[vector]]
 id = "FIXED-SATDIV-NEG-BY-ZERO"
 requirement = ["NUM-028"]
-quantity = "saturating_div(x, 0) - MIN for every listed signed format, every negative x of the listed values (MIN, -EPSILON) and every mode; checked_div(x, 0) is None"
+quantity = "saturating_div(x, 0) - MIN for every listed signed format, every negative x of the listed values (MIN, -EPSILON) and every mode; checked_div(x, 0) is None. On Fixed<1, 0> only MIN (-1) is a negative dividend"
 value = 0
 unit = "LSB of the format (each listed Q format)"
 kind = "defined"
 source = "Registered convention (NUM-028, ADR-0007 amendment): a negative dividend divided by zero saturates to MIN."
-citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+citation = "Registered convention, not mathematics: docs/adr/0007-fixed-point-separate-from-real.md (the 2026-12-12 amendment, Operations) and docs/requirements/NUM.md (NUM-028), maintainer decision on the amendment"
 retrieved = "2026-12-13"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
@@ -222,7 +222,7 @@ value = 0
 unit = "LSB of the format (each listed Q format)"
 kind = "defined"
 source = "Registered convention (NUM-028, ADR-0007 amendment): 0/0 gives zero under saturation (no sign to saturate toward)."
-citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+citation = "Registered convention, not mathematics: docs/adr/0007-fixed-point-separate-from-real.md (the 2026-12-12 amendment, Operations) and docs/requirements/NUM.md (NUM-028), maintainer decision on the amendment"
 retrieved = "2026-12-13"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."

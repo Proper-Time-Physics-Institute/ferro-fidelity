@@ -325,8 +325,7 @@ Exact references for `ferro-fidelity-fixed` (NUM-027 to NUM-029) on sixteen Q fo
 are in [`fixed_point.py`](fixed_point.py); mpmath is not used.
 
 ```sh
-uv run python -m vectors_gen generate fixed_point --prec 256 --check-prec 384 --digits 45 \
-    --out ../tests/vectors/golden/fixed_point.csv
+uv run python -m vectors_gen generate fixed_point --out ../tests/vectors/golden/fixed_point.csv
 ```
 
 * **Arithmetic**: Python `fractions` and integers only. Every rounding is computed twice, through
@@ -338,8 +337,9 @@ uv run python -m vectors_gen generate fixed_point --prec 256 --check-prec 384 --
   random ones (`random.Random(20261212)`, fixed per construction, so `--rows` and `--seed` are
   refused); add, sub and neg on shuffled pairs; mul and div in every mode; rounding to an
   integer; conversion to and from binary64 (ties, ends, NaN, infinities, subnormals); and
-  requantization into the next four formats. The precision options are recorded in the command
-  for uniformity and do not apply.
+  requantization into the next four formats. The table's `# command:` line records the
+  precision options at their defaults (`--prec 256 --check-prec 384 --digits 45`) for uniformity
+  with the other tables; they do not apply to exact arithmetic.
 * **Columns**: `op,mode,fmt,fmt_out,a,b,checked,saturating,wrapping`; raw integers in decimal,
   binary64 numbers as `f64:` and the 16 hex digits of the bit pattern, `none` for an overflow of
   the checked form, `-` where a column does not apply.

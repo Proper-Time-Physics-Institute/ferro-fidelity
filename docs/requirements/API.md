@@ -327,7 +327,7 @@ statement: >-
   signed format and SHALL be at least 1, so that Fixed<0, F> fails to
   compile; UFixed needs W >= 1) through a sealed FixedPoint trait of its
   own carrying the format constants (INT_BITS, FRAC_BITS, WIDTH, SIGNED,
-  MIN, MAX, ZERO, EPSILON = one LSB = 2^-F), raw-integer constructors and accessors, the operations of NUM-028
+  MIN, MAX, ZERO, EPSILON = one LSB = 2^-F (0 for Fixed<1, 0>)), raw-integer constructors and accessors, the operations of NUM-028
   and the conversions of NUM-029, each with the rounding mode as an
   explicit argument where one applies. The types SHALL NOT implement
   ferro-fidelity-real's Real trait or any arithmetic operator trait (Add,
