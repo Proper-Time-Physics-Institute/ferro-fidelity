@@ -20,7 +20,7 @@ ROADMAP sub-step 6.1; see [below](#the-quadrature-tables-gauss_kronrod-and-gauss
 ## Tables
 
 `uv run python -m vectors_gen list` (from `tools/`) prints the twelve special-function tables,
-their functions and domains, the roots table and the two quadrature tables. The domains are those of the pre-registered bounds in
+their functions and domains, the roots table, the two quadrature tables, the least-squares tables and the fixed-point table. The domains are those of the pre-registered bounds in
 [`tests/vectors/special-functions.toml`](../../tests/vectors/special-functions.toml).
 
 | Table | Function | mpmath call |
@@ -317,6 +317,36 @@ uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
   of each family, three NIST data sets in the tables, the quick Appendix A matrices, the model
   without the double-double m = 512 runs); the CI job `lsq generator` runs `lsq-verify` on
   everything, including the m = 12 500 problem.
+
+## The fixed-point table `fixed_point` (ADR-0007)
+
+Exact references for `ferro-fidelity-fixed` (NUM-027 to NUM-029) on sixteen Q formats of 8, 16,
+32 and 64 bits, signed and unsigned, with the extreme splits. The definitions and the sampling
+are in [`fixed_point.py`](fixed_point.py); mpmath is not used.
+
+```sh
+uv run python -m vectors_gen generate fixed_point --out ../tests/vectors/golden/fixed_point.csv
+```
+
+* **Arithmetic**: Python `fractions` and integers only. Every rounding is computed twice, through
+  the floor of a `Fraction` and through `divmod` on sign and magnitude, and generation fails
+  unless both agree (the counterpart of the check precision). A binary64 result is CPython's
+  correctly rounded `float(Fraction)`, checked against its two neighbours exactly, then moved to
+  the neighbour the mode selects.
+* **Rows**: per format the edge raw integers (ends, zero, ±1 LSB, halves of the range) and four
+  random ones (`random.Random(20261212)`, fixed per construction, so `--rows` and `--seed` are
+  refused); add, sub and neg on shuffled pairs; mul and div in every mode; rounding to an
+  integer; conversion to and from binary64 (ties, ends, NaN, infinities, subnormals); and
+  requantization into the next four formats. The table's `# command:` line records the
+  precision options at their defaults (`--prec 256 --check-prec 384 --digits 45`) for uniformity
+  with the other tables; they do not apply to exact arithmetic.
+* **Columns**: `op,mode,fmt,fmt_out,a,b,checked,saturating,wrapping`; raw integers in decimal,
+  binary64 numbers as `f64:` and the 16 hex digits of the bit pattern, `none` for an overflow of
+  the checked form, `-` where a column does not apply.
+* **Tests** (`tools/tests/test_vectors_gen_fixed.py`): both formulations against a brute-force
+  rounding on every rational with a denominator of at most 16, the overflow rules, the binary64
+  neighbour rule, determinism and the command-line round trip, and every rounded row re-derived
+  from its inputs.
 
 ## Changing a table or the generator
 

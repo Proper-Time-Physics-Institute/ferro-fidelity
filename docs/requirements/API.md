@@ -312,3 +312,50 @@ notes: >-
   Q3a); the FullRank / IllConditioned boundary uses the derived eps_T of
   ADR-0011 Appendix A (DP-2, Q2b).
 ```
+
+### API-006 — Fixed-point API: its own sealed trait, explicit operations, no panics
+
+```yaml
+id: API-006
+title: "Fixed<I, F> and UFixed<I, F> sit behind their own sealed FixedPoint trait, never implement Real, have no operator overloads, and never panic or allocate"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-fixed SHALL expose the signed Fixed<I, F> and unsigned
+  UFixed<I, F> Q formats (W = I + F <= 64 bits; I counts the sign bit of a
+  signed format and SHALL be at least 1, so that Fixed<0, F> fails to
+  compile; UFixed needs W >= 1) through a sealed FixedPoint trait of its
+  own carrying the format constants (INT_BITS, FRAC_BITS, WIDTH, SIGNED,
+  MIN, MAX, ZERO, EPSILON = one LSB = 2^-F (0 for Fixed<1, 0>)), raw-integer constructors and accessors, the operations of NUM-028
+  and the conversions of NUM-029, each with the rounding mode as an
+  explicit argument where one applies. The types SHALL NOT implement
+  ferro-fidelity-real's Real trait or any arithmetic operator trait (Add,
+  Sub, Mul, Div, Neg and their assigning forms), and no public function
+  SHALL panic or allocate on any input.
+acceptance: >-
+  A test pins the worked example: Q15 = Fixed<1, 15> has WIDTH 16, raw
+  MIN -2^15 (value -1), raw MAX 2^15 - 1 (value 1 - 2^-15) and EPSILON
+  2^-15; UFixed<0, 16> has raw MIN 0, raw MAX 2^16 - 1 (value 1 - 2^-16)
+  and EPSILON 2^-16; Fixed<1, 0> holds exactly {-1, 0}. A compile_fail
+  doc test (error E0080) shows that Fixed<0, 8> does not compile. A test
+  calls every public method on the extremes (MIN, MAX, zero, one
+  LSB) of formats of 1, 8, 32 and 64 bits, signed and unsigned, with every
+  mode, without a panic; a source scan of the crate finds no `impl` of an
+  operator trait, no `extern crate alloc` or `std`, no `unwrap`/`expect`/
+  `panic!` in library code; a doc test per family shows the use. The
+  compile-fail test that Fixed<I, F> does not satisfy a Real bound
+  belongs to the oracle crate (L3, ADR-0007 Confirmation) and is not part
+  of this acceptance until that crate exists.
+source: >-
+  ADR-0007 and its 2026-12-12 amendment (proposed); AGENTS.md rules 3 and 5.
+parent: null
+related: [API-001, NUM-027, NUM-028, NUM-029, DEP-012]
+notes: >-
+  FixedPoint is sealed so that the generic requantization and widening
+  multiply may rely on the format shape of their type arguments; the
+  Rounding enum is #[non_exhaustive] (ADR-0006 pre-0.1 stability) so that
+  further modes can be added. EPSILON follows the name of Real::EPSILON
+  (the spacing of the values; for fixed point absolute and uniform); it is
+  zero for Fixed<1, 0>, whose range {-1, 0} does not contain 2^-0 = 1.
+```

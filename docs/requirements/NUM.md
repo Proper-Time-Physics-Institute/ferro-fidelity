@@ -1457,3 +1457,146 @@ related: [NUM-006, NUM-021, NUM-024, NUM-025]
 notes: >-
   The digest pins are regression pins set when the set lands.
 ```
+
+### NUM-027 — Fixed-point rounding modes defined exactly against rational arithmetic
+
+```yaml
+id: NUM-027
+title: "Every rounded fixed-point result is R(t) of its exact rational value t, for the four modes of ADR-0007, rounded once"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-fixed SHALL provide the rounding modes toward negative
+  infinity (Floor), toward zero (TowardZero), to nearest with ties to even
+  (HalfEven) and to nearest with ties away from zero (HalfAwayFromZero),
+  each defined for an exact rational t (the exact result in LSBs of the
+  target format) through q0 = floor(t) and rho = t - q0: Floor gives q0;
+  TowardZero gives q0 + 1 when t < 0 and rho != 0, else q0; HalfEven and
+  HalfAwayFromZero give q0 when rho < 1/2 and q0 + 1 when rho > 1/2, and on
+  a tie the even integer or the one away from zero. Multiplication,
+  division, requantization between any two formats, rounding to an
+  integer and conversion from binary64 SHALL each form the exact result
+  and round it once, so that the error before any overflow handling is in
+  (-1, 0] LSB (Floor), of magnitude below 1 LSB and of sign opposite to t
+  (TowardZero), and at most 1/2 LSB (both nearest modes). Formats use the
+  Q notation of ADR-0007, I counting the sign bit of a signed format: for
+  example Q15 = Fixed<1, 15> has W = 16 bits, raw integers -32768 to
+  32767, MIN = -1, MAX = 1 - 2^-15 and one LSB (EPSILON) = 2^-15, and a
+  product rounded to Q15 has an error of at most 2^-16 under HalfEven.
+acceptance: >-
+  FIXED-EXHAUSTIVE-MISMATCHES = 0: the kernels against an independent
+  rational reference over every signed (I >= 1) and unsigned Q format of
+  total width W <= 8 (in the CI step "fixed-point exhaustive (release)";
+  W <= 5 in the default suite), every split of W, all operand pairs, all
+  four modes; mul,
+  div, from binary64 on a grid of quarter LSBs, requantization between
+  every pair of such formats); FIXED-TYPED-MISMATCHES = 0 for the typed
+  API on every format with W <= 4 and the listed formats of 8 bits;
+  FIXED-WIDE-PROPTEST-MISMATCHES = 0 on the listed formats of 16 to 64
+  bits; FIXED-GOLDEN-MISMATCHES = 0 over
+  tests/vectors/golden/fixed_point.csv; the maximum errors of the
+  exhaustive sweep within FIXED-FLOOR-ERR, FIXED-TRUNC-ERR,
+  FIXED-HALF-EVEN-ERR and FIXED-HALF-AWAY-ERR, with the strict
+  inequalities and signs of the statement asserted; FIXED-F64-SUBNORMAL.
+source: >-
+  ADR-0007 and its 2026-12-12 amendment (proposed); the rounding-direction
+  attributes roundTowardNegative, roundTowardZero, roundTiesToEven and
+  roundTiesToAway of IEEE Std 754-2019, section 4.3, applied to the
+  fixed-point grid; ROADMAP step 2.
+parent: null
+related: [NUM-028, NUM-029, API-006]
+notes: >-
+  No issue is cited: the crate is ROADMAP step 2 and ADR-0007, planned by
+  the charter (ADR-0001), not an L1/L2 growth on demand. The
+  error bounds are consequences of the definitions (exact), not
+  engineering targets.
+```
+
+### NUM-028 — Explicit overflow behaviour and exact fixed-point operations
+
+```yaml
+id: NUM-028
+title: "Fixed-point add, sub, neg, mul, div, requantize and integer conversion come in checked, saturating and wrapping forms; add, sub, neg and widening multiply are exact"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  For every operation that can leave its format, ferro-fidelity-fixed
+  SHALL provide distinct methods: checked (None when the rounded exact
+  result is out of range), saturating (the rounded result clamped to the
+  format's range) and, for every operation except division, wrapping (the
+  integer congruent to the rounded result modulo 2^W, in the format's
+  range). Division SHALL have no wrapping form. Addition, subtraction,
+  negation and conversion from an integer SHALL be exact when in range,
+  and the widening multiply SHALL return the exact product of any two
+  formats (magnitude below 2^128, fractional bits the sum of the factors').
+  No operation SHALL panic or allocate. Division by zero SHALL give None
+  (checked) and, under saturation, the registered convention: MAX for a
+  positive dividend, MIN for a negative one, zero for 0/0.
+acceptance: >-
+  The checked, saturating and wrapping results equal the reference's in
+  every case counted by FIXED-EXHAUSTIVE-MISMATCHES,
+  FIXED-TYPED-MISMATCHES, FIXED-WIDE-PROPTEST-MISMATCHES and
+  FIXED-GOLDEN-MISMATCHES; FIXED-EXACT-OPS-ERR (0 LSB) for add, sub, neg,
+  integer conversion and the widening multiply; the division-by-zero
+  convention on every format of the sweeps and in the rows
+  FIXED-SATDIV-POS-BY-ZERO, FIXED-SATDIV-NEG-BY-ZERO and
+  FIXED-SATDIV-ZERO-BY-ZERO (deviation 0 LSB, checked None).
+source: >-
+  ADR-0007 and its 2026-12-12 amendment (proposed); ROADMAP step 2.
+parent: null
+related: [NUM-027, API-006]
+notes: >-
+  The saturating division-by-zero convention is a registered design
+  choice (maintainer decision on the ADR-0007 amendment), not mathematics.
+  There is no wrapping division: a quotient by zero has no natural value
+  modulo 2^W, and Rust's integer division panics there, which this crate
+  may not.
+```
+
+### NUM-029 — Explicit conversions between fixed point and binary64
+
+```yaml
+id: NUM-029
+title: "Fixed-point to binary64 and binary64 to fixed-point conversions round once with a stated mode"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-fixed SHALL convert a fixed-point value (and an exact
+  widening product) to binary64 by rounding its exact value once with a
+  caller-given rounding mode of NUM-027 applied to the binary64 grid
+  (exact whenever the value has at most 53 significant bits, in particular
+  for W <= 53), and SHALL convert a binary64 number to a format by rounding
+  its exact value once with a caller-given mode, in a checked form (None
+  for NaN, an infinity or an out-of-range result) and a saturating form.
+  The saturating form SHALL first round the exact value with the
+  caller-chosen mode and only then apply the special-value and clamping
+  rule of Rust's float-to-integer `as` cast (NaN to zero, +infinity to
+  MAX, -infinity to MIN, an out-of-range rounded value to the nearer end);
+  it does not adopt that cast's truncation. There SHALL be
+  no wrapping conversion from binary64. No conversion SHALL be implicit.
+acceptance: >-
+  FIXED-TO-F64-EXACT-ERR (0 ulp) for every value of every format with
+  W <= 8 and of the listed wide formats with W <= 53;
+  FIXED-TO-F64-NEAREST-ERR (at most 1/2 ulp) and FIXED-TO-F64-DIRECTED-ERR
+  (below 1 ulp, on the correct side) for the wide formats and products, with
+  the result checked exactly to be the neighbour the mode selects; the
+  conversions from binary64 within the mismatch counts of NUM-027; the
+  rows FIXED-SATF64-NAN, FIXED-SATF64-POS-INF, FIXED-SATF64-NEG-INF,
+  FIXED-F64-SIGNED-ZERO and FIXED-F64-SUBNORMAL (deviation 0 LSB, the
+  checked form None where the row says so).
+source: >-
+  ADR-0007 and its 2026-12-12 amendment (proposed); IEEE Std 754-2019,
+  section 4.3 (rounding-direction attributes) and section 3.4 (binary64
+  encoding); The Rust Reference, "Type cast expressions", numeric cast
+  from a float to an integer (its special-value and clamping rule only;
+  the rounding is the caller's mode).
+parent: null
+related: [NUM-027, API-006]
+notes: >-
+  Every non-zero value of every format, and every non-zero widening
+  product, lies in the normal range of binary64, so no subnormal or
+  overflow case arises in the conversion to binary64.
+```

@@ -326,3 +326,34 @@ notes: >-
   The test suite may use mpmath tables and a test-only counting Real
   backend as data and dev code.
 ```
+
+### DEP-012 — ferro-fidelity-fixed is an L0 crate with no dependency
+
+```yaml
+id: DEP-012
+title: "ferro-fidelity-fixed sits in L0, has no run-time dependency (in particular not ferro-fidelity-real), is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-fixed SHALL be placed in layer L0, SHALL have no
+  run-time or build dependency, SHALL be no_std without the alloc crate,
+  with `std` (default) and `libm` features of the same names as
+  ferro-fidelity-real that change no result (and a test-only `exhaustive`
+  feature that changes no library code), and SHALL build for
+  wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 0); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds no [dependencies] and no
+  build-dependencies, the features std and libm with default ["std"], no
+  `extern crate alloc` or `std` in its sources and #![no_std] in lib.rs;
+  the wasm32 job lists the crate in both build commands (DEP-003).
+source: >-
+  ADR-0007 (no dependency on ferro-fidelity-real); ADR-0001 (layers; the
+  name is pre-placed in LAYERS); DEP-003.
+parent: DEP-005
+related: [DEP-003, API-006]
+notes: >-
+  The test suite uses proptest and toml as dev-dependencies only.
+```
