@@ -224,8 +224,8 @@ fn check_requantize<S: FixedPoint, D: FixedPoint>(t: &mut Tally) {
 
 /// Comparisons made by `typed_api_matches_the_reference_on_small_formats` in the default suite
 /// and with the `exhaustive` feature; they change only when the sweep changes.
-const TYPED_CASES_DEFAULT: u64 = 60_496; // lint: allow-literal(measured case count of the sweep)
-const TYPED_CASES_EXHAUSTIVE: u64 = 4_898_162; // lint: allow-literal(measured case count of the sweep)
+const TYPED_CASES_DEFAULT: u64 = 60_496; // lint: allow-literal(case count derived from the sweep definition)
+const TYPED_CASES_EXHAUSTIVE: u64 = 4_898_162; // lint: allow-literal(case count derived from the sweep definition)
 
 macro_rules! formats {
     ($t:ident; $($ty:ty),* $(,)?) => { $( check_format::<$ty>(&mut $t); )* };
