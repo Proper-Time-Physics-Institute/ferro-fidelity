@@ -105,11 +105,21 @@ fn no_method_panics_on_the_extremes() {
 #[test]
 fn library_sources_have_no_operator_overloads_panics_or_std() {
     let src = root().join("crates/ferro-fidelity-fixed/src");
-    let mut files: Vec<_> = std::fs::read_dir(&src)
-        .unwrap()
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
-        .collect();
+    // Every .rs file under src/, at any depth, except the unit-test modules (`tests.rs`).
+    let mut files = Vec::new();
+    let mut dirs = vec![src];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && path.file_name().is_some_and(|n| n != "tests.rs")
+            {
+                files.push(path);
+            }
+        }
+    }
     files.sort();
     assert_ne!(files.len(), 0);
     let forbidden_impls = [
@@ -117,8 +127,7 @@ fn library_sources_have_no_operator_overloads_panics_or_std() {
     ];
     for path in files {
         let text = std::fs::read_to_string(&path).unwrap();
-        // Library code only: the unit-test module (src/exact/tests.rs) is a separate file in a
-        // subdirectory, not scanned here.
+        // Library code only: the unit-test modules (tests.rs) are excluded above.
         let code: String = text
             .lines()
             .map(|l| l.split("//").next().unwrap_or(""))

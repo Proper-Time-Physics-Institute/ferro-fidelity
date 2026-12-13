@@ -222,6 +222,11 @@ fn check_requantize<S: FixedPoint, D: FixedPoint>(t: &mut Tally) {
     }
 }
 
+/// Comparisons made by `typed_api_matches_the_reference_on_small_formats` in the default suite
+/// and with the `exhaustive` feature; they change only when the sweep changes.
+const TYPED_CASES_DEFAULT: u64 = 60_496; // lint: allow-literal(measured case count of the sweep)
+const TYPED_CASES_EXHAUSTIVE: u64 = 4_898_162; // lint: allow-literal(measured case count of the sweep)
+
 macro_rules! formats {
     ($t:ident; $($ty:ty),* $(,)?) => { $( check_format::<$ty>(&mut $t); )* };
 }
@@ -261,7 +266,18 @@ fn typed_api_matches_the_reference_on_small_formats() {
         UFixed<0, 3>, UFixed<1, 2>, UFixed<2, 1>, UFixed<3, 0>
     ]);
     eprintln!("{t:?}");
-    assert!(t.cases > 0);
+    // Comparisons made in the default suite and with `exhaustive` (the six 8-bit formats above).
+    // The CI step "fixed-point exhaustive (release)" also sets FERRO_FIDELITY_FIXED_EXHAUSTIVE=1,
+    // which does not depend on the feature's spelling in `cfg!`: a feature that widened nothing
+    // fails here instead of passing.
+    let ci_exhaustive = std::env::var_os("FERRO_FIDELITY_FIXED_EXHAUSTIVE").is_some();
+    assert!(!ci_exhaustive || cfg!(feature = "exhaustive"));
+    let want = if cfg!(feature = "exhaustive") || ci_exhaustive {
+        TYPED_CASES_EXHAUSTIVE
+    } else {
+        TYPED_CASES_DEFAULT
+    };
+    assert_eq!(t.cases, want, "typed API: swept case count");
     Bound::load("FIXED-TYPED-MISMATCHES").check_count(t.mismatches);
     Bound::load("FIXED-EXACT-OPS-ERR").check(t.exact_err);
 }

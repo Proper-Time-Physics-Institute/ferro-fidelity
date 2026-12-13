@@ -59,6 +59,11 @@ jobs:
       # bits (kernels) and 4 bits (typed API); this step runs the same tests over every format of
       # up to 8 bits, in release, so the full exhaustive set runs on every PR and is never skipped.
       - name: fixed-point exhaustive (release)
+        env:
+          # Release builds wrap on overflow; the widths only this step reaches must not.
+          CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: "true"
+          # Read by the sweep tests, which then require the feature and the widened case count.
+          FERRO_FIDELITY_FIXED_EXHAUSTIVE: "1"
         run: cargo nextest run --release -p ferro-fidelity-fixed --features exhaustive --no-tests=fail
       # NUM-006 ("no feature changes a result"): the digest tests again without the std feature,
       # against the same pins, so that a result that depends on the feature set fails here.

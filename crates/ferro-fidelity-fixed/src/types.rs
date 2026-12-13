@@ -17,6 +17,23 @@ use crate::{FixedPoint, Rounding};
 /// let _ = Fixed::<0, 8>::MAX;
 /// ```
 ///
+/// So do its zero and its default value, and a width above 64:
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::{Fixed, FixedPoint};
+/// let _ = Fixed::<0, 8>::ZERO;
+/// ```
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::Fixed;
+/// let _ = Fixed::<0, 8>::default();
+/// ```
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::Fixed;
+/// let _ = Fixed::<70, 0>::default();
+/// ```
+///
 /// ```
 /// use ferro_fidelity_fixed::{Fixed, FixedPoint};
 /// assert_eq!((Fixed::<1, 0>::MIN.to_raw(), Fixed::<1, 0>::MAX.to_raw()), (-1, 0));
@@ -25,7 +42,7 @@ use crate::{FixedPoint, Rounding};
 /// Ordering, equality and hashing are those of the value. All arithmetic is in
 /// [`FixedPoint`]; there are no operator overloads. A pair `(I, F)` outside the allowed range
 /// fails to compile when the type is used.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Fixed<const I: u32, const F: u32> {
     raw: i64,
 }
@@ -34,8 +51,24 @@ pub struct Fixed<const I: u32, const F: u32> {
 /// `r · 2^-F` for `0 ≤ r ≤ 2^(I+F) - 1`.
 ///
 /// Ordering, equality and hashing are those of the value. All arithmetic is in
-/// [`FixedPoint`]; there are no operator overloads.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// [`FixedPoint`]; there are no operator overloads. `I + F = 0` fails to compile when the type
+/// is used, including through its zero and its default value:
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::{FixedPoint, UFixed};
+/// let _ = UFixed::<0, 0>::ZERO;
+/// ```
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::UFixed;
+/// let _ = UFixed::<0, 0>::default();
+/// ```
+///
+/// ```compile_fail,E0080
+/// use ferro_fidelity_fixed::{FixedPoint, UFixed};
+/// let _ = UFixed::<0, 0>::MIN;
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UFixed<const I: u32, const F: u32> {
     raw: u64,
 }
@@ -63,11 +96,17 @@ impl<const I: u32, const F: u32> Sealed for Fixed<I, F> {
     const SHAPE: (u32, u32, bool) = (signed_width(I, F), F, true);
 
     fn raw_i128(self) -> i128 {
+        // Reading SHAPE forces the format check on every path through a value.
+        let _: (u32, u32, bool) = Self::SHAPE;
         i128::from(self.raw)
     }
 
     fn from_raw_i128_in_range(raw: i128) -> Self {
         // In range by the caller's check, so the conversion cannot fail.
+        debug_assert!(
+            i64::try_from(raw).is_ok(),
+            "raw value out of the storage range"
+        );
         Self {
             raw: i64::try_from(raw).unwrap_or(0),
         }
@@ -85,7 +124,11 @@ impl<const I: u32, const F: u32> FixedPoint for Fixed<I, F> {
     const MAX: Self = Self {
         raw: i64::MAX >> (64 - Self::WIDTH),
     };
-    const ZERO: Self = Self { raw: 0 };
+    // Reading WIDTH forces the format check, as MIN, MAX and EPSILON do.
+    const ZERO: Self = {
+        let _: u32 = Self::WIDTH;
+        Self { raw: 0 }
+    };
     // 2^-F is representable unless W = 1 (Fixed<1, 0> holds only -1 and 0).
     const EPSILON: Self = Self {
         raw: if Self::WIDTH == 1 { 0 } else { 1 },
@@ -96,11 +139,17 @@ impl<const I: u32, const F: u32> Sealed for UFixed<I, F> {
     const SHAPE: (u32, u32, bool) = (unsigned_width(I, F), F, false);
 
     fn raw_i128(self) -> i128 {
+        // Reading SHAPE forces the format check on every path through a value.
+        let _: (u32, u32, bool) = Self::SHAPE;
         i128::from(self.raw)
     }
 
     fn from_raw_i128_in_range(raw: i128) -> Self {
         // In range by the caller's check, so the conversion cannot fail.
+        debug_assert!(
+            u64::try_from(raw).is_ok(),
+            "raw value out of the storage range"
+        );
         Self {
             raw: u64::try_from(raw).unwrap_or(0),
         }
@@ -112,12 +161,36 @@ impl<const I: u32, const F: u32> FixedPoint for UFixed<I, F> {
     const FRAC_BITS: u32 = F;
     const WIDTH: u32 = unsigned_width(I, F);
     const SIGNED: bool = false;
-    const MIN: Self = Self { raw: 0 };
+    // Every constant reads WIDTH, which forces the format check.
+    const MIN: Self = {
+        let _: u32 = Self::WIDTH;
+        Self { raw: 0 }
+    };
     const MAX: Self = Self {
         raw: u64::MAX >> (64 - Self::WIDTH),
     };
-    const ZERO: Self = Self { raw: 0 };
-    const EPSILON: Self = Self { raw: 1 };
+    const ZERO: Self = {
+        let _: u32 = Self::WIDTH;
+        Self { raw: 0 }
+    };
+    const EPSILON: Self = {
+        let _: u32 = Self::WIDTH;
+        Self { raw: 1 }
+    };
+}
+
+/// The zero of the format (a format outside the allowed range fails to compile).
+impl<const I: u32, const F: u32> Default for Fixed<I, F> {
+    fn default() -> Self {
+        <Self as FixedPoint>::ZERO
+    }
+}
+
+/// The zero of the format (a format outside the allowed range fails to compile).
+impl<const I: u32, const F: u32> Default for UFixed<I, F> {
+    fn default() -> Self {
+        <Self as FixedPoint>::ZERO
+    }
 }
 
 /// The exact product of two fixed-point values: `(-1)^neg · magnitude · 2^-frac_bits`, with

@@ -212,6 +212,7 @@ fn every_golden_row_is_reproduced_exactly() {
         }
     }
     eprintln!("{rows} rows, {mismatches} mismatches");
-    assert!(rows > 0);
+    // Every row of the pinned table was read and compared: a truncated table fails here.
+    Bound::load("FIXED-GOLDEN-FIXED-POINT-ROWS").check_count(rows);
     Bound::load("FIXED-GOLDEN-MISMATCHES").check_count(mismatches);
 }

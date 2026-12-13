@@ -50,6 +50,36 @@ use vectors::Bound;
 /// (the CI step "fixed-point exhaustive (release)"), up to 5 bits in the default suite.
 const MAX_WIDTH: u32 = if cfg!(feature = "exhaustive") { 8 } else { 5 };
 
+/// Comparisons made by `kernels_match_the_rational_reference_on_every_small_format`: in the
+/// default suite (formats up to 5 bits) and with `exhaustive` (up to 8 bits). The count changes
+/// only when a sweep changes, so a feature that compiles but widens nothing fails here.
+const KERNEL_CASES: [u64; 2] = [KERNEL_CASES_DEFAULT, KERNEL_CASES_EXHAUSTIVE];
+const KERNEL_CASES_DEFAULT: u64 = 232_036; // lint: allow-literal(measured case count of the sweep)
+const KERNEL_CASES_EXHAUSTIVE: u64 = 14_370_592; // lint: allow-literal(measured case count of the sweep)
+
+/// Assert the swept case count of the build. The CI step "fixed-point exhaustive (release)"
+/// also sets `FERRO_FIDELITY_FIXED_EXHAUSTIVE=1`, which does not depend on the feature's
+/// spelling in `cfg!`, so a step whose feature widened nothing fails rather than passes.
+#[allow(
+    clippy::assertions_on_constants,
+    reason = "the feature check is constant per build; the environment variable is not"
+)]
+fn check_sweep_width(what: &str, cases: u64, expected: [u64; 2]) {
+    let ci_exhaustive = std::env::var_os("FERRO_FIDELITY_FIXED_EXHAUSTIVE").is_some();
+    if ci_exhaustive {
+        assert!(
+            cfg!(feature = "exhaustive"),
+            "{what}: exhaustive step without the feature"
+        );
+        assert_eq!(
+            MAX_WIDTH, 8,
+            "{what}: exhaustive step sweeps only up to {MAX_WIDTH} bits"
+        );
+    }
+    let want = expected[usize::from(cfg!(feature = "exhaustive") || ci_exhaustive)];
+    assert_eq!(cases, want, "{what}: swept case count");
+}
+
 fn rounding(m: Mode) -> Rounding {
     match m {
         Mode::Floor => Rounding::Floor,
@@ -326,7 +356,7 @@ fn kernels_match_the_rational_reference_on_every_small_format() {
         t.mismatches,
         t.max_err
     );
-    assert!(t.cases > 0);
+    check_sweep_width("kernels", t.cases, KERNEL_CASES);
     Bound::load("FIXED-EXHAUSTIVE-MISMATCHES").check_count(t.mismatches);
     for (k, id) in [
         "FIXED-FLOOR-ERR",
