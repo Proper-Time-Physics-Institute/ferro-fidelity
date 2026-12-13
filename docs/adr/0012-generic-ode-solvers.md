@@ -111,7 +111,11 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 
 ### Error control (B1; NUM-030)
 * err = √((1/m) Σᵢ (eᵢ/scᵢ)²) over the m controlled components, scᵢ = atolᵢ + rtolᵢ·max(|y₀ᵢ|, |y₁ᵢ|) (HNW I §II.4). Tolerances are a scalar or a per-component slice. Negative or NaN tolerances are `InvalidInput`.
-* Accept when err ≤ 1. h_new = h·min(facmax, max(facmin, fac·err^(−1/(q+1)))), q the lower order of the pair; for DOP853 the combined 5th/3rd-order estimate of HNW I §II.10. No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none.
+* Accept when err ≤ 1. h_new = h·min(facmax, max(facmin, fac·err^(−α))), with the exponent **stated per method**:
+  * **DOPRI5: α = 1/5.** The embedded estimate is of order 4, so err ∝ h⁵ (HNW I §II.4, step-size formula with q = 4).
+  * **DOP853: α = 1/8.** Its error estimate combines the 5th- and 3rd-order estimators into a quantity that behaves like h⁸, and HNW I §II.10 controls the step with that 8th-order exponent. A rule of "lower member of the pair plus one" would give 1/6 and is wrong for DOP853 (correction from the review of FerroAstro #84, 2026-12-13).
+  * The exact section, equation and wording behind both exponents and the combined estimator are to be re-read in HNW I (§II.4 and §II.10) at registration, like the other citations here. The exponent of each method is registered with that provenance in the vector file.
+* No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none.
 * **Controller arithmetic in f64 for every backend**, from the f64 value of the norm, so the step sequence depends only on computed values.
 * Initial step: HNW I §II.4's starting-step algorithm unless `h0` is given. The last step is shortened to land on t_end exactly. Output times are served from the interpolant and never shorten a step.
 

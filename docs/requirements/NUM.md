@@ -1616,7 +1616,9 @@ statement: >-
   the 8(5,3) error estimator), generic over Real. Steps SHALL be accepted
   when the scaled RMS error norm with scalar or per-component absolute and
   relative tolerances is at most 1, and chosen by the standard controller
-  of HNW I §II.4 evaluated in f64 for every backend; the initial step SHALL
+  of HNW I §II.4 with the exponent stated per method (DOPRI5 err^(-1/5);
+  DOP853 err^(-1/8) on its combined 5th/3rd-order estimate, HNW I §II.10),
+  evaluated in f64 for every backend; the initial step SHALL
   be the caller's or HNW I's starting-step algorithm; the last step SHALL
   land on t_end exactly. Every run SHALL end with a reported termination
   (reached, terminal event, step budget, rejection limit, step-size
@@ -1650,7 +1652,9 @@ notes: >-
   as FerroAstro's tools/abm_dp8.py does for its start-up copy, which then
   moves here (bit-identical on FerroAstro's side). HNW section numbers
   other than §II.10 and the problem list are to be confirmed against the
-  book at registration. Deferred methods (Gragg–Bulirsch–Stoer,
+  book at registration, as are the section and equation of the two
+  controller exponents (the -1/8 of DOP853 corrects a draft that used the
+  lower member's order plus one, review of FerroAstro #84, 2026-12-13). Deferred methods (Gragg–Bulirsch–Stoer,
   variable-order Adams, stiff BDF/LSODA, PI control) get their own
   requirements when filed.
 ```
