@@ -251,8 +251,11 @@ statement: >-
   customer or performance figure in code, tests, docs, commits or issues; SHALL
   carry DCO sign-off by a person authorised to contribute for that
   organisation; SHALL be preceded by a one-off contribution statement signed
-  by the organisation and kept on file under docs/governance/ (no CLA); and
-  SHALL be reviewed like any other contribution.
+  by the organisation and kept on file under docs/governance/ (no CLA),
+  except that an organisation under common ownership with the Institute
+  needs no statement while the common ownership lasts and signs off with the
+  repository's maintainer identity (ADR-0004, amended 2026-12-12); and SHALL
+  be reviewed like any other contribution.
 acceptance: >-
   AGENTS.md carries the rule as rule 11 and CONTRIBUTING.md points to it;
   docs/governance/CONTRIBUTION-STATEMENT-TEMPLATE.md exists and names no
