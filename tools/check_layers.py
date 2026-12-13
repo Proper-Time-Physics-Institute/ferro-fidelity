@@ -48,6 +48,7 @@ LAYERS: dict[str, int] = {
     "ferro-fidelity-lsq": 2,
     "ferro-fidelity-fft": 2,
     "ferro-fidelity-rng": 2,
+    "ferro-fidelity-ode": 2,
     # L3 tooling
     "ferro-fidelity-oracle": 3,
     "ferro-fidelity-vectors": 3,
