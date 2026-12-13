@@ -54,8 +54,8 @@ const MAX_WIDTH: u32 = if cfg!(feature = "exhaustive") { 8 } else { 5 };
 /// default suite (formats up to 5 bits) and with `exhaustive` (up to 8 bits). The count changes
 /// only when a sweep changes, so a feature that compiles but widens nothing fails here.
 const KERNEL_CASES: [u64; 2] = [KERNEL_CASES_DEFAULT, KERNEL_CASES_EXHAUSTIVE];
-const KERNEL_CASES_DEFAULT: u64 = 232_036; // lint: allow-literal(measured case count of the sweep)
-const KERNEL_CASES_EXHAUSTIVE: u64 = 14_370_592; // lint: allow-literal(measured case count of the sweep)
+const KERNEL_CASES_DEFAULT: u64 = 232_036; // lint: allow-literal(case count derived from the sweep definition)
+const KERNEL_CASES_EXHAUSTIVE: u64 = 14_370_592; // lint: allow-literal(case count derived from the sweep definition)
 
 /// Assert the swept case count of the build. The CI step "fixed-point exhaustive (release)"
 /// also sets `FERRO_FIDELITY_FIXED_EXHAUSTIVE=1`, which does not depend on the feature's
