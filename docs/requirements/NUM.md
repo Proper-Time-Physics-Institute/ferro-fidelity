@@ -1801,17 +1801,22 @@ statement: >-
   operation of the base backend R (f64 or double-double) on the value parts
   of the arguments, with no fusion, reordering or use of derivative parts,
   so that any expression evaluated on Dual<R, N> has a value part
-  bit-identical to the same expression evaluated on R.
+  bit-identical to the same expression evaluated on R. Bit identity
+  covers every non-NaN result, signed zeros and infinities included;
+  where R's result is NaN the value part SHALL be NaN, and its payload
+  and sign bit are not claimed.
 acceptance: >-
   On the grid of every Real method in tests/vectors/dual.toml, f64 and
   double-double, N in {0, 1, 4}, the count of results whose value bits
-  differ from the plain R result is 0 (rows DUAL-*-VALUE-BITS-MISMATCHES);
+  differ from the plain R result is 0, NaN results compared as NaN-ness
+  only (rows DUAL-*-VALUE-BITS-MISMATCHES);
   a property test over random arguments and seeds finds no difference; the
   registered composition functions give bit-identical values.
 source: >-
-  ADR-0013 (founder decision of 2026-12-13: the production dual type lives
-  in ferro-fidelity L0); NUM-006. Consumer: FerroAstro ADR-0020, D-C and
-  D-F.
+  ADR-0013 (founder decision 2026-12-13, recorded in the maintainer
+  session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020
+  (FerroAstro PR #86): the production dual type lives in ferro-fidelity
+  L0); NUM-006. Consumer: FerroAstro ADR-0020, D-C.
 parent: null
 related: [NUM-006, NUM-035, NUM-036, API-007]
 notes: >-
@@ -1823,33 +1828,47 @@ notes: >-
 
 ```yaml
 id: NUM-035
-title: "Each derivative rule of Dual<R, N> has a stated per-operation, per-direction error bound on its function's ADR-0008 domain, tested against high-precision derivatives"
+title: "Each derivative rule of Dual<R, N> has a stated per-rule, per-direction error bound normalised by the sum of its terms' magnitudes on its function's ADR-0008 domain, skips zero-direction terms, and is tested against high-precision derivatives"
 status: draft
 criticality: high
 verification: test
 statement: >-
   Every Real operation of ferro-fidelity-dual SHALL propagate derivatives
   by a stated rule (product, quotient and chain rules; f'(v) evaluated with
-  R's own functions), and SHALL have, for inputs with exact derivative
-  parts, a stated bound on the error of each derivative component against
-  the exact f'(v)·d_j: relative, in ulps (f64) or units of u² (double-double),
-  on the function's stated domain of ADR-0008, and absolute (scaled by
-  |d_j|) near zeros of f'. Each bound SHALL be registered in
-  tests/vectors/dual.toml before the code. Outside a base function's
+  R's own functions). For each derivative component j, a term of the
+  rule whose direction component is exactly zero SHALL contribute exactly
+  0 and SHALL NOT be evaluated; a component with every term skipped SHALL
+  be +0. For inputs with exact derivative parts, each derivative
+  component SHALL satisfy |computed - exact| <= k_FN · u · sum_i w_ij,
+  where t_ij = f'_i(v)·d_ij are the exact terms of the rule, w_ij =
+  |t_ij| (or c_i·|d_ij| where f'_i comes from a base function with an
+  absolute ADR-0008 bound of scale c_i, as stated per row), u is 2^-53
+  (f64) or the bound is in units of u^2 = 2^-106 (double-double), and
+  k_FN is a constant per rule and backend, on the function's stated
+  domain of ADR-0008. For one-term rules this is a relative bound; for
+  multi-term rules (mul, div, atan2, hypot, mul_add, powf, rem_euclid) it
+  holds through cancellation of the terms. Each k_FN SHALL be registered
+  in tests/vectors/dual.toml before the code. Outside a base function's
   stated domain the derivative SHALL have no stated bound, and the crate's
   documentation SHALL say so.
 acceptance: >-
   For every operation, f64 and double-double, the maximum derivative error
   on the registered grid against mpmath derivatives at >= 256 bits (closed
   form f' at the exact input; golden tables generated under
-  tools/vectors_gen/, TST-006) is within its row
-  (DUAL-F64-<FN>-DERIV-ERR, DUAL-DD-<FN>-DERIV-REL-ERR); the registered
+  tools/vectors_gen/, TST-006), normalised by u·sum_i w_ij (u^2 for
+  double-double), is within its row (DUAL-F64-<FN>-DERIV-NORM-ERR,
+  DUAL-DD-<FN>-DERIV-NORM-ERR), on grids that for every multi-term rule
+  include points of near and exact cancellation of the terms; behaviour
+  rows show the zero-direction cases exact (sqrt at +0 with dx = 0 gives
+  0; powf(-2, 3) with dx = 1, dy = 0 gives 12; powi(0, 0) gives 0); the registered
   composition functions (a rational function, a product of
   transcendentals, the inverse-square law and its Jacobian, an
   Arenstorf-type right-hand side) meet their calibrated targets; central
-  differences with the registered step h = eps^(1/3)·max(1, |x|) agree
-  within their registered smoke band. Bounds and targets are TO BE
-  MEASURED on the calibration model and registered; none is stated here.
+  differences with step h = eps^(1/3)·max(1, |x|) (eps the backend's
+  EPSILON: 2^-52 in f64, 2^-104 in double-double; step and band to be
+  registered in sub-step 11.2) agree within their smoke band. The
+  constants k_FN and the targets are TO BE MEASURED on the calibration
+  model and pre-registered; none is stated here.
 source: >-
   ADR-0013; ADR-0008 (base bounds and domains); Griewank & Walther 2008,
   Evaluating Derivatives, 2nd ed., Ch. 3 (recalled, to be confirmed).

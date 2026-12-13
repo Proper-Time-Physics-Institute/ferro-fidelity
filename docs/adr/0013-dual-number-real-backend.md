@@ -1,16 +1,16 @@
 ---
 status: proposed
 date: 2026-12-13
-decision-makers: PTPI founder (placement in ferro-fidelity L0, 2026-12-13); ferro-fidelity maintainer
+decision-makers: PTPI founder (placement in ferro-fidelity L0 and ROADMAP position, founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86)); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Dual-number `Real` backend
 
-Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers), [ADR-0002](0002-real-scalar-and-precision-modes.md) (`Real`), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0007](0007-fixed-point-separate-from-real.md) (when a type may implement `Real`), [ADR-0008](0008-elementary-and-special-functions.md) (the base functions and their bounds), [ADR-0012](0012-generic-ode-solvers.md) (variational augmentation, which takes caller Jacobians), NUM-006 (reproducibility), NUM-034…NUM-036, API-007, DEP-013 (new, draft). Consumer side: FerroAstro ADR-0020, decisions D-C (dual-number Jacobians of the 1PN, Lense–Thirring and tidal terms in production) and D-F (the type comes from ferro-fidelity L0).
+Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers), [ADR-0002](0002-real-scalar-and-precision-modes.md) (`Real`), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0007](0007-fixed-point-separate-from-real.md) (when a type may implement `Real`), [ADR-0008](0008-elementary-and-special-functions.md) (the base functions and their bounds), [ADR-0012](0012-generic-ode-solvers.md) (variational augmentation, which takes caller Jacobians), NUM-006 (reproducibility), NUM-034…NUM-036, API-007, DEP-013 (new, draft). Consumer side: FerroAstro ADR-0020, decision D-C (dual-number Jacobians of the 1PN, Lense–Thirring and tidal terms in production). Placement of the type in ferro-fidelity L0: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86). At the time of writing, ADR-0020 still lists this as open question Q10; D-F does not exist there yet.
 
 ## Context and Problem Statement
-FerroAstro computes the Jacobians of some force terms by forward-mode automatic differentiation: it evaluates its `Real`-generic force code on dual numbers (FerroAstro ADR-0020, D-C). On 2026-12-13 the founder decided that the production dual-number type lives in ferro-fidelity at L0, as a generic dual-number `Real` backend, and not in FerroAstro. Dual numbers are generic mathematics: first-order truncated Taylor arithmetic, x + Σⱼ dⱼ εⱼ with εᵢεⱼ = 0. They are not the higher-order Taylor jets that ADR-0001 keeps out.
+FerroAstro computes the Jacobians of some force terms by forward-mode automatic differentiation: it evaluates its `Real`-generic force code on dual numbers (FerroAstro ADR-0020, D-C). On 2026-12-13 the founder decided that the production dual-number type lives in ferro-fidelity at L0, as a generic dual-number `Real` backend, and not in FerroAstro (recorded as stated under Related above). Dual numbers are generic mathematics: first-order truncated Taylor arithmetic, x + Σⱼ dⱼ εⱼ with εᵢεⱼ = 0. They are not the higher-order Taylor jets that ADR-0001 keeps out.
 
 This ADR decides:
 * the shape of the type;
@@ -44,8 +44,8 @@ These are `to_f64`, `to_parts`, comparisons and `is_*` predicates.
 * C2: they panic or return NaN when the derivative part is non-zero.
 
 ### D. Non-differentiable points
-* D1: a fixed, documented one-sided convention per function, registered as behaviour rows (chosen).
-* D2: NaN derivatives there.
+* D1: zero-direction terms skipped everywhere (below), and at the remaining non-differentiable points a fixed, documented convention per function, registered as behaviour rows (chosen).
+* D2: NaN derivatives at every non-differentiable point, and plain IEEE evaluation of every term of every rule.
 
 ### E. Crate
 * E1: a new L0 crate `ferro-fidelity-dual`, depending on `ferro-fidelity-real` (chosen).
@@ -74,7 +74,7 @@ With B1, every `Real`-generic algorithm compiles for duals. How the `Real` items
 * **Constants** (`ZERO`, `ONE`, `PI`, …, `EPSILON`): R's value with zero derivatives. `NAME` is `"dual"`.
 * **`from_f64`, `from_parts`, `from_i32`:** constants.
 * **`to_f64` and `to_parts`:** return the value part's conversion and **drop the derivatives**.
-* **`PartialEq`, `PartialOrd`, `total_cmp`, `is_finite`, `is_nan`:** act on the value part only. Two duals with equal values compare equal whatever their derivatives.
+* **`PartialEq`, `PartialOrd`, `total_cmp`, `is_finite`, `is_nan`:** act on the value part only. Two duals with equal values compare equal whatever their derivatives. Generic code that tests convergence by equality of successive iterates therefore stops on the value alone, with whatever derivatives the last iterate carries; the crate documentation says so.
 
 Consequences for existing generic code (stated in `Real`'s documentation by an amendment of ADR-0002, item below):
 * Code that branches on comparisons differentiates the branch actually taken, which is the standard forward-mode semantics.
@@ -86,6 +86,8 @@ Consequences for existing generic code (stated in `Real`'s documentation by an a
 ### Value part bit-identical to the base arithmetic
 For every operation, the value part of the result is computed by exactly the base operation on the value parts: the same function of `R`, the same arguments, nothing fused or reordered. The value of an expression on `Dual<R, N>` is therefore bit-identical to the same expression on `R`. That holds for every N, every target and both feature sets, because R's own arithmetic is deterministic by NUM-006. Derivative computations never feed back into value computations.
 
+Bit identity is claimed for non-NaN results, including the sign of zero and infinities. Where the R result is NaN, the dual's value part is NaN; its payload and sign bit are not claimed (as NUM-006 canonicalises NaN in digests).
+
 ### Derivative rules and their accuracy
 For a unary f, the rule is d(f(x)) = f′(x)·dx. f′ is evaluated with R's own functions at the value v, reusing the computed f(v) where the rule allows (for example √ and exp). For binary operations, the product and quotient rules apply. For example:
 * d(x·y) = x·dy + y·dx;
@@ -94,35 +96,41 @@ For a unary f, the rule is d(f(x)) = f′(x)·dx. f′ is evaluated with R's own
 * d(exp x) = exp(x)·dx;
 * d(ln x) = dx/x;
 * d(sin x) = cos(x)·dx;
-* d(atan2(y, x)) = (x·dy − y·dx)/(x² + y²);
+* d(atan2(y, x)) = ((x/h)·dy − (y/h)·dx)/h with h = hypot(x, y), so that x² + y² is never formed: it would overflow for |x|, |y| above about 1e154 and underflow below about 1e−154 in f64;
 * d(hypot(x, y)) = (x·dx + y·dy)/hypot(x, y);
 * d(powf(x, y)) = y·x^(y−1)·dx + ln(x)·x^y·dy;
-* d(powi(x, n)) = n·x^(n−1)·dx;
+* d(powi(x, n)) = n·x^(n−1)·dx, with n converted exactly by `from_i32`. For n = 0 the derivative is 0 (x⁰ ≡ 1). For n = i32::MIN, n − 1 does not fit in i32; the factor x^(n−1) is computed as powi(x, n)/x from the computed value instead, with no integer overflow and no panic (behaviour row DUAL-CONV-POWI-MIN, bound registered with the powi rows);
 * d(mul_add(x, a, b)) = a·dx + x·da + db;
 * `scale` by an exact factor.
 
 Every `Real` method gets a rule, including the hyperbolic functions and their inverses, `cbrt`, `exp2`, `log2`, `log10`, `exp_m1`, `ln_1p` and `tan`. ADR-0008's list is the authority. A rule is written so that no new cancellation appears, for example d(exp_m1 x) = exp(x)·dx, not (exp_m1(x) + 1)·dx.
 
-**Stated accuracy, per operation and per direction.** For an input whose derivative parts are exact, each derivative component of the result has a relative error against the exact f′(v)·dⱼ bounded as follows:
-* in f64, the ulp bound of the base functions used in the rule plus the few roundings of the rule;
-* in double-double, the corresponding multiple of u².
+**Zero-direction terms are skipped.** A rule is a sum of terms, each a coefficient times one direction component of one argument (dx_j, dy_j, da_j, …). For each component j, a term whose direction component is exactly zero (+0 or −0) contributes exactly 0 and is not evaluated: its coefficient is not formed for that component, so a coefficient that is ±∞ or NaN at the value cannot turn 0 into NaN. A component all of whose terms are skipped is +0. This is the derivative of a function that does not depend on that input along that direction, which is exact. Examples: √x at x = +0 with dx_j = 0 gives 0 (not 0·∞); powf(−2, 3) with dx = 1, dy = 0 gives 3·(−2)²·1 = 12 (the ln(x) term is skipped); a constant has zero derivatives even where its value is NaN or ∞. Skipping touches only derivative parts, never the value part.
 
-The bound is stated per function in the vector file before the code (registered as `DUAL-F64-<FN>-DERIV-ERR` and `DUAL-DD-<FN>-DERIV-REL-ERR`), on the function's stated domain from ADR-0008. Near a zero of f′ (cos near π/2 for sin, for example) the bound is absolute, scaled by |dⱼ|, as the base function's own bound is near its zeros. Outside a base function's stated domain the derivative has no stated bound either. Errors in a composition accumulate like the value's do and are not bounded by this ADR. The evidence registers composed test functions with measured targets (below).
+**Stated accuracy: a normalised bound per rule and per direction.** A relative bound cannot hold for the rules with more than one term (mul, div, atan2, hypot, mul_add, powf, rem_euclid): their terms can cancel because of the directions, not because of f′. For example x·dy + y·dx with x = y = 1, dx = −1, dy = 1 is exactly 0, and near such points the relative error of the f64 result is unbounded (errors of order 1e−3 measured in review). The bound is therefore normalised by the sum of the magnitudes of the rule's terms, as ADR-0008 does for tan (REAL-DD-TAN-NORM-ERR). For an input whose derivative parts are exact, each derivative component j of the result satisfies
+
+  |computed − exact| ≤ k_FN · u · Σ_i w_ij,
+
+where exact is the exact directional derivative Σ_i f′_i(v)·d_ij, t_ij = f′_i(v)·d_ij are the exact terms of the rule (one term for a unary function), w_ij = |t_ij|, except that w_ij = c_i·|d_ij| where the coefficient f′_i is computed by a base function whose ADR-0008 bound is absolute with scale c_i (for example c = 1 for cos in d(sin x) = cos(x)·dx near the zeros of cos), u is the unit roundoff (2⁻⁵³ in f64; in double-double the bound is stated in units of u² = 2⁻¹⁰⁶), and k_FN is a constant per rule and backend. For a one-term rule this is a relative bound. k_FN covers the base functions used in the rule (their ADR-0008 bounds) and the roundings of the rule; each row states its weights w. Each k_FN is **to be measured on the calibration model and pre-registered** in the vector file before the code (rows `DUAL-F64-<FN>-DERIV-NORM-ERR` and `DUAL-DD-<FN>-DERIV-NORM-ERR`), on the function's stated domain from ADR-0008. No value of k is stated here. Outside a base function's stated domain the derivative has no stated bound either. Errors in a composition accumulate like the value's do and are not bounded by this ADR. The evidence registers composed test functions with measured targets (below).
 
 ### Non-differentiable points (D1)
-Conventions, each registered as an exact behaviour row:
+Zero-direction terms are skipped first (above), so the conventions below apply only to components whose direction part is nonzero. Each is a behaviour row, exact, **to be pre-registered** in `tests/vectors/dual.toml` (rows `DUAL-CONV-*`):
 * **`abs`:** at ±0, derivative sign(+0)·dx = dx.
-* **`max` and `min`:** on a tie, the derivatives of the argument R's own `max`/`min` returns. Otherwise the selected argument's derivatives.
+* **`max` and `min`:** the value is R's own `max`/`min`, unchanged. If the values compare unequal, the derivatives are those of the selected argument. If they compare equal (a tie, including +0 against −0 and equal nonzero values), the derivatives are those of the first argument (`self`), whichever bit pattern R returns. If one value is NaN, the derivatives are those of the argument R returns.
 * **`floor`, `round`:** derivative 0.
 * **`rem_euclid(x, y)`:** dx − n·dy, with n the integer quotient used for the value.
-* **`sqrt` at +0:** derivative +∞·dx, NaN where dx = 0.
-* **`hypot(0, 0)`:** derivative 0.
-* **`atan2(0, 0)`:** derivative 0.
-* **`acos`, `asin` at ±1; `acosh` at 1; `atanh` at ±1:** ±∞ by the formula's sign, NaN where the derivative part is 0.
-* **`powf(0, y)`:** by the formula's limits; the cases y ≤ 1 are registered.
-* **NaN or ∞ values:** derivatives follow IEEE arithmetic of the rule.
+* **`sqrt` at +0, dx ≠ 0:** ±∞ with the sign of dx.
+* **`hypot(0, 0)`, nonzero directions:** derivative 0.
+* **`atan2(0, 0)`, nonzero directions:** derivative 0.
+* **`acos`, `asin` at ±1; `acosh` at 1; `atanh` at ±1, nonzero direction:** ±∞ by the formula's sign.
+* **`powi(x, 0)`, `powf(x, 0)`:** the dx-term is 0 for every x, including 0 (x⁰ ≡ 1).
+* **`powf(0, y)`, dx ≠ 0:** by the formula's limits for y ≠ 0 (0 for y > 1, dx for y = 1, ±∞ for y < 1); rows for y ≤ 1 to be registered.
+* **`powf(0, y)`, dy ≠ 0:** the dy-term is 0 for y > 0 (0^y ≡ 0 there); for y ≤ 0 it follows the formula (±∞ or NaN), with rows to be registered.
+* **`powf(x, y)` with x < 0, dy ≠ 0:** NaN. x^y is not real for non-integer y, so no real derivative along y exists. With dy = 0 the term is skipped and the dx-term is exact (above).
+* **`ln`, `log2`, `log10` at +0, `ln_1p` at −1, dx ≠ 0:** ±∞ by the formula.
+* **NaN or ∞ values, nonzero direction:** derivatives follow IEEE arithmetic of the rule.
 
-These follow the usual forward-mode conventions; none is claimed as mathematically unique.
+These follow the usual forward-mode conventions; none is claimed as mathematically unique. NaN derivatives remain only where no real derivative exists along a nonzero direction (or the input is already NaN or ∞), and only in the components that have that direction.
 
 ### Crate (E1) and layer rules
 `ferro-fidelity-dual`, layer L0, depending on `ferro-fidelity-real` only (a same-layer edge, allowed and acyclic). It is `no_std` without `alloc`, with the `std` (default) and `libm` features of `ferro-fidelity-real` forwarded and changing no result. It builds for wasm32-unknown-unknown in both feature sets. No `unsafe`, no `unwrap` in library code, no panics. The name is pre-placed at L0 in `tools/check_layers.py` by this planning PR, as ADR-0001 does for planned crates; placing it creates nothing.
@@ -130,15 +138,15 @@ These follow the usual forward-mode conventions; none is claimed as mathematical
 **ADR-0001 layer table (amended with this ADR):** L0 gains "a dual-number `Real` backend (first-order forward-mode derivatives, ADR-0013)", crate `ferro-fidelity-dual`.
 
 ### Oracle and evidence (to be pre-registered in `tests/vectors/dual.toml` before any Rust)
-* **Per-operation derivative rows.** For each `Real` method, a grid on its ADR-0008 domain, in f64 and double-double. The exact derivative is computed by mpmath at ≥ 256 bits from the closed-form f′ at the exact input. The error is reported in ulps (f64) or u² (double-double) against the stated bound. These are golden tables generated under `tools/vectors_gen/` (TST-006).
+* **Per-operation derivative rows.** For each `Real` method, a grid on its ADR-0008 domain, in f64 and double-double. The exact derivative is computed by mpmath at ≥ 256 bits from the closed-form f′ at the exact input. The error is reported normalised by u·Σ_i w_ij (f64) or u²·Σ_i w_ij (double-double), against the registered k. Each multi-term rule's grid includes points where its terms cancel, among them exact cancellation. These are golden tables generated under `tools/vectors_gen/` (TST-006).
 * **Value bit-identity rows.** For every method on the same grids, the count of results whose value part differs from the plain R result (expected 0), plus a randomised property test.
-* **Behaviour rows** for each non-differentiable convention, exact.
+* **Behaviour rows** for each non-differentiable convention and for zero-direction skipping (the sqrt, powf and powi cases above), exact.
 * **Composition rows.** Closed-form test functions are evaluated on duals and compared with their mpmath derivatives at high precision. Their targets are calibrated on an mpmath model at 53 and 106 bits, as in ADR-0010. The functions are:
   * a rational function;
   * a product of transcendentals;
   * the inverse-square law r̂/r² with its Jacobian 3r rᵀ/r⁵ − I/r³;
   * an Arenstorf-type right-hand side.
-* **Smoke check.** Central differences of the same functions with a registered step h = ε^(1/3)·max(1, |x|) per component (the textbook balance of truncation and rounding for central differences). Agreement within a registered band is checked. This catches a dropped derivative on paths that leave `Real`. It is not an accuracy oracle.
+* **Smoke check.** Central differences of the same functions with a step h = ε^(1/3)·max(1, |x|) per component (the textbook balance of truncation and rounding for central differences), where ε is the backend's `EPSILON`: 2⁻⁵² for f64 and 2⁻¹⁰⁴ (f64::EPSILON², the double-double backend's `EPSILON`) for double-double. The step and the agreement band are **to be registered** with the rows in sub-step 11.2; neither is registered yet. This catches a dropped derivative on paths that leave `Real`. It is not an accuracy oracle.
 * **Determinism.** Digest set DUAL (f64 and double-double) in the `digest (aarch64)` job. It covers value and derivative bits on the grids.
 
 ### Consequences
@@ -175,15 +183,15 @@ Today, review: this ADR, the ADR-0001 and ADR-0002 amendments, and NUM-034…NUM
 * C2. Bad: f64 controllers (ADR-0012) and reporting code would panic or poison results, against the no-panic rule.
 
 ### D. Non-differentiable points
-* D1 (chosen). Good: defined, testable behaviour. Bad: conventions, not truths.
-* D2. Bad: NaN would poison whole Jacobians at measure-zero points.
+* D1 (chosen). Good: defined, testable behaviour; zero-direction skipping gives the exact derivative where plain IEEE evaluation of a rule would give 0·∞ or ln(x)·0 = NaN (√ at 0 with dx = 0, powf with a negative base and a constant exponent, powi(0, 0)). Bad: conventions at kinks, not truths; one test per term in the rules.
+* D2. Bad: NaN at kinks (abs, max, min, floor, round, rem_euclid, atan2 and hypot at the origin) would poison whole Jacobians at measure-zero points, and plain IEEE evaluation of the rules would also give NaN where the derivative exists (the D1 examples), most often for a constant exponent.
 
 ### E. Crate
 * E1 (chosen). Good: as for fixed point (ADR-0007), the real crate stays small; the dual crate has its own requirements and evidence. Bad: a same-layer edge.
 * E2. Bad: mixes a backend with a consumer of the backend.
 
 ## Decided points
-* **Placement in the ROADMAP (founder decision, 2026-12-13).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
+* **Placement in the ROADMAP (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86)).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
 
 ## More Information
 * Forward-mode AD with dual numbers: Griewank & Walther, *Evaluating Derivatives*, 2nd ed., SIAM 2008, Ch. 3 (tangent mode). Rall 1981, *Automatic Differentiation: Techniques and Applications*, LNCS 120. Bibliographic details are recalled and confirmed at registration.

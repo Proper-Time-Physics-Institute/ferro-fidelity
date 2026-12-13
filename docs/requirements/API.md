@@ -378,16 +378,22 @@ statement: >-
   conversion and drop the derivatives; comparisons, total_cmp, is_finite
   and is_nan SHALL act on the value part only; NAME SHALL be "dual". The
   conventions at non-differentiable points of ADR-0013 (abs at ±0, max/min
-  ties, floor, round, rem_euclid, sqrt at +0, hypot(0, 0), atan2(0, 0),
-  acos/asin/acosh/atanh at their domain ends, powf at 0) SHALL hold as
-  registered. No public function SHALL panic or allocate.
+  ties including equal nonzero values (derivatives of the first
+  argument), floor, round, rem_euclid, sqrt at +0, hypot(0, 0),
+  atan2(0, 0), acos/asin/acosh/atanh at their domain ends, powi and powf
+  with exponent 0, powf at base 0 and at negative base with dy != 0, the
+  logarithms at their poles) SHALL hold as registered, after zero-direction
+  terms are skipped (NUM-035). powi SHALL handle n = i32::MIN without
+  integer overflow (x^(n-1) as powi(x, n)/x). No public function SHALL
+  panic or allocate.
 acceptance: >-
   Behaviour rows DUAL-CONV-* (exact) for every convention, f64 and
   double-double; tests that constants and conversions carry zero
   derivatives, that to_f64/to_parts equal the value part's, that
   comparisons ignore derivatives; the Jacobian helper equals column-wise
   seeding for n in {1, N, N + 1, 3N}; a test calls every method on extreme
-  inputs (±0, ±∞, NaN, subnormals, max finite) without a panic; a source
+  inputs (±0, ±∞, NaN, subnormals, max finite; powi with n in {0, 1, -1,
+  i32::MAX, i32::MIN}) without a panic, and the row DUAL-CONV-POWI-MIN; a source
   scan finds no extern crate alloc, no unwrap/expect/panic! in library code;
   a doc test shows a Jacobian computed through generic Real code.
 source: >-

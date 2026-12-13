@@ -90,5 +90,13 @@ crate: `ferro-fidelity-ode` (L2), designed in [ADR-0012](0012-generic-ode-solver
 step 10. The growth rule is unchanged: each method lands with a requirement and a pre-registered
 vector file. FerroAstro's milestone M5 depends on the first methods (FerroAstro ADR-0020).
 
+## Amendment 2026-12-13: dual-number `Real` backend at L0
+Founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as
+D-F in FerroAstro ADR-0020 (FerroAstro PR #86). L0 gains a dual-number `Real` backend,
+`ferro-fidelity-dual`, designed in [ADR-0013](0013-dual-number-real-backend.md); ROADMAP step 11.
+First-order dual numbers (value plus N first derivatives, εᵢεⱼ = 0) are not Taylor jets: the
+exclusion of Taylor jets above, as read by the ODE amendment, still covers higher-order
+truncated Taylor arithmetic and the Taylor-series integrator, which stay with their consumers.
+
 ## More Information
 * Roadmap from FerroAstro's solvers proposal packages A–D: `docs/governance/ROADMAP.md`.

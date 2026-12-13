@@ -47,4 +47,7 @@ backend, the operations that leave `Real` (`to_f64`, `to_parts`, comparisons, `t
 `is_finite`, `is_nan`) see the value part only, and `to_f64`/`to_parts` drop the derivatives;
 a backend's stated bounds apply to its value part (the dual's value is bit-identical to its base
 backend's). `Real`'s documentation gains a paragraph saying so. No method is added to `Real`
-and no existing backend changes.
+and no existing backend changes. The precision backends stay f64, double-double and f128;
+`Dual<R, N>` is a derived wrapper over one of them, with no precision mode of its own. Nesting
+(`Dual<Dual<R, N>, M>`) is permitted by the types and carries mixed second-order terms by the
+same rules, but no bound is stated for it and no vector covers it.
