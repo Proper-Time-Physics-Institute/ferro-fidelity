@@ -31,6 +31,7 @@ there) stays in FerroAstro.
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 | 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
+| 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Placed in ferro-fidelity L0 by founder decision of 2026-12-13. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C and D-F). Position in the order: **question for the founder** (below) | L0 | `ferro-fidelity-dual` | steps 1, 4 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -155,6 +156,23 @@ founder; until answered, the order stands.
 | 10.3 | New crate; result, termination, option, tolerance and workspace types, the behaviour rows; DOPRI5 and DOP853 with the controller (order, accuracy and proportionality rows) | `ferro-fidelity-ode` | NUM-030 |
 | 10.4 | Dense output and events (on `ferro-fidelity-roots`); variational augmentation; checkpoints | `ferro-fidelity-ode` | NUM-031, NUM-032 |
 | 10.5 | Digest set ODE (f64 and double-double), also in the `digest (aarch64)` job; invariance and resume tests | `ferro-fidelity-ode` | NUM-033 |
+
+## Step 11 in detail (dual-number `Real` backend, ADR-0013)
+
+Added 2026-12-13 after the founder placed the production dual-number type in ferro-fidelity L0.
+**Position, for the founder to decide.** The current order is: finish step 7, then step 10 (ODE),
+then 8 (FFT), then 9 (RNG). The recommendation is to take step 11 **right after step 10, before 8
+and 9**: FerroAstro's M5 needs both the ODE layer and the dual-number Jacobians, and neither FFT
+nor RNG blocks M5. Step 11 depends only on steps 1 and 4 and is smaller than step 10, so it could
+also run **before or alongside step 10**, which would let FerroAstro's dual-path Jacobian work
+start in parallel with the ODE layer. Until the founder decides, the order above stands.
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 11.1 | Generator (mpmath) under `tools/vectors_gen/`: per-operation derivative golden tables at >= 256 bits on the ADR-0008 domains, the composition functions and their derivatives, the calibration model at 53 and 106 bits; merged before anything it produces | `tools/` | TST-006, NUM-035 |
+| 11.2 | Pre-registration: `tests/vectors/dual.toml` (value-bit, derivative-error, convention, composition and central-difference rows, f64 and double-double), before any Rust | `tests/` | TST-002, NUM-034, NUM-035, API-007 |
+| 11.3 | New crate: the type, its `Real` implementation with every derivative rule, the conventions, the chunked Jacobian helper; the ADR-0002 documentation paragraph in `ferro-fidelity-real` | `ferro-fidelity-dual` | NUM-034, NUM-035, API-007, DEP-013 |
+| 11.4 | Digest set DUAL (value and derivative bits, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-dual` | NUM-036 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

@@ -357,3 +357,33 @@ related: [DEP-003, API-006]
 notes: >-
   The test suite uses proptest and toml as dev-dependencies only.
 ```
+
+### DEP-013 — ferro-fidelity-dual is an L0 crate depending only on ferro-fidelity-real
+
+```yaml
+id: DEP-013
+title: "ferro-fidelity-dual sits in L0, depends only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-dual SHALL be placed in layer L0, SHALL have
+  ferro-fidelity-real as its only run-time dependency and no build
+  dependency, SHALL be no_std without the alloc crate, with `std` (default)
+  and `libm` features forwarded to ferro-fidelity-real that change no
+  result, and SHALL build for wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 0); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds ferro-fidelity-real as the
+  only [dependencies] entry, no build-dependencies, the features std and
+  libm with default ["std"], no `extern crate alloc` or `std` in its sources
+  and #![no_std] in lib.rs; the wasm32 job lists the crate in both build
+  commands (DEP-003).
+source: >-
+  ADR-0013; ADR-0001 (layers; same-layer edges allowed); DEP-003.
+parent: DEP-005
+related: [DEP-003, DEP-012, API-007]
+notes: >-
+  New 2026-12-13.
+```

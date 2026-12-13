@@ -40,6 +40,7 @@ LAYERS: dict[str, int] = {
     # L0 arithmetic
     "ferro-fidelity-real": 0,
     "ferro-fidelity-fixed": 0,
+    "ferro-fidelity-dual": 0,
     # L1 functions
     "ferro-fidelity-special": 1,
     # L2 algorithms
