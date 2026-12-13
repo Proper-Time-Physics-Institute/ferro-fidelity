@@ -1,0 +1,299 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Pre-registered acceptance vectors of ferro-fidelity-fixed (L0), the fixed-point types of ADR-0007
+# (ROADMAP step 2): the exact definitions of the four rounding modes and their LSB bounds
+# (NUM-027), the checked, saturating and wrapping forms and the exact operations (NUM-028), the
+# conversions to and from binary64 (NUM-029) and the API (API-006). Committed BEFORE the crate or
+# any implementation exists (TST-002: no crate without a vector file; AGENTS.md rule 4).
+#
+# For fixed point the unit is the Q format and tolerances are in LSBs (ADR-0003); a Q format is
+# written S<I>.<F> (signed, I integer bits including the sign bit) or U<I>.<F> (unsigned), with
+# W = I + F bits and one LSB = 2^-F. Every row is kind = "defined": a definition of ADR-0007 or a
+# direct consequence of one, so the reference is exact rational arithmetic (docs/standards/
+# testing.md, oracle priority 1). Error rows: value 0, tolerance.abs = the largest admissible
+# error in the stated unit (strict where the rationale says so; the tests assert the strict form).
+# Count rows: value 0, abs 0.
+#
+# The rows were written by hand from the definitions; nothing here is a computed reference. The
+# golden table that FIXED-GOLDEN-MISMATCHES names is pinned separately (fixed-references.toml).
+schema_version = 1
+
+[[vector]]
+id = "FIXED-EXHAUSTIVE-MISMATCHES"
+requirement = ["NUM-027", "NUM-028"]
+quantity = "number of results of the crate's kernels (checked, saturating and wrapping forms) that differ from the independent exact rational reference (crates/ferro-fidelity-fixed/tests/common/reference.rs), over every signed and unsigned Q format of total width W <= 8 and every split I + F = W with I >= 1 for a signed format (80 formats, Fixed<1, 0> with range {-1, 0} included; with the test-only feature `exhaustive`, which the CI step 'fixed-point exhaustive (release)' runs on every PR; the default suite runs the same tests over W <= 5): mul and div for all operand pairs and all four modes, requantization between every ordered pair of such formats for every raw value and mode, conversion from binary64 for every multiple of 1/4 LSB in [-2^(I+1), 2^(I+1)] and the special values, rounding to an integer"
+value = 0
+unit = "results (count; each in LSBs of its Q format)"
+kind = "defined"
+source = "Definition: ADR-0007 and NUM-027/NUM-028 define each result as one rounding R(t) of the exact rational result t (in LSBs of the target), followed by the named overflow rule; any disagreement with the exact rational reference is a defect."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition admits no deviation."
+verified_by = "The unit tests of crates/ferro-fidelity-fixed/src/exact/tests.rs count mismatches; the reference rounds through the floor while the kernels round sign and magnitude, so the two formulations are independent."
+
+[[vector]]
+id = "FIXED-TYPED-MISMATCHES"
+requirement = ["NUM-027", "NUM-028", "API-006"]
+quantity = "number of results of the public typed API (FixedPoint methods on Fixed<I, F> and UFixed<I, F>) that differ from the exact rational reference, over every format with W <= 4 (all splits, signed with I >= 1, and unsigned) and, with the feature `exhaustive` (CI step 'fixed-point exhaustive (release)'), the formats Fixed<1, 7>, Fixed<4, 4>, Fixed<8, 0>, UFixed<0, 8>, UFixed<4, 4> and UFixed<8, 0>: every operand pair and mode for add, sub, neg, mul, div (checked and saturating; division has no wrapping form), widening mul, round_to_int, from_int, from_raw and requantization among the W <= 3 formats"
+value = 0
+unit = "results (count; each in LSBs of its Q format)"
+kind = "defined"
+source = "Definition: ADR-0007 and NUM-027/NUM-028 define each result as one rounding R(t) of the exact rational result t (in LSBs of the target), followed by the named overflow rule; any disagreement with the exact rational reference is a defect."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_num028_typed_exhaustive.rs."
+
+[[vector]]
+id = "FIXED-WIDE-PROPTEST-MISMATCHES"
+requirement = ["NUM-027", "NUM-028", "NUM-029"]
+quantity = "number of property-test cases on wide formats (Fixed<16, 16>, Fixed<1, 31>, Fixed<32, 32>, Fixed<1, 63>, Fixed<64, 0>, Fixed<2, 62>, UFixed<32, 32>, UFixed<64, 0>, UFixed<0, 64>) whose checked, saturating or (except for div) wrapping results differ from the exact rational reference (320-bit integers), for add, sub, neg, mul, div, widening mul, requantization between these formats, from binary64 and to binary64 in all four modes"
+value = 0
+unit = "cases (count; each in LSBs of its Q format, or the binary64 neighbour for to_f64)"
+kind = "defined"
+source = "Definition: ADR-0007 and NUM-027/NUM-028 define each result as one rounding R(t) of the exact rational result t (in LSBs of the target), followed by the named overflow rule; any disagreement with the exact rational reference is a defect."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs, a deterministic proptest runner (ChaCha, fixed seed, no failure persistence), 1024 cases per format and property."
+
+[[vector]]
+id = "FIXED-GOLDEN-MISMATCHES"
+requirement = ["NUM-027", "NUM-028", "NUM-029", "TST-006"]
+quantity = "number of rows of the golden table tests/vectors/golden/fixed_point.csv (exact references from Python fractions, generated by tools/vectors_gen) whose result the crate does not reproduce exactly"
+value = 0
+unit = "rows (count)"
+kind = "defined"
+source = "Definition: ADR-0007 and NUM-027/NUM-028 define each result as one rounding R(t) of the exact rational result t (in LSBs of the target), followed by the named overflow rule; any disagreement with the exact rational reference is a defect."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: every row is an exact reference."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_golden_table.rs; the table itself is pinned in tests/vectors/fixed-references.toml when it is committed."
+
+[[vector]]
+id = "FIXED-FLOOR-ERR"
+requirement = ["NUM-027"]
+quantity = "largest |R(t) - t| of the rounding mode Floor over every rounded result of the exhaustive sweep of FIXED-EXHAUSTIVE-MISMATCHES (mul, div, requantization, from binary64, round to integer), before overflow handling"
+value = 0
+unit = "LSB of the result Q format (every format with W <= 8)"
+kind = "defined"
+source = "Consequence of the definition of Floor in ADR-0007 and NUM-027."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 1 }
+tolerance_rationale = "R(t) = floor(t), so R(t) - t lies in (-1, 0]: the bound 1 LSB is not attained; the test also asserts the error is strictly above -1 and at most 0."
+verified_by = "Measured exactly (rational error converted to binary64 after the comparison) by crates/ferro-fidelity-fixed/src/exact/tests.rs."
+
+[[vector]]
+id = "FIXED-TRUNC-ERR"
+requirement = ["NUM-027"]
+quantity = "largest |R(t) - t| of the rounding mode TowardZero over every rounded result of the exhaustive sweep of FIXED-EXHAUSTIVE-MISMATCHES (mul, div, requantization, from binary64, round to integer), before overflow handling"
+value = 0
+unit = "LSB of the result Q format (every format with W <= 8)"
+kind = "defined"
+source = "Consequence of the definition of TowardZero in ADR-0007 and NUM-027."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 1 }
+tolerance_rationale = "R(t) truncates the magnitude, so |R(t) - t| < 1 LSB with the sign opposite to t; the test also asserts the strict inequality and the sign."
+verified_by = "Measured exactly (rational error converted to binary64 after the comparison) by crates/ferro-fidelity-fixed/src/exact/tests.rs."
+
+[[vector]]
+id = "FIXED-HALF-EVEN-ERR"
+requirement = ["NUM-027"]
+quantity = "largest |R(t) - t| of the rounding mode HalfEven over every rounded result of the exhaustive sweep of FIXED-EXHAUSTIVE-MISMATCHES (mul, div, requantization, from binary64, round to integer), before overflow handling"
+value = 0
+unit = "LSB of the result Q format (every format with W <= 8)"
+kind = "defined"
+source = "Consequence of the definition of HalfEven in ADR-0007 and NUM-027."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0.5 }
+tolerance_rationale = "R(t) is a nearest integer, so |R(t) - t| <= 1/2 LSB, attained at ties."
+verified_by = "Measured exactly (rational error converted to binary64 after the comparison) by crates/ferro-fidelity-fixed/src/exact/tests.rs."
+
+[[vector]]
+id = "FIXED-HALF-AWAY-ERR"
+requirement = ["NUM-027"]
+quantity = "largest |R(t) - t| of the rounding mode HalfAwayFromZero over every rounded result of the exhaustive sweep of FIXED-EXHAUSTIVE-MISMATCHES (mul, div, requantization, from binary64, round to integer), before overflow handling"
+value = 0
+unit = "LSB of the result Q format (every format with W <= 8)"
+kind = "defined"
+source = "Consequence of the definition of HalfAwayFromZero in ADR-0007 and NUM-027."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0.5 }
+tolerance_rationale = "R(t) is a nearest integer, so |R(t) - t| <= 1/2 LSB, attained at ties."
+verified_by = "Measured exactly (rational error converted to binary64 after the comparison) by crates/ferro-fidelity-fixed/src/exact/tests.rs."
+
+[[vector]]
+id = "FIXED-EXACT-OPS-ERR"
+requirement = ["NUM-028"]
+quantity = "largest |result - exact value| of add, sub, neg, from_int and the widening multiply when the result is in range, over the sweeps of FIXED-TYPED-MISMATCHES and FIXED-WIDE-PROPTEST-MISMATCHES"
+value = 0
+unit = "LSB of the result Q format (for widening_mul, of the product format with F1 + F2 fractional bits)"
+kind = "defined"
+source = "Definition: NUM-028."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: these operations do not round."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_num028_typed_exhaustive.rs and num027_num029_wide_proptest.rs."
+
+[[vector]]
+id = "FIXED-TO-F64-EXACT-ERR"
+requirement = ["NUM-029"]
+quantity = "largest |to_f64(x, mode) - x| over every value x of every format with W <= 8 (W <= 5 in the default suite, W <= 8 with the feature `exhaustive`) and every value of the property tests on formats with W <= 53, all four modes"
+value = 0
+unit = "ulp of binary64"
+kind = "defined"
+source = "Definition: NUM-029; binary64 has 53 significand bits (IEEE Std 754-2019, section 3.4)."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a value with at most 53 significant bits in the normal range is a binary64 number."
+verified_by = "crates/ferro-fidelity-fixed/src/exact/tests.rs and tests/num027_num029_wide_proptest.rs."
+
+[[vector]]
+id = "FIXED-TO-F64-NEAREST-ERR"
+requirement = ["NUM-029"]
+quantity = "largest |to_f64(x, mode) - x| for the modes HalfEven and HalfAwayFromZero over the property tests of the 64-bit formats and of widening products, in ulps of the binary64 interval that contains x"
+value = 0
+unit = "ulp of binary64"
+kind = "defined"
+source = "Definition: NUM-029 with the nearest modes of NUM-027 applied to the binary64 grid."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 0.5 }
+tolerance_rationale = "One rounding to nearest: at most half the gap between the two binary64 neighbours of x; the test also checks that the result is the neighbour the tie rule selects."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs and src/exact/tests.rs (ties at powers of two)."
+
+[[vector]]
+id = "FIXED-TO-F64-DIRECTED-ERR"
+requirement = ["NUM-029"]
+quantity = "largest |to_f64(x, mode) - x| for the modes Floor and TowardZero over the property tests of the 64-bit formats and of widening products, in ulps of the binary64 interval that contains x"
+value = 0
+unit = "ulp of binary64"
+kind = "defined"
+source = "Definition: NUM-029 with the directed modes of NUM-027 applied to the binary64 grid."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-12"
+tolerance = { abs = 1 }
+tolerance_rationale = "One directed rounding: below one gap between the binary64 neighbours of x, on the side the mode selects (checked exactly); the bound 1 is not attained."
+verified_by = "crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs."
+
+[[vector]]
+id = "FIXED-SATDIV-POS-BY-ZERO"
+requirement = ["NUM-028"]
+quantity = "saturating_div(x, 0) - MAX for every listed format, every positive x of the listed values (MAX, EPSILON) and every mode; checked_div(x, 0) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered convention (NUM-028, ADR-0007 amendment): a positive dividend divided by zero saturates to MAX, the end its sign points to. Division has no wrapping form."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-SATDIV-NEG-BY-ZERO"
+requirement = ["NUM-028"]
+quantity = "saturating_div(x, 0) - MIN for every listed signed format, every negative x of the listed values (MIN, -EPSILON) and every mode; checked_div(x, 0) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered convention (NUM-028, ADR-0007 amendment): a negative dividend divided by zero saturates to MIN."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-SATDIV-ZERO-BY-ZERO"
+requirement = ["NUM-028"]
+quantity = "saturating_div(0, 0) - 0 for every listed format and mode; checked_div(0, 0) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered convention (NUM-028, ADR-0007 amendment): 0/0 gives zero under saturation (no sign to saturate toward)."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-SATF64-NAN"
+requirement = ["NUM-029"]
+quantity = "saturating_from_f64(NaN, mode) - 0 for every listed format and mode; checked_from_f64(NaN, mode) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered rule (NUM-029): NaN saturates to zero, the rule of Rust's float-to-integer `as` cast."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway); The Rust Reference, 'Type cast expressions', numeric cast from a float to an integer (https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast): NaN to 0, values beyond the range to the nearest end, the saturating rule followed here"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-SATF64-POS-INF"
+requirement = ["NUM-029"]
+quantity = "saturating_from_f64(+infinity, mode) - MAX for every listed format and mode; checked_from_f64(+infinity, mode) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered rule (NUM-029): +infinity saturates to MAX, as Rust's float-to-integer `as` cast."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway); The Rust Reference, 'Type cast expressions', numeric cast from a float to an integer (https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast): NaN to 0, values beyond the range to the nearest end, the saturating rule followed here"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-SATF64-NEG-INF"
+requirement = ["NUM-029"]
+quantity = "saturating_from_f64(-infinity, mode) - MIN for every listed format and mode; checked_from_f64(-infinity, mode) is None"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Registered rule (NUM-029): -infinity saturates to MIN, as Rust's float-to-integer `as` cast."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway); The Rust Reference, 'Type cast expressions', numeric cast from a float to an integer (https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast): NaN to 0, values beyond the range to the nearest end, the saturating rule followed here"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-F64-SIGNED-ZERO"
+requirement = ["NUM-029"]
+quantity = "checked_from_f64(z, mode) - 0 and saturating_from_f64(z, mode) - 0 for z = +0.0 and z = -0.0, every listed format and mode (the checked result is Some)"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Definition (NUM-027, NUM-029): both zeros have the exact value 0, which every format represents; the sign of a zero is not kept."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."
+
+[[vector]]
+id = "FIXED-F64-SUBNORMAL"
+requirement = ["NUM-027", "NUM-029"]
+quantity = "conversion of the smallest subnormal +-2^-1074 minus R(+-2^-1074 2^F) for every listed format and mode: 0 for +2^-1074 in every mode and for -2^-1074 except under Floor, where R = -1 LSB (checked None and saturated to 0 for an unsigned format)"
+value = 0
+unit = "LSB of the format (each listed Q format)"
+kind = "defined"
+source = "Definition (NUM-027, NUM-029): 2^-1074 2^F is far below half an LSB of every format (F <= 64), so the nearest modes and TowardZero give 0, Floor gives -1 for the negative value."
+citation = "docs/adr/0007-fixed-point-separate-from-real.md (Decision Outcome and the 2026-12-12 amendment); IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, section 4.3 (rounding-direction attributes roundTowardNegative, roundTowardZero, roundTiesToEven, roundTiesToAway)"
+retrieved = "2026-12-13"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a registered convention or a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format, on Fixed<1, 0>, Fixed<1, 15>, Fixed<16, 16>, Fixed<1, 63>, Fixed<64, 0>, UFixed<0, 1>, UFixed<0, 16>, UFixed<0, 64> and UFixed<64, 0> in all four modes."

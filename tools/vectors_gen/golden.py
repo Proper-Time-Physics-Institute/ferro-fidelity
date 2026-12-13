@@ -65,6 +65,7 @@ import mpmath
 from mpmath import mp
 
 from vectors_gen import (
+    fixed_point,
     kronrod_rust,
     lsq_appendix,
     lsq_figures,
@@ -111,8 +112,11 @@ LEGENDRE_CHECK_ORDERS: tuple[int, ...] = (*range(5, 33), 64, 128)
 # The ADR-0011 least-squares tables (ROADMAP 7.1; not committed before 7.2): their seeds are
 # fixed per construction (vectors_gen.lsq_problems.LSQ_SEED), so they take no --rows or --seed.
 LSQ_TABLES = lsq_tables.FAMILY_TABLES
+# The fixed-point table (ADR-0007): exact rational arithmetic, its sampling seed fixed per
+# construction (vectors_gen.fixed_point.SEED), so it takes no --rows or --seed either.
+FIXED_TABLE = fixed_point.TABLE
 # Tables with one row per mathematical object and no sampled inputs: no --rows, no --seed.
-UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE, *LSQ_TABLES)
+UNSAMPLED = (ROOTS_TABLE, GK_TABLE, GL_TABLE, *LSQ_TABLES, FIXED_TABLE)
 TABLES = (*sorted(SPECS), *UNSAMPLED)
 
 SOURCE_HASH_RE = re.compile(r"^# generator_source_sha256: [0-9a-f]{64}$", re.MULTILINE)
@@ -264,6 +268,8 @@ def generate(params: Params) -> str:
         return generate_legendre(params)
     if params.table in LSQ_TABLES:
         return generate_lsq(params)
+    if params.table == FIXED_TABLE:
+        return generate_fixed(params)
     spec = SPECS[params.table]
     rows = sample(spec, params.rows, params.seed)
     out = io.StringIO()
@@ -400,6 +406,27 @@ def generate_roots(params: Params) -> str:
         w(",".join([c.case, str(c.problem), *ends, root_digits(c, params)]))
         w("\n")
     return out.getvalue()
+
+
+def generate_fixed(params: Params) -> str:
+    """Return the complete ``fixed_point`` table text (ADR-0007; :mod:`vectors_gen.fixed_point`).
+
+    The references are exact (Python fractions); the precision options are recorded in the
+    command for uniformity with the other tables and do not apply.
+    """
+
+    def header(w: Callable[[str], object], count: int) -> None:
+        _header_start(w)
+        w("# golden-change route and a new pin (TST-003, TST-006, ADR-0007).\n")
+        w(f"# format: {FORMAT}\n")
+        w(f"# table: {FIXED_TABLE}\n")
+        w(fixed_point.DESCRIPTION)
+        w("# vectors: tests/vectors/fixed-point.toml (FIXED-GOLDEN-MISMATCHES)\n")
+        w(f"# rows: {count}\n")
+        w(f"# generator_source_sha256: {source_sha256()}\n")
+        w(f"# command: {params.command()}\n")
+
+    return fixed_point.generate_text(header)
 
 
 def _same_digits(
@@ -1125,6 +1152,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{GL_TABLE}: Gauss-Legendre nodes and weights, n = {first}..{last}; no sampling")
             for table in LSQ_TABLES:
                 print(f"{table}: {lsq_tables.DESCRIPTION[table]}; committed in ROADMAP 7.2")
+            print(f"{FIXED_TABLE}: fixed-point references, exact rationals (ADR-0007); no options")
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
