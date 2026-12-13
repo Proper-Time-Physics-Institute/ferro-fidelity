@@ -63,7 +63,7 @@ Deferred, each to get its own requirements, vectors and ROADMAP sub-step when a 
 | PI step-size control | measured benefit on the registered problems | Gustafsson 1991 |
 
 ### Crate
-`ferro-fidelity-ode`, layer L2, `no_std` without `alloc`, with the same `std`/`libm` features as `ferro-fidelity-real`. It builds for wasm32 in both feature sets. Run-time dependencies: `ferro-fidelity-real` and `ferro-fidelity-roots` (events, E1). It is placed in `tools/check_layers.py` and in ADR-0001's layer table by the PR that creates it.
+`ferro-fidelity-ode`, layer L2, `no_std` without `alloc`, with the same `std`/`libm` features as `ferro-fidelity-real`. It builds for wasm32 in both feature sets. Run-time dependencies: `ferro-fidelity-real` and `ferro-fidelity-roots` (events, E1). Its name is pre-placed at L2 in `tools/check_layers.py` (as ADR-0001 does for planned crates) and in ADR-0001's layer table by this ADR's PR; placing it creates nothing.
 
 ### API (sketch; names may change in review, fields and reasons may not)
 ```rust
@@ -112,12 +112,23 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 ### Error control (B1; NUM-030)
 * err = √((1/m) Σᵢ (eᵢ/scᵢ)²) over the m controlled components, scᵢ = atolᵢ + rtolᵢ·max(|y₀ᵢ|, |y₁ᵢ|) (HNW I §II.4). Tolerances are a scalar or a per-component slice. Negative or NaN tolerances are `InvalidInput`.
 * Accept when err ≤ 1. h_new = h·min(facmax, max(facmin, fac·err^(−α))), with the exponent **stated per method**:
-  * **DOPRI5: α = 1/5.** The embedded estimate is of order 4, so err ∝ h⁵ (HNW I §II.4, step-size formula with q = 4).
-  * **DOP853: α = 1/8.** Its error estimate combines the 5th- and 3rd-order estimators into a quantity that behaves like h⁸, and HNW I §II.10 controls the step with that 8th-order exponent. A rule of "lower member of the pair plus one" would give 1/6 and is wrong for DOP853 (correction from the review of FerroAstro #84, 2026-12-13). The combined estimate is err = err₅² / √(err₅² + 0.01·err₃²), where err₅ and err₃ are the scaled RMS norms of the 5th- and 3rd-order difference vectors. This is the form of Hairer's DOP853 as SciPy (BSD-3) reproduces it; its statement in HNW I §II.10 is to be re-read.
+  * **DOPRI5: α = 1/5.** The error vector is e = h Σᵢ (bᵢ − b̂ᵢ) kᵢ over the 7 stages kᵢ = f(t + cᵢh, ·). Its scaled RMS norm is err = ‖e‖. The embedded solution has order 4, so err ∝ h⁵ (HNW I §II.4, step-size formula with q = 4).
+  * **DOP853: α = 1/8.** Its error estimate combines the 5th- and 3rd-order estimators into a quantity that behaves like h⁸, and HNW I §II.10 controls the step with that 8th-order exponent. A rule of "lower member of the pair plus one" would give 1/6 and is wrong for DOP853 (correction from the review of FerroAstro #84, 2026-12-13). The combined estimate is err = |h| · E₅² / √(E₅² + 0.01·E₃²), with:
+    * E₅ = ‖Σᵢ e⁽⁵⁾ᵢ kᵢ‖ and E₃ = ‖Σᵢ e⁽³⁾ᵢ kᵢ‖, the scaled RMS norms (scales scᵢ as above) of the stage combinations with the 5th- and 3rd-order difference weights e⁽⁵⁾ and e⁽³⁾, without the factor h;
+    * the single |h| outside.
+
+    The result behaves like h⁸. err = 0 when both norms are 0. This is the form of Hairer's DOP853 as SciPy (BSD-3) reproduces it; its statement in HNW I §II.10 is to be re-read.
   * The exact section, equation and wording behind both exponents and the combined estimator are to be re-read in HNW I (§II.4 and §II.10) at registration, like the other citations here. The exponent of each method is registered with that provenance in the vector file.
 * No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none.
 * **Controller arithmetic in f64 for every backend**, from the f64 value of the norm, so the step sequence depends only on computed values.
-* Initial step: HNW I §II.4's starting-step algorithm unless `h0` is given. The last step is shortened to land on t_end exactly. Output times are served from the interpolant and never shorten a step.
+* Initial step: unless `h0` is given, HNW I §II.4's starting-step algorithm:
+  * d₀ = ‖y₀‖ and d₁ = ‖f(t₀, y₀)‖ (scaled norms);
+  * h₀ = 0.01·d₀/d₁ (10⁻⁶ if either is below 10⁻⁵);
+  * one explicit Euler step, then d₂ = ‖f(t₀ + h₀, y₁) − f(t₀, y₀)‖/h₀;
+  * h₁ = (0.01/max(d₁, d₂))^(1/k), with the order exponent **k = 5 for DOPRI5 and k = 8 for DOP853** (the same order as the controller exponent; max(10⁻⁶, 10⁻³h₀) if both d₁ and d₂ are at most 10⁻¹⁵);
+  * h = min(100·h₀, h₁).
+
+  These constants are recalled from Hairer's codes and are registered with provenance and re-read in HNW I §II.4 like the rest. The last step is shortened to land on t_end exactly. Output times are served from the interpolant and never shorten a step.
 
 ### Dense output and events (E1; NUM-031)
 * DOPRI5: its 4th-order continuous extension. DOP853: its 7th-order continuous extension with three extra stages, evaluated only when `dense` is set (HNW I §II.6, §II.10). Dense output never feeds back into the step.
@@ -139,12 +150,18 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 * How the Jacobian is obtained (closed form, automatic differentiation, differences) is the caller's concern. ferro-fidelity checks the augmentation on problems with known Jacobians.
 
 ### Coefficients
-DOPRI5's coefficients are rationals, built in each backend from integer numerator and denominator. DOP853's are irrational and are stored as normalised double-word pairs from 30-digit decimals transcribed from a permissively licensed table (SciPy, BSD-3) of Hairer's published coefficients. The same source and route is FerroAstro's existing `tools/abm_dp8.py`. A generator under `tools/vectors_gen/` verifies them independently, in at least 50-digit arithmetic, before the table is committed:
+DOPRI5's coefficients are rationals, built in each backend from integer numerator and denominator. DOP853's are irrational. The 30-digit decimals of the permissively licensed table (SciPy, BSD-3) of Hairer's published coefficients, the same source as FerroAstro's `tools/abm_dp8.py`, are **accurate only to about 10⁻³⁰**. That is enough for f64 but not for double-double, whose unit roundoff is about 10⁻³² (2⁻¹⁰⁴ as `Real::EPSILON`). The generator under `tools/vectors_gen/` therefore works as follows:
+* It fixes the method's free parameters from the published construction (Prince & Dormand 1981; HNW I §II.10), exactly or as closed forms such as those involving √6.
+* It solves the remaining coefficients from the order conditions in at least 50-digit arithmetic, starting from the 30-digit values.
+* It checks that the result agrees with those values to their 30 digits.
+* It rounds once to normalised double-word pairs.
+
+Before the table is committed, the same generator verifies, in at least 50-digit arithmetic:
 * the Butcher order conditions of the main and embedded weights;
 * the row-sum conditions;
 * the order conditions of the continuous extensions.
 
-FerroAstro's private DOP853 table then moves here: its ABM start-up uses this crate's table, on condition that FerroAstro's ABM vectors and checkpoints stay bit-identical (the same pairs and the same arithmetic).
+FerroAstro's private DOP853 table then moves here, and its ABM start-up uses this crate's table. FerroAstro's table holds pairs rounded from the 30-digit decimals, so the high words, and with them FerroAstro's f64 results, are expected to agree with this crate's; that is checked, not assumed. The low words, and FerroAstro's double-double results, may differ once the table is refined. FerroAstro's ADR-0020 states that consequence and how its bit-identity gate handles it.
 
 ### Determinism (NUM-033)
 NUM-006's rules: round-to-nearest-even, no fast-math, no reassociation, FMA only where written, fixed stage and summation order, no CPU-feature dispatch, exact constants. The step sequence, every state, the interpolant, the sensitivities and every result field are bit-identical across targets for a deterministic f. Requesting dense output, output times, non-terminal events or (with the default) sensitivities does not change the step sequence or y. A digest set ODE pins all of it when the crate lands.

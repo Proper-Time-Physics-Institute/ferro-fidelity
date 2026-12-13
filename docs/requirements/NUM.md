@@ -1615,16 +1615,21 @@ statement: >-
   Runge–Kutta pairs DOPRI5 (Dormand–Prince 5(4)) and DOP853 (8th order with
   the 8(5,3) error estimator), generic over Real. Steps SHALL be accepted
   when the scaled RMS error norm with scalar or per-component absolute and
-  relative tolerances is at most 1, and chosen by the standard controller
-  of HNW I §II.4 with the exponent stated per method (DOPRI5 err^(-1/5);
-  DOP853 err^(-1/8) on its combined 5th/3rd-order estimate, HNW I §II.10),
-  evaluated in f64 for every backend; the initial step SHALL
+  relative tolerances is at most 1, and chosen by the step-size controller
+  defined in ADR-0012 with its per-method exponent (DOPRI5 err^(-1/5);
+  DOP853 err^(-1/8) on its combined 5th/3rd-order estimate), evaluated in
+  f64 for every backend. The formulas, exponents and constants SHALL be the
+  ones registered with provenance in the vector file; the literature they
+  are attributed to is confirmed at registration, and the requirement does
+  not rest on an unchecked citation; the initial step SHALL
   be the caller's or HNW I's starting-step algorithm; the last step SHALL
   land on t_end exactly. Every run SHALL end with a reported termination
   (reached, terminal event, step budget, rejection limit, step-size
   underflow, rhs failure, NaN, non-finite value, invalid input) and never
-  panic. The coefficients SHALL be verified, before they are committed, by
-  the Butcher order conditions of the main and embedded weights and the
+  panic. The coefficients SHALL be computed or refined in at least 50-digit
+  arithmetic (the 30-digit published decimals hold only to about 1e-30,
+  short of double-double) and verified, before they are committed, by the
+  Butcher order conditions of the main and embedded weights and the
   row-sum conditions in at least 50-digit arithmetic.
 acceptance: >-
   Against rows pre-registered in tests/vectors/ode.toml before any Rust:
