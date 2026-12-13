@@ -64,8 +64,9 @@ on GitHub-hosted runners only.
    from papers and permissively licensed references (MIT, BSD, Apache-2.0), and name them in the
    PR. This widens FerroAstro's rule 7, which covers REBOUND, REBOUNDx, ASSIST and Swiftest
    (ADR-0004).
-8. **Out of scope:** astrodynamics, Taylor jets and integrators, Kepler solvers, the Park-2017
-   precession estimator stay with their consumers, and consumer-specific kernels and product code stay in the consumer's own repositories (ADR-0001).
+8. **Out of scope:** astrodynamics, Taylor jets and astrodynamics-specific integrators, Kepler
+   solvers, the Park-2017 precession estimator stay with their consumers (generic ODE solvers, stated in
+   mathematical terms, are in scope at L2, ADR-0001 amendment 2026-12-13), and consumer-specific kernels and product code stay in the consumer's own repositories (ADR-0001).
 9. **Python** under `tools/` must be ruff-clean (lint + format) and pass mypy strict (STD-004).
 10. **Commits and merges:** Conventional Commits with a DCO `Signed-off-by:` from the responsible
     person (ORG-002). Commit signing with a registered key is checked in report mode (ORG-005).

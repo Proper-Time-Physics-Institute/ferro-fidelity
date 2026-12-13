@@ -124,7 +124,7 @@ def test_clean_graph_passes() -> None: ...
 | DEP | 12 |
 | TST | 6 |
 | API | 6 |
-| NUM | 29 |
-| **Total** | **70** |
+| NUM | 33 |
+| **Total** | **74** |
 
-All 70 are `draft`.
+All 74 are `draft`. NUM-030 to NUM-033 (generic ODE solvers, ADR-0012) were added on 2026-12-13.

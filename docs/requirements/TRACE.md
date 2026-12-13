@@ -7,8 +7,8 @@
 > `(cd tools && uv run python trace.py)`. CI evidence for a commit is its `ci`
 > workflow run; run URLs are not written here so that the file stays deterministic.
 
-- Requirements: **70** (draft 70)
-- `verification: test` requirements cited by at least one test: **59 / 68**
+- Requirements: **74** (draft 74)
+- `verification: test` requirements cited by at least one test: **59 / 72**
 - Citing tests: **847**; vectors referencing a requirement: **2722**
 - Gate evidence (ADR-0005): **10** requirements name a gate; **6** counted, **4** `gate (unpinned)`; `verification: test` requirements covered by a counted gate alone: **6**
 
@@ -86,6 +86,10 @@
 | [NUM-027](NUM.md) | draft | high | test | `crates/ferro-fidelity-fixed/src/exact/tests.rs::kernels_match_the_rational_reference_on_every_small_format`<br>`crates/ferro-fidelity-fixed/tests/num027_golden_table.rs::every_golden_row_is_reproduced_exactly`<br>`crates/ferro-fidelity-fixed/tests/num027_num028_typed_exhaustive.rs::typed_api_matches_the_reference_on_small_formats`<br>`crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs::wide_formats_match_the_reference_in_property_tests`<br>`tools/tests/test_vectors_gen_fixed.py::test_both_formulations_match_the_brute_force_definition`<br>`tools/tests/test_vectors_gen_fixed.py::test_every_row_satisfies_its_definition`<br>`tools/tests/test_vectors_gen_fixed.py::test_table_is_deterministic_and_round_trips` | `FIXED-EXHAUSTIVE-MISMATCHES`<br>`FIXED-F64-SUBNORMAL`<br>`FIXED-FLOOR-ERR`<br>`FIXED-GOLDEN-FIXED-POINT-ROWS`<br>`FIXED-GOLDEN-MISMATCHES`<br>`FIXED-HALF-AWAY-ERR`<br>`FIXED-HALF-EVEN-ERR`<br>`FIXED-TRUNC-ERR`<br>`FIXED-TYPED-MISMATCHES`<br>`FIXED-WIDE-PROPTEST-MISMATCHES` |
 | [NUM-028](NUM.md) | draft | high | test | `crates/ferro-fidelity-fixed/src/exact/tests.rs::fit_wraps_and_flags_big_magnitudes`<br>`crates/ferro-fidelity-fixed/src/exact/tests.rs::kernels_match_the_rational_reference_on_every_small_format`<br>`crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format`<br>`crates/ferro-fidelity-fixed/tests/num027_golden_table.rs::every_golden_row_is_reproduced_exactly`<br>`crates/ferro-fidelity-fixed/tests/num027_num028_typed_exhaustive.rs::typed_api_matches_the_reference_on_small_formats`<br>`crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs::wide_formats_match_the_reference_in_property_tests`<br>`tools/tests/test_vectors_gen_fixed.py::test_every_row_satisfies_its_definition`<br>`tools/tests/test_vectors_gen_fixed.py::test_place_saturates_and_wraps_by_definition`<br>`tools/tests/test_vectors_gen_fixed.py::test_table_is_deterministic_and_round_trips` | `FIXED-EXACT-OPS-ERR`<br>`FIXED-EXHAUSTIVE-MISMATCHES`<br>`FIXED-GOLDEN-FIXED-POINT-ROWS`<br>`FIXED-GOLDEN-MISMATCHES`<br>`FIXED-SATDIV-NEG-BY-ZERO`<br>`FIXED-SATDIV-POS-BY-ZERO`<br>`FIXED-SATDIV-ZERO-BY-ZERO`<br>`FIXED-TYPED-MISMATCHES`<br>`FIXED-WIDE-PROPTEST-MISMATCHES` |
 | [NUM-029](NUM.md) | draft | high | test | `crates/ferro-fidelity-fixed/src/exact/tests.rs::to_f64_is_exact_up_to_53_bits_and_correctly_rounded_beyond`<br>`crates/ferro-fidelity-fixed/tests/api006_behaviour.rs::registered_special_cases_hold_on_every_listed_format`<br>`crates/ferro-fidelity-fixed/tests/num027_golden_table.rs::every_golden_row_is_reproduced_exactly`<br>`crates/ferro-fidelity-fixed/tests/num027_num028_typed_exhaustive.rs::typed_api_matches_the_reference_on_small_formats`<br>`crates/ferro-fidelity-fixed/tests/num027_num029_wide_proptest.rs::wide_formats_match_the_reference_in_property_tests`<br>`tools/tests/test_vectors_gen_fixed.py::test_every_row_satisfies_its_definition`<br>`tools/tests/test_vectors_gen_fixed.py::test_table_is_deterministic_and_round_trips`<br>`tools/tests/test_vectors_gen_fixed.py::test_to_f64_returns_the_correct_neighbour` | `FIXED-F64-SIGNED-ZERO`<br>`FIXED-F64-SUBNORMAL`<br>`FIXED-GOLDEN-FIXED-POINT-ROWS`<br>`FIXED-GOLDEN-MISMATCHES`<br>`FIXED-SATF64-NAN`<br>`FIXED-SATF64-NEG-INF`<br>`FIXED-SATF64-POS-INF`<br>`FIXED-TO-F64-DIRECTED-ERR`<br>`FIXED-TO-F64-EXACT-ERR`<br>`FIXED-TO-F64-NEAREST-ERR`<br>`FIXED-WIDE-PROPTEST-MISMATCHES` |
+| [NUM-030](NUM.md) | draft | high | test | — | — |
+| [NUM-031](NUM.md) | draft | high | test | — | — |
+| [NUM-032](NUM.md) | draft | high | test | — | — |
+| [NUM-033](NUM.md) | draft | high | test | — | — |
 
 ## Gate evidence
 

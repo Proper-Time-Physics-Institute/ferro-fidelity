@@ -30,6 +30,7 @@ there) stays in FerroAstro.
 | 7 | **D. (next)** Weighted least squares, full covariance, condition estimate, rank-deficiency reporting, Cholesky, a small symmetric eigen-solver; generic over `Real`. The Park-2017 estimator stays in FerroAstro. Designed in [ADR-0011](../adr/0011-least-squares.md) (sub-steps 7.1–7.7 below) | L2 | `ferro-fidelity-lsq` | step 1 |
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
+| 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -139,6 +140,21 @@ minimum-norm deferred.
 | 7.5 | Covariance and whitening by Cholesky of a full V (COV, NIST -SIGMA and GLS rows); the double-double GLS statuses and the GLS `-BWD` export likewise (corrected 2026-12-08); `LSQ-STATUS-MISMATCHES` (in `status_mismatches_over_cholesky_runs`) and the V runs of `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES` and `LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES` gain the GLS runs here if 7.4 has not covered them (added 2026-12-08); rows that 7.4 evaluates only in part and 7.5 re-establishes (added 2026-12-08 at the referee's review of PR #43): the clause "covariance NaN" of `LSQ-BEHAV-ZERO-DESIGN-MISMATCHES` (in `zero_design_is_rank_zero`), the 55 double-double NIST `-CERT-SD-J<j>` rows (with the `-SIGMA-J<j>` rows), the three `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES` runs with `V` short, the whitened residuals short and the covariance short (vacuous in 7.4, where `Weights::Covariance` and a requested covariance are `InvalidInput` anyway; `wrong_length_lsq_mismatches` in `crates/ferro-fidelity-lsq/tests/common/lsq.rs`), and the f64 `-OPS` counts measured again with the covariance requested (7.4 counts them without it; the bound's F includes the covariance term) | `ferro-fidelity-lsq` | NUM-021, NUM-023 |
 | 7.6 | Cyclic Jacobi symmetric eigen-solver, n ≤ 64 (EIG rows); the double-double statuses and sweeps compared with the provisional calibration of 7.2 (corrected 2026-12-08); rows evaluated in 7.3 for their Cholesky runs only, whose eigen runs land here (added 2026-12-08 at the review of PR #39): `LSQ-BEHAV-ZERO-DIMENSION-MISMATCHES`, `LSQ-BEHAV-WRONG-LENGTH-MISMATCHES` and `LSQ-STATUS-MISMATCHES` (its EIG `-STATUS` rows; `LSQ-BEHAV-WORKSPACE-SHORT-MISMATCHES` has no eigen run); the tests to extend are `zero_dimension_cholesky_runs` and `wrong_length_cholesky_runs` in `crates/ferro-fidelity-lsq/tests/api005_num024_cholesky_behaviour.rs` and `status_mismatches_over_cholesky_runs` in `crates/ferro-fidelity-lsq/tests/num024_cholesky.rs` | `ferro-fidelity-lsq` | NUM-025 |
 | 7.7 | Digest set LSQ (every entry point and result field, f64 and double-double), also in the `digest (aarch64)` job | `ferro-fidelity-lsq` | NUM-026 |
+
+## Step 10 in detail (generic ODE solvers, ADR-0012)
+
+Added 2026-12-13 after the founder decided that generic ODE solvers belong here at L2 (ADR-0001
+amendment). Order of the founder's plan: finish step 7, then step 8 (FFT), then step 9 (RNG), then
+this step. FerroAstro's M5 depends on it, so whether to take it earlier is a question put to the
+founder; until answered, the order stands.
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 10.1 | Generator (mpmath) under `tools/vectors_gen/`: the DOPRI5 rationals and the DOP853 table as double-word pairs, verified by the order conditions of the main, embedded and continuous-extension weights in at least 50-digit arithmetic; reference solutions of the registered problems (closed forms, `mpmath.odefun`); the calibration model at 53 and 106 bits; merged before anything it produces | `tools/` | TST-006, NUM-030, NUM-031 |
+| 10.2 | Pre-registration: `tests/vectors/ode.toml` (every row of ADR-0012's Evidence section, f64 and double-double) and the API and DEP requirements of the crate, before any Rust | `tests/` | TST-002, NUM-030 to NUM-033 |
+| 10.3 | New crate; result, termination, option, tolerance and workspace types, the behaviour rows; DOPRI5 and DOP853 with the controller (order, accuracy and proportionality rows) | `ferro-fidelity-ode` | NUM-030 |
+| 10.4 | Dense output and events (on `ferro-fidelity-roots`); variational augmentation; checkpoints | `ferro-fidelity-ode` | NUM-031, NUM-032 |
+| 10.5 | Digest set ODE (f64 and double-double), also in the `digest (aarch64)` job; invariance and resume tests | `ferro-fidelity-ode` | NUM-033 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

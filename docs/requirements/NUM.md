@@ -1600,3 +1600,189 @@ notes: >-
   product, lies in the normal range of binary64, so no subnormal or
   overflow case arises in the conversion to binary64.
 ```
+
+### NUM-030 — Embedded Runge–Kutta pairs with error control
+
+```yaml
+id: NUM-030
+title: "DOPRI5 5(4) and DOP853 8(5,3) for y' = f(t, y), generic over Real, with the HNW I scaled RMS error norm and step-size controller"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-ode SHALL integrate explicit initial-value problems
+  y' = f(t, y), y in R^n, forward or backward in t, with the embedded
+  Runge–Kutta pairs DOPRI5 (Dormand–Prince 5(4)) and DOP853 (8th order with
+  the 8(5,3) error estimator), generic over Real. Steps SHALL be accepted
+  when the scaled RMS error norm with scalar or per-component absolute and
+  relative tolerances is at most 1, and chosen by the step-size controller
+  defined in ADR-0012 with its per-method exponent (DOPRI5 err^(-1/5);
+  DOP853 err^(-1/8) on its combined 5th/3rd-order estimate), evaluated in
+  f64 for every backend. The formulas, exponents and constants SHALL be the
+  ones registered with provenance in the vector file; the literature they
+  are attributed to is confirmed at registration, and the requirement does
+  not rest on an unchecked citation; the initial step SHALL
+  be the caller's or HNW I's starting-step algorithm; the last step SHALL
+  land on t_end exactly. Every run SHALL end with a reported termination
+  (reached, terminal event, step budget, rejection limit, step-size
+  underflow, rhs failure, NaN, non-finite value, invalid input) and never
+  panic. The coefficients SHALL be computed or refined in at least 50-digit
+  arithmetic (the 30-digit published decimals hold only to about 1e-30,
+  short of double-double) and verified, before they are committed, by the
+  Butcher order conditions of the main and embedded weights and the
+  row-sum conditions in at least 50-digit arithmetic.
+acceptance: >-
+  Against rows pre-registered in tests/vectors/ode.toml before any Rust:
+  (a) order-condition residuals below the registered bound (generator,
+  TST-006); (b) observed global order 5 and 8 in fixed-step mode on the
+  harmonic oscillator within the registered window; (c) for every
+  registered problem (candidate non-stiff test problems of Hairer, Nørsett
+  & Wanner, list and section to be fixed at registration; linear
+  systems with closed-form exp(At), scalar closed forms) and tolerance, the
+  global error at t_end within the registered factor of the tolerance, the
+  log-log slope of error against tolerance in the registered band, and the
+  registered termination, in f64 and double-double; (d) the behaviour rows
+  with their exact terminations. All windows, factors and bands are TO BE
+  MEASURED on the calibration model and registered; none is stated here.
+source: >-
+  ADR-0012; ADR-0001 amendment 2026-12-13 (founder decision); Dormand &
+  Prince 1980, J. Comput. Appl. Math. 6, 19–26; Prince & Dormand 1981,
+  J. Comput. Appl. Math. 7, 67–75; Hairer, Nørsett & Wanner 1993, Solving
+  ODEs I, 2nd ed., §II.4 and §II.10. Consumer: FerroAstro ADR-0020 and its
+  NUM-026 (FerroAstro PR #84; M5).
+parent: null
+related: [NUM-006, NUM-031, NUM-032, NUM-033]
+notes: >-
+  New 2026-12-13 (ROADMAP step 10). The DOP853 table is transcribed from
+  SciPy's BSD-3 table of Hairer's coefficients and verified independently,
+  as FerroAstro's tools/abm_dp8.py does for its start-up copy, which then
+  moves here (bit-identical on FerroAstro's side). HNW section numbers
+  other than §II.10 and the problem list are to be confirmed against the
+  book at registration, as are the section and equation of the two
+  controller exponents (the -1/8 of DOP853 corrects a draft that used the
+  lower member's order plus one, review of FerroAstro #84, 2026-12-13). Deferred methods (Gragg–Bulirsch–Stoer,
+  variable-order Adams, stiff BDF/LSODA, PI control) get their own
+  requirements when filed.
+```
+
+### NUM-031 — Dense output and switching-function events
+
+```yaml
+id: NUM-031
+title: "Continuous extensions of order 4 (DOPRI5) and 7 (DOP853) and event location on caller switching functions g(t, y)"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  When dense output is requested, ferro-fidelity-ode SHALL provide each
+  accepted step's published continuous extension (DOPRI5 order 4, DOP853
+  order 7 with its extra stages), covering the sensitivities of NUM-032
+  when they are integrated, and SHALL serve requested output times from
+  it without shortening a step. It SHALL locate the roots of caller
+  switching functions g(t, y) on the interpolant with ferro-fidelity-roots
+  (ADR-0009) to a caller time tolerance, with a direction filter, terminal
+  and non-terminal events, events reported in time order (ties by event
+  index), and a terminal event ending the run at the located time. An
+  even number of roots inside one step is not detected; this limitation
+  SHALL be documented and shown by a behaviour row.
+acceptance: >-
+  (a) The order conditions of the continuous extensions verified in at
+  least 50-digit arithmetic (generator); (b) the observed order of the
+  interpolation error inside steps on the harmonic oscillator within the
+  registered window; (c) on registered problems with closed-form crossing
+  times, every event located within the caller tolerance plus the
+  registered allowance, with the registered direction and order; (d) the
+  step sequence and y bit-identical with and without dense output, output
+  times and non-terminal events (asserted under NUM-033). Windows and
+  allowances are TO BE MEASURED and registered.
+source: >-
+  ADR-0012; Hairer, Nørsett & Wanner 1993, Solving ODEs I, dense output
+  and DOP853 sections (to be confirmed at registration); ADR-0009. Consumer: FerroAstro NUM-027 (PR #84).
+parent: null
+related: [NUM-012, NUM-030, NUM-032, NUM-033]
+notes: >-
+  New 2026-12-13. Uses the same-layer edge to ferro-fidelity-roots allowed
+  by the maintainer decision of 2026-11-30 (DEP-005).
+```
+
+### NUM-032 — Variational (forward-sensitivity) augmentation
+
+```yaml
+id: NUM-032
+title: "State-transition matrix and parameter sensitivities integrated alongside the solution in the same steps and stages, excluded from the error norm by default"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  On request ferro-fidelity-ode SHALL integrate, from a caller-supplied
+  Jacobian (df/dy and df/dp), the variational equations Phi' = (df/dy) Phi,
+  Phi(t0) = I, and the sensitivities S' = (df/dy) S + df/dp, S(t0) = 0 or
+  given, with the same stages and accepted steps as y, so that Phi and S
+  are the derivatives of the numerical solution with respect to y0 and p
+  for the accepted step sequence treated as fixed.
+  By default they SHALL be excluded from the error norm; an option SHALL
+  include them. Dense output and checkpoints SHALL cover them.
+acceptance: >-
+  On registered problems: (a) Phi against exp(A (t − t0)) for the linear
+  systems; (b) the harmonic oscillator's dy/d omega against its closed
+  form; (c) the composition error ||Phi(t2,t0) − Phi(t2,t1) Phi(t1,t0)||
+  and |det Phi − 1| on Hamiltonian problems; (d) Phi against forward
+  differences of the numerical solution with the step sequence frozen;
+  each within its registered band, in f64 and double-double; (e) y
+  bit-identical with and without sensitivities under the default
+  (asserted under NUM-033). Bands are TO BE MEASURED and registered.
+source: >-
+  ADR-0012; Hairer, Nørsett & Wanner 1993, Solving ODEs I, §I.14 (section to
+  be confirmed); Bock 1981 (internal numerical differentiation). Consumer:
+  FerroAstro NUM-028 (PR #84), the state-transition matrix of M5.
+parent: null
+related: [NUM-030, NUM-031, NUM-033]
+notes: >-
+  New 2026-12-13. At a located event Phi and S are reported as integrated
+  (uncorrected), for terminal and non-terminal events alike; the
+  event-time correction f·dt_e/dy0 with the total derivative dg/dt is the
+  caller's (ADR-0012). How the Jacobian is obtained is the caller's concern;
+  FerroAstro's force-model Jacobians and their checker stay in FerroAstro.
+  The default (excluded from the error norm) is a recommendation of
+  ADR-0012, not a founder decision.
+```
+
+### NUM-033 — Deterministic ODE solutions on every target
+
+```yaml
+id: NUM-033
+title: "Same inputs and pinned commit give bit-identical step sequences, states, interpolants, sensitivities and result fields of ferro-fidelity-ode on every supported target"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-ode SHALL follow the reproducibility rules of NUM-006, so
+  that for the same inputs, a deterministic f and the same pinned commit
+  the step sequence, every state, the interpolant, the sensitivities and
+  every result field are bit-identical on every supported target in f64
+  and double-double. Requesting dense output, output times, non-terminal
+  events or (with the default error norm) sensitivities SHALL NOT change
+  the step sequence or y. A run resumed from a checkpoint after any
+  accepted step SHALL continue bit for bit.
+acceptance: >-
+  A digest test (set ODE) runs every method on the registered problems and
+  behaviour cases in f64 and double-double, hashes every evaluation point,
+  output slice and result field (SHA-256, NaN canonicalised as in NUM-006)
+  and compares with digest vectors pinned when the set lands; it passes
+  natively on x86_64 Linux and in the digest (aarch64) job. Tests assert
+  bit-identity of y and the step sequence with and without each optional
+  output, and of a checkpointed-and-resumed run against an uninterrupted
+  one. A controller test records the f64 error norms of a run in each
+  backend and recomputes every step size from them with an independent f64
+  implementation of the registered formula; the sequences must be equal
+  bit for bit. A source check fails on any mul_add or fma outside the
+  sites listed in the crate.
+source: >-
+  NUM-006, NUM-015, NUM-020, NUM-026; ADR-0012. Consumer: FerroAstro NUM-029
+  (PR #84; FerroAstro CI-010 resume).
+parent: null
+related: [NUM-006, NUM-030, NUM-031, NUM-032]
+notes: >-
+  New 2026-12-13. The digest pins are regression pins set when the set
+  lands.
+```

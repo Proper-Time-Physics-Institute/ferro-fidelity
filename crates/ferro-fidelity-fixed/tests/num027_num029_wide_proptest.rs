@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
-//! Wide formats (16 to 64 bits) by property tests against the exact rational reference
+//! Wide formats (32 to 64 bits) by property tests against the exact rational reference
 //! (NUM-027, NUM-028, NUM-029; ADR-0007 "large formats by property tests"). A deterministic
 //! runner (`ChaCha`, fixed seed, no failure persistence) draws raw integers uniformly over each
 //! format or from its edges, binary64 inputs from random bit patterns and from the format's own
@@ -33,6 +33,9 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngAlgorithm, TestRng, TestRunner};
 use std::cell::RefCell;
 
+/// Comparisons made by `wide_formats_match_the_reference_in_property_tests`.
+const WIDE_CASES: u64 = 203_098; // lint: allow-literal(derived from the formats, CASES and the strategies)
+
 /// Cases per format and property.
 const CASES: u32 = 1024; // lint: allow-literal(case count of the runner, FIXED-WIDE-PROPTEST-MISMATCHES)
 
@@ -45,11 +48,20 @@ fn runner() -> TestRunner {
     TestRunner::new_with_rng(cfg, TestRng::deterministic_rng(RngAlgorithm::ChaCha))
 }
 
-/// A raw integer of `T`: uniform over the format, or within 3 of an end or of zero.
+/// The magnitudes of exactly 54 significant bits, `[2^53, 2^54)`: the first width at which
+/// `to_f64` must round (a raw integer of 53 bits or fewer converts exactly).
+const BITS_54: (i128, i128) = (1 << 53, 1 << 54); // lint: allow-literal(2^53 and 2^54, the 54-bit magnitudes)
+
+/// A raw integer of `T`: uniform over the format, within 3 of an end or of zero, or (in a
+/// format of at least 55 bits) a magnitude of exactly 54 bits.
 fn raw<T: FixedPoint>() -> impl Strategy<Value = i128> {
     let (lo, hi) = (T::MIN.to_raw(), T::MAX.to_raw());
     prop_oneof![
         any::<u64>().prop_map(|b| T::wrapping_from_raw(i128::from(b)).to_raw()),
+        (BITS_54.0..BITS_54.1, any::<bool>()).prop_map(move |(m, neg)| {
+            let v = if neg { -m } else { m };
+            if lo <= v && v <= hi { v } else { 0 }
+        }),
         (0..4_i128).prop_map(move |k| lo + k),
         (0..4_i128).prop_map(move |k| hi - k),
         (-3..4_i128).prop_map(move |k| k.clamp(lo, hi)),
@@ -245,11 +257,13 @@ fn wide_formats_match_the_reference_in_property_tests() {
     let w = RefCell::new(Wide::default());
     wide_formats!(w;
         Fixed<16, 16>, Fixed<1, 31>, Fixed<32, 32>, Fixed<1, 63>, Fixed<64, 0>, Fixed<2, 62>,
-        UFixed<32, 32>, UFixed<64, 0>, UFixed<2, 62>
+        UFixed<32, 32>, UFixed<64, 0>, UFixed<2, 62>, UFixed<0, 64>
     );
     let w = w.into_inner();
     eprintln!("{w:?}");
-    assert!(w.t.cases > 0);
+    // The runner is deterministic, so the number of comparisons is fixed by the formats, the
+    // case count and the strategies; a change to any of them changes it.
+    assert_eq!(w.t.cases, WIDE_CASES, "wide property tests: case count");
     Bound::load("FIXED-WIDE-PROPTEST-MISMATCHES").check_count(w.t.mismatches);
     Bound::load("FIXED-EXACT-OPS-ERR").check(w.t.exact_err);
     Bound::load("FIXED-TO-F64-EXACT-ERR").check(w.narrow);
