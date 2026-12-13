@@ -182,12 +182,8 @@ Today, review: this ADR, the ADR-0001 and ADR-0002 amendments, and NUM-034…NUM
 * E1 (chosen). Good: as for fixed point (ADR-0007), the real crate stays small; the dual crate has its own requirements and evidence. Bad: a same-layer edge.
 * E2. Bad: mixes a backend with a consumer of the backend.
 
-## Open questions for the founder
-* **Placement in the ROADMAP.** The current order is: finish step 7, then step 10 (ODE), then 8 (FFT), then 9 (RNG). This ADR adds step 11.
-  * The recommendation is to take step 11 **immediately after step 10, before 8 and 9**. FerroAstro's M5 Jacobians (D-C) need both the ODE layer and the dual backend, and neither FFT nor RNG blocks M5.
-  * Taking it before step 10 is possible, because it depends only on step 1 and is smaller. That would unblock FerroAstro's dual-path Jacobian work in parallel with the ODE layer.
-
-  The founder decides.
+## Decided points
+* **Placement in the ROADMAP (founder decision, 2026-12-13).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
 
 ## More Information
 * Forward-mode AD with dual numbers: Griewank & Walther, *Evaluating Derivatives*, 2nd ed., SIAM 2008, Ch. 3 (tangent mode). Rall 1981, *Automatic Differentiation: Techniques and Applications*, LNCS 120. Bibliographic details are recalled and confirmed at registration.

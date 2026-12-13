@@ -31,7 +31,7 @@ there) stays in FerroAstro.
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 | 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
-| 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Placed in ferro-fidelity L0 by founder decision of 2026-12-13. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C and D-F). Position in the order: **question for the founder** (below) | L0 | `ferro-fidelity-dual` | steps 1, 4 |
+| 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Placed in ferro-fidelity L0 by founder decision of 2026-12-13. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C and D-F). Position: **right after step 10, before 8 and 9** (founder decision of 2026-12-13; below) | L0 | `ferro-fidelity-dual` | steps 1, 4 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -145,9 +145,9 @@ minimum-norm deferred.
 ## Step 10 in detail (generic ODE solvers, ADR-0012)
 
 Added 2026-12-13 after the founder decided that generic ODE solvers belong here at L2 (ADR-0001
-amendment). Order of the founder's plan: finish step 7, then step 8 (FFT), then step 9 (RNG), then
-this step. FerroAstro's M5 depends on it, so whether to take it earlier is a question put to the
-founder; until answered, the order stands.
+amendment). Order decided by the founder on 2026-12-13: finish step 7, then this step (10, ODE),
+then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). FerroAstro's M5 depends
+on steps 10 and 11.
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
@@ -160,12 +160,10 @@ founder; until answered, the order stands.
 ## Step 11 in detail (dual-number `Real` backend, ADR-0013)
 
 Added 2026-12-13 after the founder placed the production dual-number type in ferro-fidelity L0.
-**Position, for the founder to decide.** The current order is: finish step 7, then step 10 (ODE),
-then 8 (FFT), then 9 (RNG). The recommendation is to take step 11 **right after step 10, before 8
-and 9**: FerroAstro's M5 needs both the ODE layer and the dual-number Jacobians, and neither FFT
-nor RNG blocks M5. Step 11 depends only on steps 1 and 4 and is smaller than step 10, so it could
-also run **before or alongside step 10**, which would let FerroAstro's dual-path Jacobian work
-start in parallel with the ODE layer. Until the founder decides, the order above stands.
+**Position: founder decision of 2026-12-13.** Step 11 comes **right after step 10**. The order is
+now: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then
+step 9 (RNG). FerroAstro's M5 needs both the ODE layer and the dual-number Jacobians, and neither
+FFT nor RNG blocks M5.
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
