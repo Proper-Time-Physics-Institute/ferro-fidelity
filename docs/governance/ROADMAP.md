@@ -144,9 +144,9 @@ minimum-norm deferred.
 ## Step 10 in detail (generic ODE solvers, ADR-0012)
 
 Added 2026-12-13 after the founder decided that generic ODE solvers belong here at L2 (ADR-0001
-amendment). Order of the founder's plan: finish step 7, then step 8 (FFT), then step 9 (RNG), then
-this step. FerroAstro's M5 depends on it, so whether to take it earlier is a question put to the
-founder; until answered, the order stands.
+amendment). **Order (founder decision, 2026-12-13):** finish step 7, then **this step**, then step 8
+(FFT), then step 9 (RNG). The step numbers are unchanged; step 10 is taken before 8 and 9 because
+FerroAstro's M5 depends on it (FerroAstro ADR-0020).
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
