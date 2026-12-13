@@ -1631,7 +1631,8 @@ acceptance: >-
   (a) order-condition residuals below the registered bound (generator,
   TST-006); (b) observed global order 5 and 8 in fixed-step mode on the
   harmonic oscillator within the registered window; (c) for every
-  registered problem (Hairer's non-stiff problems of HNW I §II.10, linear
+  registered problem (candidate non-stiff test problems of Hairer, Nørsett
+  & Wanner, list and section to be fixed at registration; linear
   systems with closed-form exp(At), scalar closed forms) and tolerance, the
   global error at t_end within the registered factor of the tolerance, the
   log-log slope of error against tolerance in the registered band, and the
@@ -1676,7 +1677,9 @@ statement: >-
   switching functions g(t, y) on the interpolant with ferro-fidelity-roots
   (ADR-0009) to a caller time tolerance, with a direction filter, terminal
   and non-terminal events, events reported in time order (ties by event
-  index), and a terminal event ending the run at the located time.
+  index), and a terminal event ending the run at the located time. An
+  even number of roots inside one step is not detected; this limitation
+  SHALL be documented and shown by a behaviour row.
 acceptance: >-
   (a) The order conditions of the continuous extensions verified in at
   least 50-digit arithmetic (generator); (b) the observed order of the
@@ -1688,8 +1691,8 @@ acceptance: >-
   times and non-terminal events (asserted under NUM-033). Windows and
   allowances are TO BE MEASURED and registered.
 source: >-
-  ADR-0012; Hairer, Nørsett & Wanner 1993, Solving ODEs I, §II.6 and
-  §II.10; ADR-0009. Consumer: FerroAstro NUM-027 (PR #84).
+  ADR-0012; Hairer, Nørsett & Wanner 1993, Solving ODEs I, dense output
+  and DOP853 sections (to be confirmed at registration); ADR-0009. Consumer: FerroAstro NUM-027 (PR #84).
 parent: null
 related: [NUM-012, NUM-030, NUM-032, NUM-033]
 notes: >-
@@ -1710,7 +1713,8 @@ statement: >-
   Jacobian (df/dy and df/dp), the variational equations Phi' = (df/dy) Phi,
   Phi(t0) = I, and the sensitivities S' = (df/dy) S + df/dp, S(t0) = 0 or
   given, with the same stages and accepted steps as y, so that Phi and S
-  are the derivatives of the numerical solution with respect to y0 and p.
+  are the derivatives of the numerical solution with respect to y0 and p
+  for the accepted step sequence treated as fixed.
   By default they SHALL be excluded from the error norm; an option SHALL
   include them. Dense output and checkpoints SHALL cover them.
 acceptance: >-
@@ -1760,7 +1764,11 @@ acceptance: >-
   natively on x86_64 Linux and in the digest (aarch64) job. Tests assert
   bit-identity of y and the step sequence with and without each optional
   output, and of a checkpointed-and-resumed run against an uninterrupted
-  one.
+  one. A controller test records the f64 error norms of a run in each
+  backend and recomputes every step size from them with an independent f64
+  implementation of the registered formula; the sequences must be equal
+  bit for bit. A source check fails on any mul_add or fma outside the
+  sites listed in the crate.
 source: >-
   NUM-006, NUM-015, NUM-020, NUM-026; ADR-0012. Consumer: FerroAstro NUM-029
   (PR #84; FerroAstro CI-010 resume).

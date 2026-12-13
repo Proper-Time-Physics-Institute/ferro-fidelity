@@ -113,7 +113,7 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 * err = √((1/m) Σᵢ (eᵢ/scᵢ)²) over the m controlled components, scᵢ = atolᵢ + rtolᵢ·max(|y₀ᵢ|, |y₁ᵢ|) (HNW I §II.4). Tolerances are a scalar or a per-component slice. Negative or NaN tolerances are `InvalidInput`.
 * Accept when err ≤ 1. h_new = h·min(facmax, max(facmin, fac·err^(−α))), with the exponent **stated per method**:
   * **DOPRI5: α = 1/5.** The embedded estimate is of order 4, so err ∝ h⁵ (HNW I §II.4, step-size formula with q = 4).
-  * **DOP853: α = 1/8.** Its error estimate combines the 5th- and 3rd-order estimators into a quantity that behaves like h⁸, and HNW I §II.10 controls the step with that 8th-order exponent. A rule of "lower member of the pair plus one" would give 1/6 and is wrong for DOP853 (correction from the review of FerroAstro #84, 2026-12-13).
+  * **DOP853: α = 1/8.** Its error estimate combines the 5th- and 3rd-order estimators into a quantity that behaves like h⁸, and HNW I §II.10 controls the step with that 8th-order exponent. A rule of "lower member of the pair plus one" would give 1/6 and is wrong for DOP853 (correction from the review of FerroAstro #84, 2026-12-13). The combined estimate is err = err₅² / √(err₅² + 0.01·err₃²), where err₅ and err₃ are the scaled RMS norms of the 5th- and 3rd-order difference vectors. This is the form of Hairer's DOP853 as SciPy (BSD-3) reproduces it; its statement in HNW I §II.10 is to be re-read.
   * The exact section, equation and wording behind both exponents and the combined estimator are to be re-read in HNW I (§II.4 and §II.10) at registration, like the other citations here. The exponent of each method is registered with that provenance in the vector file.
 * No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none.
 * **Controller arithmetic in f64 for every backend**, from the f64 value of the norm, so the step sequence depends only on computed values.
@@ -121,10 +121,11 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 
 ### Dense output and events (E1; NUM-031)
 * DOPRI5: its 4th-order continuous extension. DOP853: its 7th-order continuous extension with three extra stages, evaluated only when `dense` is set (HNW I §II.6, §II.10). Dense output never feeds back into the step.
-* Events: caller functions g(t, y) with a direction filter (rising, falling, both) and a terminal flag. A sign change across an accepted step is bracketed and solved on the interpolant with `ferro-fidelity-roots`' `find_root` (ADR-0009), to a caller time tolerance. Simultaneous events are reported in order of time, ties by event index. A terminal event ends the run at the located time with the interpolated state and `TerminalEvent`.
+* Events: caller functions g(t, y) with a direction filter (rising, falling, both) and a terminal flag. A sign change of g between the ends of an accepted step is bracketed and solved on the interpolant with `ferro-fidelity-roots`' `find_root` (ADR-0009), to a caller time tolerance. Only end-point signs are compared, so an even number of roots inside one step (for example two close crossings) is not detected. The caller bounds that risk with `h_max`; sampling g inside steps is deferred, and the limitation is documented in the API and registered as a behaviour row. Simultaneous events are reported in order of time, ties by event index. A terminal event ends the run at the located time with the interpolated state and `TerminalEvent`.
 
 ### Variational augmentation (C1; NUM-032)
-* Φ′ = J Φ, Φ(t₀) = I, and S′ = J S + ∂f/∂p, with J = ∂f/∂y from the caller's `Jacobian`. These are integrated with the same stages and the same accepted steps as y. The result is the exact derivative of the numerical solution with respect to y₀ and p (internal differentiation; HNW I §I.14, Bock 1981; section to be confirmed). That is the derivative a least-squares fit needs.
+* Φ′ = J Φ, Φ(t₀) = I, and S′ = J S + ∂f/∂p, with J = ∂f/∂y from the caller's `Jacobian`. These are integrated with the same stages and the same accepted steps as y. **For the accepted step sequence treated as fixed**, the result is the exact derivative of the numerical solution with respect to y₀ and p (internal differentiation; HNW I §I.14, Bock 1981; section to be confirmed). The dependence of the adaptive step sizes on y₀ and p is not differentiated. For a fit this is the usual choice: it is consistent with the trajectory and smooth while the step sequence does not change.
+* **Sensitivities at an event.** When an event defines a surface (t_e depends on y₀), the full derivative of the state at the event adds f·∂t_e/∂y₀ with ∂t_e/∂y₀ = −(∂g/∂y·Φ)/(dg/dt). The first set reports Φ at t_e as integrated; that correction is left to the caller and deferred here.
 * **Excluded from the error norm by default**, so asking for sensitivities leaves y bit-identical (NUM-033). `Included` controls their accuracy at the cost of a different step sequence. Dense output and checkpoints cover Φ and S.
 * How the Jacobian is obtained (closed form, automatic differentiation, differences) is the caller's concern. ferro-fidelity checks the augmentation on problems with known Jacobians.
 
@@ -143,7 +144,7 @@ NUM-006's rules: round-to-nearest-even, no fast-math, no reassociation, FMA only
 * **Coefficients:** residuals of the order conditions below a registered bound (generator, TST-006).
 * **Order:** observed global order 5 and 8 in fixed-step mode, and the continuous extensions' orders 4 and 7, on y″ = −y written as a first-order system (closed form), each within a registered window.
 * **Accuracy and tolerance proportionality:** for each registered problem, the global error at t_end against a reference stays within a registered factor of the tolerance, and the slope of log error against log tolerance stays in a registered band. The problems are:
-  * Hairer's non-stiff problems of HNW I §II.10 (the Arenstorf orbit AREN, Pleiades PLEI, the rigid-body Euler equations EULR, the Brusselator BRUS, and Lorenz LRNZ over a short span; the list is checked against the book at registration);
+  * candidate non-stiff test problems from Hairer, Nørsett & Wanner's numerical comparisons, recalled as the Arenstorf orbit AREN, Pleiades PLEI, the rigid-body Euler equations EULR, the Brusselator BRUS and Lorenz LRNZ over a short span. Neither the list nor its section in HNW I has been checked against the book; both are fixed when the vectors are registered, and no row rests on them before that;
   * linear systems y′ = A y with closed-form exp(A t);
   * scalar problems with closed forms.
 
@@ -162,6 +163,7 @@ FerroAstro adds its own orbit evidence on top (Kepler orbits, Goodyear's two-bod
 * Good: deferred methods have triggers; the stiff family waits for a linear solver.
 * Bad: FerroAstro reaches fixes only through a SHA-bump PR (FerroAstro ADR-0017); its M5 depends on this step.
 * Bad: a caller-slice API is less convenient than owned buffers; `workspace_len` and a checkpoint type are extra surface.
+* Bad: with the default (sensitivities excluded from the error norm), the accuracy of Φ and S is not controlled. It is measured on the registered problems and reported, and a caller who needs it controlled selects `Included`.
 * Neutral: the controller runs in f64 even for double-double; only the step choice is in f64, the solution carries the backend's precision.
 
 ### Confirmation
