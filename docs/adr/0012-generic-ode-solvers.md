@@ -125,7 +125,16 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 
 ### Variational augmentation (C1; NUM-032)
 * Φ′ = J Φ, Φ(t₀) = I, and S′ = J S + ∂f/∂p, with J = ∂f/∂y from the caller's `Jacobian`. These are integrated with the same stages and the same accepted steps as y. **For the accepted step sequence treated as fixed**, the result is the exact derivative of the numerical solution with respect to y₀ and p (internal differentiation; HNW I §I.14, Bock 1981; section to be confirmed). The dependence of the adaptive step sizes on y₀ and p is not differentiated. For a fit this is the usual choice: it is consistent with the trajectory and smooth while the step sequence does not change.
-* **Sensitivities at an event.** When an event defines a surface (t_e depends on y₀), the full derivative of the state at the event adds f·∂t_e/∂y₀ with ∂t_e/∂y₀ = −(∂g/∂y·Φ)/(dg/dt). The first set reports Φ at t_e as integrated; that correction is left to the caller and deferred here.
+* **Sensitivities at an event.** When an event defines a surface, t_e depends on y₀. The full derivative of the state at the event is then dy(t_e)/dy₀ = Φ(t_e, t₀) + f(t_e, y(t_e)) ∂t_e/∂y₀, where:
+  * f is the right-hand side of the system, so the state derivative at t_e;
+  * ∂t_e/∂y₀ = −(∂g/∂y · Φ(t_e, t₀)) / (dg/dt);
+  * dg/dt is the total derivative ∂g/∂t + ∂g/∂y · f(t_e, y(t_e)), which must not vanish (a grazing crossing).
+
+  Parameters follow the same pattern with S in place of Φ. The first set reports Φ and S at t_e **as integrated**, uncorrected, for both event kinds:
+  * for a **terminal** event, on the returned state;
+  * for a **non-terminal** event, with the event report, while the integration continues with the uncorrected Φ.
+
+  The correction is the caller's; FerroAstro applies it (its ADR-0020). Providing it here, with f(t_e, y(t_e)) and dg/dt in the event report so the caller need not re-evaluate them, is deferred.
 * **Excluded from the error norm by default**, so asking for sensitivities leaves y bit-identical (NUM-033). `Included` controls their accuracy at the cost of a different step sequence. Dense output and checkpoints cover Φ and S.
 * How the Jacobian is obtained (closed form, automatic differentiation, differences) is the caller's concern. ferro-fidelity checks the augmentation on problems with known Jacobians.
 

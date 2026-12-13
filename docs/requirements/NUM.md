@@ -1733,7 +1733,10 @@ source: >-
 parent: null
 related: [NUM-030, NUM-031, NUM-033]
 notes: >-
-  New 2026-12-13. How the Jacobian is obtained is the caller's concern;
+  New 2026-12-13. At a located event Phi and S are reported as integrated
+  (uncorrected), for terminal and non-terminal events alike; the
+  event-time correction f·dt_e/dy0 with the total derivative dg/dt is the
+  caller's (ADR-0012). How the Jacobian is obtained is the caller's concern;
   FerroAstro's force-model Jacobians and their checker stay in FerroAstro.
   The default (excluded from the error norm) is a recommendation of
   ADR-0012, not a founder decision.
