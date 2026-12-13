@@ -230,4 +230,4 @@ Literature (implementation sources; bibliographic details are recalled and are c
 * Gustafsson 1991, ACM Trans. Math. Softw. 17, 533–554; Bock 1981 (internal numerical differentiation).
 * SciPy (BSD-3) `dop853_coefficients.py`, as a transcription source for the DOP853 table only, verified independently.
 
-Open points for the maintainer (recommendations, not decisions): GBS as the second family; whether ROADMAP step 10 should come before steps 8 and 9 (FerroAstro M5 depends on it).
+Open points for the maintainer (recommendations, not decisions): GBS as the second family. *Decided 2026-12-13 (founder):* ROADMAP step 10 comes before steps 8 and 9, because FerroAstro M5 depends on it.

@@ -1814,7 +1814,7 @@ acceptance: >-
   registered composition functions give bit-identical values.
 source: >-
   ADR-0013 (founder decision 2026-12-13, recorded in the maintainer
-  session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020
+  session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)
   (FerroAstro PR #86): the production dual type lives in ferro-fidelity
   L0); NUM-006. Consumer: FerroAstro ADR-0020, D-C.
 parent: null

@@ -1,13 +1,13 @@
 ---
 status: proposed
 date: 2026-12-13
-decision-makers: PTPI founder (placement in ferro-fidelity L0 and ROADMAP position, founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86)); ferro-fidelity maintainer
+decision-makers: PTPI founder (placement in ferro-fidelity L0 and ROADMAP position, founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Dual-number `Real` backend
 
-Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers), [ADR-0002](0002-real-scalar-and-precision-modes.md) (`Real`), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0007](0007-fixed-point-separate-from-real.md) (when a type may implement `Real`), [ADR-0008](0008-elementary-and-special-functions.md) (the base functions and their bounds), [ADR-0012](0012-generic-ode-solvers.md) (variational augmentation, which takes caller Jacobians), NUM-006 (reproducibility), NUM-034…NUM-036, API-007, DEP-013 (new, draft). Consumer side: FerroAstro ADR-0020, decision D-C (dual-number Jacobians of the 1PN, Lense–Thirring and tidal terms in production). Placement of the type in ferro-fidelity L0: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86). At the time of writing, ADR-0020 still lists this as open question Q10; D-F does not exist there yet.
+Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers), [ADR-0002](0002-real-scalar-and-precision-modes.md) (`Real`), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0007](0007-fixed-point-separate-from-real.md) (when a type may implement `Real`), [ADR-0008](0008-elementary-and-special-functions.md) (the base functions and their bounds), [ADR-0012](0012-generic-ode-solvers.md) (variational augmentation, which takes caller Jacobians), NUM-006 (reproducibility), NUM-034…NUM-036, API-007, DEP-013 (new, draft). Consumer side: FerroAstro ADR-0020, decision D-C (dual-number Jacobians of the 1PN, Lense–Thirring and tidal terms in production). Placement of the type in ferro-fidelity L0: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716).
 
 ## Context and Problem Statement
 FerroAstro computes the Jacobians of some force terms by forward-mode automatic differentiation: it evaluates its `Real`-generic force code on dual numbers (FerroAstro ADR-0020, D-C). On 2026-12-13 the founder decided that the production dual-number type lives in ferro-fidelity at L0, as a generic dual-number `Real` backend, and not in FerroAstro (recorded as stated under Related above). Dual numbers are generic mathematics: first-order truncated Taylor arithmetic, x + Σⱼ dⱼ εⱼ with εᵢεⱼ = 0. They are not the higher-order Taylor jets that ADR-0001 keeps out.
@@ -191,7 +191,7 @@ Today, review: this ADR, the ADR-0001 and ADR-0002 amendments, and NUM-034…NUM
 * E2. Bad: mixes a backend with a consumer of the backend.
 
 ## Decided points
-* **Placement in the ROADMAP (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86)).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
+* **Placement in the ROADMAP (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
 
 ## More Information
 * Forward-mode AD with dual numbers: Griewank & Walther, *Evaluating Derivatives*, 2nd ed., SIAM 2008, Ch. 3 (tangent mode). Rall 1981, *Automatic Differentiation: Techniques and Applications*, LNCS 120. Bibliographic details are recalled and confirmed at registration.

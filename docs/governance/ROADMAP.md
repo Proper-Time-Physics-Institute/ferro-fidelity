@@ -31,7 +31,7 @@ there) stays in FerroAstro.
 | 8 | FFT (from FerroAstro's private radix-2), with a reproducibility contract: fixed summation order, no implicit FMA | L2 | `ferro-fidelity-fft` | step 1 |
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors | L2 | `ferro-fidelity-rng` | step 0 |
 | 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
-| 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C). Placement and position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86). Position: **right after step 10, before 8 and 9** (below). Depends on step 1 for the crate (`ferro-fidelity-real` is its only dependency, DEP-013) and on step 4 only for the ADR-0008 bounds and domains of `ferro-fidelity-real`'s elementary functions, already in place; not on `ferro-fidelity-special` | L0 | `ferro-fidelity-dual` | step 1 (step 4 for the ADR-0008 domains only) |
+| 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C). Placement and position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716). Position: **right after step 10, before 8 and 9** (below). Depends on step 1 for the crate (`ferro-fidelity-real` is its only dependency, DEP-013) and on step 4 only for the ADR-0008 bounds and domains of `ferro-fidelity-real`'s elementary functions, already in place; not on `ferro-fidelity-special` | L0 | `ferro-fidelity-dual` | step 1 (step 4 for the ADR-0008 domains only) |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -145,9 +145,10 @@ minimum-norm deferred.
 ## Step 10 in detail (generic ODE solvers, ADR-0012)
 
 Added 2026-12-13 after the founder decided that generic ODE solvers belong here at L2 (ADR-0001
-amendment). Order decided by the founder on 2026-12-13 (recorded as for step 11, below): finish step 7, then this step (10, ODE),
-then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). FerroAstro's M5 depends
-on steps 10 and 11.
+amendment). **Order (founder decisions, 2026-12-13):** finish step 7, then **this step** (10, ODE),
+then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). The step numbers are
+unchanged; steps 10 and 11 are taken before 8 and 9 because FerroAstro's M5 depends on them
+(FerroAstro ADR-0020, D-E and D-F).
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
@@ -159,8 +160,8 @@ on steps 10 and 11.
 
 ## Step 11 in detail (dual-number `Real` backend, ADR-0013)
 
-Added 2026-12-13 after the founder placed the production dual-number type in ferro-fidelity L0 (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86)).
-**Position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, to be recorded as D-F in FerroAstro ADR-0020 (FerroAstro PR #86).** Step 11 comes **right after step 10**. The order is
+Added 2026-12-13 after the founder placed the production dual-number type in ferro-fidelity L0 (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)).
+**Position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716).** Step 11 comes **right after step 10**. The order is
 now: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then
 step 9 (RNG). FerroAstro's M5 needs both the ODE layer and the dual-number Jacobians, and neither
 FFT nor RNG blocks M5.
