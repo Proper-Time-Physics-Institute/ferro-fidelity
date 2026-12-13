@@ -11,7 +11,7 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | ADR | Title | Status |
 |---|---|---|
 | [0000](0000-use-madr.md) | Use MADR for decisions | proposed |
-| [0001](0001-charter-scope-and-layering.md) | Charter, scope and layering | proposed |
+| [0001](0001-charter-scope-and-layering.md) | Charter, scope and layering (amended 2026-12-13: generic ODE solvers at L2) | proposed |
 | [0002](0002-real-scalar-and-precision-modes.md) | `Real` scalar trait and precision modes (from FerroAstro ADR-0002) | proposed |
 | [0003](0003-test-vector-provenance-format.md) | Test-vector provenance format (from FerroAstro ADR-0004) | proposed |
 | [0004](0004-clean-room-and-consumer-contributions.md) | Clean-room rule and consumer-contribution rule | proposed |
@@ -22,3 +22,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0009](0009-root-finding.md) | Generic root finding | proposed |
 | [0010](0010-quadrature.md) | Quadrature | proposed |
 | [0011](0011-least-squares.md) | Dense least squares, Cholesky and a small symmetric eigen-solver | proposed |
+| [0012](0012-generic-ode-solvers.md) | Generic ODE solvers | proposed |
