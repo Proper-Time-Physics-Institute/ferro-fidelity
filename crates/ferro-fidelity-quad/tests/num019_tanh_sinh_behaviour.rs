@@ -636,7 +636,15 @@ fn property_run<R: Real>(
                 &lifted,
             )
         };
+        // A lifted run that stops at the center test of level 0 (IntervalResolution with no
+        // evaluation) did not complete the level: the budget test comes first (API.md, the
+        // order of the tests), so a zero budget correctly reports EvaluationBudget there
+        // (issue #52).
+        let unresolved_center = next == 0
+            && full.evaluations == 0
+            && full.termination == Termination::IntervalResolution;
         let completed = full.level == next
+            && !unresolved_center
             && !matches!(
                 full.termination,
                 Termination::NanEncountered
