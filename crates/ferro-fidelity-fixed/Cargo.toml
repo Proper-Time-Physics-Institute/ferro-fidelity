@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-fixed"
+description = "Fixed-point arithmetic (L0): signed and unsigned Q formats of up to 64 bits behind their own trait, with rounding modes defined exactly against rational arithmetic, explicit checked, saturating and wrapping operations and an exact widening multiply"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_fixed"
+
+[features]
+default = ["std"]
+# The same feature names as ferro-fidelity-real (DEP-003, DEP-012), so that the commands
+# `--no-default-features --features libm` work for every L0 crate. Neither changes a result: the
+# crate is integer arithmetic only and never links the standard library or calls a libm function.
+std = []
+libm = []
+# Test-only: widens the exhaustive sweeps of the unit and typed tests from formats of up to 5 and
+# 4 bits to every format of up to 8 bits (ADR-0007). Changes no library code. The CI step
+# "fixed-point exhaustive (release)" runs the suite with it, in release, on every PR.
+exhaustive = []
+
+# No run-time dependency (DEP-012, ADR-0007: no dependency on ferro-fidelity-real).
+[dependencies]
+
+[dev-dependencies]
+proptest.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

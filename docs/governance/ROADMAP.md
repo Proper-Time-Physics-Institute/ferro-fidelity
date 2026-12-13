@@ -22,7 +22,7 @@ there) stays in FerroAstro.
 |---|---|---|---|---|
 | 0 | Skeleton and gates (done; the placeholder `ferro-fidelity-gate` was removed in step 1) | — | — | — |
 | 1 | Move `ferroastro-real` with history ([move plan](MOVE-PLAN-ferroastro-real.md)); enable the f128 job; remove the placeholder (done here; FerroAstro side pending) | L0 | `ferro-fidelity-real` | step 0 |
-| 2 | Fixed-point types and their trait (ADR-0007) | L0 | `ferro-fidelity-fixed` | step 0 |
+| 2 | Fixed-point types and their trait (ADR-0007). Status: implemented (`crates/ferro-fidelity-fixed`: `Fixed<I, F>`, `UFixed<I, F>`, the sealed `FixedPoint` trait, `Rounding`, `WideProduct`; requirements NUM-027 to NUM-029, API-006, DEP-012; vectors `tests/vectors/fixed-point.toml` and the golden table `fixed_point`) | L0 | `ferro-fidelity-fixed` | step 0 |
 | 3 | Vector harness and the high-precision oracle (ulps and LSBs) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A.** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
 | 5 | **B. (current)** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
