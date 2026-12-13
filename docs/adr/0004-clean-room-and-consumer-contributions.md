@@ -43,19 +43,20 @@ consumes this repository:
   stance is not adopted here for consumer organisations;
 * is **reviewed like any other contribution**.
 
-*Amended 2026-12-12 (founder decision, given in the maintainer session's questionnaire).* An
-organisation under **common ownership** with the Institute (owned by its founder) needs **no
-contribution statement** while that common ownership lasts: the owner of the contributed work and
-the licensor of this repository are the same person, so the statement would document a grant to
-oneself. Its commits carry the repository's **maintainer identity and DCO sign-off**
+*Amended 2026-12-12 (founder decision).* An organisation under **common ownership** with the
+Institute (both owned by its founder) needs **no contribution statement** while that common
+ownership lasts. The two remain separate legal entities (Context above); the statement is waived
+because both are owned by the same person, who decides that a statement between them is
+unnecessary. Its commits carry the repository's **maintainer identity and DCO sign-off**
 (`ferro-fidelity maintainer <f2538c750eac43fb@users.noreply.github.com>`), which the founder
-authorises for that purpose; no separate account is created. Every other bullet above still
+authorises for that purpose and certifies; no separate account is created. Every other bullet above still
 applies unchanged: generic mathematics only, written fresh, no product, component, customer or
 performance figure anywhere, the contributor's private pre-post checklist before every push or post,
-and review like any other contribution. Such PRs are opened as the organisation's ptpi-builder App
+and review like any other contribution. Such PRs are opened as the Institute's ptpi-builder GitHub App
 like every agent PR and are refereed and approved by a session that did not author them. If the
-common ownership ends, the statement requirement applies again before the next contribution, and
-the template stays for any other organisation.
+common ownership ends, the statement requirement applies again before the next contribution;
+contributions merged under the exception stay as merged, granted by the common owner at the time.
+The template stays for any other organisation.
 
 Requirements from consumers are issues labelled `consumer:ferroastro` or `consumer:dss`, in
 mathematical terms only.

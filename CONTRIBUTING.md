@@ -25,8 +25,8 @@ consumer product, component, customer or performance figure anywhere, signed off
 contribute for the organisation. Before the organisation's first contribution, a signed copy of
 [docs/governance/CONTRIBUTION-STATEMENT-TEMPLATE.md](docs/governance/CONTRIBUTION-STATEMENT-TEMPLATE.md)
 is added under `docs/governance/` by a maintainer-reviewed PR. An organisation under common
-ownership with the Institute needs no statement and signs off with the maintainer identity
-(ADR-0004, amended 2026-12-12). Requirements are filed as issues in
+ownership with the Institute needs no statement while the common ownership lasts, and signs off with
+the maintainer identity, certified by the founder (ADR-0004, amended 2026-12-12). Requirements are filed as issues in
 mathematical terms only; a maintainer labels them `consumer:ferroastro` or `consumer:dss`.
 
 ## Before you open a PR

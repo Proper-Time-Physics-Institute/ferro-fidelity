@@ -81,10 +81,11 @@ on GitHub-hosted runners only.
     statement must be on file under `docs/governance/` before its first contribution (template:
     [CONTRIBUTION-STATEMENT-TEMPLATE.md](docs/governance/CONTRIBUTION-STATEMENT-TEMPLATE.md); no
     CLA). **Exception, common ownership** (founder decision, 2026-12-12; ADR-0004): an organisation
-    owned by the Institute's founder needs no contribution statement while that common ownership
-    lasts, and its commits carry the repository's maintainer identity and DCO sign-off
-    (`ferro-fidelity maintainer <f2538c750eac43fb@users.noreply.github.com>`). Every other part of
-    this rule still applies. Such contributions are reviewed like any other.
+    under common ownership with the Institute (both owned by its founder) needs no contribution
+    statement while that common ownership lasts, and its commits carry the repository's maintainer
+    identity and DCO sign-off (`ferro-fidelity maintainer
+    <f2538c750eac43fb@users.noreply.github.com>`), certified by the founder. Every other part of this
+    rule still applies. Such contributions are reviewed like any other.
 
 ## Where things are
 | Path | What |
