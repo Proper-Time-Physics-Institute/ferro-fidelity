@@ -710,6 +710,40 @@ fn ends() -> impl Strategy<Value = (f64, f64)> {
     .prop_flat_map(|(a, b)| prop_oneof![Just((a, b)), Just((b, a))])
 }
 
+/// The case a random seed of `f64_runs_keep_their_invariants` shrank to (issue #52): a smooth
+/// integrand on a ray to minus infinity from a large finite end, with a zero evaluation budget.
+/// The ray has no usable center node, so a run with any budget evaluates nothing; with a zero
+/// budget the budget test, which comes first, reports `EvaluationBudget`.
+///
+/// Verifies: NUM-018, NUM-019, API-004
+#[test]
+fn f64_ray_with_a_zero_budget_keeps_the_invariants() {
+    let result = property_run::<f64>(
+        Kind::Smooth,
+        -1.716_182_119_870_909e17, // lint: allow-literal(the shrunk case of issue #52)
+        f64::NEG_INFINITY,
+        0.929_262_196_192_252_4, // lint: allow-literal(the shrunk case of issue #52)
+        None,
+        Some(0),
+        false,
+    );
+    assert!(result.is_ok(), "{result:?}");
+    // The order of the tests (API.md): the budget first, then the center. Nothing is evaluated
+    // either way.
+    let a = -1.716_182_119_870_909e17; // lint: allow-literal(the shrunk case of issue #52)
+    for (budget, termination) in [
+        (Some(0), Termination::EvaluationBudget),
+        (None, Termination::IntervalResolution),
+    ] {
+        let o = Options {
+            max_evals: budget,
+            ..Options::with_tol(0.0, f64::EPSILON)
+        };
+        let r = tanh_sinh(|_x: f64| 1.0, a, f64::NEG_INFINITY, &o);
+        assert_eq!((r.termination, r.evaluations), (termination, 0), "{r:?}");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
