@@ -340,3 +340,31 @@ def test_lsq_crate_is_l2_depends_only_on_real_has_no_alloc_and_builds_for_wasm32
     std, no_std = wasm32_builds()
     assert any("-p ferro-fidelity-lsq " in r + " " for r in std)
     assert any("-p ferro-fidelity-lsq " in r + " " for r in no_std)
+
+
+# Verifies: DEP-012
+def test_fixed_crate_is_l0_has_no_dependency_no_alloc_and_builds_for_wasm32() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-fixed"
+    fixed = cargo_toml(crate / "Cargo.toml")
+    real = cargo_toml(ROOT / "crates" / "ferro-fidelity-real" / "Cargo.toml")
+    assert check_layers.LAYERS["ferro-fidelity-fixed"] == 0
+    assert not fixed.get("dependencies")
+    assert not fixed.get("build-dependencies")
+    assert fixed["package"].get("publish") is False
+    features = fixed["features"]
+    assert {"std", "libm"} <= set(features)
+    assert {"std", "libm"} <= set(real["features"])
+    assert features["default"] == ["std"]
+    assert features["std"] == []
+    assert features["libm"] == []
+    sources = sorted((crate / "src").rglob("*.rs"))
+    library = [p for p in sources if p.parent == crate / "src"]
+    assert library
+    for path in library:
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bextern\s+crate\s+(alloc|std)\b", code), path.name
+        assert "ferro_fidelity_real" not in code, path.name
+    assert "#![no_std]" in (crate / "src" / "lib.rs").read_text(encoding="utf-8")
+    std, no_std = wasm32_builds()
+    assert any("-p ferro-fidelity-fixed " in r + " " for r in std)
+    assert any("-p ferro-fidelity-fixed " in r + " " for r in no_std)
