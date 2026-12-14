@@ -640,9 +640,19 @@ fn property_run<R: Real>(
         // evaluation) did not complete the level: the budget test comes first (API.md, the
         // order of the tests), so a zero budget correctly reports EvaluationBudget there
         // (issue #52).
-        let unresolved_center = next == 0
-            && full.evaluations == 0
-            && full.termination == Termination::IntervalResolution;
+        let unresolved_center =
+            full.evaluations == 0 && full.termination == Termination::IntervalResolution;
+        if unresolved_center {
+            // Only the center test of level 0 stops a run before any evaluation with
+            // IntervalResolution, so the exclusion is exactly that case.
+            prop_assert_eq!(
+                (next, r.evaluations, full.level),
+                (0, 0, 0),
+                "{:?} {:?}",
+                r,
+                full
+            );
+        }
         let completed = full.level == next
             && !unresolved_center
             && !matches!(
@@ -718,6 +728,10 @@ fn ends() -> impl Strategy<Value = (f64, f64)> {
     .prop_flat_map(|(a, b)| prop_oneof![Just((a, b)), Just((b, a))])
 }
 
+/// The finite end and the parameter of the shrunk case of issue #52.
+const ISSUE_52_END: f64 = -1.716_182_119_870_909e17; // lint: allow-literal(the shrunk case of issue #52)
+const ISSUE_52_PARAMETER: f64 = 0.929_262_196_192_252_4; // lint: allow-literal(the shrunk case of issue #52)
+
 /// The case a random seed of `f64_runs_keep_their_invariants` shrank to (issue #52): a smooth
 /// integrand on a ray to minus infinity from a large finite end, with a zero evaluation budget.
 /// The ray has no usable center node, so a run with any budget evaluates nothing; with a zero
@@ -728,9 +742,9 @@ fn ends() -> impl Strategy<Value = (f64, f64)> {
 fn f64_ray_with_a_zero_budget_keeps_the_invariants() {
     let result = property_run::<f64>(
         Kind::Smooth,
-        -1.716_182_119_870_909e17, // lint: allow-literal(the shrunk case of issue #52)
+        ISSUE_52_END,
         f64::NEG_INFINITY,
-        0.929_262_196_192_252_4, // lint: allow-literal(the shrunk case of issue #52)
+        ISSUE_52_PARAMETER,
         None,
         Some(0),
         false,
@@ -738,7 +752,7 @@ fn f64_ray_with_a_zero_budget_keeps_the_invariants() {
     assert!(result.is_ok(), "{result:?}");
     // The order of the tests (API.md): the budget first, then the center. Nothing is evaluated
     // either way.
-    let a = -1.716_182_119_870_909e17; // lint: allow-literal(the shrunk case of issue #52)
+    let a = ISSUE_52_END;
     for (budget, termination) in [
         (Some(0), Termination::EvaluationBudget),
         (None, Termination::IntervalResolution),
