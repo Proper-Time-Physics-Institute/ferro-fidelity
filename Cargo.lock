@@ -107,6 +107,7 @@ name = "ferro-fidelity-fixed"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "sha2",
  "toml",
 ]
 
