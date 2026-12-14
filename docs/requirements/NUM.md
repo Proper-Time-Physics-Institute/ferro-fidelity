@@ -1786,3 +1786,126 @@ notes: >-
   New 2026-12-13. The digest pins are regression pins set when the set
   lands.
 ```
+
+### NUM-034 — Dual-number value part bit-identical to the base arithmetic
+
+```yaml
+id: NUM-034
+title: "Every operation of Dual<R, N> computes its value part by exactly the base operation of R on the value parts, so values are bit-identical to R's"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  For every Real operation and every N, the value part of a
+  ferro-fidelity-dual result SHALL be computed by exactly the same
+  operation of the base backend R (f64 or double-double) on the value parts
+  of the arguments, with no fusion, reordering or use of derivative parts,
+  so that any expression evaluated on Dual<R, N> has a value part
+  bit-identical to the same expression evaluated on R. Bit identity
+  covers every non-NaN result, signed zeros and infinities included;
+  where R's result is NaN the value part SHALL be NaN, and its payload
+  and sign bit are not claimed.
+acceptance: >-
+  On the grid of every Real method in tests/vectors/dual.toml, f64 and
+  double-double, N in {0, 1, 4}, the count of results whose value bits
+  differ from the plain R result is 0, NaN results compared as NaN-ness
+  only (rows DUAL-*-VALUE-BITS-MISMATCHES);
+  a property test over random arguments and seeds finds no difference; the
+  registered composition functions give bit-identical values.
+source: >-
+  ADR-0013 (founder decision 2026-12-13, recorded in the maintainer
+  session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)
+  (FerroAstro PR #86): the production dual type lives in ferro-fidelity
+  L0); NUM-006. Consumer: FerroAstro ADR-0020, D-C.
+parent: null
+related: [NUM-006, NUM-035, NUM-036, API-007]
+notes: >-
+  New 2026-12-13. The property consumers rely on: computing derivatives
+  never changes the values a code path produces.
+```
+
+### NUM-035 — Stated accuracy of every dual-number derivative rule
+
+```yaml
+id: NUM-035
+title: "Each derivative rule of Dual<R, N> has a stated per-rule, per-direction error bound normalised by the sum of its terms' magnitudes on its function's ADR-0008 domain, skips zero-direction terms, and is tested against high-precision derivatives"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Every Real operation of ferro-fidelity-dual SHALL propagate derivatives
+  by a stated rule (product, quotient and chain rules; f'(v) evaluated with
+  R's own functions). For each derivative component j, a term of the
+  rule whose direction component is exactly zero SHALL contribute exactly
+  0 and SHALL NOT be evaluated; a component with every term skipped SHALL
+  be +0. For inputs with exact derivative parts, each derivative
+  component SHALL satisfy |computed - exact| <= k_FN · u · sum_i w_ij,
+  where t_ij = f'_i(v)·d_ij are the exact terms of the rule, w_ij =
+  |t_ij| (or c_i·|d_ij| where f'_i comes from a base function with an
+  absolute ADR-0008 bound of scale c_i, as stated per row), u is 2^-53
+  (f64) or the bound is in units of u^2 = 2^-106 (double-double), and
+  k_FN is a constant per rule and backend, on the function's stated
+  domain of ADR-0008. For one-term rules this is a relative bound; for
+  multi-term rules (mul, div, atan2, hypot, mul_add, powf, rem_euclid) it
+  holds through cancellation of the terms. Each k_FN SHALL be registered
+  in tests/vectors/dual.toml before the code. Outside a base function's
+  stated domain the derivative SHALL have no stated bound, and the crate's
+  documentation SHALL say so.
+acceptance: >-
+  For every operation, f64 and double-double, the maximum derivative error
+  on the registered grid against mpmath derivatives at >= 256 bits (closed
+  form f' at the exact input; golden tables generated under
+  tools/vectors_gen/, TST-006), normalised by u·sum_i w_ij (u^2 for
+  double-double), is within its row (DUAL-F64-<FN>-DERIV-NORM-ERR,
+  DUAL-DD-<FN>-DERIV-NORM-ERR), on grids that for every multi-term rule
+  include points of near and exact cancellation of the terms; behaviour
+  rows show the zero-direction cases exact (sqrt at +0 with dx = 0 gives
+  0; powf(-2, 3) with dx = 1, dy = 0 gives 12; powi(0, 0) gives 0); the registered
+  composition functions (a rational function, a product of
+  transcendentals, the inverse-square law and its Jacobian, an
+  Arenstorf-type right-hand side) meet their calibrated targets; central
+  differences with step h = eps^(1/3)·max(1, |x|) (eps the backend's
+  EPSILON: 2^-52 in f64, 2^-104 in double-double; step and band to be
+  registered in sub-step 11.2) agree within their smoke band. The
+  constants k_FN and the targets are TO BE MEASURED on the calibration
+  model and pre-registered; none is stated here.
+source: >-
+  ADR-0013; ADR-0008 (base bounds and domains); Griewank & Walther 2008,
+  Evaluating Derivatives, 2nd ed., Ch. 3 (recalled, to be confirmed).
+  Consumer: FerroAstro ADR-0020 D-C (the derivative rules carry the
+  accuracy of its production Jacobians).
+parent: null
+related: [NUM-004, NUM-005, NUM-034, NUM-036, API-007]
+notes: >-
+  New 2026-12-13. This requirement carries the clause "the derivative rules
+  need stated accuracy" raised in the review of FerroAstro #86. Errors of
+  compositions accumulate and are not bounded by it; the composition rows
+  measure them on registered functions.
+```
+
+### NUM-036 — Deterministic dual-number results on every target
+
+```yaml
+id: NUM-036
+title: "Value and derivative bits of Dual<R, N> are identical on every supported target for the same inputs and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-dual SHALL follow NUM-006's reproducibility rules in its
+  derivative computations as well (fixed order, FMA only where written, no
+  CPU-feature dispatch), so that value and derivative parts are
+  bit-identical on every supported target in f64 and double-double for the
+  same inputs and pinned commit.
+acceptance: >-
+  Digest set DUAL hashes value and derivative bits of every operation on
+  the registered grids (SHA-256, NaN canonicalised as in NUM-006) and
+  matches digest vectors pinned when the set lands, natively on x86_64
+  Linux and in the digest (aarch64) job.
+source: >-
+  NUM-006; ADR-0013.
+parent: null
+related: [NUM-006, NUM-034, NUM-035]
+notes: >-
+  New 2026-12-13. The pins are regression pins set when the set lands.
+```

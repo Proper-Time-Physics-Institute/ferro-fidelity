@@ -39,3 +39,15 @@ When `ferro-fidelity-real` arrives: property tests against an arbitrary-precisio
 monomorphisation tests across backends (FerroAstro NUM-006), and the f128 job on a pinned nightly
 with `--no-tests=fail`. Today no code implements this ADR, so nothing in this repository confirms
 it yet.
+
+## Amendment 2026-12-13 (proposed, with ADR-0013)
+An implementation of `Real` may carry more than a value: the dual-number backend `Dual<R, N>` of
+[ADR-0013](0013-dual-number-real-backend.md) carries first-order derivatives. For such a
+backend, the operations that leave `Real` (`to_f64`, `to_parts`, comparisons, `total_cmp`,
+`is_finite`, `is_nan`) see the value part only, and `to_f64`/`to_parts` drop the derivatives;
+a backend's stated bounds apply to its value part (the dual's value is bit-identical to its base
+backend's). `Real`'s documentation gains a paragraph saying so. No method is added to `Real`
+and no existing backend changes. The precision backends stay f64, double-double and f128;
+`Dual<R, N>` is a derived wrapper over one of them, with no precision mode of its own. Nesting
+(`Dual<Dual<R, N>, M>`) is permitted by the types and carries mixed second-order terms by the
+same rules, but no bound is stated for it and no vector covers it.

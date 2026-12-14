@@ -29,7 +29,7 @@ public, Apache-2.0. Crates are named `ferro-fidelity-<part>`.
 
 | Layer | Contents | Planned crates |
 |---|---|---|
-| L0 arithmetic | `Real` trait with f64, double-double and nightly f128 backends (ADR-0002); error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types (signed and unsigned) with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (ADR-0007). | `ferro-fidelity-real` (present), `ferro-fidelity-fixed` |
+| L0 arithmetic | `Real` trait with f64, double-double and nightly f128 backends (ADR-0002); error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types (signed and unsigned) with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (ADR-0007). A dual-number `Real` backend (first-order forward-mode derivatives; ADR-0013, amendment 2026-12-13). | `ferro-fidelity-real` (present), `ferro-fidelity-fixed`, `ferro-fidelity-dual` |
 | L1 functions | Elementary and special functions, each with a stated error bound tested against an independent oracle. | `ferro-fidelity-special` |
 | L2 algorithms | Generic bracketing and safeguarded root finding; quadrature (Gauss–Legendre/Kronrod, tanh–sinh); weighted least squares, covariance and small dense linear algebra; FFT with a stated reproducibility contract (fixed summation order, no implicit FMA); counter-based RNG (Philox/Threefry class, from Salmon et al. 2011 with its known-answer vectors); generic ODE solvers with variational augmentation (amendment 2026-12-13, ADR-0012). | `ferro-fidelity-roots`, `-quad`, `-lsq`, `-fft`, `-rng`, `-ode` |
 | L3 tooling | Test-vector harness with provenance (ADR-0003); the high-precision oracle, which evaluates an L1 function or a user-supplied fixed-point kernel in higher precision and reports the error in ulps or LSBs. The ratchet and trace tooling live in `tools/`. | `ferro-fidelity-oracle`, `ferro-fidelity-vectors` (test support) |
@@ -89,6 +89,14 @@ methods, multistep methods and, later, stiff methods. It also covers the generic
 crate: `ferro-fidelity-ode` (L2), designed in [ADR-0012](0012-generic-ode-solvers.md); ROADMAP
 step 10. The growth rule is unchanged: each method lands with a requirement and a pre-registered
 vector file. FerroAstro's milestone M5 depends on the first methods (FerroAstro ADR-0020).
+
+## Amendment 2026-12-13: dual-number `Real` backend at L0
+Founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as
+D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716). L0 gains a dual-number `Real` backend,
+`ferro-fidelity-dual`, designed in [ADR-0013](0013-dual-number-real-backend.md); ROADMAP step 11.
+First-order dual numbers (value plus N first derivatives, εᵢεⱼ = 0) are not Taylor jets: the
+exclusion of Taylor jets above, as read by the ODE amendment, still covers higher-order
+truncated Taylor arithmetic and the Taylor-series integrator, which stay with their consumers.
 
 ## More Information
 * Roadmap from FerroAstro's solvers proposal packages A–D: `docs/governance/ROADMAP.md`.
