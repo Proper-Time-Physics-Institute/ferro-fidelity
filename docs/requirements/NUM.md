@@ -284,7 +284,8 @@ notes: >-
   (crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs, digest set
   FIXED, one vector FIXED-REPRO-DIGEST, since the crate has no f64 and
   double-double split; NUM-027, NUM-028, NUM-029), run by the same job and
-  step. Like every pin of this file it is a regression pin set on the
+  step; its raw integers are hashed as i128 and its other integers and
+  binary64 bits little-endian, as in the other sets. Like every pin of this file it is a regression pin set on the
   branch that adds the test, before merge, as ROOTS-F64-REPRO-DIGEST was,
   not a pre-registered value.
   ferro-fidelity-special no longer declares `extern crate std` (nothing
