@@ -335,6 +335,38 @@ def test_hilbert_eigenproblems_are_rounded_once_and_spd() -> None:
         assert run.status == "Converged"
 
 
+def _hilbert_f64(n: int) -> probs.MatrixProblem:
+    """The binary64 Hilbert matrix RN(1/(i + j + 1)), 0-based, built here from its definition."""
+    a = tuple(probs.round_to(Fraction(1, i + j + 1), "F64") for j in range(n) for i in range(n))
+    return probs.MatrixProblem(f"HILBERT-N{n}", "EIG", "F64", n, a)
+
+
+# Verifies: NUM-025
+def test_every_hilbert_eigenproblem_is_rounded_once_and_spd_and_the_boundary() -> None:
+    """All registered Hilbert sizes (not only the pytest subset) by exact rational LDL^T.
+
+    Every registered problem, both precisions, has the entries RN(1/(i + j + 1)) and positive
+    pivots. ADR-0011's boundary: the binary64 matrix one size above the largest registered
+    (n = 13) is still positive definite, and two sizes above (n = 14) is indefinite.
+    """
+    hil = [q for q in probs.eig_problems() if "-HILBERT-" in q.name]
+    assert sorted({q.n for q in hil}) == sorted(probs.EIG_HILBERT_N)
+    assert sorted(q.precision for q in hil) == sorted(BOTH * len(probs.EIG_HILBERT_N))
+    for p in hil:
+        n = p.n
+        for i, j in itertools.product(range(n), range(n)):
+            exact = Fraction(1, i + j + 1)
+            hi = float(exact)
+            want = (hi, float(exact - Fraction(hi)) if p.precision == "DD" else 0.0)
+            assert p.a[j * n + i] == want, p.name
+        pivots, breakdown = probs.exact_ldl(p)
+        assert breakdown == 0, p.name
+        assert all(d > 0 for d in pivots), p.name
+    top = max(probs.EIG_HILBERT_N)
+    assert probs.exact_ldl(_hilbert_f64(top + 1))[1] == 0
+    assert probs.exact_ldl(_hilbert_f64(top + 2))[1] != 0
+
+
 # Verifies: NUM-025
 def test_jacobi_edge_cases() -> None:
     diag = next(q for q in probs.eig_problems(small=True) if "-DIAG-" in q.name)

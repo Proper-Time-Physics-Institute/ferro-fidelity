@@ -894,15 +894,24 @@ change.
   `-EIG-REL` rows, but this list had none. The family therefore also has the **Hilbert matrices
   H_ij = 1/(i + j − 1), n = 4, 8 and 12**, rounded once to binary64 (f64) and to the nearest double
   word (double-double), the construction of the CHOL family's Hilbert matrices n = 4..12 at the two
-  ends and the middle of that range (`EIG-HILBERT-N<n>-F64`, `-DD`). Why n ≤ 12: the oracle finds
-  the rounded binary64 Hilbert matrix positive definite up to n = 13 and indefinite from n = 14,
-  where no `-EIG-REL` row could be registered, and n = 12 already gives κ(A_0) = 6.0·10¹⁵ (f64) and
-  6.1·10¹⁵ (double-double), against 7.4·10³ (n = 4) and 5.9·10⁹ (n = 8); all are far below the
-  n ≤ 64 cap, and the oracle (eigsy at 256 and 384 bits, agreeing to 45 digits) resolves every
-  eigenvalue and gives every eigenvector a reference. With the model's rotations the Cor. 3.4 unit
-  B is 5.9·10⁻⁸, 0.51 and 1.7·10⁶ in f64 (n = 4, 8, 12) and 7.5·10⁻²³, 6.7·10⁻¹⁶ and 2.4·10⁻⁹ in
-  double-double: the f64 n = 12 `-EIG-REL` and `-EIG-VEC` rows are registered but do not constrain
-  (B > 1); its `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` and `-SWEEPS` rows do. Each of the six runs
+  ends and the middle of that range (`EIG-HILBERT-N<n>-F64`, `-DD`). The generator and the vectors
+  index from 0 and write H_ij = 1/(i + j + 1), the same matrix. Why n ≤ 12: a choice, to stay
+  within the CHOL family's range 4..12, not a limit of the matrix. An exact rational LDLᵀ finds
+  the rounded binary64 Hilbert matrix positive definite up to n = 13 and indefinite from n = 14
+  (where no `-EIG-REL` row could be registered); n = 13 (κ(A_0) = 7.7·10¹⁷ in f64) was left out by
+  that choice, not because it fails. n = 12 gives κ(A_0) = 6.0·10¹⁵ (f64) and 6.1·10¹⁵
+  (double-double), against 7.4·10³ (n = 4) and 5.9·10⁹ (n = 8). κ(A_0) is Demmel & Veselić's scaled condition
+  number κ₂(D⁻¹HD⁻¹), D = diag(H)^(1/2), not the plain κ₂(H): for these matrices it is 0.48
+  (n = 4), 0.39 (n = 8) and 0.36 (n = 12) times κ₂(H) = 1.6·10⁴, 1.5·10¹⁰ and 1.7·10¹⁶ of the
+  rounded binary64 matrix. All sizes are far below the n ≤ 64 cap, and the oracle (eigsy at 256
+  and 384 bits, agreeing to 45 digits) resolves every eigenvalue and gives every eigenvector a
+  reference. With the model's rotations the Cor. 3.4 unit B is 5.9·10⁻⁸, 0.51 and 1.7·10⁶ in f64
+  (n = 4, 8, 12) and 7.5·10⁻²³, 6.7·10⁻¹⁶ and 2.4·10⁻⁹ in double-double. The f64 n = 12 `-EIG-REL`
+  and `-EIG-VEC` rows are registered for completeness but do not constrain (B > 1, and every B_i
+  of `-EIG-VEC` exceeds 2 ≥ ‖±v̂_i − v_i‖₂ for any M), and the f64 n = 8 `-EIG-REL` row is nearly
+  vacuous (B ≈ 0.51 allows a relative eigenvalue error of 51 %); the rows say so in their notes
+  and keep their tolerances. The f64 n = 12 `-EIG-ABS`, `-EIG-ORTH`, `-EIG-RESID` and `-SWEEPS`
+  rows do constrain. Each of the six runs
   registers `-STATUS`, `-SWEEPS`, `-EIG-REL`, `-EIG-VEC`, `-EIG-ABS`, `-EIG-ORTH` and `-EIG-RESID`
   (42 rows); the double-double `-STATUS` and `-SWEEPS` rows are provisional calibrations to be
   compared with the Rust output in 7.6, like the other double-double rows. The problems come last
