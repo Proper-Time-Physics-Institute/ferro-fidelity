@@ -44,7 +44,7 @@
 mod common;
 
 use common::reference::{next_down, next_up};
-use common::vectors::vector;
+use common::vectors::{Bound, vector};
 use ferro_fidelity_fixed::{Fixed, FixedPoint, Rounding, UFixed, WideProduct};
 use sha2::{Digest, Sha256};
 
@@ -296,7 +296,8 @@ fn decimal(bytes: &[u8]) -> String {
 }
 
 /// The SHA-256 digest of every run of digest set FIXED (every operation of the crate on the fixed
-/// grid) equals the committed value (a regression pin, identical on every supported target).
+/// grid) equals the committed value (a regression pin, identical on every supported target), and
+/// the number of named runs equals `FIXED-REPRO-DIGEST-RUNS`.
 ///
 /// Verifies: NUM-006, NUM-027, NUM-028, NUM-029
 #[test]
@@ -320,6 +321,7 @@ fn fixed_runs_match_reproducibility_digest() {
         "{id}: {runs} runs, digest {got} (expected {})",
         expected.trim()
     );
+    Bound::load("FIXED-REPRO-DIGEST-RUNS").check_count(runs);
     assert_eq!(got, expected.trim(), "{id}: reproducibility digest changed");
 }
 
