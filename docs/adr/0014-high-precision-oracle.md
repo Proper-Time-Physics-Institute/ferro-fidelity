@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-14
-decision-makers: ferro-fidelity maintainer (plan approved with amendments, 2026-12-14)
+decision-makers: ferro-fidelity maintainer (plan approved with amendments, 2026-12-14; the decisions are recorded in https://github.com/Proper-Time-Physics-Institute/ferro-fidelity/pull/61#issuecomment-7721426552)
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -24,7 +24,7 @@ This ADR decides what the oracle measures and how each measure is defined, inclu
 
 ## Decision Drivers
 * Every measure is defined exactly, in the API and here, so a reported number has one meaning.
-* The default f64 measure must reproduce the measurements behind the existing pins, so that a later migration of a crate's tests to the oracle moves no pin.
+* The default f64 measure must use the same definition as the measurements behind the existing pins, so that a later migration of a crate's tests to the oracle keeps every registered bound. A measured value may move only by the rounding difference stated under B1.
 * The oracle must not make a bound look better than it is.
 * The oracle's correctness rests on its reference arithmetic. That reference must be checked against something independent, and the known answers must not come from it.
 * Layers: L3 may depend on every lower layer; nothing below L3 may depend on L3, not even as a dev-dependency (DEP-005).
@@ -38,7 +38,7 @@ This ADR decides what the oracle measures and how each measure is defined, inclu
 * A3: the spacing at the computed value's binade (the quad num016 helper; Goldberg's ulp of the computed result).
 
 ### B. Rounding of a reported error
-* B1: the exact ratio, computed at the oracle's precision, rounded to the nearest binary64, ties to even (chosen; as the existing helpers do).
+* B1: the exact ratio, computed at the oracle's precision, rounded once to the nearest binary64, ties to even (chosen).
 * B2: rounded toward +∞, so a reported error never understates the computed ratio.
 
 ### C. Reference arithmetic
@@ -57,9 +57,11 @@ This ADR decides what the oracle measures and how each measure is defined, inclu
 Chosen: **A1 (with A2 as a second, explicit measure), B1, C1, D1, E1.**
 
 ### Measures
-All are free functions of the oracle. The f64 and double-double measures take the exact value as an `astro_float::BigFloat` (re-exported by the oracle at its pinned version). The reported value is the exact ratio computed at `P = 384` bits, then rounded once to the nearest binary64 with ties to even (B1). **Consequence:** the reported error can understate the true error by at most a relative 2⁻⁵³, from that one rounding (the 384-bit subtraction adds at most a relative 2⁻³⁸⁴). A test that compares a reported error with a bound therefore relies on that bound's slack: a result exactly at a bound can be reported a hair below it. The registered ulp and u² bounds have slack far above 2⁻⁵³ relative, and the existing helpers already round this way.
+All are free functions of the oracle. The f64 and double-double measures take the exact value as an `astro_float::BigFloat` (re-exported by the oracle at its pinned version). The reported value is the exact ratio computed at `P = 384` bits, then rounded once to the nearest binary64 with ties to even (B1). **Consequence:** the reported error can understate the true error by at most a relative 2⁻⁵³, from that one rounding (the 384-bit subtraction adds at most a relative 2⁻³⁸⁴). A test that compares a reported error with a bound therefore relies on that bound's slack: a result exactly at a bound can be reported a hair below it. The registered ulp and u² bounds have slack far above 2⁻⁵³ relative.
 
-**`ulps_binade(computed: f64, exact) -> f64`, the default (A1).** It returns `|computed − exact| / 2^(e−53)`, where `e` is the exponent of the exact value with `|exact| ∈ [2^(e−1), 2^e)`. The exponent is unbounded: it is not clamped at the subnormal range or at the top of the binary64 range. **This is not the IEEE spacing.** Below 2⁻¹⁰²² it divides by less than the subnormal spacing and so reports more ulps than A2. That is conservative for checking a bound, because it never reports fewer ulps than the true spacing. The name says "binade" so that it is not mistaken for the spacing.
+**How this differs from the existing helpers.** The `to_f64` helpers in `crates/ferro-fidelity-real/tests/dep012_ulp_bounds.rs` and `crates/ferro-fidelity-special/tests/common/mod.rs` do not round once. They truncate the ratio to its leading 64-bit limb and then round that to binary64. This is a double rounding. It gives a different answer from the oracle's single rounding only when the truncated value lies exactly on a binary64 midpoint while the true ratio is above it, and then the difference is one binary64 ulp of the ratio (about 1e−16 relative). The special copy also scales by `2^e` in one step, so a ratio below about 2⁻¹⁰⁷⁴ is flushed to zero; the real copy scales in two steps and does not flush. Neither difference can touch a registered bound, which has far more slack. Each migration PR must show that its pins are unchanged.
+
+**`ulps_binade(computed: f64, exact) -> f64`, the default (A1).** It returns `|computed − exact| / 2^(e−53)`, where `e` is the exponent of the exact value with `|exact| ∈ [2^(e−1), 2^e)`. The exponent is unbounded: it is not clamped at the subnormal range or at the top of the binary64 range. **This is not the IEEE spacing.** Below 2⁻¹⁰²² it divides by less than the subnormal spacing and so reports more ulps than A2. That is conservative for checking a bound: below 2¹⁰²⁴ it never reports fewer ulps than the true spacing. For `|exact| ≥ 2^1024` it divides by `2^(e−53) > 2^971` and so reports fewer ulps than `ulps_spacing`, by the factor `2^(e−1024)`. The name says "binade" so that it is not mistaken for the spacing.
 
 Edge cases, exactly:
 * `computed` is NaN, or `exact` is NaN: NaN.
@@ -71,7 +73,7 @@ Edge cases, exactly:
 
 **`signed_ulps_binade(computed: f64, exact) -> f64`.** The same, with the sign of `computed − exact`: positive when the computed value is above the exact one. Edge cases as above, except that the result for an infinite error and for an exact zero is ±∞ with the sign of `computed − exact`. NaN stays NaN.
 
-**`ulps_spacing(computed: f64, exact) -> f64` (A2), the IEEE spacing, explicit.** It returns `|computed − exact| / 2^max(e−53, −1074)` for `|exact| < 2^1024`. For `|exact| ≥ 2^1024` it divides by `2^971`, the spacing of the top binade. Edge cases are as for `ulps_binade`. It equals `ulps_binade` wherever `|exact| ≥ 2^−1022`.
+**`ulps_spacing(computed: f64, exact) -> f64` (A2), the IEEE spacing, explicit.** It returns `|computed − exact| / 2^max(e−53, −1074)` for `|exact| < 2^1024`. For `|exact| ≥ 2^1024` it divides by `2^971`, the spacing of the top binade. Edge cases are as for `ulps_binade`. It equals `ulps_binade` wherever `2^−1022 ≤ |exact| < 2^1024`. Below that range it reports fewer ulps than `ulps_binade`, and above it more.
 
 **The third definition is not adopted.** That is A3: the spacing at the computed value's binade (Goldberg 1991, the definition the quad num016 helper uses). It depends on the computed value, so two results with the same error can report different ulps across a binade edge. The oracle does not offer it. num016 keeps its local helper, which measures the rounding of a table, not an error bound.
 
@@ -93,7 +95,7 @@ The result is a magnitude. A signed variant `signed_rel_u2` carries the sign of 
 Input sets are exhaustive for unary fixed-point kernels on formats of up to 16 bits and for binary kernels on formats of up to 8 bits. Otherwise the caller supplies a grid, or asks for SplitMix64 draws with a seed and a count. The draws are SplitMix64 as in the digest tests. A sweep is deterministic: the same inputs give the same report, bit for bit, on every target (NUM-039).
 
 ### Reference arithmetic (C1)
-astro-float is a normal dependency of the oracle **only**, pinned exactly (`=0.9.6`, the version already in the lock). `cargo deny` must pass, as for every dependency. The oracle uses a small set of its operations: exact conversion from binary64, addition and subtraction, absolute value, exponent read and set, multiplication and division at P bits, comparison, and conversion to binary64 with ties to even.
+astro-float is a normal dependency of the oracle **only**, pinned exactly (`=0.9.6`, the version already in the lock). The workspace entry in `Cargo.toml` is `"=0.9.6"` (this PR changes it from the caret requirement `"0.9.6"`), so every crate that uses astro-float inherits the exact pin. The lock does not change. `cargo deny` must pass, as for every dependency. The oracle uses a small set of its operations: exact conversion from binary64, addition and subtraction, absolute value, exponent read and set, multiplication and division at P bits, comparison, and conversion to binary64 with ties to even.
 
 Because the oracle's answers rest on that one library, two rules hold:
 * **The known-answer vectors of the oracle are computed by hand or in exact rational arithmetic, never by astro-float.**
@@ -111,7 +113,8 @@ ADR-0007's Confirmation places in this crate a check that `Fixed<I, F>` does not
 * **`std`:** allowed, since this is tooling, not a numerical crate.
 * **Code rules:** no `unsafe`, and no panic on NaN or infinite input to a measure.
 * **Who may depend on it:** no crate below L3, under any dependency kind.
-* **Migration:** the existing tests' helpers move to the oracle in later PRs, one crate at a time. Each must leave every pin unchanged. Moving to the oracle is a change of instrument, and the ratchet sees a changed number.
+* **Migration:** the existing tests' helpers move to the oracle in later PRs, one crate at a time. Each must show that its pins are unchanged. Moving to the oracle is a change of instrument: a measured value can move by the B1 rounding difference (one rounding at a near-tie), so the PR reruns every measurement, shows each pin unchanged and lists any measured value that moved.
+* **Other references in the repo.** The oracle does not replace the golden tables that `tools/vectors_gen` computes with mpmath. Those stay the independent reference for function values. The oracle measures a computed value against an exact value that the caller supplies, and the caller may take that value from a golden table. The lsq crate's astro-float evaluation of its backward-error and residual measures stays in its tests until its own migration PR.
 
 ### Evidence (to be pre-registered in `tests/vectors/oracle.toml` before any Rust)
 All rows are exact known answers, computed by hand or in exact rational arithmetic:
@@ -136,7 +139,7 @@ All rows are exact known answers, computed by hand or in exact rational arithmet
 * Neutral: `ulps_binade` reports more ulps than the IEEE spacing below 2⁻¹⁰²². That is stated, and `ulps_spacing` is there for anyone who wants the spacing.
 
 ### Confirmation
-Today, review: this ADR and NUM-037…NUM-039, API-008 and DEP-014 land before any vector or code. Then, in order:
+Today, review: this ADR and NUM-037…NUM-039, API-008 and DEP-014 land before any vector or code. Then three PRs, in order: A (this ADR and the requirements), B (step 1) and C (steps 2 to 4). Digest set ORACLE lands in PR C with the crate, not in a PR of its own:
 1. `tests/vectors/oracle.toml`, by hand, with no generator (TST-002);
 2. the crate, with the cross-check test, the compile_fail doctest, tests citing the requirements against the registered rows, and the wasm32/msrv/AGENTS lists where they apply;
 3. digest set ORACLE in the `digest (aarch64)` job;
@@ -145,12 +148,12 @@ Today, review: this ADR and NUM-037…NUM-039, API-008 and DEP-014 land before a
 ## Pros and Cons of the Options
 
 ### A. Default f64 ulp measure
-* A1 (chosen). Good: reproduces the measurements behind the existing pins; never reports fewer ulps than the true spacing; one formula at every magnitude, including beyond the binary64 range. Bad: not the IEEE spacing below 2⁻¹⁰²², which the name must flag.
+* A1 (chosen). Good: the definition behind the existing pins; below 2¹⁰²⁴ it never reports fewer ulps than the true spacing; one formula at every magnitude, including beyond the binary64 range. Bad: not the IEEE spacing below 2⁻¹⁰²², which the name must flag.
 * A2. Good: the IEEE spacing. Bad: as the default it would report fewer ulps than the existing helpers on subnormal results, so migrating a test could make a bound pass that failed before. Offered as an explicit second measure.
 * A3. Bad: depends on the computed value; across a binade edge two equal errors report different ulps.
 
 ### B. Rounding of a reported error
-* B1 (chosen). Good: what the existing helpers do, so migration moves no measured value. Bad: the reported ratio can be below the computed ratio by half a binary64 ulp of the ratio, about 1e−16 relative, far inside every registered bound's margin.
+* B1 (chosen). Good: one correctly rounded result. It differs from the existing helpers' truncate-then-round only near binary64 midpoints, by one ulp of the ratio, so migration keeps every registered bound. Bad: the reported ratio can be below the computed ratio by half a binary64 ulp of the ratio, about 1e−16 relative, far inside every registered bound's margin.
 * B2. Good: never understates. Bad: migrating a test could move a measured value by one binary64 ulp of the ratio and touch a pin through the ratchet. It is used for the LSB measure, where there are no existing pins to keep and the bounds are small exact numbers.
 
 ### C. Reference arithmetic

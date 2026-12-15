@@ -280,6 +280,14 @@ notes: >-
   (crates/ferro-fidelity-quad/tests/reproducibility_digest.rs, digest set
   QUAD, vectors QUAD-F64-REPRO-DIGEST and QUAD-DD-REPRO-DIGEST; NUM-020),
   run by the same job and step.
+  So has ferro-fidelity-fixed
+  (crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs, digest set
+  FIXED, one vector FIXED-REPRO-DIGEST, since the crate has no f64 and
+  double-double split; NUM-027, NUM-028, NUM-029), run by the same job and
+  step; its raw integers are hashed as i128 and its other integers and
+  binary64 bits little-endian, as in the other sets. Like every pin of this file it is a regression pin set on the
+  branch that adds the test, before merge, as ROOTS-F64-REPRO-DIGEST was,
+  not a pre-registered value.
   ferro-fidelity-special no longer declares `extern crate std` (nothing
   needed it), but that alone does not hide the inherent f64 methods, since
   std stays in the crate graph through ferro-fidelity-real's std feature,
@@ -1953,7 +1961,10 @@ related: [NUM-002, NUM-004, NUM-005, NUM-027, NUM-038]
 notes: >-
   New 2026-12-14. ulps_binade is the definition the registered ulp bounds
   were measured with, so a later migration of a crate's tests to the
-  oracle moves no pin. The computed-binade spacing (Goldberg; the quad
+  oracle keeps every registered bound. The existing helpers round the
+  ratio twice (truncate to 64 bits, then round), and the oracle rounds
+  once, so a measured value can move by one binary64 ulp of the ratio
+  near a midpoint (ADR-0014, B1). The computed-binade spacing (Goldberg; the quad
   num016 table helper) is a third definition the oracle does not adopt.
 ```
 
