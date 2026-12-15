@@ -69,6 +69,7 @@ Edge cases, exactly:
 * `exact` is 0 and `computed` is not: +∞ (the ulp of an exact zero is undefined, and any nonzero error is infinitely many units of it).
 * `computed` is ±∞ and `exact` is finite: +∞, including an exact value beyond the binary64 range (`|exact| ≥ 2^1024`), which `computed = ±∞` does not represent.
 * `exact` is finite beyond the binary64 range and `computed` is finite: the formula as written, with `e > 1024`. The answer is finite and usually large.
+* `exact` is ±∞: NaN, whatever `computed` is. An infinite exact value has no binade, so the error is undefined. (Decided with the crate, in #65.)
 * Sign: the result is a magnitude, never negative.
 
 **`signed_ulps_binade(computed: f64, exact) -> f64`.** The same, with the sign of `computed − exact`: positive when the computed value is above the exact one. Edge cases as above, except that the result for an infinite error and for an exact zero is ±∞ with the sign of `computed − exact`. NaN stays NaN.
@@ -80,10 +81,11 @@ Edge cases, exactly:
 Muller, *On the definition of ulp(x)*, INRIA RR-5504 (2005), compares these and the other published definitions (Kahan's, Harrison's, Goldberg's). A1 is a binade-of-the-exact-value definition with the exponent range removed. A2 is the binade-of-the-exact-value definition with the binary64 range, as in Muller's discussion of Goldberg's and Harrison's definitions for an exact value that is not a floating-point number. The exact correspondences are checked against RR-5504 at registration.
 
 **`rel_u2(computed: DoubleDouble, exact) -> f64`.** It returns `|hi + lo − exact| / |exact| / 2⁻¹⁰⁶`, the relative error of a double-double result in units of u² = 2⁻¹⁰⁶, as the existing rel_u2 helpers do. `hi + lo` is formed exactly. Edge cases:
-* NaN in `hi`, `lo` or `exact` gives NaN.
+* NaN in `hi` or `exact` gives NaN. NaN in `lo` gives NaN unless `hi` is infinite (next item).
 * An error of exactly 0 gives 0.
 * An exact value of 0 with a nonzero error gives +∞.
-* A non-finite `hi` with a finite exact value gives +∞.
+* An infinite `hi` with a finite exact value gives +∞, **whatever `lo` is**. The infinite `hi` is checked before a NaN `lo`, because `(±∞, NaN)` is the normal double-word result of an overflow: the error-free transformation that forms `lo` computes ∞ − ∞. An infinite `lo` with a finite `hi` also gives +∞. (Decided with the crate, in #65.)
+* An infinite exact value gives NaN, as for `ulps_binade`.
 
 The result is a magnitude. A signed variant `signed_rel_u2` carries the sign of `computed − exact`.
 

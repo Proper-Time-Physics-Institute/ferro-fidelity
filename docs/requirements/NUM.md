@@ -1973,7 +1973,12 @@ notes: >-
   oracle keeps every registered bound. The existing helpers round the
   ratio twice (truncate to 64 bits, then round), and the oracle rounds
   once, so a measured value can move by one binary64 ulp of the ratio
-  near a midpoint (ADR-0014, B1). The computed-binade spacing (Goldberg; the quad
+  near a midpoint (ADR-0014, B1). Two edge cases were decided with the
+  crate (#65) and are stated in ADR-0014: an infinite exact value gives
+  NaN in every f64 and double-double measure, since the error is
+  undefined there; and in rel_u2 and signed_rel_u2 an infinite hi gives
+  the infinite result before a NaN lo is considered, since (±inf, NaN)
+  is the normal double-word result of an overflow. The computed-binade spacing (Goldberg; the quad
   num016 table helper) is a third definition the oracle does not adopt.
 ```
 
