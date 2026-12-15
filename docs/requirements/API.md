@@ -404,3 +404,40 @@ notes: >-
   New 2026-12-13. Paths that leave Real drop derivatives silently by
   design (ADR-0013 C1); consumers cross-check by central differences.
 ```
+### API-008 — Oracle API: named measures, report-only sweeps, no panics
+
+```yaml
+id: API-008
+title: "The oracle exposes its measures under names that state their definition, sweeps that report and never assert, never panics on non-finite input, and confirms that fixed point is not Real"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-oracle SHALL provide the measures of NUM-037 as free
+  functions named ulps_binade, signed_ulps_binade, ulps_spacing, rel_u2,
+  signed_rel_u2, lsb_error, signed_lsb_error and lsb_error_f64, whose
+  documentation states the definition and that ulps_binade is not the IEEE
+  spacing; it SHALL re-export astro-float's BigFloat at its pinned version.
+  Sweep functions SHALL return a report (the largest measure, the input
+  that produced it, the input count and the NaN count; per rounding mode
+  for fixed point) and SHALL NOT assert; they SHALL be exhaustive for unary
+  fixed-point kernels up to 16 bits and binary kernels up to 8 bits, and
+  otherwise take a caller grid or SplitMix64 draws. No public function
+  SHALL panic on NaN, infinite or zero input. A compile_fail doctest SHALL
+  show that Fixed<1, 15> and UFixed<0, 16> do not satisfy a Real bound
+  (ADR-0007 Confirmation).
+acceptance: >-
+  Tests call every measure on NaN, ±inf, ±0 and subnormal inputs without
+  a panic; a test checks that each sweep's report equals the measures
+  recomputed one by one, and that exhaustive sweeps visit every input; the
+  compile_fail doctest is present and (on nightly rustdoc) fails with
+  E0277; a source scan finds no unsafe and no unwrap/expect/panic! in
+  library code.
+source: >-
+  ADR-0014; ADR-0007 (Confirmation); AGENTS.md rule 5.
+parent: null
+related: [API-006, NUM-037, DEP-014]
+notes: >-
+  New 2026-12-14. The public API exposes astro-float's BigFloat, so an
+  astro-float upgrade is an API change and takes the golden-change route.
+```

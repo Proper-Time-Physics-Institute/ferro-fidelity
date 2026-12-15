@@ -79,7 +79,8 @@ accept or change before the crate merges (the ADR stays `proposed`):
 * Width-dependent storage (a 16-bit format in an `i16`): every width uses an `i64` or `u64` now.
 * Mixed-format division and checked/saturating/wrapping multiplication: only `widening_mul` and
   requantization take two different formats.
-* A reproducibility digest set for the crate (a follow-up PR after the crate merges).
+* A reproducibility digest set for the crate (a follow-up PR after the crate merges; landed as
+  digest set FIXED, vectors FIXED-REPRO-DIGEST and FIXED-REPRO-DIGEST-RUNS, NUM-006 notes).
 
 ### Consequences
 * Good: the type system stops floating-point algorithms from running on fixed-point values.
