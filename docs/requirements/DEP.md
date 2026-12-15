@@ -387,3 +387,33 @@ related: [DEP-003, DEP-012, API-007]
 notes: >-
   New 2026-12-13.
 ```
+### DEP-014 — ferro-fidelity-oracle is an L3 crate that nothing below L3 depends on
+
+```yaml
+id: DEP-014
+title: "ferro-fidelity-oracle sits in L3, depends on ferro-fidelity-real, ferro-fidelity-fixed and an exactly pinned astro-float, and no lower-layer crate depends on it"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-oracle SHALL be placed in layer L3, SHALL have
+  exactly ferro-fidelity-real, ferro-fidelity-fixed and astro-float (MIT,
+  pinned with an exact version requirement) as its run-time dependencies
+  and no build dependency, MAY use std, and SHALL contain no unsafe code.
+  No crate of layers L0 to L2 SHALL depend on it under any dependency
+  kind (normal, dev or build).
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 3); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds exactly those dependencies,
+  astro-float with an `=` version requirement, and no build-dependencies;
+  cargo deny passes.
+source: >-
+  ADR-0014; ADR-0001 (layers); DEP-005.
+parent: DEP-005
+related: [DEP-012, API-008, NUM-038]
+notes: >-
+  New 2026-12-14. ferro-fidelity-special is not a dependency: the oracle
+  measures the caller's functions against references the caller writes; it
+  can be added when the oracle offers ready-made references.
+```
