@@ -89,4 +89,6 @@ accept or change before the crate merges (the ADR stays `proposed`):
 ### Confirmation
 When `ferro-fidelity-fixed` arrives: the exhaustive rounding tests, and a compile-fail test that
 `Fixed<I, F>` does not satisfy a `Real` bound, placed in the oracle crate (L3), which depends on
-both. Nothing else confirms this ADR until the crate exists.
+both. Nothing else confirms this ADR until the crate exists. (Landed with the oracle, ADR-0014:
+two `compile_fail` doctests in `crates/ferro-fidelity-oracle/src/lib.rs`, for `Fixed<1, 15>` and
+`UFixed<0, 16>`, counted by vector ORACLE-FIXED-NOT-REAL-COMPILE-FAIL.)

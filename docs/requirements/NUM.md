@@ -288,6 +288,13 @@ notes: >-
   binary64 bits little-endian, as in the other sets. Like every pin of this file it is a regression pin set on the
   branch that adds the test, before merge, as ROOTS-F64-REPRO-DIGEST was,
   not a pre-registered value.
+  So has ferro-fidelity-oracle
+  (crates/ferro-fidelity-oracle/tests/reproducibility_digest.rs, digest set
+  ORACLE, vectors ORACLE-REPRO-DIGEST and its run count
+  ORACLE-REPRO-DIGEST-RUNS; NUM-039), run by the same digest (aarch64) job
+  but not by the step without std: the oracle is L3 tooling that uses std
+  and has no libm feature (DEP-014). Its pins are regression pins set on
+  the branch that adds the crate, like the others.
   ferro-fidelity-special no longer declares `extern crate std` (nothing
   needed it), but that alone does not hide the inherent f64 methods, since
   std stays in the crate graph through ferro-fidelity-real's std feature,

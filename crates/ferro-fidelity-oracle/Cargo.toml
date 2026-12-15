@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-oracle"
+description = "The high-precision oracle (L3 tooling): error measures in ulps, u² and LSBs, defined exactly with their edge cases, and report-only sweeps (ADR-0014)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_oracle"
+
+# Exactly these three run-time dependencies and no build dependency (DEP-014, ADR-0014). The
+# crate is L3 tooling: it may use std, and nothing below L3 may depend on it (DEP-005).
+[dependencies]
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0" }
+ferro-fidelity-fixed = { path = "../ferro-fidelity-fixed", version = "0.0.0" }
+# astro-float (MIT): the reference arithmetic of the f64 and double-double measures, a normal
+# dependency of this crate only, pinned exactly in the workspace (`=0.9.6`, DEP-014). Its `BigFloat`
+# is re-exported, so an upgrade is an API change and takes the golden-change route.
+astro-float.workspace = true
+
+[dev-dependencies]
+# sha2 (RustCrypto, MIT OR Apache-2.0): the SHA-256 of digest set ORACLE (NUM-039).
+sha2.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/vectors.rs).
+toml.workspace = true
+
+[lints]
+workspace = true
