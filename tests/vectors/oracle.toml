@@ -1,0 +1,223 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+# Pre-registered acceptance vectors of ferro-fidelity-oracle (L3), the high-precision oracle of
+# ADR-0014 (ROADMAP step 3, the oracle half): the exact definitions of its measures and their edge
+# cases (NUM-037), the cross-check of its reference library against exact rational arithmetic
+# (NUM-038) and the confirmation that fixed point is not Real (API-008, ADR-0007). Committed BEFORE
+# the crate or any implementation exists (TST-002; AGENTS.md rule 4).
+#
+# Every row is kind = "defined": a definition of ADR-0014 evaluated BY HAND and checked in exact
+# rational arithmetic (Python fractions). None comes from astro-float, the library the oracle
+# itself uses (ADR-0014, Reference arithmetic). The digest set ORACLE (NUM-039) is a regression pin
+# set when the crate lands, in tests/vectors/reproducibility-digest.toml, not here.
+schema_version = 1
+
+[[vector]]
+id = "ORACLE-ULPS-BINADE-NEXTUP-ONE"
+requirement = ["NUM-037"]
+quantity = "ulps_binade(computed, exact) for computed = next_up(1) = 1 + 2^-52 and exact = 1"
+value = 1
+unit = "ulp (binade of the exact value)"
+kind = "defined"
+source = "By hand: the exact value 1 lies in the binade [2^0, 2^1), e = 1, so the unit is 2^(1-53) = 2^-52; |computed - exact| = 2^-52; ratio 1. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-BINADE-BELOW-TWO"
+requirement = ["NUM-037"]
+quantity = "ulps_binade(computed, exact) for computed = 2 - 2^-52 (the binary64 just below 2) and exact = 2: the exact value's binade [2, 4) sets the unit, not the computed value's binade [1, 2)"
+value = 0.5
+unit = "ulp (binade of the exact value)"
+kind = "defined"
+source = "By hand: exact 2 lies in [2^1, 2^2), e = 2, unit 2^-51; |computed - exact| = 2^-52; ratio 1/2. The computed-binade definition (not adopted, ADR-0014) would give 1. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-BINADE-JUST-BELOW-ONE"
+requirement = ["NUM-037"]
+quantity = "ulps_binade(computed, exact) and ulps_spacing(computed, exact), both, for computed = 1 and exact = 1 - 2^-54 (an exact value just below a power of two, binade [2^-1, 1))"
+value = 0.5
+unit = "ulp"
+kind = "defined"
+source = "By hand: exact 1 - 2^-54 lies in [2^-1, 2^0), e = 0, unit 2^-53 for both measures (normal range); |computed - exact| = 2^-54; ratio 1/2. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-BINADE-SUBNORMAL"
+requirement = ["NUM-037"]
+quantity = "ulps_binade(computed, exact) for computed = 2^-1074 (the smallest subnormal) and exact = 3 * 2^-1075: below the normal range the unbounded-exponent unit 2^(e-53) is far below the subnormal spacing, so the measure is 2^51"
+value = 2251799813685248
+unit = "ulp (binade of the exact value, unbounded exponent)"
+kind = "defined"
+source = "By hand: exact 3 * 2^-1075 lies in [2^-1074, 2^-1073), e = -1073, unit 2^-1126; |computed - exact| = 2^-1075; ratio 2^51 = 2251799813685248. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-SPACING-SUBNORMAL"
+requirement = ["NUM-037"]
+quantity = "ulps_spacing(computed, exact) for the same inputs as ORACLE-ULPS-BINADE-SUBNORMAL (computed = 2^-1074, exact = 3 * 2^-1075): the IEEE spacing 2^-1074, so the two measures differ by the factor 2^52"
+value = 0.5
+unit = "ulp (IEEE spacing)"
+kind = "defined"
+source = "By hand: unit 2^max(e-53, -1074) = 2^max(-1126, -1074) = 2^-1074; |computed - exact| = 2^-1075; ratio 1/2 = 2^51 / 2^52. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037); J.-M. Muller, On the definition of ulp(x), INRIA Research Report RR-5504, 2005"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-BINADE-BEYOND-RANGE"
+requirement = ["NUM-037"]
+quantity = "ulps_binade(computed, exact) for computed = f64::MAX = 2^1024 - 2^971 and exact = 2^1024 (beyond the binary64 range): the formula with e = 1025"
+value = 0.5
+unit = "ulp (binade of the exact value)"
+kind = "defined"
+source = "By hand: exact 2^1024 lies in [2^1024, 2^1025), e = 1025, unit 2^972; |computed - exact| = 2^971; ratio 1/2. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ULPS-SPACING-BEYOND-RANGE"
+requirement = ["NUM-037"]
+quantity = "ulps_spacing(computed, exact) for computed = f64::MAX and exact = 2^1024: beyond the binary64 range the unit is 2^971, the spacing of the top binade"
+value = 1
+unit = "ulp (IEEE spacing)"
+kind = "defined"
+source = "By hand: |exact| >= 2^1024, unit 2^971 (ADR-0014); |computed - exact| = 2^971; ratio 1. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037); J.-M. Muller, On the definition of ulp(x), INRIA Research Report RR-5504, 2005"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-SIGNED-ULPS-BINADE-NEXTDOWN-ONE"
+requirement = ["NUM-037"]
+quantity = "signed_ulps_binade(computed, exact) for computed = next_down(1) = 1 - 2^-53 and exact = 1: negative because the computed value is below the exact one"
+value = -0.5
+unit = "ulp (binade of the exact value, signed)"
+kind = "defined"
+source = "By hand: exact 1, e = 1, unit 2^-52; computed - exact = -2^-53; ratio -1/2. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-REL-U2-DOUBLE-WORD"
+requirement = ["NUM-037"]
+quantity = "rel_u2(computed, exact) for the normalised double word computed = (hi, lo) = (1, 2^-100) and exact = 1"
+value = 64
+unit = "u^2 = 2^-106 (relative)"
+kind = "defined"
+source = "By hand: hi + lo = 1 + 2^-100 formed exactly; |computed - exact| / |exact| = 2^-100; in units of 2^-106 that is 2^6 = 64. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-LSB-ERROR-Q15-THIRD"
+requirement = ["NUM-037", "NUM-027"]
+quantity = "lsb_error_f64(computed, exact) in Fixed<1, 15> (Q15) for exact = 1/3 and computed raw 10923, the HalfEven and HalfAwayFromZero result (1/3 * 2^15 = 10922.666...): the exact error is the rational 1/3 LSB, and the binary64 form rounds it toward +inf, to the binary64 just above 1/3"
+value = 0.33333333333333337
+unit = "LSB of Q15 (2^-15)"
+kind = "defined"
+source = "By hand: |10923 - 32768/3| = 1/3 exactly (lsb_error returns the rational 1/3); 1/3 is not a binary64, the nearest one (0.333...31483) is below it, so rounding toward +inf gives 0.33333333333333337 (the binary64 6004799503160662 * 2^-54). Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the rational error is 1/3 by definition and the reported binary64 is its upward rounding, a single representable value."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-LSB-ERROR-Q15-TIES"
+requirement = ["NUM-037", "NUM-027"]
+quantity = "lsb_error(computed, exact) in Fixed<1, 15> at the half-LSB ties exact = +2^-16 and exact = -2^-16, for the result of each of the four rounding modes (Floor gives raw 0 and -1, TowardZero 0 and 0, HalfEven 0 and 0, HalfAwayFromZero 1 and -1): every one is exactly 1/2 LSB, and lsb_error_f64 is exactly 0.5"
+value = 0.5
+unit = "LSB of Q15 (2^-15)"
+kind = "defined"
+source = "By hand: exact * 2^15 = +-1/2; each listed raw differs from it by exactly 1/2. Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-SIGNED-LSB-ERROR-Q15-HALF"
+requirement = ["NUM-037", "NUM-027"]
+quantity = "signed_lsb_error(computed, exact) in Fixed<1, 15> for computed raw 0 and exact = +2^-16 (the value -1/2: the computed value is below the exact one); the test also checks raw 1 against +2^-16 (+1/2) and raw 0 against -2^-16 (+1/2)"
+value = -0.5
+unit = "LSB of Q15 (2^-15, signed)"
+kind = "defined"
+source = "By hand: raw - exact * 2^15 = 0 - 1/2 = -1/2 (and 1 - 1/2 = +1/2, 0 + 1/2 = +1/2). Checked in exact rational arithmetic (Python fractions)."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-EDGE-CASE-MISMATCHES"
+requirement = ["NUM-037", "API-008"]
+quantity = "number of results that differ from ADR-0014's edge-case table, over ulps_binade, signed_ulps_binade, ulps_spacing, rel_u2 and signed_rel_u2: computed NaN or exact NaN gives NaN; an exact error of 0 gives 0 (also for computed = exact = 0, and for +0 against an exact -0); an exact value of 0 with a nonzero error gives +inf (signed variants: +-inf with the sign of computed - exact); computed +-inf with a finite exact value gives +inf (signed: +-inf), also for an exact value beyond the binary64 range; for rel_u2 a non-finite hi with a finite exact value gives +inf; no call panics"
+value = 0
+unit = "results (count)"
+kind = "defined"
+source = "Definition: ADR-0014 (Measures) states each edge case exactly; any disagreement is a defect."
+citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures); docs/requirements/NUM.md (NUM-037)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a definition admits no deviation."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-ASTRO-CROSSCHECK-MISMATCHES"
+requirement = ["NUM-038"]
+quantity = "number of disagreements between astro-float (the pinned version) and exact rational arithmetic on 320-bit integers (the oracle's copy of ferro-fidelity-fixed's exact reference), over a few hundred inputs per operation the oracle uses: exact conversion from binary64, addition, subtraction, absolute value, exponent read and set, multiplication and division at 384 bits, comparison, and conversion to binary64 with ties to even; the inputs include binade edges, subnormals, cancellation and both rounding directions of the final conversion"
+value = 0
+unit = "results (count)"
+kind = "defined"
+source = "Definition: NUM-038 requires every comparison to agree exactly; the reference is exact rational arithmetic, independent of astro-float (ADR-0014, C1 and D1)."
+citation = "docs/adr/0014-high-precision-oracle.md (Reference arithmetic); docs/requirements/NUM.md (NUM-038)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: any disagreement means the oracle's reference library cannot be trusted for that operation."
+verified_by = "crates/ferro-fidelity-oracle/tests/num038_astro_crosscheck.rs (to be added with the crate)."
+
+[[vector]]
+id = "ORACLE-FIXED-NOT-REAL-COMPILE-FAIL"
+requirement = ["API-008", "API-006"]
+quantity = "number of compile_fail doctests in ferro-fidelity-oracle that pass a fixed-point type where a Real bound is required (Fixed<1, 15> and UFixed<0, 16>; ADR-0007 Confirmation), each expected to fail to compile (E0277, checked by nightly rustdoc)"
+value = 2
+unit = "doctests (count)"
+kind = "defined"
+source = "Definition: ADR-0014 (Fixed point is not Real) and ADR-0007 (Confirmation) name exactly these two checks."
+citation = "docs/adr/0014-high-precision-oracle.md; docs/adr/0007-fixed-point-separate-from-real.md (Confirmation)"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the count of required checks."
+verified_by = "A source scan in crates/ferro-fidelity-oracle/tests/ counts the compile_fail blocks (to be added with the crate); the doctests themselves run under cargo test --doc."
