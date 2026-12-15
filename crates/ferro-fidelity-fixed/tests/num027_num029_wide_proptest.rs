@@ -33,7 +33,10 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, RngAlgorithm, TestRng, TestRunner};
 use std::cell::RefCell;
 
-/// Comparisons made by `wide_formats_match_the_reference_in_property_tests`.
+/// Comparisons made by `wide_formats_match_the_reference_in_property_tests`: requantization,
+/// 100 format pairs × `CASES` = 102 400; the operations, 10 formats × `CASES` = 10 240 cases of
+/// 10 comparisons each, less one (no division) in the 1 702 cases whose divisor is zero, so
+/// 100 698. Total 203 098.
 const WIDE_CASES: u64 = 203_098; // lint: allow-literal(derived from the formats, CASES and the strategies)
 
 /// Cases per format and property.
