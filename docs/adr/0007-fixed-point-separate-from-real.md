@@ -80,7 +80,7 @@ accept or change before the crate merges (the ADR stays `proposed`):
 * Mixed-format division and checked/saturating/wrapping multiplication: only `widening_mul` and
   requantization take two different formats.
 * A reproducibility digest set for the crate (a follow-up PR after the crate merges; landed as
-  digest set FIXED, vector FIXED-REPRO-DIGEST, NUM-006 notes).
+  digest set FIXED, vectors FIXED-REPRO-DIGEST and FIXED-REPRO-DIGEST-RUNS, NUM-006 notes).
 
 ### Consequences
 * Good: the type system stops floating-point algorithms from running on fixed-point values.

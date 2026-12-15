@@ -252,3 +252,17 @@ retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or a result changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-14 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "FIXED-REPRO-DIGEST-RUNS"
+requirement = ["NUM-006"]
+quantity = "number of named runs of digest set FIXED hashed by the test of FIXED-REPRO-DIGEST: each run is one name group (format, operation, mode, target) followed by its results, so this counts name groups, not individual operations"
+value = 305365
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed by that test when FIXED-REPRO-DIGEST was pinned (#60), with the digest unchanged. Set on the branch that adds the assertion, as the digest pins are, not pre-registered. It is target-independent for the same reason as the digest: the grid is const tables and SplitMix64 draws with a fixed seed."
+citation = "docs/requirements/NUM.md (NUM-006); docs/adr/0007-fixed-point-separate-from-real.md"
+retrieved = "2026-12-15"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed by the digest test on x86_64 Linux in the #60 review (305 365 runs, reproduced by the reviewer) and asserted by the same test from this change on, in debug, release, without std and in the digest (aarch64) job."

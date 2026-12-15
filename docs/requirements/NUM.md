@@ -282,9 +282,11 @@ notes: >-
   run by the same job and step.
   So has ferro-fidelity-fixed
   (crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs, digest set
-  FIXED, one vector FIXED-REPRO-DIGEST, since the crate has no f64 and
-  double-double split; NUM-027, NUM-028, NUM-029), run by the same job and
-  step; its raw integers are hashed as i128 and its other integers and
+  FIXED, one digest vector FIXED-REPRO-DIGEST, since the crate has no f64
+  and double-double split, and its run count FIXED-REPRO-DIGEST-RUNS, the
+  number of named runs hashed, so that a run that drops out or is added
+  fails with a count rather than only a changed digest; NUM-027, NUM-028,
+  NUM-029), run by the same job and step; its raw integers are hashed as i128 and its other integers and
   binary64 bits little-endian, as in the other sets. Like every pin of this file it is a regression pin set on the
   branch that adds the test, before merge, as ROOTS-F64-REPRO-DIGEST was,
   not a pre-registered value.
