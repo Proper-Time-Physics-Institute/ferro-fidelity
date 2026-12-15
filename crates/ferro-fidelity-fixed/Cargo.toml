@@ -35,6 +35,9 @@ exhaustive = []
 proptest.workspace = true
 # The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
 toml.workspace = true
+# sha2 (MIT OR Apache-2.0): the reproducibility digest of digest set FIXED (NUM-006). Dev-dependency
+# only, already in the workspace lock.
+sha2.workspace = true
 
 [lints]
 workspace = true

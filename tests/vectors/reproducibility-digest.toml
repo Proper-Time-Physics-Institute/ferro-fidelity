@@ -238,3 +238,17 @@ retrieved = "2026-12-06"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the digest either matches bit for bit or an evaluation point or a result field changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
 verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-06 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "FIXED-REPRO-DIGEST"
+requirement = ["NUM-006", "NUM-027", "NUM-028", "NUM-029"]
+quantity = "SHA-256 digest of the runs of digest set FIXED of ferro-fidelity-fixed (ADR-0007, the follow-up after the crate): on 15 formats (Fixed<1,0>, <1,7>, <1,15>, <16,16>, <1,31>, <32,32>, <2,62>, <1,63>, <64,0>; UFixed<0,1>, <0,8>, <0,16>, <32,32>, <0,64>, <64,0>), the edge values paired with each other and 256 pairs drawn by SplitMix64 (seed 11), every operation: checked, saturating and wrapping add, sub and neg; per rounding mode the three forms of mul, checked and saturating div, round_to_int, to_f64, the exact product (sign, magnitude, fractional bits, to_f64 and its requantizations), requantization to six targets (Fixed<1,15>, <32,32>, <64,0>, <1,63>, UFixed<0,16>, <64,0>), checked and saturating from_f64 of a drawn bit pattern, of to_f64(x) and its neighbours, the round trip from_f64(to_f64(x)), and the binary64 special values; each run's name (format, operation, mode, target) hashed before its results, raw integers as i128 and other integers little-endian, Option as a tag byte, binary64 results as bits with one canonical NaN; read as a big-endian unsigned integer"
+value = "9589827767465094801211118097513870622318871303951676977997500150436800675442"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0) on the branch that adds the test (the digest follow-up of ADR-0007), set before merge, as the ROOTS pin was (ROOTS-F64-REPRO-DIGEST: computed on the branch that adds the test, set before merge); reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code. It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a new crate, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The crate is integer arithmetic only, its binary64 conversions are exact integer constructions of the bits (NUM-029) and it calls no libm function, so the digest is the same on every supported target."
+citation = "docs/requirements/NUM.md (NUM-006, NUM-027, NUM-028, NUM-029); docs/adr/0007-fixed-point-separate-from-real.md"
+retrieved = "2026-12-14"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or a result changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-14 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
