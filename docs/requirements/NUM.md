@@ -1917,3 +1917,112 @@ related: [NUM-006, NUM-034, NUM-035]
 notes: >-
   New 2026-12-13. The pins are regression pins set when the set lands.
 ```
+### NUM-037 — Oracle error measures defined exactly
+
+```yaml
+id: NUM-037
+title: "The oracle's ulp, u^2 and LSB measures follow their ADR-0014 definitions exactly, edge cases included"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-oracle SHALL compute: ulps_binade, the error of an f64
+  result over 2^(e-53) for the exact value's binade [2^(e-1), 2^e) with an
+  unbounded exponent (not the IEEE spacing); ulps_spacing, the same over
+  the IEEE spacing 2^max(e-53, -1074) (2^971 beyond the binary64 range);
+  rel_u2, the relative error of a double-double result (hi + lo formed
+  exactly) in units of 2^-106; lsb_error, the exact rational error of a
+  fixed-point raw in LSBs of its format, with lsb_error_f64 rounding it
+  toward +inf; and signed variants carrying the sign of computed - exact.
+  The f64 and double-double measures SHALL compute the ratio at 384 bits
+  and round it once to the nearest binary64, ties to even. Their edge
+  cases SHALL be as ADR-0014 states: NaN in gives NaN; an exact error of
+  0 gives 0; an exact value of 0 with a nonzero error, and an infinite
+  computed value with a finite exact value, give +inf (±inf for the
+  signed variants); a finite exact value beyond the binary64 range uses
+  the formula.
+acceptance: >-
+  Every row of tests/vectors/oracle.toml for these measures (known
+  answers computed by hand or in exact rational arithmetic, never by
+  astro-float) is reproduced exactly, including next_up(1) against 1,
+  the binade edge below 2 and the exact value 1 - 2^-54, a subnormal
+  exact value where ulps_binade and ulps_spacing differ by the stated
+  factor, an exact value beyond the binary64 range, the NaN, infinite
+  and zero rows, the signs of the signed variants, a constructed double
+  word for rel_u2, and Q15 ties and half-LSB cases for lsb_error in every
+  rounding mode.
+source: >-
+  ADR-0014; ADR-0001 (L3 oracle); the existing measurement helpers of
+  crates/ferro-fidelity-real/tests/dep012_ulp_bounds.rs and
+  crates/ferro-fidelity-special/tests/common/mod.rs; J.-M. Muller, On the
+  definition of ulp(x), INRIA RR-5504, 2005.
+parent: null
+related: [NUM-002, NUM-004, NUM-005, NUM-027, NUM-038]
+notes: >-
+  New 2026-12-14. ulps_binade is the definition the registered ulp bounds
+  were measured with, so a later migration of a crate's tests to the
+  oracle keeps every registered bound. The existing helpers round the
+  ratio twice (truncate to 64 bits, then round), and the oracle rounds
+  once, so a measured value can move by one binary64 ulp of the ratio
+  near a midpoint (ADR-0014, B1). The computed-binade spacing (Goldberg; the quad
+  num016 table helper) is a third definition the oracle does not adopt.
+```
+
+### NUM-038 — The oracle's reference arithmetic is cross-checked against exact rationals
+
+```yaml
+id: NUM-038
+title: "Every astro-float operation the oracle relies on agrees exactly with exact rational arithmetic on a registered input set"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-oracle SHALL test every astro-float operation it uses
+  (exact conversion from binary64, addition, subtraction, absolute value,
+  exponent read and set, multiplication and division at its precision,
+  comparison, and conversion to binary64 with ties to even) against exact
+  rational arithmetic on 320-bit integers (the oracle's copy of the exact
+  reference of ferro-fidelity-fixed's tests), and every comparison SHALL
+  agree exactly.
+acceptance: >-
+  A test runs a few hundred inputs per operation, including binade edges,
+  subnormals, cancellation and both rounding directions of the final
+  conversion, and its mismatch count matches the registered row
+  ORACLE-ASTRO-CROSSCHECK-MISMATCHES (value 0, exact).
+source: >-
+  ADR-0014 (C1, D1); ADR-0004 (clean room: the exact reference is our own
+  code).
+parent: null
+related: [NUM-037, NUM-027]
+notes: >-
+  New 2026-12-14. The exact reference is copied from ferro-fidelity-fixed's
+  tests, not moved, because an L0 crate may not depend on L3 (DEP-005);
+  both copies state the duplication.
+```
+
+### NUM-039 — Deterministic oracle reports on every target
+
+```yaml
+id: NUM-039
+title: "The oracle's measures and sweep reports are bit-identical on every supported target for the same inputs and pinned commit"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-oracle SHALL compute every measure and sweep report
+  deterministically, so that the same inputs give bit-identical results on
+  every supported target; sweeps that draw inputs SHALL use SplitMix64 with
+  a caller seed.
+acceptance: >-
+  Digest set ORACLE hashes the reports of fixed sweeps of every measure
+  (SHA-256, NaN canonicalised and integers little-endian as in NUM-006)
+  and matches a digest vector pinned when the set lands (a regression pin,
+  as the ROOTS pin was), natively on x86_64 Linux and in the digest
+  (aarch64) job.
+source: >-
+  NUM-006; ADR-0014.
+parent: null
+related: [NUM-006, NUM-037]
+notes: >-
+  New 2026-12-14.
+```
