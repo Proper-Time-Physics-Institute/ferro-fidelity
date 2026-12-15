@@ -206,7 +206,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Reference arithmetic); docs/
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: any disagreement means the oracle's reference library cannot be trusted for that operation."
-verified_by = "crates/ferro-fidelity-oracle/tests/num038_astro_crosscheck.rs, added with the crate in #65, counts 0 mismatches. Per operation: exact_f64 289 inputs, abs 286, exponent read 284, exponent set 1704, add, sub, mul and cmp 832 each, div 2216, conversion to binary64 2454. Add, sub and mul are compared where the exact result fits the 320-bit reference."
+verified_by = "crates/ferro-fidelity-oracle/tests/num038_astro_crosscheck.rs, added with the crate in #65, counts 0 mismatches. Per operation: exact_f64 289 inputs, abs 286, exponent read 284, exponent set 1704, add, sub, mul and cmp 832 each, div 2216, conversion to binary64 2587 (133 of them just below a power of two, covering the rounding carry). The test asserts this exact list of operations and counts. Add, sub and mul are compared where the exact result fits the 320-bit reference."
 
 [[vector]]
 id = "ORACLE-FIXED-NOT-REAL-COMPILE-FAIL"
