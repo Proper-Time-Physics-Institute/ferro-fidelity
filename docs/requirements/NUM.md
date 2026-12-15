@@ -1953,7 +1953,10 @@ related: [NUM-002, NUM-004, NUM-005, NUM-027, NUM-038]
 notes: >-
   New 2026-12-14. ulps_binade is the definition the registered ulp bounds
   were measured with, so a later migration of a crate's tests to the
-  oracle moves no pin. The computed-binade spacing (Goldberg; the quad
+  oracle keeps every registered bound. The existing helpers round the
+  ratio twice (truncate to 64 bits, then round), and the oracle rounds
+  once, so a measured value can move by one binary64 ulp of the ratio
+  near a midpoint (ADR-0014, B1). The computed-binade spacing (Goldberg; the quad
   num016 table helper) is a third definition the oracle does not adopt.
 ```
 
