@@ -13,12 +13,6 @@
 //!
 //! Used by the integration tests (`tests/common/mod.rs`) and, through `#[path]`, by the unit
 //! tests of `src/exact.rs`; it depends on nothing but `core`.
-//!
-//! **Deliberate duplicate (ADR-0014, D1).** `crates/ferro-fidelity-oracle/src/exact.rs` is a copy
-//! of this file below this documentation: the oracle (L3) checks its reference library against it
-//! (NUM-038), and this crate (L0) may not depend on the oracle, not even as a dev-dependency
-//! (DEP-005). The copy is not a move: this file stays until a later decision. A change to the
-//! code of either copy is reviewed against the other and made in both.
 
 #![allow(
     dead_code,

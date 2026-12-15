@@ -49,6 +49,21 @@ const DRAWN: usize = 256; // lint: allow-literal(drawn inputs per operation)
 const SET_EXPONENT_SHIFTS: [i64; 6] = [-1100, -60, -1, 1, 60, 1100]; // lint: allow-literal(exponent shifts across the binary64 range)
 /// Shifts of the binary64 conversion as the ulp and u² measures use them.
 const MEASURE_SHIFTS: [i64; 5] = [-1126, 53, 106, 1074, 1126]; // lint: allow-literal(shifts of the ulp and u^2 measures)
+/// The operations NUM-038 names, in the order the test checks them, and the number of inputs each
+/// is checked on (deterministic: fixed edges and SplitMix64 draws with [`SEED`]). A change of a
+/// count is a change of the cross-check and is made here on purpose.
+const EXPECTED_OPS: [(&str, u64); 10] = [
+    ("exact_f64", 289),              // lint: allow-literal(pinned input count)
+    ("abs", 286),                    // lint: allow-literal(pinned input count)
+    ("exponent", 284),               // lint: allow-literal(pinned input count)
+    ("set_exponent", 1704),          // lint: allow-literal(pinned input count)
+    ("add", 832),                    // lint: allow-literal(pinned input count)
+    ("sub", 832),                    // lint: allow-literal(pinned input count)
+    ("mul", 832),                    // lint: allow-literal(pinned input count)
+    ("cmp", 832),                    // lint: allow-literal(pinned input count)
+    ("div", 2216),                   // lint: allow-literal(pinned input count)
+    ("to_f64_nearest_scaled", 2587), // lint: allow-literal(pinned input count)
+];
 /// Half of the 384-bit quotient significand.
 const HALF: u32 = 192; // lint: allow-literal(half of the oracle's 384 bits)
 
@@ -369,6 +384,25 @@ fn astro_float_agrees_with_exact_rationals() {
             conversions.push((Dy::new(m, top - 123), 0)); // lint: allow-literal(53 + 70 significand bits)
         }
     }
+    // Carries: magnitudes just below a power of two with more than 53 significand bits, which
+    // round up to that power, so the 53-bit significand overflows into the next binade (the carry
+    // in `round_magnitude`). Across the range, at the normal/subnormal boundary (a subnormal that
+    // rounds up to 2^-1022) and at the top (just below 2^1024, which rounds to infinity).
+    let mut tops: Vec<i64> = (0..DRAWN / 2)
+        .map(|_| i64::try_from(g.next_u64() % 2100).unwrap() - 1070) // lint: allow-literal(binary64 exponent range)
+        .collect();
+    tops.extend([MIN_NORMAL_EXP, MIN_NORMAL_EXP + 1, 1, 1023, OVERFLOW_EXP]); // lint: allow-literal(the binades around 2^0 and below 2^1024)
+    for top in tops {
+        // 2^(53+r) − j with 1 ≤ j ≤ 2^(r−1): above the last midpoint below 2^(53+r) or on it (a tie
+        // whose even neighbour is the power), so it rounds up to 2^(53+r).
+        let r = 2 + u32::try_from(g.next_u64() % 69).unwrap(); // lint: allow-literal(extra significand bits 2..70)
+        let half = 1_u128 << (r - 1);
+        let j = 1 + u128::from(g.next_u64()) % half;
+        let m = Int::pow2(53 + r).sub(Int::from_u128(j)); // lint: allow-literal(binary64 significand width)
+        let m = if g.next_u64() & 1 == 1 { m.neg() } else { m };
+        // The value is just below 2^top.
+        conversions.push((Dy::new(m, top - 53 - i64::from(r)), 0)); // lint: allow-literal(binary64 significand width)
+    }
     // Shifts as the measures use them.
     for &x in &singles {
         for shift in MEASURE_SHIFTS {
@@ -407,10 +441,14 @@ fn astro_float_agrees_with_exact_rationals() {
         directions.0, directions.1
     );
     println!("ORACLE-ASTRO-CROSSCHECK-MISMATCHES: {}", t.mismatches);
-    // A few hundred inputs per operation (exponent set: six shifts per single).
-    for (op, n) in &t.per_op {
-        assert!(*n >= 200, "{op}: only {n} inputs"); // lint: allow-literal(a few hundred inputs per operation, NUM-038)
-    }
+    // Every operation is checked, in this order, on exactly the pinned number of inputs, so a
+    // branch that stops checking (or an operation that drops out) fails here.
+    let got: Vec<(&str, u64)> = t.per_op.clone();
+    assert_eq!(
+        got,
+        EXPECTED_OPS.to_vec(),
+        "operations checked and their input counts"
+    );
     assert!(
         directions.0 > 0 && directions.1 > 0,
         "both rounding directions"

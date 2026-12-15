@@ -106,6 +106,62 @@ fn measures_never_panic_on_awkward_inputs() {
     }
 }
 
+/// An infinite exact value has no binade, so every f64 and double-double measure gives NaN for it,
+/// whatever the computed value is; and in the u² measures an infinite `hi` gives an infinite
+/// result before a NaN `lo` is considered, since `(±∞, NaN)` is the double word of an overflow.
+///
+/// Verifies: API-008, NUM-037
+#[test]
+fn infinite_exact_gives_nan_and_infinite_hi_beats_nan_lo() {
+    let computed = [
+        0.0,
+        1.0,
+        -2.5, // lint: allow-literal(a sample finite computed value)
+        f64::MAX,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+    ];
+    for exact in [exact_f64(f64::INFINITY), exact_f64(f64::NEG_INFINITY)] {
+        for &c in &computed {
+            assert!(ulps_binade(c, &exact).is_nan(), "ulps_binade({c}, {exact})");
+            assert!(
+                signed_ulps_binade(c, &exact).is_nan(),
+                "signed_ulps_binade({c}, {exact})"
+            );
+            assert!(
+                ulps_spacing(c, &exact).is_nan(),
+                "ulps_spacing({c}, {exact})"
+            );
+            let dd = DoubleDouble::from_parts(c, 0.0);
+            assert!(rel_u2(dd, &exact).is_nan(), "rel_u2({c}, {exact})");
+            assert!(
+                signed_rel_u2(dd, &exact).is_nan(),
+                "signed_rel_u2({c}, {exact})"
+            );
+        }
+    }
+    let one = exact_f64(1.0);
+    // The overflow of an error-free sum: two_sum(MAX, MAX) gives (+inf, NaN).
+    for (big, sign) in [(f64::MAX, 1.0), (-f64::MAX, -1.0)] {
+        let dd = DoubleDouble::from_parts(big, big);
+        let (hi, lo) = dd.to_parts();
+        assert!(
+            hi.is_infinite() && lo.is_nan(),
+            "overflowed double word: ({hi}, {lo})"
+        );
+        assert_eq!(rel_u2(dd, &one), f64::INFINITY, "rel_u2({hi}, {lo})");
+        assert_eq!(
+            signed_rel_u2(dd, &one),
+            sign * f64::INFINITY,
+            "signed_rel_u2({hi}, {lo})"
+        );
+    }
+    // A NaN `lo` under a finite `hi` stays NaN, and a NaN `hi` gives NaN whatever `lo` is.
+    assert!(rel_u2(DoubleDouble::from_parts(1.0, f64::NAN), &one).is_nan());
+    assert!(rel_u2(DoubleDouble::from_parts(f64::NAN, f64::INFINITY), &one).is_nan());
+}
+
 /// The f64 and double-double sweep reports equal the measures recomputed one by one.
 ///
 /// Verifies: API-008, NUM-039
