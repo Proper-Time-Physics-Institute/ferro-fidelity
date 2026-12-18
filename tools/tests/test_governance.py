@@ -57,6 +57,41 @@ def test_golden_change_counts_only_when_a_maintainer_applied_it() -> None:
     assert not gov.maintainer_label(relabeled, [lab], lab, M)
 
 
+# Verifies: TST-003
+def test_golden_change_is_bound_to_the_head() -> None:
+    lab = "golden-change"
+
+    def at(kind: str, actor: str, when: str) -> dict[str, object]:
+        return {**ev(kind, lab, actor), "created_at": when}
+
+    head = "2026-12-18T10:00:00Z"
+    assert gov.maintainer_label(
+        [at("labeled", "alice", "2026-12-18T10:05:00Z")], [lab], lab, M, head
+    )
+    assert gov.maintainer_label([at("labeled", "alice", head)], [lab], lab, M, head)
+    # Applied before the current head arrived (a later push): does not count.
+    assert not gov.maintainer_label(
+        [at("labeled", "alice", "2026-12-18T09:59:59Z")], [lab], lab, M, head
+    )
+    # No timestamp on the event: fails closed.
+    assert not gov.maintainer_label([ev("labeled", lab, "alice")], [lab], lab, M, head)
+    # Re-applied after the push: counts again.
+    again = [
+        at("labeled", "alice", "2026-12-18T09:00:00Z"),
+        at("unlabeled", "alice", "2026-12-18T10:01:00Z"),
+        at("labeled", "bob", "2026-12-18T10:02:00Z"),
+    ]
+    assert gov.maintainer_label(again, [lab], lab, M, head)
+
+
+# Verifies: TST-003
+def test_head_arrival_is_the_earliest_check_suite() -> None:
+    suites = [{"created_at": "2026-12-18T10:03:00Z"}, {"created_at": "2026-12-18T10:00:00Z"}, {}]
+    assert gov.head_arrived_at(suites) == "2026-12-18T10:00:00Z"
+    assert gov.head_arrived_at([]) is None
+    assert gov.head_arrived_at([{}]) is None
+
+
 # Verifies: TST-004
 def test_approval_must_be_a_maintainer_on_the_current_head() -> None:
     def review(user: str, state: str, sha: str) -> dict[str, object]:
