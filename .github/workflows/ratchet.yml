@@ -63,6 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
+      checks: read
       contents: read
       issues: read
       pull-requests: read
@@ -208,6 +209,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      checks: read
       contents: read
       issues: read
       pull-requests: read

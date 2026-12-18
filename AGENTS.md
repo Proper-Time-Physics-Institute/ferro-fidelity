@@ -70,8 +70,11 @@ on GitHub-hosted runners only.
 9. **Python** under `tools/` must be ruff-clean (lint + format) and pass mypy strict (STD-004).
 10. **Commits and merges:** Conventional Commits with a DCO `Signed-off-by:` from the responsible
     person (ORG-002). Commit signing with a registered key is checked in report mode (ORG-005).
-    Never set or clear `hold` or `golden-change` yourself, and never edit a checker to make your
-    own PR pass. How merges are decided: [GOVERNANCE.md](GOVERNANCE.md).
+    Never set or clear `hold` yourself, never apply `golden-change` to a PR you authored, and never
+    edit a checker to make your own PR pass. The maintainer's `golden-change` label is applied by
+    the founder, or by the ptpi-reviewer App only under the rule in [GOVERNANCE.md](GOVERNANCE.md)
+    (founder decision, 2026-12-18); it counts only if applied after the PR's latest push. How
+    merges are decided: [GOVERNANCE.md](GOVERNANCE.md).
 11. **Contributions from a consumer organisation** (ADR-0004, ORG-009). A contribution from an
     organisation that consumes this repository (for example DSS) must be **generic mathematics**,
     **written fresh** for this repository (never copied from a file with product context), and
