@@ -17,6 +17,14 @@ use ferro_fidelity_real::Real;
 /// `1023 + 500`, zero mantissa.
 const ZETA_SWITCH_BITS: u64 = (1023 + 500) << 52;
 
+/// The bits of `2⁻⁵⁰⁰`: a denominator `2h_ij` below this in magnitude is rescaled before `ζ` is
+/// declared infinite (see [`zeta`]).
+const TINY_DEN_BITS: u64 = (1023 - 500) << 52;
+
+/// The bits of `2⁶⁰⁰`, the exact power of two by which such a numerator and denominator are both
+/// multiplied.
+const RESCALE_BITS: u64 = (1023 + 600) << 52;
+
 /// The upper-triangle index of the pair `(p, q)` in either order (column-major, order `n`).
 const fn upper(p: usize, q: usize, n: usize) -> usize {
     if p <= q { p + q * n } else { q + p * n }
@@ -67,6 +75,37 @@ fn off_measure<T: Real>(h: &[T], n: usize) -> T {
     off
 }
 
+/// `ζ = num/den` for the finite operands `num = h_jj − h_ii` and `den = 2h_ij ≠ 0`, and whether
+/// the true quotient overflows (so that `t = 0`).
+///
+/// A non-finite quotient is not by itself an overflow of `ζ`: in double-double the division is
+/// `num·(1/den)`, and `1/den` overflows (giving NaN or `±∞`) whenever `|den| < 2⁻¹⁰²⁴` whatever
+/// the true quotient. So when the quotient is not finite and `|den| < 2⁻⁵⁰⁰`, both operands are
+/// multiplied by the exact power of two `2⁶⁰⁰` (which leaves the true quotient unchanged) and the
+/// division is made again; `ζ` is declared to overflow only when that quotient (or the scaled
+/// numerator) is still not finite. With `|den| ≥ 2⁻⁵⁰⁰`, `|1/den| ≤ 2⁵⁰⁰` is finite and a
+/// non-finite quotient means `|ζ|` itself reaches the overflow threshold.
+fn zeta<T: Real>(num: T, den: T) -> (T, bool) {
+    let q = num / den;
+    if Real::is_finite(q) {
+        return (q, false);
+    }
+    if Real::abs(den) < T::from_f64(f64::from_bits(TINY_DEN_BITS)) {
+        let up = f64::from_bits(RESCALE_BITS);
+        let (num2, den2) = (num.scale(up), den.scale(up));
+        if !Real::is_finite(num2) {
+            // |num| ≥ 2⁴²⁴ and |den| < 2⁻⁵⁰⁰, so |ζ| > 2⁹²⁴ and the true t = 1/(2ζ) has
+            // |t| < 2⁻⁹²⁵ (c = 1 to working precision, |t·h_ij| < 2⁻¹⁴²⁶ underflows): t = 0
+            // drops a rotation by less than 2⁻⁹²⁵ rad. A deliberate, documented case of
+            // "overflow" with a tiny, subnormal-range h_ij, where the stated bounds do not apply.
+            return (q, true);
+        }
+        let q2 = num2 / den2;
+        return (q2, !Real::is_finite(q2));
+    }
+    (q, true)
+}
+
 /// The rotation of the pair `(i, j)`, `i < j`, of Demmel & Veselić's Algorithm 3.1 as written in
 /// ADR-0011 (G1), applied to the upper triangle of `h` and to the columns `i`, `j` of `v`.
 fn rotate<T: Real>(h: &mut [T], n: usize, i: usize, j: usize, v: Option<&mut [T]>) {
@@ -75,12 +114,17 @@ fn rotate<T: Real>(h: &mut [T], n: usize, i: usize, j: usize, v: Option<&mut [T]
     let (ii, jj, ij) = (i + i * n, j + j * n, i + j * n);
     let hij = at(h, ij);
     let (num, den) = (at(h, jj) - at(h, ii), two * hij);
-    let zeta = num / den;
+    let finite_operands = Real::is_finite(num) && Real::is_finite(den);
+    let (zeta, overflowed) = if finite_operands {
+        zeta(num, den)
+    } else {
+        (num / den, false)
+    };
     let switch = T::from_f64(f64::from_bits(ZETA_SWITCH_BITS));
-    let t = if !Real::is_finite(zeta) && Real::is_finite(num) && Real::is_finite(den) {
-        // The quotient of two finite operands overflowed: ζ = ±∞, so t = 1/(2ζ) = 0 (ADR-0011,
-        // G1). In f64 the quotient is ±∞; in double-double the overflow of the division can
-        // also surface as NaN, which is why the test is on the operands and not on ζ = ±∞.
+    let t = if overflowed {
+        // The true quotient of two finite operands overflows: ζ = ±∞, so t = 1/(2ζ) = 0
+        // (ADR-0011, G1). An overflow of an intermediate of the division alone (a tiny `den` in
+        // double-double) is not taken for this: `zeta` rescales and divides again first.
         T::ZERO
     } else if Real::abs(zeta) <= switch {
         // sign(0) = +1; ζ² ≤ 2¹⁰⁰⁰ cannot overflow.
@@ -147,9 +191,11 @@ fn sort_ascending<T: Real>(values: &mut [T], n: usize, mut v: Option<&mut [T]>) 
 /// sweeps over the pairs `(i, j)`, `i < j`, by rows, `(0,1), (0,2), …, (0,n−1), (1,2), …`. A pair
 /// is skipped when `h_ij = 0` or `|h_ij| ≤ fl(fl(tol·√|h_ii|)·√|h_jj|)`, `tol = T::EPSILON`;
 /// otherwise `ζ = (h_jj − h_ii)/(2h_ij)`, `t = sign(ζ)/(|ζ| + √(1 + ζ²))` (`sign(0) = +1`) when
-/// `|ζ| ≤ 2⁵⁰⁰` and `t = 1/(2ζ)` above, `t = 0` when the quotient `ζ` of two finite operands
-/// overflows (an infinite `ζ`; in double-double such an overflow can surface as NaN, so the test
-/// is made on the operands), `c = 1/√(1 + t²)`,
+/// `|ζ| ≤ 2⁵⁰⁰` and `t = 1/(2ζ)` above, `t = 0` when the true quotient `ζ` of two finite
+/// operands overflows (a non-finite quotient with `|2h_ij| < 2⁻⁵⁰⁰`, where the double-double
+/// reciprocal of the denominator overflows whatever `ζ`, is first recomputed from both operands
+/// scaled by `2⁶⁰⁰`, so an intermediate overflow never passes for `ζ = ±∞`; should the scaled
+/// numerator overflow, `|ζ| > 2⁹²⁴` and `t = 0` replaces `|t| < 2⁻⁹²⁵`), `c = 1/√(1 + t²)`,
 /// `s = c·t`, `h_ii ← h_ii − t·h_ij`, `h_jj ← h_jj + t·h_ij`, `h_ij ← 0`, and for every other `k`
 /// `h_ik ← c·h_ik − s·h_jk`, `h_jk ← s·h_ik + c·h_jk` (and the same on the columns `i`, `j` of
 /// the eigenvector matrix). Only basic operations and `√` are used (no `hypot`). The run converges

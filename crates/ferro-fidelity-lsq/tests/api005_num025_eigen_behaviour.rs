@@ -310,6 +310,47 @@ fn eigenvectors_are_optional() {
     vectors_are_optional::<DoubleDouble>();
 }
 
+/// A subnormal off-diagonal entry whose true `ζ` is moderate is rotated, never taken for an
+/// overflowing `ζ` (ADR-0011, Overflow and G1): in double-double `1/(2h_ij)` overflows for
+/// `|2h_ij| < 2⁻¹⁰²⁴` whatever `ζ`, and the run must not silently report `t = 0`.
+///
+/// * H = [[0, 2⁻¹⁰⁷⁴], [2⁻¹⁰⁷⁴, 0]]: ζ = 0, t = 1, c = s = 1/√2, so `Converged` with the
+///   eigenvalues exactly ∓2⁻¹⁰⁷⁴ and the eigenvector matrix [[c, c], [−c, c]] (column-major
+///   `[c, −c, c, c]`), exactly;
+/// * H = [[0, 2⁻¹⁰⁶⁰], [2⁻¹⁰⁶⁰, 2·2⁻¹⁰⁶⁰]]: ζ = 1, eigenvalues (1 ∓ √2)·2⁻¹⁰⁶⁰, so `Converged`
+///   with one negative eigenvalue, one above 2·2⁻¹⁰⁶⁰, and no eigenvector equal to a unit vector.
+fn subnormal_off_diagonal<R: Real>() {
+    let tiny = R::from_f64(f64::from_bits(1)); // 2^-1074, the least positive subnormal
+    let nan = R::from_f64(f64::NAN);
+    let (res, values, vectors, _) = eig(&[R::ZERO, nan, tiny, R::ZERO], 2, EigenOptions::default());
+    assert_eq!(res.status, EigenStatus::Converged, "{}", R::NAME);
+    assert!(values == [-tiny, tiny], "{}: {values:?}", R::NAME);
+    let c = R::ONE / Real::sqrt(R::TWO);
+    assert!(vectors == [c, -c, c, c], "{}: {vectors:?}", R::NAME);
+
+    let h = R::from_f64(f64::from_bits(1 << 14)); // 2^-1060 = 2^14 · 2^-1074
+    let (res, values, vectors, _) = eig(&[R::ZERO, nan, h, R::TWO * h], 2, EigenOptions::default());
+    assert_eq!(res.status, EigenStatus::Converged, "{}", R::NAME);
+    assert_eq!(res.rotations, 1, "{}", R::NAME);
+    assert!(
+        values[0] < R::ZERO && values[1] > R::TWO * h,
+        "{}: {values:?}",
+        R::NAME
+    );
+    assert!(
+        vectors.iter().all(|&x| x != R::ZERO),
+        "{}: {vectors:?}",
+        R::NAME
+    );
+}
+
+/// Verifies: NUM-025, API-005
+#[test]
+fn subnormal_off_diagonal_is_rotated() {
+    subnormal_off_diagonal::<f64>();
+    subnormal_off_diagonal::<DoubleDouble>();
+}
+
 /// Any finite symmetric input of order 1 to 8 (with NaN in the strict lower triangle, which must be
 /// neither read nor written) gets a status; a `Converged` result has finite, ascending values, a
 /// finite off-diagonal measure and finite eigenvectors.
