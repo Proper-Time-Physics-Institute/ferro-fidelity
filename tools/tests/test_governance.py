@@ -85,11 +85,20 @@ def test_golden_change_is_bound_to_the_head() -> None:
 
 
 # Verifies: TST-003
-def test_head_arrival_is_the_earliest_check_suite() -> None:
-    suites = [{"created_at": "2026-12-18T10:03:00Z"}, {"created_at": "2026-12-18T10:00:00Z"}, {}]
-    assert gov.head_arrived_at(suites) == "2026-12-18T10:00:00Z"
-    assert gov.head_arrived_at([]) is None
-    assert gov.head_arrived_at([{}]) is None
+def test_head_arrival_is_the_earliest_check_suite_on_the_head_branch() -> None:
+    def suite(when: str, branch: str) -> dict[str, object]:
+        return {"created_at": when, "head_branch": branch}
+
+    suites = [
+        suite("2026-12-18T10:03:00Z", "feat/x"),
+        suite("2026-12-18T10:00:00Z", "feat/x"),
+        suite("2026-12-17T08:00:00Z", "other"),
+        {},
+    ]
+    assert gov.head_arrived_at(suites, "feat/x") == "2026-12-18T10:00:00Z"
+    assert gov.head_arrived_at(suites, "missing") is None
+    assert gov.head_arrived_at([], "feat/x") is None
+    assert gov.head_arrived_at([{"head_branch": "feat/x"}], "feat/x") is None
 
 
 # Verifies: TST-004

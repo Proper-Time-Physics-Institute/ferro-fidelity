@@ -82,8 +82,8 @@ at any time. The ptpi-reviewer App may apply it to a PR only when all of these h
 
 **Head binding (enforced).** `tools/governance.py` counts `golden-change` only when its last
 `labeled` event, by a listed maintainer login, comes after the PR's current head arrived (the
-earliest check suite GitHub created for the head SHA). Any later push, including a merge of
-`main`, makes the label stale, and it must be applied again: by the founder, or by the App after a
+earliest check suite GitHub created for the head SHA on the PR's head branch). Any later push,
+including a merge of `main`, makes the label stale, and it must be applied again: by the founder, or by the App after a
 new review that satisfies 2 to 4. This binds the founder's labels too.
 
 The authoring session never applies the label. Removing a wrongly applied label, by the founder or
