@@ -30,6 +30,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 pub mod counting;
+pub mod eig;
 pub mod lsq;
 
 /// Precision (bits) of the exact measures. Every value here is a binary64 number, a double word

@@ -3,7 +3,7 @@
 //! Dense least squares, Cholesky and a small symmetric eigen-solver over [`Real`] (layer L2,
 //! ADR-0011, DEP-011).
 //!
-//! This release (ROADMAP sub-steps 7.3, 7.4 and 7.5) holds:
+//! This release (ROADMAP sub-steps 7.3 to 7.6) holds:
 //!
 //! * **Least squares** ([`solve_least_squares`]; NUM-021, NUM-022): `min ‖W^(1/2)(b − Ax)‖₂` by
 //!   Householder QR with column pivoting (Businger & Golub 1965; norms recomputed at every step,
@@ -34,10 +34,21 @@
 //!   estimator in Higham's form, at most 5 iterations plus Higham's alternative vector, giving
 //!   `κ̂₁(A) = ‖A‖₁·est(‖A⁻¹‖₁)`, reported by [`cholesky`] with its iteration count. It is a lower
 //!   estimate of `κ₁` in exact arithmetic, an engineering quantity and not a bound.
+//! * **The symmetric eigen-solver** ([`symmetric_eigen`]; NUM-025): cyclic two-sided Jacobi by
+//!   rows with Rutishauser's rotation and Demmel & Veselić's relative stopping test
+//!   `|h_ij| ≤ EPSILON·√|h_ii|·√|h_jj|` (Demmel & Veselić 1992, Algorithm 3.1), for `n ≤ 64`
+//!   (`DimensionTooLarge` above), with a default cap of 50 sweeps, the eigenvalues sorted ascending
+//!   (stable) and the eigenvectors optional; statuses `Converged`, `SweepLimit`, `NonFiniteInput`,
+//!   `InvalidInput`, `DimensionTooLarge` and `Overflow`. Stated bound for positive definite
+//!   matrices (Demmel & Veselić 1992, Thm 3.2 and Cor. 3.4, proved to first order):
+//!   `|λ_j − λ̂_j|/λ_j ≤ (u·M·(182·√(2n − 4) + 104) + n·EPSILON)·max_m κ(A_m)` after `M`
+//!   rotations, `A_m` the iterates scaled to unit diagonal (the rows use `8·κ(A_0)`, an empirical
+//!   factor); for any symmetric matrix, absolute errors of `S·n·u·‖H‖₂` after `S` sweeps
+//!   (engineering targets).
 //! * **The types of the least-squares solver** ([`Weights`], [`LsqOptions`] with the rank
 //!   tolerance in force, [`LsqOutputs`], [`LsqWorkspace`], [`lsq_workspace_len`], [`LsqStatus`],
-//!   [`LsqResult`]) and of the eigen-solver of sub-step 7.6 ([`EigenOptions`], [`EigenStatus`],
-//!   [`EigenResult`]), fixed in 7.3 so that the later sub-steps extend them.
+//!   [`LsqResult`]) and of the eigen-solver ([`EigenOptions`], [`EigenStatus`], [`EigenResult`]),
+//!   fixed in 7.3 so that the later sub-steps extend them.
 //!
 //! Here `γ_k = ku/(1 − ku)` with `u = 2⁻⁵³` for f64 and `u = 10·2⁻¹⁰⁶` for double-double (the
 //! proved bounds of its basic operations, ADR-0011 "Arithmetic model"), barring underflow and
@@ -51,9 +62,9 @@
 //! function, and returns a `#[must_use]` result (or status) with a `#[non_exhaustive]` status enum
 //! for every input: nothing panics, nothing allocates, nothing returns a `Result`. Invalid,
 //! non-finite and too-short inputs are statuses; so is an overflow from finite inputs, and no
-//! [`CholeskyStatus::Factored`] or [`SolveStatus::Solved`] result carries a non-finite value, nor
-//! does a [`LsqStatus::FullRank`], [`LsqStatus::IllConditioned`] or [`LsqStatus::RankDeficient`]
-//! result (apart from the documented NaN of `s²` when `dof = 0` and the `+∞` estimate at rank 0).
+//! [`CholeskyStatus::Factored`], [`SolveStatus::Solved`] or [`EigenStatus::Converged`] result
+//! carries a non-finite value, nor does a [`LsqStatus::FullRank`], [`LsqStatus::IllConditioned`]
+//! or [`LsqStatus::RankDeficient`] result (apart from the documented NaN of `s²` when `dof = 0` and the `+∞` estimate at rank 0).
 //!
 //! **Determinism** (NUM-026): the reproducibility rules of NUM-006 (round to nearest, no fused
 //! operation that is not written, a fixed order of every sum, ties of the estimator's index, the
@@ -91,6 +102,7 @@
 // (NUM-006, NUM-026).
 
 mod cholesky;
+mod eigen;
 mod eigen_types;
 mod estimator;
 mod lsq;
@@ -99,6 +111,7 @@ mod lsq_types;
 pub use cholesky::{
     CholeskyResult, CholeskyStatus, SolveStatus, cholesky, cholesky_solve, cholesky_work_len,
 };
+pub use eigen::symmetric_eigen;
 pub use eigen_types::{
     DEFAULT_MAX_SWEEPS, EigenOptions, EigenResult, EigenStatus, MAX_EIGEN_ORDER,
 };

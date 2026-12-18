@@ -374,15 +374,16 @@ fn cholesky_rows_double_double() {
 }
 
 /// LSQ-STATUS-MISMATCHES over the CHOL runs, (ROADMAP 7.4) the committed least-squares runs of
-/// the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows and (7.5) the GLS runs (f64
-/// and double-double); the 22 WELL m = 512 runs whose inputs are not committed are counted in
-/// `full_tables.rs`, and the eigen -STATUS rows are added by 7.6, which lands that solver.
+/// the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM and NIST rows, (7.5) the GLS runs and
+/// (7.6) the EIG runs of every problem of `lsq_eig.csv` (f64 and double-double); the 22 WELL
+/// m = 512 runs whose inputs are not committed are counted in `full_tables.rs`.
 ///
-/// Verifies: NUM-024, NUM-021, NUM-022
+/// Verifies: NUM-024, NUM-021, NUM-022, NUM-025
 #[test]
 fn status_mismatches_over_cholesky_runs() {
     let problems = chol_problems();
-    let mut mismatches = common::lsq::committed_status_mismatches();
+    let mut mismatches =
+        common::lsq::committed_status_mismatches() + common::eig::eigen_status_mismatches();
     for tag in ["F64", "DD"] {
         let runs = if tag == "F64" {
             run_all::<f64>(tag, &problems)
