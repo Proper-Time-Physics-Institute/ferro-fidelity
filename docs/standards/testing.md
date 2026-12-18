@@ -24,7 +24,8 @@ IDs renumbered.
    4. self-consistency (identities, symmetry, monotonicity)
 5. **Tiers:** PR-fast only for now (`.config/nextest.toml` default profile). `#[ignore]`d long
    runs get their own profile when they exist.
-6. **Golden changes** need the maintainer-applied `golden-change` label, new evidence in the same PR and a
+6. **Golden changes** need the maintainer-applied `golden-change` label (applied by the founder, or by the
+   ptpi-reviewer App under the GOVERNANCE.md rule of 2026-12-18), new evidence in the same PR and a
    CODEOWNERS review through the ORG-008 meta surface (TST-003). The `ratchet` check also fails widened
    tolerances, downgraded oracles, deleted tests, pytest configuration changes, and Rust `#[ignore]`/`cfg`
    gates or Python skip/xfail/collection gates off the allowlist that are new on the test or item they stand
