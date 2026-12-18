@@ -25,6 +25,14 @@ const TINY_DEN_BITS: u64 = (1023 - 500) << 52;
 /// multiplied.
 const RESCALE_BITS: u64 = (1023 + 600) << 52;
 
+/// The bits of `2⁵⁰⁰`: a denominator above this in magnitude is scaled by `2⁻⁶⁰⁰` before the
+/// division (see [`zeta`]).
+const HUGE_DEN_BITS: u64 = (1023 + 500) << 52;
+
+/// The bits of `2⁻⁶⁰⁰`, the exact power of two by which such a numerator and denominator are both
+/// multiplied.
+const DOWNSCALE_BITS: u64 = (1023 - 600) << 52;
+
 /// The upper-triangle index of the pair `(p, q)` in either order (column-major, order `n`).
 const fn upper(p: usize, q: usize, n: usize) -> usize {
     if p <= q { p + q * n } else { q + p * n }
@@ -59,12 +67,19 @@ fn off_measure<T: Real>(h: &[T], n: usize) -> T {
             if hij == T::ZERO {
                 continue;
             }
-            let den =
-                Real::sqrt(Real::abs(at(h, i + i * n))) * Real::sqrt(Real::abs(at(h, j + j * n)));
+            let (si, sj) = (
+                Real::sqrt(Real::abs(at(h, i + i * n))),
+                Real::sqrt(Real::abs(at(h, j + j * n))),
+            );
+            let den = si * sj;
             let r = if den == T::ZERO {
                 T::from_f64(f64::INFINITY)
-            } else {
+            } else if Real::is_finite(den) {
                 hij / den
+            } else {
+                // Both diagonal entries within a rounding of the overflow threshold: the product
+                // of the roots overflows (in double-double to NaN), so divide by them in turn.
+                hij / si / sj
             };
             // A NaN ratio (unreachable after the finiteness check) is kept, never dropped.
             if Real::is_nan(r) || r > off {
@@ -75,8 +90,9 @@ fn off_measure<T: Real>(h: &[T], n: usize) -> T {
     off
 }
 
-/// `ζ = num/den` for the finite operands `num = h_jj − h_ii` and `den = 2h_ij ≠ 0`, and whether
-/// the true quotient overflows (so that `t = 0`).
+/// `ζ = num/den` for finite operands `num`, `den ≠ 0` (`h_jj − h_ii` and `2h_ij`, or both halved
+/// when one of those overflows; see [`rotate`]), and whether the true quotient overflows (so that
+/// `t = 0`).
 ///
 /// A non-finite quotient is not by itself an overflow of `ζ`: in double-double the division is
 /// `num·(1/den)`, and `1/den` overflows (giving NaN or `±∞`) whenever `|den| < 2⁻¹⁰²⁴` whatever
@@ -85,7 +101,19 @@ fn off_measure<T: Real>(h: &[T], n: usize) -> T {
 /// division is made again; `ζ` is declared to overflow only when that quotient (or the scaled
 /// numerator) is still not finite. With `|den| ≥ 2⁻⁵⁰⁰`, `|1/den| ≤ 2⁵⁰⁰` is finite and a
 /// non-finite quotient means `|ζ|` itself reaches the overflow threshold.
+///
+/// Symmetrically, when `|den| > 2⁵⁰⁰` both operands are first multiplied by `2⁻⁶⁰⁰`: in
+/// double-double `1/den` would otherwise fall into the subnormal range (losing its low word, or
+/// giving NaN for `|den|` near the overflow threshold). The scaling is exact unless the scaled
+/// numerator becomes subnormal, and then `|ζ| < 2⁻⁹²²`, far below the precision of `t`. In f64 the
+/// quotient is unchanged (bitwise) in every other case.
 fn zeta<T: Real>(num: T, den: T) -> (T, bool) {
+    let (num, den) = if Real::abs(den) > T::from_f64(f64::from_bits(HUGE_DEN_BITS)) {
+        let down = f64::from_bits(DOWNSCALE_BITS);
+        (num.scale(down), den.scale(down))
+    } else {
+        (num, den)
+    };
     let q = num / den;
     if Real::is_finite(q) {
         return (q, false);
@@ -112,12 +140,23 @@ fn rotate<T: Real>(h: &mut [T], n: usize, i: usize, j: usize, v: Option<&mut [T]
     let two = T::TWO;
     let one = T::ONE;
     let (ii, jj, ij) = (i + i * n, j + j * n, i + j * n);
-    let hij = at(h, ij);
-    let (num, den) = (at(h, jj) - at(h, ii), two * hij);
-    let finite_operands = Real::is_finite(num) && Real::is_finite(den);
-    let (zeta, overflowed) = if finite_operands {
+    let (hii, hjj, hij) = (at(h, ii), at(h, jj), at(h, ij));
+    let (num, den) = (hjj - hii, two * hij);
+    let (zeta, overflowed) = if Real::is_finite(num) && Real::is_finite(den) {
         zeta(num, den)
+    } else if Real::is_finite(hii) && Real::is_finite(hjj) && Real::is_finite(hij) {
+        // Finite entries whose difference or doubled off-diagonal overflows: the same ζ from the
+        // operands halved exactly, ζ = (h_jj/2 − h_ii/2)/h_ij, which cannot overflow before the
+        // division (|h_jj/2 − h_ii/2| ≤ the largest finite value). Halving is exact unless an
+        // entry is subnormal, and then its rounding (below 2⁻¹⁰⁷⁵) is far below the rounding of
+        // the difference, at least one of whose operands is above 2¹⁰²¹. Taking the
+        // `(num/den, false)` branch here instead would give ζ = 0 (t = 1) or ζ = ±∞ (t = 0)
+        // and a wrong rotation reported as `Converged`.
+        let half = 0.5;
+        zeta(hjj.scale(half) - hii.scale(half), hij)
     } else {
+        // A non-finite entry from an earlier rotation of this sweep: it stays in H (or turns
+        // into NaN) and the check at the end of the sweep reports `Overflow`.
         (num / den, false)
     };
     let switch = T::from_f64(f64::from_bits(ZETA_SWITCH_BITS));
@@ -195,7 +234,11 @@ fn sort_ascending<T: Real>(values: &mut [T], n: usize, mut v: Option<&mut [T]>) 
 /// operands overflows (a non-finite quotient with `|2h_ij| < 2⁻⁵⁰⁰`, where the double-double
 /// reciprocal of the denominator overflows whatever `ζ`, is first recomputed from both operands
 /// scaled by `2⁶⁰⁰`, so an intermediate overflow never passes for `ζ = ±∞`; should the scaled
-/// numerator overflow, `|ζ| > 2⁹²⁴` and `t = 0` replaces `|t| < 2⁻⁹²⁵`), `c = 1/√(1 + t²)`,
+/// numerator overflow, `|ζ| > 2⁹²⁴` and `t = 0` replaces `|t| < 2⁻⁹²⁵`; a quotient with
+/// `|2h_ij| > 2⁵⁰⁰` is computed from both operands scaled by `2⁻⁶⁰⁰`; and when the finite entries
+/// give an `h_jj − h_ii` or a `2h_ij` that overflows, `ζ` is computed as
+/// `(h_jj/2 − h_ii/2)/h_ij`, the same quotient from exactly halved operands, so that neither
+/// intermediate overflow is taken for `ζ = 0` or `ζ = ±∞`), `c = 1/√(1 + t²)`,
 /// `s = c·t`, `h_ii ← h_ii − t·h_ij`, `h_jj ← h_jj + t·h_ij`, `h_ij ← 0`, and for every other `k`
 /// `h_ik ← c·h_ik − s·h_jk`, `h_jk ← s·h_ik + c·h_jk` (and the same on the columns `i`, `j` of
 /// the eigenvector matrix). Only basic operations and `√` are used (no `hypot`). The run converges
@@ -223,6 +266,23 @@ fn sort_ascending<T: Real>(values: &mut [T], n: usize, mut v: Option<&mut [T]>) 
 ///   factor), and the eigenvectors satisfy Demmel & Veselić's Thm 3.11 likewise;
 /// * any symmetric `H` (engineering targets, not proofs): `max_j |λ̂_j − λ_j| ≤ S·n·u·‖H‖₂`,
 ///   `‖V̂ᵀV̂ − I‖₂ ≤ S·n·u`, `‖HV̂ − V̂Λ̂‖₂ ≤ S·n·u·‖H‖₂`.
+///
+/// **Near the overflow threshold** (ADR-0011, Overflow). Finite entries whose rotated values are
+/// beyond the range give [`EigenStatus::Overflow`], never a [`EigenStatus::Converged`] result with
+/// wrong eigenvalues; finite entries whose eigenvalues are representable, but whose `h_jj − h_ii`
+/// or `2h_ij` overflows, are rotated with the true `ζ`. *Known limitation (double-double):* the
+/// backend's stated bounds hold only for entries in `[2⁻⁴⁰⁰, 2⁴⁰⁰]`; above that its error-free
+/// transformations form intermediates (products of the high words, sums such as `s − b` in
+/// 2Sum) that can overflow, to NaN, while the same f64 run stays finite, so for entries within a
+/// small factor of the overflow threshold the double-double run may report
+/// [`EigenStatus::Overflow`] where the f64 run converges. It is never a wrong `Converged` (the
+/// final scan). Two such cases are handled and converge in both backends:
+/// `[−1.7e308, 1e300, 1.7e308]` (upper triangle; `h_jj − h_ii` overflows, and the double-double
+/// division of the overflowed difference gave NaN) by the halved operands above, and diagonal
+/// entries of magnitude equal to the largest finite value (the root product `√|h_ii|·√|h_jj|` of
+/// the off-diagonal measure overflows) by dividing by the two roots in turn. Conversely, an
+/// eigenvalue within a rounding of the threshold may be `Overflow` in f64 and finite in
+/// double-double.
 ///
 /// The pre-registered rows are the EIG rows of `tests/vectors/least-squares.toml`.
 ///

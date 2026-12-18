@@ -351,6 +351,152 @@ fn subnormal_off_diagonal_is_rotated() {
     subnormal_off_diagonal::<DoubleDouble>();
 }
 
+/// The exact eigenvalues `[λ₋, λ₊]` of the symmetric 2 × 2 matrix [[a, b], [b, c]], rounded to `R`,
+/// by the closed form `λ± = m ± r`, `m = (a + c)/2`, `r = √(((c − a)/2)² + b²)`, evaluated
+/// independently of the Jacobi rotation. The entries are first scaled by the exact power of two
+/// `2⁻¹⁰⁰⁰` (for the inputs used here, of magnitude 0 or above 2⁹⁹⁶, exact and leaving every
+/// intermediate near 1, also clear of the subnormal reciprocals of a double-double division by a
+/// number near the overflow threshold) and the root by the larger of its two terms; the final
+/// rescaling by `2¹⁰⁰⁰` is exact, or not finite exactly when an eigenvalue is beyond the range.
+fn closed_form_2x2<R: Real>(a: R, b: R, c: R) -> [R; 2] {
+    let k = 1000;
+    let (down, up) = (2.0_f64.powi(-k), 2.0_f64.powi(k));
+    let (a, b, c) = (a.scale(down), b.scale(down), c.scale(down));
+    let mid = a.scale(0.5) + c.scale(0.5);
+    let half_diff = c.scale(0.5) - a.scale(0.5);
+    let big = Real::max(Real::abs(half_diff), Real::abs(b));
+    let r = if big == R::ZERO {
+        R::ZERO
+    } else {
+        let (x, y) = (half_diff / big, b / big);
+        big * Real::sqrt(x * x + y * y)
+    };
+    [(mid - r).scale(up), (mid + r).scale(up)]
+}
+
+/// `None` when the run on [[a, b], [b, c]] (upper triangle `[a, b, c]`, f64 inputs converted to
+/// `R`) agrees with [`closed_form_2x2`], otherwise a description of the mismatch (ADR-0011,
+/// Overflow and Error model): if both exact eigenvalues are representable, `Converged` with
+/// `max |λ̂ − λ| ≤ 16·EPSILON·max |λ|` (the engineering target `S·n·u·‖H‖₂` with `S = 2` sweeps,
+/// `n = 2`, `u ≤ 2.5·EPSILON`, plus the closed form's own rounding); otherwise `Overflow` with NaN
+/// values and vectors, never `Converged`.
+fn closed_form_mismatch<R: Real>(upper: [f64; 3]) -> Option<String> {
+    let [a, b, c] = upper.map(R::from_f64);
+    let want = closed_form_2x2(a, b, c);
+    let (res, values, vectors, _) = eig(
+        &[a, R::from_f64(f64::NAN), b, c],
+        2,
+        EigenOptions::default(),
+    );
+    let tag = format!(
+        "{} {upper:?}: {res:?} {values:?}, closed form {want:?}",
+        R::NAME
+    );
+    if want.iter().all(|&x| Real::is_finite(x)) {
+        let norm = Real::max(Real::abs(want[0]), Real::abs(want[1]));
+        let err = Real::max(
+            Real::abs(values[0] - want[0]),
+            Real::abs(values[1] - want[1]),
+        );
+        let tol = Real::powi(R::TWO, 4) * R::EPSILON;
+        let within = err <= tol * norm; // false for a NaN error
+        (res.status != EigenStatus::Converged || !within).then(|| format!("{tag}: error {err:?}"))
+    } else {
+        (res.status != EigenStatus::Overflow
+            || !values.iter().chain(&vectors).all(|&x| Real::is_nan(x)))
+        .then_some(tag)
+    }
+}
+
+/// Finite entries whose `h_jj − h_ii` or `2h_ij` overflows (ADR-0011, Overflow and G1; the
+/// review of PR #67): the rotation must still use the true `ζ`, and an eigenvalue beyond the range
+/// must give `Overflow`, never a `Converged` run with wrong eigenvalues. Every input is checked
+/// by [`closed_form_mismatch`] and every mismatch is reported.
+///
+/// * [0, 9.5e307, 1e307]: `2h_ij` overflows; the eigenvalues ≈ −9.01e307 and 1.0013e308 are
+///   finite;
+/// * [−1e308, 8e307, 1e308]: `h_jj − h_ii` overflows; the eigenvalues ≈ ±1.28e308 are finite;
+/// * [0, 1e308, 1e300]: `2h_ij` overflows; the eigenvalues ≈ 5e299 ∓ 1e308 are finite;
+/// * [−1.7e308, 1e300, 1.7e308]: `h_jj − h_ii` overflows; the eigenvalues ≈ ±1.7e308 are finite;
+/// * [−1.6e308, 8.5e307, 1.6e308]: `h_jj − h_ii` overflows and the eigenvalues ≈ ±1.81e308 are
+///   beyond the range: `Overflow`;
+/// * [MAX, 1, MAX] and [−MAX, 1, MAX] (MAX the largest finite f64): the pair is skipped, the
+///   eigenvalues are the diagonal, but the product of the roots of the diagonal in the
+///   off-diagonal measure overflows (in double-double to NaN).
+fn overflowing_rotation_operands<R: Real>() -> Vec<String> {
+    [
+        [0.0, 9.5e307, 1e307],  // lint: allow-literal(the review's first probe input)
+        [-1e308, 8e307, 1e308], // lint: allow-literal(the review's second probe input)
+        [0.0, 1e308, 1e300],    // lint: allow-literal(the review's third probe input)
+        [-1.7e308, 1e300, 1.7e308], // lint: allow-literal(the review's double-double edge input)
+        [-1.6e308, 8.5e307, 1.6e308], // lint: allow-literal(an input whose eigenvalues overflow)
+        [f64::MAX, 1.0, f64::MAX],
+        [-f64::MAX, 1.0, f64::MAX],
+    ]
+    .into_iter()
+    .filter_map(closed_form_mismatch::<R>)
+    .collect()
+}
+
+/// Verifies: NUM-025, API-005
+#[test]
+fn overflowing_rotation_operands_are_rescaled() {
+    let mut failures = overflowing_rotation_operands::<f64>();
+    failures.extend(overflowing_rotation_operands::<DoubleDouble>());
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The sort is stable on ties (ADR-0011, G1): H = diag(2, 1, 1) needs no rotation and gives the
+/// values [1, 1, 2] with the eigenvector columns e₁, e₂, e₀ in that order (the two equal values
+/// keep their original order).
+fn tied_values_keep_their_order<R: Real>() {
+    let n = 3;
+    let mut a = vec![R::ZERO; n * n];
+    a[0] = R::TWO;
+    a[1 + n] = R::ONE;
+    a[2 + 2 * n] = R::ONE;
+    let (res, values, vectors, _) = eig(&a, n, EigenOptions::default());
+    assert_eq!(res.status, EigenStatus::Converged, "{}", R::NAME);
+    assert_eq!(res.rotations, 0, "{}", R::NAME);
+    assert!(same_bits(&values, &[R::ONE, R::ONE, R::TWO]), "{}", R::NAME);
+    let mut want = vec![R::ZERO; n * n];
+    want[1] = R::ONE; // column 0 is e₁
+    want[2 + n] = R::ONE; // column 1 is e₂
+    want[2 * n] = R::ONE; // column 2 is e₀
+    assert!(same_bits(&vectors, &want), "{}: {vectors:?}", R::NAME);
+}
+
+/// Verifies: NUM-025, API-005
+#[test]
+fn sort_is_stable_on_ties() {
+    tied_values_keep_their_order::<f64>();
+    tied_values_keep_their_order::<DoubleDouble>();
+}
+
+/// The pair-skip test is `|h_ij| ≤ tol·√|h_ii|·√|h_jj|`, inclusive (ADR-0011, G1): for
+/// H = [[1, EPSILON], [EPSILON, 1]] the quantity equals the threshold exactly (`tol = EPSILON`),
+/// so the pair is skipped: `Converged` after 1 sweep with 0 rotations and the input unchanged.
+fn pair_at_the_threshold<R: Real>() {
+    let e = R::EPSILON;
+    let (res, values, vectors, after) = eig(
+        &[R::ONE, R::from_f64(f64::NAN), e, R::ONE],
+        2,
+        EigenOptions::default(),
+    );
+    assert_eq!(res.status, EigenStatus::Converged, "{}", R::NAME);
+    assert_eq!((res.sweeps, res.rotations), (1, 0), "{}", R::NAME);
+    assert!(same_bits(&values, &[R::ONE, R::ONE]), "{}", R::NAME);
+    assert!(same_bits(&vectors, &identity::<R>(2)), "{}", R::NAME);
+    assert!(same_bits(&[after[2]], &[e]), "{}", R::NAME);
+}
+
+/// Verifies: NUM-025, API-005
+#[test]
+fn pair_at_the_threshold_is_skipped() {
+    pair_at_the_threshold::<f64>();
+    pair_at_the_threshold::<DoubleDouble>();
+}
+
 /// Any finite symmetric input of order 1 to 8 (with NaN in the strict lower triangle, which must be
 /// neither read nor written) gets a status; a `Converged` result has finite, ascending values, a
 /// finite off-diagonal measure and finite eigenvectors.
