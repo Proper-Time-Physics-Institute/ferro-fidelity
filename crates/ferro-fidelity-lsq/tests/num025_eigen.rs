@@ -4,8 +4,9 @@
 //! `tests/vectors/least-squares.toml` in f64 and double-double, on every problem of the golden
 //! table `tests/vectors/golden/lsq_eig.csv` (whatever problems it holds, so that problems added
 //! later are picked up). For each run, eigenvectors requested and the default cap of 50 sweeps:
-//! the status against its -STATUS row, the sweeps against the one-sided -SWEEPS row, and where the
-//! rows exist
+//! the status against its -STATUS row, the sweeps against the one-sided -SWEEPS row (in f64 also
+//! the sweep and rotation counts against the exact binary64 model's, read from that row's source),
+//! and where the rows exist
 //! * -EIG-REL: `max_j |λ̂_j − λ_j|/λ_j` in units of
 //!   `B = (u M (182 √(2n − 4) + 104) + n EPSILON) 8 κ(A_0)` (Demmel & Veselić 1992, Cor. 3.4);
 //! * -EIG-VEC: `max_i min_± ‖±v̂_i − v_i‖₂` in units of
@@ -150,6 +151,16 @@ fn model_sweeps(id: &str) -> String {
         .to_owned()
 }
 
+/// The model's rotation count in a -SWEEPS row's source ("…; rotations 100).").
+fn model_rotations(id: &str) -> String {
+    let s = vector(id)["source"].as_str().unwrap();
+    s.rsplit("rotations ")
+        .next()
+        .and_then(|r| r.split(')').next())
+        .unwrap_or("?")
+        .to_owned()
+}
+
 /// The full symmetric input `H` at precision P (column-major).
 fn full_h(p: &EigProblem) -> Vec<BigFloat> {
     let n = p.n;
@@ -203,6 +214,19 @@ fn measure<R: Real>(tag: &str, p: &EigProblem) -> Measured {
             "{sweeps_id}: sweeps {} above the registered {sweeps_max}",
             res.sweeps
         ));
+    }
+    // In f64 the model is the ADR-0011 algorithm in binary64, exactly (the -SWEEPS row's source),
+    // so the run must reproduce its sweep and rotation counts: this pins the stopping test, the
+    // pair order and the convergence rule, which the one-sided -SWEEPS bound alone does not. The
+    // double-double model is mpmath at 106 bits, not the backend's arithmetic, so it is not pinned.
+    if tag == "F64" {
+        let (ms, mr) = (model_sweeps(&sweeps_id), model_rotations(&sweeps_id));
+        if res.sweeps.to_string() != ms || res.rotations.to_string() != mr {
+            failures.push(format!(
+                "{sweeps_id}: sweeps {} and rotations {} differ from the binary64 model's {ms} and {mr}",
+                res.sweeps, res.rotations
+            ));
+        }
     }
 
     let converged = res.status == EigenStatus::Converged;
