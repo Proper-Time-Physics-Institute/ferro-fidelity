@@ -920,7 +920,9 @@ def build_parser() -> argparse.ArgumentParser:
     vec.add_argument(
         "--generated-by",
         required=True,
-        help="tools/vectors_gen@<commit> of the generator that produced the tables",
+        action="append",
+        help="tools/vectors_gen@<commit> of the generator that produced the tables; repeat as "
+        "<table>=tools/vectors_gen@<commit> for a table that another commit's generator produced",
     )
     vec.add_argument(
         "--tables",
@@ -1097,7 +1099,7 @@ def _vector_file_findings(
     return found
 
 
-def lsq_vectors_text(generated_by: str, tables: Path) -> str:
+def lsq_vectors_text(generated_by: Sequence[str], tables: Path) -> str:
     """Assemble tests/vectors/least-squares.toml from every model run and the tables in ``tables``.
 
     ``tables`` holds the ten tables, full or in their committed form (the rows do not depend on
@@ -1108,7 +1110,9 @@ def lsq_vectors_text(generated_by: str, tables: Path) -> str:
         text = (tables / f"{table}.csv").read_bytes().decode("utf-8")
         committed[table] = lsq_vectors.subset_text(text)
     _, runs = lsq_model_runs(verbose=False)
-    ctx = lsq_vectors.Context(lsq_vectors.model_sha256(), generated_by)
+    ctx = lsq_vectors.Context(
+        lsq_vectors.model_sha256(), lsq_vectors.generated_by_map(generated_by, LSQ_TABLES)
+    )
     return lsq_vectors.render(lsq_vectors.all_rows(runs, committed, ctx))
 
 

@@ -219,6 +219,7 @@ uv run python -m vectors_gen lsq-figures        # N_T, eps_T, Filip, GLS figures
 uv run python -m vectors_gen lsq-verify         # every table and every check (CI; --small)
 uv run python -m vectors_gen lsq-subset <full table> --out ../tests/vectors/golden/lsq_well.csv
 uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
+    [--generated-by <table>=<generator commit> ...] \
     --out ../tests/vectors/least-squares.toml   # runs the whole model (about 10 minutes)
 ```
 
