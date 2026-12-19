@@ -18,6 +18,15 @@ path = [
 SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
 SPDX-License-Identifier = "Apache-2.0"
 
+# The DOP853/DOPRI5 coefficient table, committed byte for byte as `vectors_gen ode-tableaus`
+# writes it (ROADMAP 10.3): its content SHA-256 is pinned by the row ODE-COEF-TABLEAU-ROWS, so no
+# licence header is added to the file itself. It lives in the crate, not in tests/vectors/golden/,
+# whose pin check wants a whole-file `sha256:` pin that this row (a content hash) does not give.
+[[annotations]]
+path = "crates/ferro-fidelity-ode/tables/ode_tableaus.csv"
+SPDX-FileCopyrightText = "2026 Proper-Time Physics Institute"
+SPDX-License-Identifier = "Apache-2.0"
+
 # NIST Statistical Reference Datasets, linear least squares regression (ADR-0011, ROADMAP 7.1):
 # the 11 data files as published, unmodified, retrieved 2026-12-07 from
 # https://www.itl.nist.gov/div898/strd/lls/data/LINKS/DATA/<name>.dat. Works of the US Government
