@@ -32,9 +32,11 @@ Rules:
   ``created_at`` of the check suites GitHub created for the head SHA on the PR's head branch, a
   server timestamp the PR author cannot set. With no such suite the label does not count (fail
   closed). So every push, including a merge of the base branch, needs the label applied again.
-  Known gap: a force-push of the head branch back to an older commit that already had suites on
-  that branch restores that commit's earlier arrival time; the repository's rules never
-  force-push.
+  Known gaps: a force-push of the head branch back to an older commit that already had suites on
+  that branch restores that commit's earlier arrival time (the repository's rules never
+  force-push); and suites are matched on the head branch name only, not on the head repository,
+  so for a PR from a fork the name is the fork's branch name (its author cannot set a suite's
+  ``created_at``, so this can only make the arrival time later, never earlier).
 * **approved**. Some maintainer's most recent decisive review (approved, changes requested or
   dismissed) is ``APPROVED`` and was given on the PR's current head SHA (TST-004 override).
 
@@ -189,12 +191,17 @@ class GitHub:
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return json.load(response)
 
-    def get_all(self, path: str) -> list[Any]:
-        """GET every page of a list endpoint."""
+    def get_all(self, path: str, key: str | None = None) -> list[Any]:
+        """GET every page of a list endpoint.
+
+        With ``key``, each page is an object and the list is its ``key`` member (as for
+        ``check-suites``, whose pages are ``{"total_count": …, "check_suites": [...]}``).
+        """
         items: list[Any] = []
         sep = "&" if "?" in path else "?"
         for page in range(1, 51):
-            batch = self.get(f"{path}{sep}per_page=100&page={page}")
+            body = self.get(f"{path}{sep}per_page=100&page={page}")
+            batch = body[key] if key is not None else body
             items.extend(batch)
             if len(batch) < 100:
                 break
@@ -235,7 +242,7 @@ def cmd_flags(maintainers: frozenset[str]) -> int:
         reviews = gh.get_all(f"pulls/{number}/reviews")
         head_sha = pr["head"]["sha"]
         approved = maintainer_approved(reviews, head_sha, maintainers)
-        suites = gh.get(f"commits/{head_sha}/check-suites?per_page=100")["check_suites"]
+        suites = gh.get_all(f"commits/{head_sha}/check-suites", key="check_suites")
         arrived = head_arrived_at(suites, pr["head"]["ref"])
         golden = arrived is not None and maintainer_label(
             events, labels, GOLDEN_LABEL, maintainers, not_before=arrived

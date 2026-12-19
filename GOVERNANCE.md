@@ -82,9 +82,15 @@ at any time. The ptpi-reviewer App may apply it to a PR only when all of these h
 
 **Head binding (enforced).** `tools/governance.py` counts `golden-change` only when its last
 `labeled` event, by a listed maintainer login, comes after the PR's current head arrived (the
-earliest check suite GitHub created for the head SHA on the PR's head branch). Any later push,
-including a merge of `main`, makes the label stale, and it must be applied again: by the founder, or by the App after a
-new review that satisfies 2 to 4. This binds the founder's labels too.
+earliest check suite GitHub created for the head SHA on the PR's head branch). With no such suite
+the label does not count (fail closed). Any later push, including a merge of `main`, makes the
+label stale, and it must be applied again: by the founder, or by the App after a new review that
+satisfies 2 to 4. This binds the founder's labels too. Known gaps: a force-push of the head branch
+back to an older commit that already had suites on that branch restores that commit's earlier
+arrival time, so a label applied after it counts again (the repository's rules never force-push);
+and suites are matched on the head branch name only, not on the head repository, so for a PR from
+a fork the name is the fork's branch name. `tools/tests/test_governance.py` drives `cmd_flags` end
+to end for the fail-closed and head-bound cases (TST-003).
 
 The authoring session never applies the label. Removing a wrongly applied label, by the founder or
 the App, is always allowed. `hold` stays human-only. Items 1 to 4 are working rules: the checker
