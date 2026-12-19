@@ -319,6 +319,62 @@ uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
   without the double-double m = 512 runs); the CI job `lsq generator` runs `lsq-verify` on
   everything, including the m = 12 500 problem.
 
+## The ODE generator and calibration model (ADR-0012, ROADMAP 10.1)
+
+[ADR-0012](../../docs/adr/0012-generic-ode-solvers.md) (DOPRI5 and DOP853 with error control,
+dense output, events and the variational augmentation) registers its vectors in ROADMAP 10.2;
+this generator lands first (TST-006) and **commits no table and no vector value**. Modes (from
+`tools/`):
+
+```sh
+uv run python -m vectors_gen ode-tableaus [--out ode_tableaus.csv]   # ~2 min
+uv run python -m vectors_gen ode-references [--only HO] [--out ode_references.csv]
+uv run python -m vectors_gen ode-model [--only DOP853] [--small]
+uv run python -m vectors_gen ode-verify [--small]                     # every check below
+```
+
+* **Coefficients** ([`ode_tableaus.py`](ode_tableaus.py)). DOPRI5 (Dormand & Prince 1980) is
+  held as exact rationals, with Hairer's order-4 dense-output coefficients; its conditions are
+  checked **exactly**: row sums, the 17 conditions of order <= 5 of b (and that b is not of
+  order 6), the 8 of order <= 4 of b-hat and of the continuous extension at theta = k/8. DOP853
+  (Prince & Dormand 1981; HNW I Sec. II.10) starts from the 30-digit decimals transcribed from
+  SciPy's BSD-3 table (as FerroAstro's `tools/abm_dp8.py`), which hold only to about 1e-30, short
+  of double-double. Coefficients identified as exact elements of Q(sqrt 6) (the nodes, stages 2-8,
+  a(11,4), a(11,5), the 3rd-order weights, a(14,13)) are fixed exactly; the others are refined by
+  a minimum-norm Gauss-Newton iteration in relative variables on the 200 conditions of order <= 8
+  of b, the 17 of order <= 5 of the 5th-order and the 4 of order <= 3 of the 3rd-order embedded
+  weights, the row sums, and the 85 conditions of order <= 7 of the continuous extension at seven
+  theta. The refinement runs at 256 and at 384 bits (equal to 50 digits); every residual is below
+  1e-50 at 384 bits (measured: about 4e-76); the stage and weight coefficients stay within one
+  unit of the last digit of their decimals. **Finding:** the decimals of the three extra stages and
+  of the dense-output matrix D are not consistent to 30 digits; the nearest consistent table moves
+  them by up to 1.6e-28 of their row's largest entry (held to 1e-27). The parameters the
+  conditions leave free (3 directions in phase I, 2 in phase II) are fixed by the minimum-norm
+  correction from the decimals. Double words: hi the nearest binary64, lo the nearest binary64 to
+  the remainder.
+* **Problems and references** ([`ode_problems.py`](ode_problems.py)). Closed forms: the
+  harmonic oscillator HO (with Phi, dy/d omega and zero crossings), LIN3 y' = A y (exp(A t) by
+  mpmath's `expm`), SQR, ECOS (crossings of y = 2) and LOGI (y = 3/4 at ln 3). Candidates after
+  HNW I's comparisons, not yet checked against the book (ADR-0012): LRNZ (short span), BRUS and
+  EULR (unforced), with references from `odefun`. AREN and PLEI are left out as orbit problems.
+  Every input is a binary64 value. References at 256 and 384 bits must agree to 45 digits; every
+  closed form (y, Phi, dy/dp) is cross-checked against `odefun` of the (variational) system, and
+  every crossing time is checked as a root of g.
+* **Calibration model** ([`ode_model.py`](ode_model.py)). ADR-0012's algorithms in mpmath at 53
+  and 106 bits: the scaled RMS norm, DOPRI5's err^(-1/5) and DOP853's combined 5th/3rd-order
+  estimate with err^(-1/8), the controller in f64 from the f64 norms, no growth after a rejection,
+  HNW I's starting step, the last step landing on t_end, first-same-as-last evaluation counts, the
+  variational augmentation excluded from the norm, dense output, and events by bisection on it.
+  The controller constants (fac, facmin, facmax) are recalled from Hairer's codes and are
+  re-read and registered with provenance in 10.2. `ode-model` prints one line per registered run
+  (termination, steps, rejections, evaluations, global error and error/tolerance) and the observed
+  fixed-step and dense orders on HO.
+* **Tests** (`tools/tests/test_vectors_gen_ode.py`): tree counts and densities, the exact DOPRI5
+  conditions, the refined DOP853 table (consistency, both precisions, perturbation fails), double
+  words, closed forms against `odefun` at t = 1/2, the orders, the model's behaviour, backward
+  integration, event location, and the NUM-033 properties of the model (sensitivities excluded
+  leave y and the steps bit-identical; the steps follow from the recorded f64 norms).
+
 ## The fixed-point table `fixed_point` (ADR-0007)
 
 Exact references for `ferro-fidelity-fixed` (NUM-027 to NUM-029) on sixteen Q formats of 8, 16,
