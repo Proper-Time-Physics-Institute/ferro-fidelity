@@ -65,8 +65,15 @@ MODEL_FILES = ("ode_model.py", "ode_problems.py", "ode_tableaus.py")
 RETRIEVED = "2026-12-18"
 #: The merged ROADMAP 10.1 generator, whose references these rows hold (10.2 renamed three
 #: problems and added the frozen-step mode; no reference value changed, which ``ode-verify``
-#: re-checks by regenerating every row).
+#: re-checks by regenerating every row). The pin covers the values only (and the table's content
+#: hash): that commit has no ode-vectors mode, so the row ids and texts come from this module
+#: (GENERATED_BY_NOTE says so in each row).
 GENERATED_BY = "tools/vectors_gen@3ff1215b1ece5213b139dd2c188b73ff4ef49415"
+GENERATED_BY_NOTE = (
+    " generated_by pins the value (and for the table its content hash): the ROADMAP 10.1 "
+    "generator at that commit computes it; the row's id and text come from the ode-vectors mode "
+    "of ROADMAP 10.2, which that commit does not have."
+)
 ENGINE = {
     "name": "mpmath",
     "version": "1.4.1",
@@ -368,15 +375,16 @@ CONTROLLER: tuple[Constant, ...] = (
     ),
     Constant(
         "UNDERFLOW-FACTOR",
-        "StepSizeUnderflow when a step (after shortening) has |h| <= c "
-        "EPSILON |t| or h = 0; this is c",
+        "StepSizeUnderflow when a step other than the last (the step landing on t_end, never "
+        "tested) has |h| <= c EPSILON |t| or h = 0, t the step's start; this is c",
         16,
         Fraction(16),
         "This registration (ADR-0012 names StepSizeUnderflow but no threshold); the calibration "
         "model's rule, tools/vectors_gen/ode_model.py.",
         ADR,
         "EPSILON is Real::EPSILON of the backend (2^-52, 2^-104); the comparison is in f64 for "
-        "every backend, like the controller.",
+        "every backend, like the controller. The last step is shortened to t_end - t and taken "
+        "however small (ODE-*-BEHAV-ULP-REMAINDER-*-MISMATCHES).",
     ),
 )
 
@@ -592,7 +600,7 @@ def coefficient_rows(c: Coefficients) -> list[Row]:
                 tolerance={"abs": 0},
                 rationale="Exact: the row count of the table; a change of the table goes through "
                 "the golden-change route (TST-003, TST-006).",
-                notes="class: exact (a pin of a regenerated table).",
+                notes="class: exact (a pin of a regenerated table)." + GENERATED_BY_NOTE,
                 kind="computed-reference",
                 citation=f"mpmath 1.4.1 (BSD-3-Clause), https://mpmath.org/; {COEF_CITATION}",
             ),
@@ -629,7 +637,8 @@ def _ref_row(  # noqa: PLR0913, PLR0917 - the fields of a reference row
                 tolerance={"rel": 1e-44},
                 rationale=REFERENCE_RATIONALE,
                 notes="class: reference. Not one of HNW I's published problems (ROADMAP 10.2)."
-                + extra,
+                + extra
+                + GENERATED_BY_NOTE,
                 kind="computed-reference",
                 citation=f"mpmath 1.4.1 (BSD-3-Clause), https://mpmath.org/; {ADR}, Evidence",
             ),
@@ -926,6 +935,10 @@ def _blowup() -> op.Problem:
 BehaviourFactory = Callable[[str], tuple[op.Problem, om.Options]]
 HO = op.BY_ID["HO"]
 BEH_TOL = {"F64": 1e-8, "DD": 1e-16}
+#: HO to t_end = 1 with h0 = h_max = 0.1: in f64 ten steps stop at 1 - 2^-53, an ulp short of
+#: t_end, and the last step is 2^-53 long, far below the underflow threshold.
+ULP_REMAINDER = dataclasses.replace(HO, t_end=Fraction(1), events=())
+ULP_REMAINDER_OPTS: dict[str, Any] = {"rtol": 1e-3, "atol": 1e-3, "h0": 0.1, "h_max": 0.1}
 
 
 def _b(problem: op.Problem, method: om.Method, **kw: Any) -> BehaviourFactory:  # noqa: ANN401
@@ -951,6 +964,8 @@ BEHAVIOUR_RUNS: dict[str, BehaviourFactory] = {
     "EQUAL-ENDS": _b(dataclasses.replace(HO, t_end=HO.t0, events=()), om.Method.DOPRI5),
     "BACKWARD-DOPRI5": _b(BACKWARD, om.Method.DOPRI5),
     "BACKWARD-DOP853": _b(BACKWARD, om.Method.DOP853),
+    "ULP-REMAINDER-DOPRI5": _b(ULP_REMAINDER, om.Method.DOPRI5, **ULP_REMAINDER_OPTS),
+    "ULP-REMAINDER-DOP853": _b(ULP_REMAINDER, om.Method.DOP853, **ULP_REMAINDER_OPTS),
 }
 BEHAVIOUR_TEXT = {
     "BUDGET": ("HO, DOP853, max_steps = 3", "StepBudget with exactly 3 accepted steps and t < "
@@ -975,6 +990,14 @@ BEHAVIOUR_TEXT = {
                         "Reached at t = 0 exactly, every step negative"),
     "BACKWARD-DOP853": ("LOGI backward from t = 10 (y(10) rounded to binary64) to 0, DOP853",
                         "Reached at t = 0 exactly, every step negative"),
+    "ULP-REMAINDER-DOPRI5": ("HO on [0, 1] without events, DOPRI5, rtol = atol = 1e-3, h0 = h_max "
+                             "= 0.1 (in f64 the steps stop at 1 - 2^-53, an ulp short of t_end)",
+                             "Reached at t = t_end exactly (the last step, however short, is "
+                             "never StepSizeUnderflow)"),
+    "ULP-REMAINDER-DOP853": ("HO on [0, 1] without events, DOP853, rtol = atol = 1e-3, h0 = h_max "
+                             "= 0.1 (in f64 the steps stop at 1 - 2^-53, an ulp short of t_end)",
+                             "Reached at t = t_end exactly (the last step, however short, is "
+                             "never StepSizeUnderflow)"),
 }  # fmt: skip
 
 
@@ -995,6 +1018,8 @@ def _expected(name: str, r: Mapping[str, Any]) -> bool:  # noqa: PLR0911 - one r
         return bool(term == "InvalidInput" and r["evals"] == 0)
     if name == "EQUAL-ENDS":
         return bool(term == "Reached" and r["evals"] == 0 and r["accepted"] == 0)
+    if name.startswith("ULP-REMAINDER"):
+        return bool(term == "Reached" and r["at_end"])
     return bool(term == "Reached" and r["at_end"] and r["all_negative"])
 
 

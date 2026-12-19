@@ -384,8 +384,10 @@ uv run python -m vectors_gen ode-verify [--small] [--jobs N]         # every che
   words, closed forms against `odefun` at t = 1/2, the orders, the model's behaviour, backward
   integration, event location, and the NUM-033 properties of the model (sensitivities excluded
   leave y and the steps bit-identical; the steps follow from the recorded f64 norms with the
-  registered constants, not the model's `ORDER`), a rejection clipped at facmin, and (10.2) the
-  vector file: its constants equal the model's and the test's, its model hash is current, and its
+  registered constants, not the model's `ORDER`), a rejection clipped at facmin, the event
+  direction filter, acceptance at err = 1, the underflow threshold and the landing of the last
+  step (an exact landing and a remainder of an ulp), and (10.2) the vector file: its constants
+  (the underflow factor too) equal the model's and the test's, its model hash is current, and its
   constant, specification and closed-form reference rows regenerate.
 * **Vector file** ([`ode_vectors.py`](ode_vectors.py), ROADMAP 10.2): every row of ADR-0012's
   Evidence in f64 and double-double: the constants with provenance, the coefficient bounds and

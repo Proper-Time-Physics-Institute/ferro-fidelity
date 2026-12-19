@@ -495,5 +495,7 @@ notes: >-
   fields and reasons may not. The termination enum is #[non_exhaustive]
   (ADR-0006 pre-0.1 stability). The precedence of f's values over the new
   state and the StepSizeUnderflow threshold are registered in 10.2
-  (ADR-0012 as amended 2026-12-18).
+  (ADR-0012 as amended 2026-12-18); the last step, landing on t_end, is
+  never tested for underflow (ADR-0012 as amended 2026-12-19, review of
+  PR #75).
 ```

@@ -637,3 +637,141 @@ def test_infinite_rhs_is_non_finite_not_nan() -> None:
             run = om.integrate(p, om.Options(method, tol, tol), "F64")
             assert run.termination is want, (kind, method)
             assert run.t <= mpf(1) / 2
+
+
+# ---------------------------------------------------------------------------------- review #75
+# StepSizeUnderflow (ADR-0012, row ODE-CTRL-UNDERFLOW-FACTOR): a step other than the last ends
+# the run when h = 0 or |h| <= 16 EPSILON |t|; the last step (landing on t_end) is never tested.
+HAND_UNDERFLOW_FACTOR = 16
+HAND_EPS = {"F64": Fraction(1, 2**52), "DD": Fraction(1, 2**104)}
+
+
+def _shifted_ho(t0: Fraction, t_end: Fraction) -> op.Problem:
+    """HO without events on [t0, t_end] (y0 kept; only the termination is looked at)."""
+    return dataclasses.replace(op.BY_ID["HO"], t0=t0, t_end=t_end, events=())
+
+
+# Verifies: NUM-030, TST-002
+def test_registered_underflow_factor_is_the_models_and_the_tests(
+    ode_vectors: dict[str, dict[str, Any]],
+) -> None:
+    registered = _registered(ode_vectors, "ODE-CTRL-UNDERFLOW-FACTOR")
+    assert registered == HAND_UNDERFLOW_FACTOR
+    assert registered == om.UNDERFLOW_FACTOR
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("backend", ["F64", "DD"])
+@pytest.mark.parametrize("method", list(om.Method))
+def test_underflow_threshold_by_hand(method: om.Method, backend: str) -> None:
+    # From t = 1 with h0 = h_max = h: h = 16 EPSILON is at the threshold (StepSizeUnderflow before
+    # any step, after the one evaluation f(t0)); h = 17 EPSILON is above it (the budget of two
+    # steps ends the run). A landing step far below the threshold is taken: from t = 1 to
+    # t_end = 1 + 8 EPSILON with h0 = 16 EPSILON the only step is shortened to 8 EPSILON.
+    eps = HAND_EPS[backend]
+    one = Fraction(1)
+    tol = float(Fraction(1, 10**6))
+    at = HAND_UNDERFLOW_FACTOR * eps
+    above = (HAND_UNDERFLOW_FACTOR + 1) * eps
+    p = _shifted_ho(one, 2 * one)
+    run = om.integrate(p, om.Options(method, tol, tol, h0=float(at), h_max=float(at)), backend)
+    assert run.termination is om.Termination.STEP_SIZE_UNDERFLOW
+    assert run.steps_accepted == 0
+    assert run.rhs_evaluations == 1
+    budget = 2
+    run = om.integrate(
+        p, om.Options(method, tol, tol, h0=float(above), h_max=float(above), max_steps=budget),
+        backend,
+    )  # fmt: skip
+    assert run.termination is om.Termination.STEP_BUDGET
+    assert run.hs == [float(above)] * budget
+    remainder = HAND_UNDERFLOW_FACTOR // 2 * eps
+    land = _shifted_ho(one, one + remainder)
+    run = om.integrate(land, om.Options(method, tol, tol, h0=float(at)), backend)
+    assert run.termination is om.Termination.REACHED
+    with mp.workprec(om.PREC[backend]):
+        assert run.t == op._m(land.t_end)
+    assert run.hs == [float(remainder)]
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_last_step_an_ulp_short_lands_on_t_end(method: om.Method) -> None:
+    # The case of the review of PR #75 (rows ODE-*-BEHAV-ULP-REMAINDER-*): HO to t_end = 1 with
+    # h0 = h_max = 0.1 in f64. Ten binary64 additions of 0.1 stop an ulp short of 1; the last step
+    # is the remainder 1 - t (exact), far below 16 EPSILON |t|, and the run ends Reached at 1.
+    h = float(Fraction(1, 10))
+    t = 0.0
+    while t + h < 1:
+        t += h
+    remainder = 1 - t
+    assert 0 < remainder < float(HAND_UNDERFLOW_FACTOR * HAND_EPS["F64"])
+    full = round(t / h)
+    tol = float(Fraction(1, 10**3))
+    p = _shifted_ho(Fraction(0), Fraction(1))
+    run = om.integrate(p, om.Options(method, tol, tol, h0=h, h_max=h), "F64")
+    assert run.termination is om.Termination.REACHED
+    assert run.t == op._m(p.t_end)
+    assert run.hs == [h] * full + [remainder]
+    # The setup of the vector rows is this one.
+    assert {"rtol": tol, "atol": tol, "h0": h, "h_max": h} == ov.ULP_REMAINDER_OPTS
+    assert (ov.ULP_REMAINDER.t0, ov.ULP_REMAINDER.t_end) == (p.t0, p.t_end)
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_exact_landing_takes_no_extra_step(method: om.Method) -> None:
+    # HO to t_end = 1 with h0 = h_max = 1/8: the eighth step reaches t_end exactly
+    # (t + h - t_end = 0 counts as landing), so the run is eight steps of 1/8 and no more.
+    h = Fraction(1, 8)
+    t_end = Fraction(1)
+    tol = float(Fraction(1, 10**3))
+    p = _shifted_ho(Fraction(0), t_end)
+    run = om.integrate(p, om.Options(method, tol, tol, h0=float(h), h_max=float(h)), "F64")
+    assert run.termination is om.Termination.REACHED
+    assert run.t == op._m(t_end)
+    assert run.hs == [float(h)] * int(t_end / h)
+    attempts = run.steps_accepted + run.steps_rejected
+    assert run.rhs_evaluations == 1 + HAND_EVALS[method] * attempts
+
+
+# Verifies: NUM-030
+def test_error_norm_of_exactly_one_is_accepted() -> None:
+    # ADR-0012: accept when err <= 1. One DOPRI5 step of h = 1/2 from t = 0 on y' = t^5 with
+    # rtol = 0: err = |e| / atol. With atol = 1 the run reports |e|; with atol = |e| the norm is
+    # exactly 1 and the step is accepted; with atol one ulp below |e| it is rejected.
+    p = _poly_problem(5)
+    h = float(Fraction(1, 2))
+    one = float(Fraction(1))
+
+    def first(atol: float) -> om.Run:
+        return om.integrate(p, om.Options(om.Method.DOPRI5, 0.0, atol, h0=h, max_steps=1), "F64")
+
+    e = first(one).norms[0]
+    assert e > 0
+    run = first(e)
+    assert run.norms[0] == one
+    assert run.steps_rejected == 0
+    assert run.steps_accepted == 1
+    assert run.hs == [h]
+    run = first(math.nextafter(e, 0.0))
+    assert run.norms[0] > one
+    assert run.steps_rejected >= 1
+    assert run.attempted[0] == h
+    assert run.hs[0] < h
+
+
+# Verifies: NUM-031
+@pytest.mark.parametrize("direction", [1, -1, 0])
+def test_event_direction_filter(direction: int) -> None:
+    # A rising filter (+1) reports only crossings where g goes from < 0 to > 0, a falling one (-1)
+    # only > 0 to < 0, and 0 both; HO's crossings of y0 = 0 alternate in direction on [0, 10].
+    base = op.BY_ID["HO"]
+    ev = dataclasses.replace(base.events[0], direction=direction)
+    p = dataclasses.replace(base, events=(ev,))
+    want = [d for _, d in ev.crossings() if direction in {0, d}]
+    assert {d for _, d in ev.crossings()} == {1, -1}
+    tol = float(Fraction(1, 10**10))
+    for method in om.Method:
+        run = om.integrate(p, om.Options(method, tol, tol), "F64")
+        assert [d for _, _, d in run.events] == want, (method, direction)

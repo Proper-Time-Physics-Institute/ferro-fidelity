@@ -64,6 +64,9 @@ Vec = list[Num]
 
 PREC = {"F64": 53, "DD": 106}
 EPS_BITS = {"F64": 52, "DD": 104}
+#: StepSizeUnderflow when a step other than the last (the one landing on t_end) has h = 0 or
+#: |h| <= UNDERFLOW_FACTOR EPSILON |t| (row ODE-CTRL-UNDERFLOW-FACTOR).
+UNDERFLOW_FACTOR = 16
 
 
 class Method(enum.Enum):
@@ -376,9 +379,11 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
             else:
                 last = (t + h - t_end) * direction >= 0
             if last:
-                # The last step lands on t_end exactly: its size is t_end - t in the backend.
+                # The last step lands on t_end exactly: its size is t_end - t in the backend. It
+                # is never tested for underflow: t_end - t may be far below the threshold (a
+                # remainder of an ulp of t), and the step is taken, so the run ends at t_end.
                 h = t_end - t
-            if h == 0 or abs(h) <= 16 * 2.0 ** (-EPS_BITS[backend]) * abs(t):
+            elif h == 0 or abs(h) <= UNDERFLOW_FACTOR * 2.0 ** (-EPS_BITS[backend]) * abs(t):
                 run.termination = Termination.STEP_SIZE_UNDERFLOW
                 break
             k: list[Vec] = [fy]
