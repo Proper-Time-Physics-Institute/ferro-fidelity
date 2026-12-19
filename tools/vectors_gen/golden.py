@@ -72,6 +72,7 @@ from vectors_gen import (
     lsq_nist,
     lsq_tables,
     lsq_vectors,
+    ode_cli,
     quadrature,
     roots,
 )
@@ -931,6 +932,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory of the ten tables, full or committed (default: tests/vectors/golden)",
     )
     vec.add_argument("--out", type=Path, help="output file (default: standard output)")
+    ode_cli.add_parsers(sub)
     rust = sub.add_parser(
         "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
     )
@@ -1141,6 +1143,14 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
     return lsq_verify_findings(small=args.small)
 
 
+def _prefixed_command(args: argparse.Namespace) -> list[str]:
+    """Run an ``lsq-*`` or ``ode-*`` mode; return the findings."""
+    if args.cmd.startswith("ode-"):
+        check_mpmath()
+        return ode_cli.run(args, source_sha256())
+    return _lsq_command(args)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point; returns the process exit code."""
     args = build_parser().parse_args(argv)
@@ -1157,6 +1167,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             for table in LSQ_TABLES:
                 print(f"{table}: {lsq_tables.DESCRIPTION[table]}; committed in ROADMAP 7.2")
             print(f"{FIXED_TABLE}: fixed-point references, exact rationals (ADR-0007); no options")
+            print(
+                "ode_tableaus, ode_references: ODE coefficients and references (ADR-0012, "
+                "ROADMAP 10.1; modes ode-tableaus, ode-references, ode-model, ode-verify)"
+            )
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -1169,8 +1183,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             findings = closed_form_findings(verbose=True)
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
-        elif args.cmd.startswith("lsq-"):
-            findings = _lsq_command(args)
+        elif args.cmd.startswith(("lsq-", "ode-")):
+            findings = _prefixed_command(args)
         else:
             findings = [f for p in args.paths for f in check_table(p)]
     except (
@@ -1178,6 +1192,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         kronrod_rust.RustTableError,
         lsq_nist.NistError,
         lsq_vectors.VectorError,
+        ArithmeticError,
         OSError,
     ) as exc:
         print(f"vectors_gen: {exc}", file=sys.stderr)
