@@ -37,23 +37,33 @@ pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+/// Every vector of `tests/vectors/ode.toml`, in file order, read once per test binary (the file
+/// does not change while the tests run).
+fn ode_vectors_cached() -> &'static [toml::Table] {
+    static CACHE: std::sync::OnceLock<Vec<toml::Table>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| {
+        let path = root().join("tests/vectors/ode.toml");
+        let doc: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        doc["vector"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_table().unwrap().clone())
+            .collect()
+    })
+}
+
 /// Every vector of `tests/vectors/ode.toml`, in file order.
 pub fn ode_vectors() -> Vec<toml::Table> {
-    let path = root().join("tests/vectors/ode.toml");
-    let doc: toml::Table = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    doc["vector"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_table().unwrap().clone())
-        .collect()
+    ode_vectors_cached().to_vec()
 }
 
 /// The table of vector `id` of `tests/vectors/ode.toml`.
 pub fn vector(id: &str) -> toml::Table {
-    ode_vectors()
-        .into_iter()
+    ode_vectors_cached()
+        .iter()
         .find(|v| v["id"].as_str() == Some(id))
+        .cloned()
         .unwrap_or_else(|| panic!("no vector {id} in tests/vectors/ode.toml"))
 }
 

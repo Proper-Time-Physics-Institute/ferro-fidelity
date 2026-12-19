@@ -8,7 +8,7 @@
 //! (`-MISMATCHES`, exact) or bounds an error (`-ERR`). The parameters of each run are read from
 //! its row's text. The `Phi`/`S` slices of ODE-BEHAV-WRONG-LENGTH-MISMATCHES are checked here
 //! since ROADMAP 10.4; the rows on events and the Jacobian are in `num031_dense_events.rs` and
-//! `num032_sensitivities.rs`, the invariance rows come with ROADMAP 10.5.
+//! `num032_sensitivities.rs`, the invariance rows of ROADMAP 10.5 in `num033_invariance.rs`.
 
 #![allow(
     clippy::unwrap_used,
@@ -772,20 +772,16 @@ fn longest_rejection_run(steps: &[Seen]) -> u32 {
     best
 }
 
-/// `max_consecutive_rejections` counts consecutive rejections only; an accepted step resets the
-/// count (API-009). For every f64 accuracy run (ODE-F64-*-T*-ERR) whose rejections are
-/// interleaved with acceptances (more rejections in all than in its longest run of them), the
-/// limit one above its longest run leaves the run unchanged, and the limit equal to it ends the
-/// run with RejectionLimit at that run of rejections.
-///
-/// Verifies: API-009, NUM-030
-#[test]
-fn an_accepted_step_resets_the_rejection_count() {
+/// The accuracy runs `ODE-<backend>-*-T*-ERR` whose rejections are interleaved with acceptances
+/// (more rejections in all than in its longest run of them): with the limit one above its longest
+/// run the run is unchanged, and with the limit equal to it the run ends with RejectionLimit at
+/// that run of rejections. Returns the number of such runs.
+fn rejection_resets<R: Real>(backend: &str) -> usize {
     let ids: Vec<String> = common::ode_vectors()
         .iter()
         .map(|v| v["id"].as_str().unwrap().to_owned())
         .filter(|id| {
-            id.starts_with("ODE-F64-DOP")
+            id.starts_with(&format!("ODE-{backend}-DOP"))
                 && id.ends_with("-ERR")
                 && id.split('-').any(|p| p.len() == 3 && p.starts_with('T'))
         })
@@ -793,10 +789,11 @@ fn an_accepted_step_resets_the_rejection_count() {
     let mut interleaved = 0;
     for id in &ids {
         let p = problem(id.split('-').nth(3).unwrap());
-        let tol = common::tol_of_id(id);
+        let tol = R::from_f64(common::tol_of_id(id));
         let mut o = Options::new(common::method_of_id(id), Tolerance::scalar(tol, tol));
+        let t_end = R::from_i32(p.t_end);
         let mut sys = Sys { p, evals: 0 };
-        let (full, _, steps) = run_system(&mut sys, 0.0, &p.y0(), f64::from(p.t_end), &o);
+        let (full, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), t_end, &o);
         let longest = longest_rejection_run(&steps);
         if full.steps_rejected <= longest {
             continue;
@@ -804,18 +801,33 @@ fn an_accepted_step_resets_the_rejection_count() {
         interleaved += 1;
         o.max_consecutive_rejections = Some(longest + 1);
         let mut sys = Sys { p, evals: 0 };
-        let (r, ..) = run_system(&mut sys, 0.0, &p.y0(), f64::from(p.t_end), &o);
+        let (r, ..) = run_system(&mut sys, R::ZERO, &p.y0(), t_end, &o);
         assert_eq!(r, full, "{id}: limit {}", longest + 1);
         o.max_consecutive_rejections = Some(longest);
         let mut sys = Sys { p, evals: 0 };
-        let (r, _, seen) = run_system(&mut sys, 0.0, &p.y0(), f64::from(p.t_end), &o);
+        let (r, _, seen) = run_system(&mut sys, R::ZERO, &p.y0(), t_end, &o);
         assert_eq!(r.termination, Termination::RejectionLimit, "{id}: {r:?}");
         assert_eq!(longest_rejection_run(&seen), longest, "{id}: {r:?}");
         assert!(seen.last().is_some_and(|s| !s.accepted), "{id}: {r:?}");
     }
+    interleaved
+}
+
+/// `max_consecutive_rejections` counts consecutive rejections only; an accepted step resets the
+/// count (API-009). For every accuracy run, f64 (ODE-F64-*-T*-ERR) and, since ROADMAP 10.5,
+/// double-double (ODE-DD-*-T*-ERR), whose rejections are interleaved with acceptances, the limit
+/// one above its longest run of rejections leaves the run unchanged, and the limit equal to it
+/// ends the run with RejectionLimit at that run of rejections.
+///
+/// Verifies: API-009, NUM-030
+#[test]
+fn an_accepted_step_resets_the_rejection_count() {
+    let f64_runs = rejection_resets::<f64>("F64");
+    let dd_runs = rejection_resets::<DoubleDouble>("DD");
+    println!("interleaved rejections: {f64_runs} f64 runs, {dd_runs} double-double runs");
     assert!(
-        interleaved > 0,
-        "no accuracy run with interleaved rejections"
+        f64_runs > 0 && dd_runs > 0,
+        "no accuracy run with interleaved rejections (f64 {f64_runs}, double-double {dd_runs})"
     );
 }
 

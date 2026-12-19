@@ -6,7 +6,7 @@
 //! and double-double (f128 builds, without stated bounds), with the embedded Runge–Kutta pairs
 //! of Dormand and Prince.
 //!
-//! This release (ROADMAP sub-steps 10.3 and 10.4) holds:
+//! This release (ROADMAP sub-steps 10.3 to 10.5) holds:
 //!
 //! * **DOPRI5** (Dormand & Prince 1980; 5(4), 7 stages, first same as last) and **DOP853**
 //!   (Prince & Dormand 1981; HNW I §II.10; order 8 with the 8(5,3) error estimate), one generic
@@ -37,14 +37,21 @@
 //!   [`EventReport`], [`AcceptedStep`], [`OdeResult`] with its `#[non_exhaustive]`
 //!   [`Termination`], and [`workspace_len`] and [`workspace_len_sensitivities`].
 //!
-//! The digest set ODE and the invariance tests come in ROADMAP 10.5.
+//! * **The digest set ODE and the invariance tests** (ROADMAP 10.5, NUM-033): the step sequence,
+//!   every state, the interpolant, the sensitivities and every result field are pinned by the
+//!   digest test `tests/reproducibility_digest.rs` in f64 and double-double, also in the CI job
+//!   `digest (aarch64)`; `tests/num033_invariance.rs` checks that dense output, output times,
+//!   non-terminal events and (excluded) sensitivities change neither the steps nor `y`, that a
+//!   resumed run continues bit for bit, and that every step size is the one the registered
+//!   controller gives from the recorded norms.
 //!
 //! **Error bound and domain:** see [`integrate`].
 //!
-//! **Determinism** (NUM-006): round-to-nearest, no fused operation, a fixed order of stages and
-//! sums (ascending stage index), the controller in f64 from the f64 value of the norm, so the
-//! same inputs and a deterministic `f` give the same steps and bit-identical results on every
-//! target. The crate calls no `mul_add`.
+//! **Determinism** (NUM-006, NUM-033): round-to-nearest, no fused operation, a fixed order of
+//! stages and sums (ascending stage index), the controller in f64 from the f64 value of the norm,
+//! so the same inputs and a deterministic `f` give the same steps and bit-identical results on
+//! every target. The crate calls no fused multiply-add (`mul_add`, `fma` or an FMA intrinsic) outside [`FMA_SITES`], which is empty
+//! (`tests/num033_fma_sites.rs`).
 //!
 //! The crate is `no_std` without `alloc`, with the same `std` and `libm` features as
 //! `ferro-fidelity-real` (forwarded to it and to `ferro-fidelity-roots`), neither of which changes
@@ -70,6 +77,15 @@ pub mod tableau;
 mod types;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
+
+/// The sites of the crate allowed to call a fused multiply-add (`mul_add`, `fma` and the other
+/// names listed in `tests/num033_fma_sites.rs`, in any syntax), each as `"<file under src/>::<enclosing fn>"` (NUM-033; ADR-0012, Determinism: "FMA
+/// only where written"). Empty: the crate fuses nothing, and a source check
+/// (`tests/num033_fma_sites.rs`, row ODE-FMA-SITES-MISMATCHES) fails on any call outside this
+/// list. A site added here changes the results of the runs through it, so it comes with a new
+/// digest set (NUM-006 notes). The list covers this crate's own source only: the double-double
+/// arithmetic of `ferro-fidelity-real` fuses internally, under that crate's rules.
+pub const FMA_SITES: &[&str] = &[];
 pub use integrate::{
     integrate, integrate_sensitivities, resume, resume_sensitivities, workspace_len,
     workspace_len_sensitivities,
