@@ -63,6 +63,13 @@ condition estimate (7.3), the least-squares solver with column pivoting, diagona
 rank reporting (7.4), and the parameter covariance and the whitening by the Cholesky factor of a
 full observation covariance (7.5) have landed; the eigen-solver (7.6) follows.
 
+Step 10, generic ODE solvers in L2 (`ferro-fidelity-ode`: DOPRI5 and DOP853 with error control,
+each run reporting where and why it stopped), is designed in
+[ADR-0012](docs/adr/0012-generic-ode-solvers.md) (proposed) with its vectors pre-registered in
+`tests/vectors/ode.toml`, on FerroAstro's milestone M5. The generator (ROADMAP 10.1), the vectors
+(10.2) and the crate with both methods, the controller and the committed coefficient table (10.3)
+have landed; dense output, events, sensitivities and checkpoints (10.4) follow.
+
 ## Consumers
 
 - **FerroAstro**, PTPI's public Apache-2.0 astrodynamics workspace.

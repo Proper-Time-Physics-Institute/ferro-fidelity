@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-ode"
+description = "Generic ODE solvers (L2) over the Real trait: DOPRI5 and DOP853 with the scaled RMS error norm and step-size controller, caller-provided storage and a termination on every result (ADR-0012)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_ode"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-015), forwarded to it. No feature changes a result
+# (NUM-006): `std` only forwards to ferro-fidelity-real/std (this crate itself never links the
+# standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# Run-time dependencies (DEP-015, ADR-0012): ferro-fidelity-real only in ROADMAP 10.3. The second
+# permitted one, ferro-fidelity-roots (event location, ADR-0012 E1), is added with the events in
+# ROADMAP 10.4.
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the exact measure of the global error against the 45-digit references of
+# tests/vectors/ode.toml. Dev-dependency only.
+astro-float.workspace = true
+# sha2 (RustCrypto, MIT OR Apache-2.0): the content SHA-256 of the committed coefficient table
+# crates/ferro-fidelity-ode/tables/ode_tableaus.csv (row ODE-COEF-TABLEAU-ROWS).
+sha2.workspace = true
+# The tests read tests/vectors/*.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true
