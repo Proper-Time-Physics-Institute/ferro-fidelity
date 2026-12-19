@@ -39,7 +39,7 @@
 //! 4. *Sensitivities and checkpoints*: for every problem of [`SENS_PROBLEMS`] (HO with
 //!    `StmAndParams`, the others with `Stm`), each method, `integrate_sensitivities` with the
 //!    sensitivities excluded from the norm and then included, at the tolerance of the backend's
-//!    sensitivity rows, with dense output, the 11 output times `k·t_end/10` and, on HO, a level
+//!    sensitivity rows for that method (`ODE-<backend>-<method>-HO-PHI-ERR`), with dense output, the 11 output times `k·t_end/10` and, on HO, a level
 //!    event. After the excluded run of LOGI and BRUSSEL, the same run with its accepted steps frozen
 //!    (`Stepping::Frozen`, no dense output); after the excluded run of each problem of
 //!    [`RESUME_PROBLEMS`], that run restarted from the checkpoint of accepted step
@@ -858,14 +858,26 @@ fn events<R: Real>(h: &mut Hasher, backend: &str) {
     }
 }
 
-/// The sensitivity tolerance of the backend's rows.
-fn sens_tol<R: Real>(backend: &str) -> R {
-    row_tol(&format!("ODE-{backend}-DOPRI5-HO-PHI-ERR"))
+/// The sensitivity tolerance of the backend's rows for method `m`
+/// (`ODE-<backend>-<method>-HO-PHI-ERR`).
+fn sens_tol<R: Real>(backend: &str, m: Method) -> R {
+    let id = format!("ODE-{backend}-{}-HO-PHI-ERR", name(m));
+    let label = if backend == "DD" {
+        "double-double"
+    } else {
+        "f64"
+    };
+    let q = quantity(&id);
+    assert!(
+        q.starts_with(&format!("{}, {label}, rtol = atol = ", name(m))),
+        "{id} does not name {} and {label}: `{q}`",
+        name(m)
+    );
+    row_tol(&id)
 }
 
 /// Section 4: sensitivities, frozen and fixed steps, checkpoints.
 fn sensitivities<R: Real>(h: &mut Hasher, backend: &str) {
-    let tol = sens_tol::<R>(backend);
     for pid in SENS_PROBLEMS {
         let p = problem(pid);
         let kind = if p.n_params() > 0 {
@@ -879,6 +891,7 @@ fn sensitivities<R: Real>(h: &mut Hasher, backend: &str) {
             0
         };
         for m in Method::ALL {
+            let tol = sens_tol::<R>(backend, m);
             for norm in [SensitivityNorm::Excluded, SensitivityNorm::Included] {
                 let mut opts = scalar_tol(m, tol);
                 opts.dense = true;
@@ -980,7 +993,7 @@ fn sensitivities<R: Real>(h: &mut Hasher, backend: &str) {
     }
     let ho = problem("HO");
     for m in Method::ALL {
-        let mut opts = scalar_tol(m, tol);
+        let mut opts = scalar_tol(m, sens_tol::<R>(backend, m));
         opts.stepping = Stepping::Fixed(FIXED_STEPS);
         opts.dense = true;
         let r = run(

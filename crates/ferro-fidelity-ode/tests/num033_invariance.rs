@@ -474,18 +474,28 @@ fn non_terminal_events_change_nothing() {
 }
 
 /// The sensitivity runs of a backend: HO with `Φ` and `S`, LIN3 and LOGI with `Φ`, each method,
-/// at the tolerance of the backend's sensitivity rows.
+/// at the tolerance of the backend's sensitivity row of that problem and method
+/// (`ODE-<backend>-<method>-{HO-PHI, LIN3-PHI, LOGI-FD}-ERR`).
 fn sens_runs<R: Real>(backend: &str) -> Vec<(String, Problem, Method, R, Options<'static, R>)> {
-    let tol = R::from_f64(number_after(
-        &quantity(&format!("ODE-{backend}-DOPRI5-HO-PHI-ERR")),
-        "rtol = atol = ",
-    ));
     let q_row = quantity("ODE-INVARIANT-SENSITIVITIES-MISMATCHES");
     assert!(q_row.contains("HO, LIN3 and LOGI") && q_row.contains("excluded from the norm"));
     let mut out = Vec::new();
-    for pid in ["HO", "LIN3", "LOGI"] {
+    for (pid, row) in [("HO", "HO-PHI"), ("LIN3", "LIN3-PHI"), ("LOGI", "LOGI-FD")] {
         let p = problem(pid);
         for m in Method::ALL {
+            let id = format!("ODE-{backend}-{}-{row}-ERR", name(m));
+            let q = quantity(&id);
+            let label = if backend == "DD" {
+                "double-double"
+            } else {
+                "f64"
+            };
+            assert!(
+                q.starts_with(&format!("{}, {label}, rtol = atol = ", name(m))),
+                "{id} does not name {} and {label}: `{q}`",
+                name(m)
+            );
+            let tol = R::from_f64(number_after(&q, "rtol = atol = "));
             let mut o = scalar(m, tol);
             o.sensitivities = if p.n_params() > 0 {
                 Sensitivities::StmAndParams
