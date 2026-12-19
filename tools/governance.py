@@ -36,7 +36,9 @@ Rules:
   that branch restores that commit's earlier arrival time (the repository's rules never
   force-push); and suites are matched on the head branch name only, not on the head repository,
   so for a PR from a fork the name is the fork's branch name (its author cannot set a suite's
-  ``created_at``, so this can only make the arrival time later, never earlier).
+  ``created_at``, so this normally makes the arrival time later, not earlier; the contrived
+  exception is an older commit that already had suites on a same-named branch of the base
+  repository, reused as the fork PR's head).
 * **approved**. Some maintainer's most recent decisive review (approved, changes requested or
   dismissed) is ``APPROVED`` and was given on the PR's current head SHA (TST-004 override).
 

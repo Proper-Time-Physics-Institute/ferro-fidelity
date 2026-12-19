@@ -11,8 +11,9 @@
   them as `accepted`), moves requirement statuses, applies the `golden-change` label and clears
   holds. Since 2026-12-18 the label is applied by the founder, or by the reviewer App under the
   rule in "Residual risk" below. The maintainer is identified by GitHub account, not by a session
-  or terminal name. The maintainer accounts are listed in [.github/governance/maintainers.txt](.github/governance/maintainers.txt)
-  and [.github/CODEOWNERS](.github/CODEOWNERS); today that is `@temoTxt` alone. A pytest check
+  or terminal name. The maintainer accounts are listed in
+  [.github/governance/maintainers.txt](.github/governance/maintainers.txt) and
+  [.github/CODEOWNERS](.github/CODEOWNERS); today that is `@temoTxt` alone. A pytest check
   keeps the two files in step (ORG-008).
 - **Contributors**, including consumer organisations (AGENTS.md rule 11) and AI agents operated by
   a person who signs off their commits.
@@ -89,8 +90,11 @@ satisfies 2 to 4. This binds the founder's labels too. Known gaps: a force-push 
 back to an older commit that already had suites on that branch restores that commit's earlier
 arrival time, so a label applied after it counts again (the repository's rules never force-push);
 and suites are matched on the head branch name only, not on the head repository, so for a PR from
-a fork the name is the fork's branch name. `tools/tests/test_governance.py` drives `cmd_flags` end
-to end for the fail-closed and head-bound cases (TST-003).
+a fork the name is the fork's branch name. A fork's author cannot set a suite's `created_at`, so
+this matching normally makes the arrival time later, not earlier; the contrived exception is an
+older commit that already had suites on a same-named branch of this repository, reused as the
+fork PR's head, whose earlier suites then count. `tools/tests/test_governance.py` drives
+`cmd_flags` end to end for the fail-closed and head-bound cases (TST-003).
 
 The authoring session never applies the label. Removing a wrongly applied label, by the founder or
 the App, is always allowed. `hold` stays human-only. Items 1 to 4 are working rules: the checker
