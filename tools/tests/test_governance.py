@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -99,6 +100,67 @@ def test_head_arrival_is_the_earliest_check_suite_on_the_head_branch() -> None:
     assert gov.head_arrived_at(suites, "missing") is None
     assert gov.head_arrived_at([], "feat/x") is None
     assert gov.head_arrived_at([{"head_branch": "feat/x"}], "feat/x") is None
+
+
+class _StubGitHub(gov.GitHub):
+    """``GitHub`` with ``get`` answered from memory, so ``get_all`` paging runs for real."""
+
+    def __init__(self, pr: Any, events: list[Any], suite_pages: list[list[Any]]) -> None:
+        super().__init__("o/r", "no-token")
+        self.pr, self.events, self.suite_pages = pr, events, suite_pages
+
+    def get(self, path: str) -> Any:
+        base, _, query = path.partition("?")
+        page = int(dict(q.split("=") for q in query.split("&"))["page"]) if query else 1
+        if base == "pulls/7":
+            return self.pr
+        if base == "issues/7/events":
+            return self.events if page == 1 else []
+        if base == "pulls/7/reviews":
+            return []
+        assert base == "commits/h2/check-suites", path
+        suites = self.suite_pages[page - 1] if page <= len(self.suite_pages) else []
+        return {"total_count": sum(map(len, self.suite_pages)), "check_suites": suites}
+
+
+def _flags(
+    monkeypatch: pytest.MonkeyPatch, out_dir: Path, label_at: str, suite_pages: list[list[Any]]
+) -> dict[str, str]:
+    """Run ``cmd_flags`` on PR 7 (head ``h2`` on ``feat/x``, labelled by alice at ``label_at``)."""
+    lab = "golden-change"
+    pr = {"labels": [{"name": lab}], "head": {"sha": "h2", "ref": "feat/x"}}
+    events = [{**ev("labeled", lab, "alice"), "created_at": label_at}]
+    stub = _StubGitHub(pr, events, suite_pages)
+    monkeypatch.setattr(gov, "_context", lambda: (stub, 7))
+    out_dir.mkdir()
+    out = out_dir / "github_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert gov.cmd_flags(M) == 0
+    return dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines())
+
+
+# Verifies: TST-003
+def test_cmd_flags_binds_golden_change_to_the_head(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def suite(when: str, branch: str = "feat/x") -> dict[str, object]:
+        return {"created_at": when, "head_branch": branch}
+
+    label = "2026-12-18T10:05:00Z"
+    # No check suite for the head: the maintainer label does not count (fail closed).
+    assert _flags(monkeypatch, tmp_path / "a", label, [])["golden_change"] == "false"
+    # Label applied before the earliest head-branch suite (a later push): stale.
+    stale = [[suite("2026-12-18T10:09:00Z"), suite("2026-12-18T10:06:00Z")]]
+    assert _flags(monkeypatch, tmp_path / "b", label, stale)["golden_change"] == "false"
+    # Label applied after it: counts.
+    fresh = [[suite("2026-12-18T10:09:00Z"), suite("2026-12-18T10:00:00Z")]]
+    assert _flags(monkeypatch, tmp_path / "c", label, fresh)["golden_change"] == "true"
+    # A suite on another branch only gives no arrival time: fails closed.
+    other = [[suite("2026-12-18T10:00:00Z", "other")]]
+    assert _flags(monkeypatch, tmp_path / "d", label, other)["golden_change"] == "false"
+    # The earliest suite is on page 2: every page of check suites is read.
+    paged = [[suite("2026-12-18T10:09:00Z")] * 100, [suite("2026-12-18T10:00:00Z")]]
+    assert _flags(monkeypatch, tmp_path / "e", label, paged)["golden_change"] == "true"
 
 
 # Verifies: TST-004
