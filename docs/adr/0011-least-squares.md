@@ -400,7 +400,8 @@ x̂, every residual, rss (the square of the scaled residual norm, which overflow
 about 1.3·10¹⁵⁴ in f64), every covariance entry, the Cholesky pivots and solution, and the Jacobi
 diagonal, off-diagonal measure and eigenvectors at the end of each sweep. Norms are computed with
 scaling (two passes), so they cannot overflow by themselves, and the one place where an overflow
-could be absorbed silently (a Jacobi ζ = ∞, giving t = 0) is handled explicitly (below). A final
+could be absorbed silently (a Jacobi ζ = ∞, giving t = 0) is handled explicitly (below; what
+counts as ζ = ∞ is clarified in G1, 2026-12-18). A final
 scan guarantees that no `FullRank`, `IllConditioned`, `RankDeficient`, `Factored` or `Converged`
 result carries a non-finite output (the NaN entries of set-aside columns excepted, as stated).
 *Clarified 2026-12-08 (ROADMAP 7.3, maintainer decision at the review of PR #39):* "the Cholesky
@@ -508,6 +509,29 @@ optional eigenvector matrix rotated. Convergence: a full sweep with every pair s
 **50 sweeps** (`SweepLimit` reports the sweeps, the rotations and the largest |h_ij|/√|h_ii h_jj|
 reached). Eigenvalues are the diagonal, sorted ascending by `total_cmp` (stable on the original
 index), with the eigenvector columns permuted alike.
+*Clarified 2026-12-18 (ROADMAP 7.7, as recorded at the review of PR #67):* ζ above is the
+mathematical quotient (h_jj − h_ii)/(2h_ij) of the current entries, and "an infinite ζ" (here and
+in Overflow) means that this true quotient overflows, not that an intermediate of its evaluation
+does. When the entries are finite but h_jj − h_ii or 2h_ij overflows, the implementation forms the
+same ζ from exactly halved operands, (h_jj/2 − h_ii/2)/h_ij (halving is exact unless an entry is
+subnormal, and then its rounding is far below that of the difference), and rotates with it; if the
+rotated entries are then beyond the range, the finiteness check at the end of the sweep reports
+`Overflow`. Likewise a non-finite quotient of finite operands is not taken for ζ = ∞ before both
+operands are scaled by an exact power of two, which leaves the true quotient unchanged (d the
+denominator, 2h_ij, or h_ij with halved operands): by 2⁶⁰⁰ when |d| < 2⁻⁵⁰⁰ (in double-double the
+division is a product with 1/d, which overflows for |d| < 2⁻¹⁰²⁴ whatever the quotient), and by
+2⁻⁶⁰⁰ beforehand when |d| > 2⁵⁰⁰ (so that the double-double reciprocal stays normal). t = 0 is taken only when the quotient of the scaled
+operands is still not finite, or when the scaled numerator overflows (then |ζ| > 2⁹²⁴, and the
+dropped rotation is below 2⁻⁹²⁵ rad). Taking an overflowed intermediate for ζ = ±∞ (t = 0) or for
+ζ = 0 (t = 1) would apply a wrong rotation, which could end as `Converged` with wrong eigenvalues;
+the final scan cannot see that, since it checks finiteness only. So the guarantee that no wrong
+`Converged` is reported for finite entries near the overflow threshold rests on this path, not on
+the final scan; the behaviour test `overflowing_rotation_operands_are_rescaled` checks it against
+the closed form of the 2 × 2 case. Known limitation (double-double): the backend's bounds hold only
+for entries in [2⁻⁴⁰⁰, 2⁴⁰⁰], and within a small factor of the overflow threshold its error-free
+transformations can overflow to NaN where f64 stays finite, so such a run may be `Overflow` in
+double-double and `Converged` in f64 (never a wrong `Converged`); `symmetric_eigen` documents it.
+The stated bounds, the caps and the registered rows are unchanged.
 
 **Stated bounds.**
 * **Positive definite H (proved, first order; Demmel & Veselić 1992, Thm 3.2 and Cor. 3.4):** write
@@ -1024,6 +1048,18 @@ this section did not fix, each stated in the rows concerned:
 
 **Digest set LSQ** (ROADMAP 7.7): every entry point on every family and behaviour case, f64 and
 double-double, hashing every output and result field.
+*Clarified 2026-12-18 (ROADMAP 7.7):* "every family" means every problem of the committed golden
+tables whose inputs are committed, named in the test as a frozen list (so a problem added to a
+table later does not join the set); the 22 WELL m = 512 problems that the committed subset does not
+sample are not in it (their inputs exist only in the regenerated full tables). As for the set QUAD,
+the double-double runs avoid the open defects of the double-double backend (issue #26: the
+reciprocal of +0 and spurious overflow near ±MAX), so that their fixes cannot move the frozen set:
+the behaviour cases that reach the overflow threshold (every `Overflow` status, the near-threshold
+Jacobi inputs of the review of PR #67, ζ = ∞) or lie outside the backend's range [2⁻⁴⁰⁰, 2⁴⁰⁰]
+(subnormal off-diagonals) run in f64 only. Besides the output slices and result fields, the set
+hashes the workspace contents the least-squares solver documents on return (the transformed design
+holding R_s and, with V, R_V). Vectors `LSQ-F64-REPRO-DIGEST`, `LSQ-DD-REPRO-DIGEST` and their run
+counts, regression pins set when the set lands (NUM-026).
 
 ### Differences from FerroAstro's current solver
 FerroAstro's solver (unpivoted Householder QR on columns divided by their norms, a relative pivot
