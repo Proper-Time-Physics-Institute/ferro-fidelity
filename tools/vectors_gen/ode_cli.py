@@ -16,6 +16,8 @@
   closed form against ``odefun``; without ``--small``, also the vector file regenerated and
   compared byte for byte with the committed one, and the coefficient table's pin
   (``--small``: the pytest subset, no vector file).
+* ``ode-fd-check [--jobs N] [--json F]``: the start-step spread and the wrong-Jacobian detection
+  behind the -FD-ERR bands (:mod:`vectors_gen.ode_fd_check`), cited by those rows.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from pathlib import Path
 
 from mpmath import mp, mpf, nstr
 
+from vectors_gen import ode_fd_check
 from vectors_gen import ode_model as om
 from vectors_gen import ode_problems as op
 from vectors_gen import ode_tableaus as ot
@@ -65,6 +68,9 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ver = sub.add_parser("ode-verify", help="every ODE generator check (10.1, 10.2)")
     ver.add_argument("--small", action="store_true", help="the pytest subset")
     ver.add_argument("--jobs", type=int, default=0, help="worker processes (0: all CPUs)")
+    fdc = sub.add_parser("ode-fd-check", help="spread and detection of the -FD-ERR bands")
+    fdc.add_argument("--jobs", type=int, default=0, help="worker processes (0: all CPUs)")
+    fdc.add_argument("--json", type=Path, help="write every measurement here")
 
 
 def tableau_findings(*, verbose: bool = True) -> list[str]:
@@ -196,7 +202,7 @@ def vector_file_findings(workers: int) -> list[str]:
     return ov.toml_findings(ov.VECTOR_FILE.read_text(encoding="utf-8"), fresh)
 
 
-def run(args: argparse.Namespace, source_sha: str) -> list[str]:
+def run(args: argparse.Namespace, source_sha: str) -> list[str]:  # noqa: PLR0911 - one per mode
     """Execute one ``ode-*`` mode; return the findings."""
     if args.cmd == "ode-tableaus":
         found = tableau_findings()
@@ -221,6 +227,8 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
         else:
             args.out.write_bytes(text.encode("utf-8"))
         return []
+    if args.cmd == "ode-fd-check":
+        return ode_fd_check.run(_workers(args.jobs), args.json)
     found = tableau_findings()
     found += crosscheck_findings(small=args.small)
     found += order_findings()
