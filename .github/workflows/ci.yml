@@ -158,10 +158,14 @@ jobs:
       - name: Run the reproducibility digest test
         run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
 
+  # Timeout 20 minutes (15 until ROADMAP 10.2): the whole job took about 6.5 minutes at PR #73,
+  # pytest about 4.7 of them, of which the DOP853 refinement of the ODE generator (ROADMAP 10.1)
+  # takes about 2; 20 minutes keeps a margin of 3x. The full ODE vector check runs in its own
+  # job (ode-generator), not here.
   python:
     name: python (ruff, mypy, pytest, trace, layers)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,6 +237,29 @@ jobs:
         env:
           FF_LSQ_FULL_TABLES: ${{ runner.temp }}/lsq-full
         run: cargo nextest run --release -p ferro-fidelity-lsq --features full-tables --test full_tables --no-capture
+
+  # TST-006, ROADMAP 10.1 and 10.2: the full check of the ADR-0012 ODE generator. pytest runs a
+  # subset (closed-form problems, the constant, specification and closed-form reference rows of
+  # tests/vectors/ode.toml, the model hash); this job verifies both coefficient tables again,
+  # cross-checks every closed form against mpmath odefun over its whole span, checks the observed
+  # orders and the NUM-033 model properties, and regenerates tests/vectors/ode.toml byte for byte
+  # (every calibration run, the odefun references of LORENZ, BRUSSEL and RIGID at 256 and 384
+  # bits, the coefficient-table pin) on every CPU of the runner. Its own job, because the
+  # double-double runs at tight tolerances take most of its time; not a required check (the
+  # maintainer decides that, as for the lsq generator).
+  ode-generator:
+    name: ode generator (full check, TST-006)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: uv sync --locked
+        run: cd tools && uv sync --locked
+      - name: vectors_gen ode-verify (TST-006; regenerates tests/vectors/ode.toml)
+        run: (cd tools && uv run python -m vectors_gen ode-verify)
 
   reuse:
     name: reuse lint

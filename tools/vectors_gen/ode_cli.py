@@ -7,16 +7,21 @@
   words. Nothing it writes is committed in 10.1.
 * ``ode-references [--only ID] [--out F]``: the references y(t_end) (and Phi, dy/dp, crossing
   times where closed) of the test problems at 256 and 384 bits (:mod:`vectors_gen.ode_problems`).
-  The candidate problems use ``odefun`` and take minutes.
+  The problems without a closed form use ``odefun`` and take minutes.
 * ``ode-model [--only S] [--small]``: the calibration model (:mod:`vectors_gen.ode_model`), one
   line per run, plus the observed orders.
-* ``ode-verify [--small]``: all of the above as checks, plus the cross-checks of every closed form
-  against ``odefun`` (``--small``: the pytest subset).
+* ``ode-vectors [--out F] [--jobs N]``: the vector file ``tests/vectors/ode.toml`` of ROADMAP 10.2
+  (:mod:`vectors_gen.ode_vectors`), from every model run, reference and coefficient check above.
+* ``ode-verify [--small] [--jobs N]``: all of the above as checks, plus the cross-checks of every
+  closed form against ``odefun``; without ``--small``, also the vector file regenerated and
+  compared byte for byte with the committed one, and the coefficient table's pin
+  (``--small``: the pytest subset, no vector file).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -26,6 +31,7 @@ from mpmath import mp, mpf, nstr
 from vectors_gen import ode_model as om
 from vectors_gen import ode_problems as op
 from vectors_gen import ode_tableaus as ot
+from vectors_gen import ode_vectors as ov
 
 #: Fixed-step counts of the order runs (powers of two, so every step of HO's span 10 is exact).
 ORDER_STEPS = {
@@ -53,8 +59,12 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     mod = sub.add_parser("ode-model", help="run the ADR-0012 calibration model (10.1)")
     mod.add_argument("--only", default="", help="only run ids containing this substring")
     mod.add_argument("--small", action="store_true", help="the pytest subset")
-    ver = sub.add_parser("ode-verify", help="every ODE generator check (10.1)")
+    vec = sub.add_parser("ode-vectors", help="write tests/vectors/ode.toml (10.2)")
+    vec.add_argument("--out", type=Path, help="output file (default: standard output)")
+    vec.add_argument("--jobs", type=int, default=0, help="worker processes (0: all CPUs)")
+    ver = sub.add_parser("ode-verify", help="every ODE generator check (10.1, 10.2)")
     ver.add_argument("--small", action="store_true", help="the pytest subset")
+    ver.add_argument("--jobs", type=int, default=0, help="worker processes (0: all CPUs)")
 
 
 def tableau_findings(*, verbose: bool = True) -> list[str]:
@@ -148,7 +158,9 @@ def invariance_findings() -> list[str]:
     """Model checks of NUM-033: y and the steps unchanged by sensitivities (excluded).
 
     Also the NUM-033 controller check: the attempted step sizes recomputed from the recorded f64
-    norms by :func:`vectors_gen.ode_model.recompute_steps` equal the run's.
+    norms by :func:`vectors_gen.ode_model.recompute_steps`, with the constants of the vector file's
+    ODE-CTRL-* rows (:func:`vectors_gen.ode_vectors.registered_controller`, not the model's
+    ``ORDER`` or ``DEFAULT_CONTROLLER``), equal the run's.
     """
     out: list[str] = []
     p = op.BY_ID["HO"]
@@ -157,7 +169,10 @@ def invariance_findings() -> list[str]:
         sens = om.integrate(p, om.Options(method, 1e-8, 1e-8, sensitivities=True), "F64")
         if sens.y[: p.dim] != base.y or sens.hs != base.hs:
             out.append(f"{method.value}: sensitivities (excluded) changed y or the steps")
-        again = om.recompute_steps(base.attempted[0], base.norms, method)
+        fac, facmin, facmax, alpha = ov.registered_controller()[method]
+        again = om.recompute_steps(
+            base.attempted[0], base.norms, fac=fac, facmin=facmin, facmax=facmax, alpha=alpha
+        )
         if again[:-1] != base.attempted[:-1]:  # the last step is shortened to land on t_end
             out.append(f"{method.value}: step sizes are not those of the recorded f64 norms")
         with mp.workprec(op.REF_PREC):
@@ -167,6 +182,18 @@ def invariance_findings() -> list[str]:
         if worst > mpf("1e-6"):
             out.append(f"{method.value}: Phi off its closed form by {nstr(worst, 3)} at tol 1e-8")
     return out
+
+
+def _workers(jobs: int) -> int:
+    return jobs if jobs > 0 else max(1, os.cpu_count() or 1)
+
+
+def vector_file_findings(workers: int) -> list[str]:
+    """Regenerate ``tests/vectors/ode.toml``; compare it byte for byte with the committed file."""
+    fresh = ov.render(ov.all_rows(workers))
+    if not ov.VECTOR_FILE.exists():
+        return [f"{ov.VECTOR_FILE} is missing"]
+    return ov.toml_findings(ov.VECTOR_FILE.read_text(encoding="utf-8"), fresh)
 
 
 def run(args: argparse.Namespace, source_sha: str) -> list[str]:
@@ -187,11 +214,22 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
     if args.cmd == "ode-model":
         found = order_findings() if not args.only else []
         return found + model_findings(only=args.only, small=args.small)
+    if args.cmd == "ode-vectors":
+        text = ov.render(ov.all_rows(_workers(args.jobs)))
+        if args.out is None:
+            sys.stdout.write(text)
+        else:
+            args.out.write_bytes(text.encode("utf-8"))
+        return []
     found = tableau_findings()
     found += crosscheck_findings(small=args.small)
     found += order_findings()
     found += invariance_findings()
-    found += model_findings(small=args.small)
-    probs = [p for p in op.PROBLEMS if not (args.small and p.candidate)]
-    op.references_text(probs, source_sha)  # raises if 256 and 384 bits disagree
-    return found
+    if args.small:
+        found += model_findings(small=True)
+        probs = [p for p in op.PROBLEMS if not p.odefun_reference]
+        op.references_text(probs, source_sha)  # raises if 256 and 384 bits disagree
+        return found
+    # The full check: the vector file holds every model run, reference (256 and 384 bits) and
+    # coefficient pin, so regenerating it byte for byte re-runs all of them.
+    return found + vector_file_findings(_workers(args.jobs))

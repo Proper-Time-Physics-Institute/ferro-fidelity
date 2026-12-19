@@ -17,8 +17,9 @@ implementation and produces no golden table. It follows ADR-0012:
   exponent 1/8;
 * **controller in f64**: the norms are formed in the backend and converted to binary64; the
   step factor min(facmax, max(facmin, fac err^-alpha)) and every step size are binary64; no
-  growth on the step after a rejection; a plain controller (the Lund-stabilisation exponent
-  beta of Hairer's DOPRI5 code is 0 here, to be stated with the provenance in ROADMAP 10.2);
+  growth on the step after a rejection; a plain controller (beta = 0: the Lund-stabilisation
+  exponent of Hairer's DOPRI5 code, default 0.04 there, is not used; registered in
+  ``tests/vectors/ode.toml``, ROADMAP 10.2);
 * the starting step of HNW I Sec. II.4 as ADR-0012 states it (one Euler step, order exponent 5 or
   8), counting one extra evaluation;
 * the last step shortened to land on t_end exactly;
@@ -32,9 +33,11 @@ implementation and produces no golden table. It follows ADR-0012:
   between the ends of an accepted step (ADR-0012 E1 uses ``ferro-fidelity-roots``; the model only
   needs the located time).
 
-The controller constants (fac, facmin, facmax per method) are **recalled** from Hairer's codes
-(DOPRI5: 0.9, 0.2, 10; DOP853: 0.9, 0.333, 6) and must be re-read in HNW I Sec. II.4 and
-transcribed with provenance when ROADMAP 10.2 registers them (ADR-0012); this model takes them as
+The controller constants (fac, facmin, facmax per method: DOPRI5 0.9, 0.2, 10; DOP853 0.9, 0.333,
+6) are the defaults documented for WORK(2) to WORK(4) in the headers of Hairer & Wanner's codes
+dopri5.f and dop853.f (BSD-style licence; the codes described in HNW I), registered with that
+provenance in ``tests/vectors/ode.toml`` (ROADMAP 10.2), where a pytest check ties them to
+:data:`DEFAULT_CONTROLLER`; this model takes them as
 parameters (:class:`Controller`). Arithmetic is mpmath at 53 bits (EPSILON = 2^-52) or 106 bits
 (EPSILON = 2^-104), each operation correctly rounded: an approximation of binary64 and of
 double-word arithmetic, not a bit-exact model of either. mpmath (BSD-3-Clause) is a black box
@@ -90,7 +93,7 @@ class Termination(enum.Enum):
 
 @dataclass(frozen=True)
 class Controller:
-    """Step-size controller constants (recalled from Hairer's codes; registered in 10.2)."""
+    """Step-size controller constants (registered with provenance in ``tests/vectors/ode.toml``)."""
 
     fac: float
     facmin: float
@@ -202,6 +205,8 @@ class Options:
     max_steps: int = 100_000
     max_consecutive_rejections: int = 64
     fixed_steps: int | None = None  # fixed-step mode: N equal steps, no control
+    # frozen-step mode: exactly these steps, no control (the last one lands on t_end)
+    step_sizes: tuple[float, ...] | None = None
     sensitivities: bool = False
     include_sensitivities: bool = False
     dense: bool = False
@@ -270,6 +275,17 @@ def _has_nan(v: Vec) -> bool:
     return any(mp.isnan(x) for x in v)
 
 
+def _first_bad(vectors: Sequence[Vec]) -> Termination | None:
+    """NaN or non-finite among the stages (in order), else in the new state; None if all finite."""
+    *stages, y1 = vectors
+    for group in (stages, [y1]):
+        if any(_has_nan(v) for v in group):
+            return Termination.NAN_ENCOUNTERED
+        if not all(_finite(v) for v in group):
+            return Termination.NON_FINITE_VALUE
+    return None
+
+
 def _small(v: Vec) -> bool:
     tiny = mpf(2) ** -1022
     return any(x != 0 and abs(x) < tiny for x in v)
@@ -333,7 +349,11 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
         t = t0
         fy = f(t, y)
         run.rhs_evaluations = 1
-        if opts.fixed_steps is not None:
+        frozen = opts.fixed_steps is not None or opts.step_sizes is not None
+        n_frozen = opts.fixed_steps if opts.step_sizes is None else len(opts.step_sizes)
+        if opts.step_sizes is not None:
+            h = opts.step_sizes[0]
+        elif opts.fixed_steps is not None:
             h = float((t_end - t0) / opts.fixed_steps)
         elif opts.h0 is not None:
             h = direction * abs(opts.h0)
@@ -349,8 +369,10 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
                 run.termination = Termination.STEP_BUDGET
                 break
             last = False
-            if opts.fixed_steps is not None:
-                last = run.steps_accepted + 1 == opts.fixed_steps
+            if frozen:
+                last = run.steps_accepted + 1 == n_frozen
+                if opts.step_sizes is not None:
+                    h = opts.step_sizes[run.steps_accepted]
             else:
                 last = (t + h - t_end) * direction >= 0
             if last:
@@ -369,14 +391,15 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
             y1 = [y[q] + h * sum((v * k[j][q] for j, v in sch.b.items()), mpf(0))
                   for q in range(size)]  # fmt: skip
             run.underflow = run.underflow or any(_small(kk) for kk in k) or _small(y1)
-            if _has_nan(y1) or any(_has_nan(kk) for kk in k):
-                run.termination = Termination.NAN_ENCOUNTERED
+            # The values of f decide first (a NaN, then an infinity among the stages), then the
+            # new state; so +-inf from f is NonFiniteValue even where the weights turn it into a
+            # NaN of y1 (ROADMAP 10.2, ODE-*-BEHAV-POSINF and -NEGINF).
+            bad = _first_bad([*k, y1])
+            if bad is not None:
+                run.termination = bad
                 break
-            if not _finite(y1) or not all(_finite(kk) for kk in k):
-                run.termination = Termination.NON_FINITE_VALUE
-                break
-            if opts.fixed_steps is not None:
-                err = 0.0  # fixed-step mode: no error estimate
+            if frozen:
+                err = 0.0  # fixed- and frozen-step modes: no error estimate
             elif opts.method is Method.DOPRI5:
                 e = [h * x for x in _combo(sch.err[0], k, size)]
                 err = _norm(e, y, y1, m, opts)
@@ -387,7 +410,7 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
                 err = 0.0 if den == 0 else abs(h) * e5 * e5 / math.sqrt(den)
             run.norms.append(err)
             run.attempted.append(float(h))
-            if opts.fixed_steps is None and err > 1.0:
+            if not frozen and err > 1.0:
                 run.steps_rejected += 1
                 consecutive += 1
                 if consecutive >= opts.max_consecutive_rejections:
@@ -413,7 +436,7 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
             t, y, fy = t_new, y1, k[-1]
             if last:
                 break
-            if opts.fixed_steps is None:
+            if not frozen:
                 fac = (
                     ctl.facmax
                     if err == 0
@@ -541,7 +564,7 @@ def _tol_tag(tol: float) -> str:
 def registered_runs(*, small: bool = False) -> list[Registered]:
     """Return the accuracy runs: every problem x method x tolerance x backend."""
     out: list[Registered] = []
-    problems = [p for p in op.PROBLEMS if not (small and p.candidate)]
+    problems = [p for p in op.PROBLEMS if not (small and p.odefun_reference)]
     for p in problems:
         for (backend, method), tols in TOLS.items():
             use = tols[:2] if small else tols
@@ -574,28 +597,32 @@ def proportionality_slope(errors: Sequence[float], tols: Sequence[float]) -> flo
     return num / den
 
 
-def recompute_steps(hs0: float, norms: Sequence[float], method: Method) -> list[float]:
+def recompute_steps(  # noqa: PLR0913 - the registered constants, passed explicitly
+    hs0: float,
+    norms: Sequence[float],
+    *,
+    fac: float,
+    facmin: float,
+    facmax: float,
+    alpha: float,
+) -> list[float]:
     """Step sizes recomputed from the recorded f64 norms by an independent f64 formula.
 
-    The NUM-033 controller test: the step sequence depends only on the f64 norms. Used on runs
-    without a shortened last step; returns the attempted step sizes.
+    The NUM-033 controller test: the step sequence depends only on the f64 norms. Every constant
+    is passed by the caller (the check of :mod:`vectors_gen.ode_cli` takes them from the rows of
+    ``tests/vectors/ode.toml``), so neither :data:`ORDER` nor :data:`DEFAULT_CONTROLLER` is read
+    here. Used on runs without a shortened last step; returns the attempted step sizes.
     """
-    ctl = DEFAULT_CONTROLLER[method]
-    alpha = 1.0 / ORDER[method]
     out = [hs0]
     h = hs0
     rejected = False
     for err in norms[:-1]:
         if err > 1.0:
-            h = h * max(ctl.facmin, ctl.fac * err ** (-alpha))
+            h = h * max(facmin, fac * err ** (-alpha))
             rejected = True
         else:
-            fac = (
-                ctl.facmax
-                if err == 0
-                else min(ctl.facmax, max(ctl.facmin, ctl.fac * err ** (-alpha)))
-            )
-            h = h * (min(1.0, fac) if rejected else fac)
+            f = facmax if err == 0 else min(facmax, max(facmin, fac * err ** (-alpha)))
+            h = h * (min(1.0, f) if rejected else f)
             rejected = False
         out.append(h)
     return out

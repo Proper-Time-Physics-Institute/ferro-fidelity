@@ -319,18 +319,21 @@ uv run python -m vectors_gen lsq-vectors --generated-by <generator commit> \
   without the double-double m = 512 runs); the CI job `lsq generator` runs `lsq-verify` on
   everything, including the m = 12 500 problem.
 
-## The ODE generator and calibration model (ADR-0012, ROADMAP 10.1)
+## The ODE generator and calibration model (ADR-0012, ROADMAP 10.1 and 10.2)
 
 [ADR-0012](../../docs/adr/0012-generic-ode-solvers.md) (DOPRI5 and DOP853 with error control,
 dense output, events and the variational augmentation) registers its vectors in ROADMAP 10.2;
-this generator lands first (TST-006) and **commits no table and no vector value**. Modes (from
-`tools/`):
+this generator landed first (10.1, TST-006). In 10.2 it writes the vector file
+`tests/vectors/ode.toml` ([`ode_vectors.py`](ode_vectors.py)); it commits no golden table (the
+coefficient table is pinned by its content hash in ODE-COEF-TABLEAU-ROWS and lands with the
+crate's tables in 10.3). Modes (from `tools/`):
 
 ```sh
 uv run python -m vectors_gen ode-tableaus [--out ode_tableaus.csv]   # ~2 min
 uv run python -m vectors_gen ode-references [--only HO] [--out ode_references.csv]
 uv run python -m vectors_gen ode-model [--only DOP853] [--small]
-uv run python -m vectors_gen ode-verify [--small]                     # every check below
+uv run python -m vectors_gen ode-vectors --out ../tests/vectors/ode.toml  # [--jobs N]
+uv run python -m vectors_gen ode-verify [--small] [--jobs N]         # every check below
 ```
 
 * **Coefficients** ([`ode_tableaus.py`](ode_tableaus.py)). DOPRI5 (Dormand & Prince 1980) is
@@ -354,9 +357,12 @@ uv run python -m vectors_gen ode-verify [--small]                     # every ch
   the remainder.
 * **Problems and references** ([`ode_problems.py`](ode_problems.py)). Closed forms: the
   harmonic oscillator HO (with Phi, dy/d omega and zero crossings), LIN3 y' = A y (exp(A t) by
-  mpmath's `expm`), SQR, ECOS (crossings of y = 2) and LOGI (y = 3/4 at ln 3). Candidates after
-  HNW I's comparisons, not yet checked against the book (ADR-0012): LRNZ (short span), BRUS and
-  EULR (unforced), with references from `odefun`. AREN and PLEI are left out as orbit problems.
+  mpmath's `expm`), SQR, ECOS (crossings of y = 2) and LOGI (y = 3/4 at ln 3). Nonlinear problems
+  without a closed form, with references from `odefun`: LORENZ (Lorenz 1963, short span),
+  BRUSSEL (the Brusselator of Prigogine & Lefever 1968) and RIGID (Euler's free rigid body), each
+  with parameters chosen here; renamed in 10.2 from LRNZ, BRUS and EULR because the list of HNW
+  I's comparisons that ADR-0012 recalled was never checked against the book, so they do not claim
+  to be HNW I's problems. The Arenstorf orbit and the Pleiades are left out as orbit problems.
   Every input is a binary64 value. References at 256 and 384 bits must agree to 45 digits; every
   closed form (y, Phi, dy/dp) is cross-checked against `odefun` of the (variational) system, and
   every crossing time is checked as a root of g.
@@ -365,15 +371,29 @@ uv run python -m vectors_gen ode-verify [--small]                     # every ch
   estimate with err^(-1/8), the controller in f64 from the f64 norms, no growth after a rejection,
   HNW I's starting step, the last step landing on t_end, first-same-as-last evaluation counts, the
   variational augmentation excluded from the norm, dense output, and events by bisection on it.
-  The controller constants (fac, facmin, facmax) are recalled from Hairer's codes and are
-  re-read and registered with provenance in 10.2. `ode-model` prints one line per registered run
+  The controller constants (fac, facmin, facmax; beta = 0) are registered with provenance in
+  `tests/vectors/ode.toml` (rows ODE-CTRL-*: the documented defaults of Hairer & Wanner's
+  dopri5.f and dop853.f), and a pytest check ties the model's constants to those rows. A
+  frozen-step mode (`step_sizes`) replays a given step sequence (the forward-difference rows).
+  ±inf from f ends a run with NonFiniteValue, NaN from f with NanEncountered, f's values checked
+  before the new state. `ode-model` prints one line per registered run
   (termination, steps, rejections, evaluations, global error and error/tolerance) and the observed
   fixed-step and dense orders on HO.
 * **Tests** (`tools/tests/test_vectors_gen_ode.py`): tree counts and densities, the exact DOPRI5
   conditions, the refined DOP853 table (consistency, both precisions, perturbation fails), double
   words, closed forms against `odefun` at t = 1/2, the orders, the model's behaviour, backward
   integration, event location, and the NUM-033 properties of the model (sensitivities excluded
-  leave y and the steps bit-identical; the steps follow from the recorded f64 norms).
+  leave y and the steps bit-identical; the steps follow from the recorded f64 norms with the
+  registered constants, not the model's `ORDER`), a rejection clipped at facmin, and (10.2) the
+  vector file: its constants equal the model's and the test's, its model hash is current, and its
+  constant, specification and closed-form reference rows regenerate.
+* **Vector file** ([`ode_vectors.py`](ode_vectors.py), ROADMAP 10.2): every row of ADR-0012's
+  Evidence in f64 and double-double: the constants with provenance, the coefficient bounds and
+  the table pin, 45-digit references, and rows calibrated on the model (orders, error/tolerance
+  of every accuracy run with a margin of 4, the proportionality slopes, events, sensitivities,
+  behaviour) or specified exactly (bit-identity and behaviour the model does not reach). The model
+  jobs run in parallel (`--jobs`, default every CPU). `ode-verify` regenerates the file and
+  compares it byte for byte; the CI job `ode generator` runs it.
 
 ## The fixed-point table `fixed_point` (ADR-0007)
 

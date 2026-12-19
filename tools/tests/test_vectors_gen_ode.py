@@ -1,27 +1,33 @@
 # SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the ODE part of ``vectors_gen`` (ROADMAP 10.1; TST-006, ADR-0012).
+"""Tests for the ODE part of ``vectors_gen`` (ROADMAP 10.1, 10.2; TST-006, ADR-0012).
 
 The coefficient tables, the problems and their references and the calibration model are tested
-on the pytest subset (closed-form problems; the candidate problems, whose ``odefun`` references
-take minutes, run in ``vectors_gen ode-verify``). Independent checks: the rooted-tree counts and
-densities against their known values; DOPRI5's exact order conditions and that it is not of order
-6; the refined DOP853 table against its published decimals, the agreement of two precisions and
-the order conditions at the check precision; perturbing a single coefficient must break them;
-closed forms against ``odefun``; the model's fixed-step and dense orders; the NUM-033 properties
-in the model (sensitivities excluded leave y and the steps unchanged; the steps follow from the
-recorded f64 norms alone, a check that shares the model's constants). The controller factor, the
-scaled RMS norm, the error estimates, the starting step, the stage times (non-autonomous closed
-forms), the event directions and the evaluation counts (counted calls) are pinned against values
-derived in the test from ADR-0012 and HNW I, with every constant written out in the test. No
-numeric literal is an expected value (TST-001).
+on the pytest subset (closed-form problems; the problems without a closed form, whose ``odefun``
+references take minutes, run in ``vectors_gen ode-verify``). Independent checks: the rooted-tree
+counts and densities against their known values; DOPRI5's exact order conditions and that it is
+not of order 6; the refined DOP853 table against its published decimals, the agreement of two
+precisions and the order conditions at the check precision; perturbing a single coefficient must
+break them; closed forms against ``odefun``; the model's fixed-step and dense orders; the NUM-033
+properties in the model (sensitivities excluded leave y and the steps unchanged; the steps follow
+from the recorded f64 norms with the constants of the vector file, not the model's). The
+controller factor (including a rejection clipped at facmin), the scaled RMS norm, the error
+estimates, the starting step, the stage times (non-autonomous closed forms), the event directions
+and the evaluation counts (counted calls) are pinned against values derived in the test from
+ADR-0012 and HNW I, with every constant written out in the test. The vector file of ROADMAP 10.2
+(``tests/vectors/ode.toml``): its controller constants equal the model's and the test's, its model
+hash is current, and its constant, specification and closed-form reference rows regenerate; the
+whole file regenerates in ``vectors_gen ode-verify`` (CI job ``ode generator``). No numeric
+literal is an expected value (TST-001).
 """
 
 from __future__ import annotations
 
 import dataclasses
 import math
+import tomllib
 from fractions import Fraction
+from typing import Any
 
 import pytest
 from mpmath import cos, mp, mpf, sqrt
@@ -30,6 +36,7 @@ from vectors_gen import golden, ode_cli
 from vectors_gen import ode_model as om
 from vectors_gen import ode_problems as op
 from vectors_gen import ode_tableaus as ot
+from vectors_gen import ode_vectors as ov
 
 Num = om.Num
 Vec = om.Vec
@@ -182,13 +189,13 @@ def test_inputs_are_binary64() -> None:
     for p in op.PROBLEMS:
         for v in (p.t0, p.t_end, *p.y0):
             assert Fraction(float(v)) == v, p.pid
-    assert Fraction(float(op.LRNZ_BETA)) == op.LRNZ_BETA
+    assert Fraction(float(op.LORENZ_BETA)) == op.LORENZ_BETA
 
 
 # Verifies: TST-006
 def test_references_agree_at_two_precisions() -> None:
     for p in op.PROBLEMS:
-        if not p.candidate:
+        if not p.odefun_reference:
             ref = op.reference(p, p.t_end)
             assert len(ref) == p.dim
     text = op.references_text([op.BY_ID["HO"], op.BY_ID["LOGI"]], golden.source_sha256())
@@ -322,14 +329,15 @@ def _hand_factor(method: om.Method, err: float, *, rejected: bool, after_reject:
 # Verifies: NUM-030
 @pytest.mark.parametrize("method", list(om.Method))
 def test_step_size_factor_is_the_adr_controller(method: om.Method) -> None:
-    # HO from a small and from a large first step: the first clips at facmax, the second is
-    # rejected; in between the factor is fac err^-alpha unclipped. Budgeted so that no step is
-    # shortened to land on t_end.
+    # HO from a small and from two large first steps: the first clips at facmax, the others are
+    # rejected, the largest with an error so large that the factor clips at facmin (so a change
+    # of facmin, such as DOP853's 0.333 to 0.3, fails); in between the factor is fac err^-alpha
+    # unclipped. Budgeted so that no step is shortened to land on t_end.
     p = op.BY_ID["HO"]
     tol = float(Fraction(1, 10**6))
     _, facmin, facmax, _ = (float(x) for x in HAND_CONTROLLER[method])
     seen = set()
-    for h0 in (float(Fraction(1, 2**12)), float(Fraction(5, 2))):
+    for h0 in (float(Fraction(1, 2**12)), float(Fraction(5, 2)), float(Fraction(8))):
         run = om.integrate(p, om.Options(method, tol, tol, h0=h0, max_steps=8), "F64")
         assert run.termination is om.Termination.STEP_BUDGET
         after_reject = False
@@ -338,13 +346,13 @@ def test_step_size_factor_is_the_adr_controller(method: om.Method) -> None:
             want = _hand_factor(method, err, rejected=rejected, after_reject=after_reject)
             assert math.isclose(h_next / h, want, rel_tol=REL_F64), (h0, err)
             if rejected:
-                seen.add("reject")
+                seen.add("reject-facmin" if want == facmin else "reject")
             elif want == facmax:
                 seen.add("facmax")
             elif facmin < want < facmax and not after_reject:
                 seen.add("interior")
             after_reject = rejected
-    assert seen == {"reject", "facmax", "interior"}
+    assert seen == {"reject", "reject-facmin", "facmax", "interior"}
 
 
 # Verifies: NUM-030
@@ -519,3 +527,113 @@ def test_rhs_evaluations_are_counted_calls(method: om.Method) -> None:
         assert calls[0] == 1 + start + HAND_EVALS[method] * attempts
         if h0 is not None:
             assert run.steps_rejected > 0
+
+
+# ---------------------------------------------------------------------------------- 10.2
+@pytest.fixture(scope="module")
+def ode_vectors() -> dict[str, dict[str, Any]]:
+    data = tomllib.loads(ov.VECTOR_FILE.read_text(encoding="utf-8"))
+    return {str(v["id"]): v for v in data["vector"]}
+
+
+def _registered(rows: dict[str, dict[str, Any]], vid: str) -> Fraction:
+    return Fraction(str(rows[vid]["value"]))
+
+
+# Verifies: NUM-030, TST-002
+@pytest.mark.parametrize("method", list(om.Method))
+def test_registered_controller_constants_are_the_models_and_the_tests(
+    method: om.Method, ode_vectors: dict[str, dict[str, Any]]
+) -> None:
+    # The vector file is the source of truth for the constants (provenance in its rows); the
+    # model's DEFAULT_CONTROLLER and ORDER and this file's HAND_* tables must equal it.
+    m = method.value
+    fac, facmin, facmax, alpha = (
+        _registered(ode_vectors, f"ODE-CTRL-{m}-{k}") for k in ("FAC", "FACMIN", "FACMAX", "ALPHA")
+    )
+    ctl = om.DEFAULT_CONTROLLER[method]
+    assert (Fraction(ctl.fac), Fraction(ctl.facmin), Fraction(ctl.facmax)) == tuple(
+        Fraction(float(x)) for x in (fac, facmin, facmax)
+    )
+    assert HAND_CONTROLLER[method] == (fac, facmin, facmax, alpha)
+    assert Fraction(1, om.ORDER[method]) == alpha
+    assert _registered(ode_vectors, f"ODE-CTRL-{m}-BETA") == 0
+    assert _registered(ode_vectors, f"ODE-START-{m}-K") == HAND_START_ORDER[method]
+    assert om.ORDER[method] == HAND_START_ORDER[method]
+    assert ov.registered_controller()[method] == (
+        float(fac),
+        float(facmin),
+        float(facmax),
+        1.0 / float(1 / alpha),
+    )
+
+
+# Verifies: NUM-033
+def test_controller_recompute_does_not_read_the_models_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The NUM-033 controller check takes its constants from the vector file: a model whose DOP853
+    # exponent is 1/6 (the error of a draft of ADR-0012) is caught by it.
+    assert ode_cli.invariance_findings() == []
+    monkeypatch.setitem(om.ORDER, om.Method.DOP853, 6)
+    found = ode_cli.invariance_findings()
+    assert any("DOP853: step sizes" in f for f in found), found
+
+
+# Verifies: TST-002, TST-006
+def test_vector_file_records_the_current_model(ode_vectors: dict[str, dict[str, Any]]) -> None:
+    sha = ov.model_sha256()
+    calibrated = [v for v in ode_vectors.values() if "class: calibrated" in v["notes"]]
+    assert calibrated
+    for v in calibrated:
+        assert f"sha256 of the three: {sha}" in v["source"], v["id"]
+
+
+# Verifies: TST-002, TST-006
+def test_vector_file_constant_spec_and_reference_rows_regenerate(
+    ode_vectors: dict[str, dict[str, Any]],
+) -> None:
+    # The rows that need no model run regenerate exactly (the full file: vectors_gen ode-verify).
+    closed = [p for p in op.PROBLEMS if not p.odefun_reference]
+    model_noted = {"ODE-INVARIANT-SENSITIVITIES-MISMATCHES", "ODE-INVARIANT-CONTROLLER-MISMATCHES"}
+    fresh = [
+        *ov.constant_rows(),
+        *(r for r in ov.spec_rows(None) if r["id"] not in model_noted),
+        *ov.reference_rows(closed),
+    ]
+    for row in fresh:
+        got = ode_vectors[row["id"]]
+        want = tomllib.loads(ov.render([row]).split("schema_version = 1\n", 1)[1])["vector"][0]
+        assert got == want, row["id"]
+    ids = [str(r["id"]) for r in fresh]
+    assert len(ids) == len(set(ids))
+
+
+# Verifies: NUM-030, NUM-032
+def test_frozen_steps_replay_a_run_bit_for_bit() -> None:
+    # The frozen-step mode of the forward-difference rows: replaying the accepted steps of a run
+    # gives its y exactly.
+    p = op.BY_ID["LOGI"]
+    tol = float(Fraction(1, 10**8))
+    for method in om.Method:
+        run = om.integrate(p, om.Options(method, tol, tol), "F64")
+        again = om.integrate(p, om.Options(method, tol, tol, step_sizes=tuple(run.hs)), "F64")
+        assert again.y == run.y
+        assert again.hs == run.hs
+
+
+# Verifies: NUM-030
+def test_infinite_rhs_is_non_finite_not_nan() -> None:
+    # +-inf from f ends the run with NonFiniteValue even where the weights turn it into a NaN of
+    # the new state; a NaN from f ends it with NanEncountered.
+    for kind, want in (
+        ("POSINF", om.Termination.NON_FINITE_VALUE),
+        ("NEGINF", om.Termination.NON_FINITE_VALUE),
+        ("NAN", om.Termination.NAN_ENCOUNTERED),
+    ):
+        p = ov._f_breaks(kind)
+        for method in om.Method:
+            tol = float(Fraction(1, 10**8))
+            run = om.integrate(p, om.Options(method, tol, tol), "F64")
+            assert run.termination is want, (kind, method)
+            assert run.t <= mpf(1) / 2

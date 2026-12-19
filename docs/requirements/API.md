@@ -441,3 +441,59 @@ notes: >-
   New 2026-12-14. The public API exposes astro-float's BigFloat, so an
   astro-float upgrade is an API change and takes the golden-change route.
 ```
+
+### API-009 — ODE API: generic, slice-based, always-reporting, allocation-free
+
+```yaml
+id: API-009
+title: "integrate is generic over Real, takes the system, state, options, caller workspace and an observer as caller-owned values, returns a result that always reports t, counters, last step, last error norm and termination, and never panics or allocates"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The public entry point of ferro-fidelity-ode SHALL be a function generic
+  over T: Real taking a caller system (rhs reporting Ok or Failed; a
+  Jacobian for sensitivities), t0, the state y (with Phi and S when
+  sensitivities are requested) as a caller slice updated in place, t_end,
+  an options value (method, scalar or per-component absolute and relative
+  tolerances, optional h0, h_min, h_max, step budget and consecutive-
+  rejection limit, dense output, sensitivities None, Stm or StmAndParams
+  with the error norm Excluded by default or Included), a caller workspace
+  slice of the length given by a public workspace_len function, and a step
+  observer (accepted steps, output times, events). It SHALL return a
+  #[must_use] result struct (t, steps_accepted, steps_rejected,
+  rhs_evaluations, h_last, error_norm_last as f64, termination) with a
+  #[non_exhaustive] termination enum (Reached, TerminalEvent, StepBudget,
+  RejectionLimit, StepSizeUnderflow, RhsFailed, NanEncountered,
+  NonFiniteValue, InvalidInput) for every input, without panicking,
+  without allocating and without a Result error path. Invalid input
+  (negative or NaN tolerances, NaN or infinite t0, t_end, y0 or h0, h0 = 0
+  or of the wrong sign, h_min > h_max, a slice of the wrong length) SHALL
+  give InvalidInput before any evaluation of f; t_end = t0 SHALL give
+  Reached with no evaluation and y unchanged; t_end < t0 SHALL integrate
+  backward. A NaN among the values of f SHALL give NanEncountered and an
+  infinity among them NonFiniteValue, f's values checked before the new
+  state. max_steps None SHALL mean the registered default budget
+  (ODE-CTRL-DEFAULT-MAX-STEPS); max_consecutive_rejections None SHALL mean
+  no limit. A Checkpoint SHALL hold everything the controller needs to
+  continue a run bit for bit (NUM-033).
+acceptance: >-
+  The behaviour rows of tests/vectors/ode.toml (ODE-*-BEHAV-*, exact) in
+  both precisions; a doc test shows the result fields; a test passes every
+  slice one element short of its required length and gets InvalidInput,
+  not a panic (ODE-BEHAV-WRONG-LENGTH-MISMATCHES); the crate builds with
+  no_std and has no alloc dependency (DEP-015).
+source: >-
+  ADR-0012 (API sketch, Error control, Determinism); ADR-0009, ADR-0010
+  and ADR-0011 (the result-type pattern); AGENTS.md rules 3 and 5.
+  Consumer: FerroAstro ADR-0020, NUM-026 to NUM-029 (PR #84).
+parent: null
+related: [API-003, API-004, API-005, NUM-030, NUM-031, NUM-032, NUM-033, DEP-015]
+notes: >-
+  New 2026-12-18 (ROADMAP 10.2), with the vector file, as ADR-0012's
+  Confirmation plans. Names in ADR-0012's sketch may change in review;
+  fields and reasons may not. The termination enum is #[non_exhaustive]
+  (ADR-0006 pre-0.1 stability). The precedence of f's values over the new
+  state and the StepSizeUnderflow threshold are registered in 10.2
+  (ADR-0012 as amended 2026-12-18).
+```

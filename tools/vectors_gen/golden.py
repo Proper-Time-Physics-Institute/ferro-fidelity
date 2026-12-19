@@ -1169,7 +1169,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{FIXED_TABLE}: fixed-point references, exact rationals (ADR-0007); no options")
             print(
                 "ode_tableaus, ode_references: ODE coefficients and references (ADR-0012, "
-                "ROADMAP 10.1; modes ode-tableaus, ode-references, ode-model, ode-verify)"
+                "ROADMAP 10.1; modes ode-tableaus, ode-references, ode-model, ode-verify); "
+                "tests/vectors/ode.toml by mode ode-vectors (ROADMAP 10.2)"
             )
             return 0
         if args.cmd == "generate":

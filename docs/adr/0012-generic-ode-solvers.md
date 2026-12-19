@@ -119,7 +119,7 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
 
     The result behaves like h⁸. err = 0 when both norms are 0. This is the form of Hairer's DOP853 as SciPy (BSD-3) reproduces it; its statement in HNW I §II.10 is to be re-read.
   * The exact section, equation and wording behind both exponents and the combined estimator are to be re-read in HNW I (§II.4 and §II.10) at registration, like the other citations here. The exponent of each method is registered with that provenance in the vector file.
-* No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none.
+* No growth right after a rejection. The default fac, facmin and facmax are transcribed with provenance into the vector file; this ADR states none. *Registered 2026-12-18 (ROADMAP 10.2):* DOPRI5 0.9, 0.2 and 10; DOP853 0.9, 0.333 and 6 (rows ODE-CTRL-*). These are the defaults that the documentation headers of Hairer & Wanner's codes dopri5.f and dop853.f give for WORK(2) to WORK(4); the codes are BSD-style licensed and described in HNW I, and only their documentation comments were read. The controller has **no Lund-stabilisation term (β = 0)**. That is dop853.f's default but **not** dopri5.f's (0.04), so DOPRI5 step sequences differ from dopri5.f with its defaults.
 * **Controller arithmetic in f64 for every backend**, from the f64 value of the norm, so the step sequence depends only on computed values.
 * Initial step: unless `h0` is given, HNW I §II.4's starting-step algorithm:
   * d₀ = ‖y₀‖ and d₁ = ‖f(t₀, y₀)‖ (scaled norms);
@@ -128,7 +128,8 @@ The state y, the STM Φ (n × n, row-major, initialised to I) and the sensitivit
   * h₁ = (0.01/max(d₁, d₂))^(1/k), with the order exponent **k = 5 for DOPRI5 and k = 8 for DOP853** (the same order as the controller exponent; max(10⁻⁶, 10⁻³h₀) if both d₁ and d₂ are at most 10⁻¹⁵);
   * h = min(100·h₀, h₁).
 
-  These constants are recalled from Hairer's codes and are registered with provenance and re-read in HNW I §II.4 like the rest. The last step is shortened to land on t_end exactly. Output times are served from the interpolant and never shorten a step.
+  These constants are recalled from Hairer's codes and are registered with provenance and re-read in HNW I §II.4 like the rest. *Registered 2026-12-18 (ROADMAP 10.2, rows ODE-START-*):* the page of HNW I has not been re-read; the rows say so. The last step is shortened to land on t_end exactly. Output times are served from the interpolant and never shorten a step.
+* *Added 2026-12-18 (ROADMAP 10.2):* StepSizeUnderflow ends a run when a step, after any shortening, has h = 0 or |h| ≤ 16·EPSILON·|t| (row ODE-CTRL-UNDERFLOW-FACTOR; the comparison is in f64). A NaN among the stage values of f ends the run with NanEncountered, and ±∞ among them with NonFiniteValue. f's values are checked before the new state, so ±∞ from f is NonFiniteValue even where the weights turn it into a NaN of y₁. A NaN in the new state is NanEncountered, and ±∞ there is NonFiniteValue.
 
 ### Dense output and events (E1; NUM-031)
 * DOPRI5: its 4th-order continuous extension. DOP853: its 7th-order continuous extension with three extra stages, evaluated only when `dense` is set (HNW I §II.6, §II.10). Dense output never feeds back into the step.
@@ -156,6 +157,8 @@ DOPRI5's coefficients are rationals, built in each backend from integer numerato
 * It checks that the result agrees with those values to their 30 digits.
 * It rounds once to normalised double-word pairs.
 
+*Amended 2026-12-18 (ROADMAP 10.2, finding of 10.1, review of PR #73):* the 30-digit check holds for the stages 2 to 12, the weights b and the error weights (each refined value within one unit in the last digit of its decimal). It does **not** hold for the three extra stages of the continuous extension (stages 14 to 16) and the dense-output matrix D. Their published decimals are consistent with the order conditions only to about 1.6·10⁻²⁸ of the largest entry of their row, and several end in zeros. The conditions also leave 3 free directions in the main stages and 2 in the dense part. The generator therefore takes the **minimum-norm consistent point**, the consistent table nearest the decimals in relative variables. That is a property of the generator, not Hairer's published values. These rows are checked against the decimals to **10⁻²⁷ relative to the largest entry of their row**, not to 30 digits. The rows ODE-COEF-DOP853-DENSE-ROW-AGREE, -DECIMAL-MISMATCHES and -FREE-DIRECTIONS-* of `tests/vectors/ode.toml` register this. The high words, and so the f64 results, are unaffected at binary64 resolution. The double-double low words of the dense coefficients are those of the minimum-norm point.
+
 Before the table is committed, the same generator verifies, in at least 50-digit arithmetic:
 * the Butcher order conditions of the main and embedded weights;
 * the row-sum conditions;
@@ -170,7 +173,7 @@ NUM-006's rules: round-to-nearest-even, no fast-math, no reassociation, FMA only
 * **Coefficients:** residuals of the order conditions below a registered bound (generator, TST-006).
 * **Order:** observed global order 5 and 8 in fixed-step mode, and the continuous extensions' orders 4 and 7, on y″ = −y written as a first-order system (closed form), each within a registered window.
 * **Accuracy and tolerance proportionality:** for each registered problem, the global error at t_end against a reference stays within a registered factor of the tolerance, and the slope of log error against log tolerance stays in a registered band. The problems are:
-  * candidate non-stiff test problems from Hairer, Nørsett & Wanner's numerical comparisons, recalled as the Arenstorf orbit AREN, Pleiades PLEI, the rigid-body Euler equations EULR, the Brusselator BRUS and Lorenz LRNZ over a short span. Neither the list nor its section in HNW I has been checked against the book; both are fixed when the vectors are registered, and no row rests on them before that;
+  * candidate non-stiff test problems from Hairer, Nørsett & Wanner's numerical comparisons, recalled as the Arenstorf orbit AREN, Pleiades PLEI, the rigid-body Euler equations EULR, the Brusselator BRUS and Lorenz LRNZ over a short span. Neither the list nor its section in HNW I has been checked against the book; both are fixed when the vectors are registered, and no row rests on them before that. *Amended 2026-12-18 (ROADMAP 10.2):* the book was not checked. The three nonlinear problems are registered as **LORENZ** (Lorenz 1963), **BRUSSEL** (the Brusselator of Prigogine & Lefever 1968) and **RIGID** (Euler's free rigid-body equations). Each is stated by its own literature, with parameters, spans and initial values chosen by the generator. None claims to be HNW I's published problem, and their references come from `mpmath.odefun`. AREN and PLEI are left out as orbit problems (ADR-0001 as amended);
   * linear systems y′ = A y with closed-form exp(A t);
   * scalar problems with closed forms.
 
