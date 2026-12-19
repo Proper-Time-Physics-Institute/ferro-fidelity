@@ -144,6 +144,32 @@ pub fn number_after(text: &str, key: &str) -> f64 {
         .unwrap_or_else(|_| panic!("no number after `{key}` in `{text}`"))
 }
 
+/// The model's counts `(accepted, rejected, evaluations)` of a run, as its row's notes state them
+/// (`… accepted A, rejected R, evaluations E`); `None` when the notes give none.
+pub fn model_counts(id: &str) -> Option<(u32, u32, u32)> {
+    let v = vector(id);
+    let notes = v.get("notes")?.as_str()?;
+    if !notes.contains(", evaluations ") {
+        return None;
+    }
+    let count = |key: &str| -> u32 { format!("{}", number_after(notes, key)).parse().unwrap() };
+    Some((
+        count("accepted "),
+        count("rejected "),
+        count("evaluations "),
+    ))
+}
+
+/// `None` when the run's counts equal the model's counts in the row's notes (or the notes give
+/// none), else a description of the difference.
+pub fn counts_differ<R: Real>(id: &str, r: &OdeResult<R>) -> Option<String> {
+    let want = model_counts(id)?;
+    let got = (r.steps_accepted, r.steps_rejected, r.rhs_evaluations);
+    (got != want).then(|| {
+        format!("{id}: accepted/rejected/evaluations {got:?}, the model's (notes) {want:?}")
+    })
+}
+
 /// The tolerance `10^-NN` of a tag `TNN` in a row id (the f64 nearest, as the model's `1e-NN`).
 pub fn tol_of_id(id: &str) -> f64 {
     let tag = id

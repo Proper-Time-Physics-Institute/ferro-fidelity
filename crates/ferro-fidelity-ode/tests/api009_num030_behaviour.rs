@@ -20,7 +20,10 @@
 mod common;
 
 use astro_float::BigFloat;
-use common::{Bound, P, RM, Seen, Sys, big, consts, number_after, problem, quantity, run_system};
+use common::{
+    Bound, P, RM, Seen, Sys, big, consts, counts_differ, number_after, problem, quantity,
+    run_system,
+};
 use ferro_fidelity_ode::{
     AcceptedStep, DoubleDouble, Method, OdeResult, Options, Real, RhsStatus, StepObserver,
     Termination, Tol, Tolerance, from_fn, integrate, workspace_len,
@@ -48,6 +51,13 @@ fn check_mismatches(id: &str, misses: &[String]) {
         "{id}: {}",
         misses.join("; ")
     );
+}
+
+/// Assert that a run's accepted, rejected and evaluation counts are the model's in its row's
+/// notes (when the notes give them).
+fn check_counts<R: Real>(id: &str, r: &OdeResult<R>) {
+    let d = counts_differ(id, r);
+    assert!(d.is_none(), "{}", d.unwrap_or_default());
 }
 
 /// The options of a row: its method and `rtol = atol = <base>` (the first such statement).
@@ -114,6 +124,7 @@ fn backend_rows<R: Real>(backend: &str) {
     if !(r.termination == Termination::StepBudget && r.steps_accepted == budget && r.t < ho_end) {
         miss.push(format!("{r:?}"));
     }
+    check_counts(&i, &r);
     check_mismatches(&i, &miss);
 
     // Rejection limit.
@@ -133,6 +144,7 @@ fn backend_rows<R: Real>(backend: &str) {
     {
         miss.push(format!("{r:?}"));
     }
+    check_counts(&i, &r);
     check_mismatches(&i, &miss);
 
     // Step-size underflow at the singularity of y' = y^2.
@@ -144,6 +156,7 @@ fn backend_rows<R: Real>(backend: &str) {
     if !(r.termination == Termination::StepSizeUnderflow && r.t < R::TWO) {
         miss.push(format!("{r:?}"));
     }
+    check_counts(&i, &r);
     check_mismatches(&i, &miss);
 
     // NaN and +-inf from f.
@@ -177,6 +190,7 @@ fn backend_rows<R: Real>(backend: &str) {
         {
             miss.push(format!("{r:?}"));
         }
+        check_counts(&i, &r);
         check_mismatches(&i, &miss);
     }
 
@@ -195,6 +209,7 @@ fn backend_rows<R: Real>(backend: &str) {
         if !(r.termination == Termination::InvalidInput && evals == 0 && r.rhs_evaluations == 0) {
             miss.push(format!("{r:?}"));
         }
+        check_counts(&i, &r);
         check_mismatches(&i, &miss);
     }
 
@@ -213,6 +228,7 @@ fn backend_rows<R: Real>(backend: &str) {
     {
         miss.push(format!("{r:?}"));
     }
+    check_counts(&i, &r);
     check_mismatches(&i, &miss);
 
     // Backward LOGI from y(10) rounded to binary64.
@@ -247,6 +263,7 @@ fn backend_rows<R: Real>(backend: &str) {
         {
             miss.push(format!("{r:?}"));
         }
+        check_counts(&i, &r);
         check_mismatches(&i, &miss);
         let e = id(&format!("BACKWARD-{name}-ERR"));
         let tol = number_after(&quantity(&e), "rtol = atol = ");
@@ -255,7 +272,10 @@ fn backend_rows<R: Real>(backend: &str) {
         Bound::load(&e).check(err);
     }
 
-    // The last step an ulp long: never StepSizeUnderflow.
+    // The last step an ulp long: never StepSizeUnderflow. The run uses the first tolerance the
+    // row states, rtol = atol = 1e-3, as the model does (its counts in the notes are those of
+    // 1e-3); the row's trailing clause "rtol = atol = 1e-08 (f64) / 1e-16 (double-double) unless
+    // stated" is the backend's default wording, to be corrected by a golden change.
     for name in ["DOPRI5", "DOP853"] {
         let i = id(&format!("ULP-REMAINDER-{name}-MISMATCHES"));
         let q = quantity(&i);
@@ -270,6 +290,7 @@ fn backend_rows<R: Real>(backend: &str) {
         if !(r.termination == Termination::Reached && r.t == R::ONE) {
             miss.push(format!("{r:?}"));
         }
+        check_counts(&i, &r);
         check_mismatches(&i, &miss);
     }
 }

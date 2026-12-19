@@ -6,6 +6,8 @@
 //! exactly, with `max_i |y_i − y_i(t_end)| / max(1, |y_i(t_end)|) / tol` within the row's bound
 //! against the references `ODE-REF-*` (exact difference in astro-float), and the least-squares
 //! slope of log error against log tolerance over each problem's runs is within its `-SLOPE` row.
+//! Each run's accepted, rejected and evaluation counts equal the model's in the row's notes, which
+//! pins the error norm and the controller step by step (the bounds alone do not).
 //! The runs are found by id in the vector file; every failing row is listed before the test fails.
 
 #![allow(
@@ -17,8 +19,8 @@
 mod common;
 
 use common::{
-    Bound, PROBLEMS, consts, global_error, method_of_id, ode_vectors, reached, references,
-    run_problem, slope, tol_of_id,
+    Bound, PROBLEMS, consts, counts_differ, global_error, method_of_id, ode_vectors, reached,
+    references, run_problem, slope, tol_of_id,
 };
 use ferro_fidelity_ode::{DoubleDouble, Method, Real};
 
@@ -51,6 +53,15 @@ fn accuracy_rows<R: Real>(backend: &str) -> Vec<String> {
                 let (r, y, _) = run_problem::<R>(p, method, tol);
                 runs += 1;
                 let bound = Bound::load(id);
+                // The counts pin the error norm and the controller step by step: the model's
+                // notes give them for every run (ADR-0012's norm, scᵢ with max(|y₀ᵢ|, |y₁ᵢ|)).
+                assert!(
+                    common::model_counts(id).is_some(),
+                    "{id}: no model counts in the notes"
+                );
+                if let Some(d) = counts_differ(id, &r) {
+                    failures.push(d);
+                }
                 if !reached(&r, R::from_i32(p.t_end)) {
                     failures.push(format!("{id}: {:?} at t = {:?}", r.termination, r.t));
                     continue;

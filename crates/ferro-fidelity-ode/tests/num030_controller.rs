@@ -18,6 +18,7 @@
 mod common;
 
 use common::{Bound, Seen, Sys, problem, run_problem, run_system};
+use ferro_fidelity_ode::OdeResult;
 use ferro_fidelity_ode::{
     ACCEPT_THRESHOLD, DEFAULT_MAX_STEPS, DOP853_E3_WEIGHT, DoubleDouble, Method,
     NO_GROWTH_AFTER_REJECT, Options, Real, RhsStatus, Termination, Tolerance, UNDERFLOW_FACTOR,
@@ -355,4 +356,175 @@ fn default_runs_reach_t_end() {
             usize::try_from(r.steps_accepted).unwrap()
         });
     }
+}
+
+/// The tolerance `rtol = atol` of the ULP-REMAINDER row of method `m` (the first value its text
+/// states, 1e-3).
+fn ulp_row_tol(m: Method) -> f64 {
+    let q = common::quantity(&format!(
+        "ODE-F64-BEHAV-ULP-REMAINDER-{}-MISMATCHES",
+        name(m)
+    ));
+    common::number_after(&q, "rtol = atol = ")
+}
+
+/// A step whose `t + h` equals `t_end` exactly is the last (ADR-0012: `(t + h − t_end)·dir ≥ 0`):
+/// HO on `[0, 1]` with `h0 = h_max = 1/2` and `1/4` (each a binary64 dividing the span), at the
+/// tolerance of the ULP-REMAINDER rows, takes exactly `1/h` accepted steps of size `h`, no
+/// zero-length step after them, and `1 + (s − 1)` evaluations per step (first same as last), in
+/// f64 and double-double.
+///
+/// Verifies: NUM-030, API-009
+#[test]
+fn a_step_reaching_t_end_exactly_is_the_last() {
+    fn check<R: Real>() {
+        for m in Method::ALL {
+            let tol = R::from_f64(ulp_row_tol(m));
+            for h in [R::HALF, R::HALF * R::HALF] {
+                let mut opts = Options::new(m, Tolerance::scalar(tol, tol));
+                opts.h0 = Some(h.to_f64());
+                opts.h_max = Some(h.to_f64());
+                let p = problem("HO");
+                let mut sys = Sys { p, evals: 0 };
+                let (r, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), R::ONE, &opts);
+                let mut k: u32 = 0;
+                let mut t = R::ZERO;
+                while t < R::ONE {
+                    t += h;
+                    k += 1;
+                }
+                let per_step = u32::try_from(m.stages() - 1).unwrap();
+                let what = format!("{} {m:?} h = {}: {r:?}", R::NAME, h.to_f64());
+                assert_eq!(r.termination, Termination::Reached, "{what}");
+                assert!(r.t == R::ONE, "{what}");
+                assert_eq!((r.steps_accepted, r.steps_rejected), (k, 0), "{what}");
+                assert_eq!(r.rhs_evaluations, 1 + per_step * k, "{what}");
+                assert_eq!(r.rhs_evaluations, sys.evals, "{what}");
+                assert!(r.h_last == h && r.error_norm_last > 0.0, "{what}");
+                assert!(
+                    steps
+                        .iter()
+                        .all(|s| s.accepted && s.h.to_bits() == h.to_f64().to_bits()),
+                    "{what}"
+                );
+            }
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
+
+/// A rejected landing step: the next size comes from the trimmed step `t_end − t`, not from the
+/// untrimmed `h` (ADR-0012). HO on `[0, 1]` with `h0 = 2` at the tolerance of
+/// ODE-F64-DOPRI5-HO-T08-ERR: the first attempt is trimmed to 1 and rejected, and every attempted
+/// size but the last is the one recomputed from the recorded (trimmed) sizes and norms with the
+/// registered constants, in f64 and double-double.
+///
+/// Verifies: NUM-030
+#[test]
+fn a_rejected_landing_step_resizes_from_the_trimmed_step() {
+    fn check<R: Real>() {
+        let tol = R::from_f64(common::tol_of_id("ODE-F64-DOPRI5-HO-T08-ERR"));
+        for m in Method::ALL {
+            let mut opts = Options::new(m, Tolerance::scalar(tol, tol));
+            opts.h0 = Some(R::TWO.to_f64());
+            let p = problem("HO");
+            let mut sys = Sys { p, evals: 0 };
+            let (r, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), R::ONE, &opts);
+            let what = format!("{} {m:?}: {r:?}", R::NAME);
+            assert_eq!(r.termination, Termination::Reached, "{what}");
+            assert!(r.t == R::ONE, "{what}");
+            assert!(
+                !steps[0].accepted && steps[0].h.to_bits() == R::ONE.to_f64().to_bits(),
+                "{what}: first attempt {:?}",
+                steps[0]
+            );
+            let again = recompute(&steps, m);
+            let k = steps.len() - 1;
+            assert!(k > 1, "{what}");
+            for (i, (s, h)) in steps[..k].iter().zip(&again[..k]).enumerate() {
+                same(s.h, *h, &format!("{what} step {i}"));
+            }
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
+
+/// `h_max` limits the starting step and every step (ADR-0012: HNW I's `h₀` and the result clipped
+/// to `h_max`, the size after an accepted step clipped to `h_max`). HO over its span at the
+/// tolerance of ODE-F64-DOPRI5-HO-T08-ERR: with `h_max` half the smaller of the unclipped
+/// starting step and the unclipped `h₀` of its Euler evaluation, the Euler evaluation is at
+/// `t0 + h_max`, the first step is `h_max = min(starting step, h_max)`, every attempted `|h|` is at
+/// most `h_max`, and the clip acts on later steps too; with `h_max` at 3/4 of the largest free step,
+/// every attempted size but the last is `min(recomputed size, h_max)` and some recomputed size lies
+/// between `h_max` and `2·h_max`, in f64 and double-double.
+///
+/// Verifies: NUM-030, API-009
+#[test]
+fn h_max_limits_the_starting_step_and_every_step() {
+    fn run<R: Real>(m: Method, h_max: Option<f64>) -> (OdeResult<R>, Vec<Seen>, Vec<f64>) {
+        let tol = R::from_f64(common::tol_of_id("ODE-F64-DOPRI5-HO-T08-ERR"));
+        let p = problem("HO");
+        let mut times = Vec::new();
+        let mut sys = from_fn(p.n, |t: R, y: &[R], dy: &mut [R]| {
+            times.push(t.to_f64());
+            p.rhs(t, y, dy);
+            RhsStatus::Ok
+        });
+        let mut opts = Options::new(m, Tolerance::scalar(tol, tol));
+        opts.h_max = h_max;
+        let (r, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), R::from_i32(p.t_end), &opts);
+        (r, steps, times)
+    }
+    fn check<R: Real>() {
+        for m in Method::ALL {
+            let (_, free, free_times) = run::<R>(m, None);
+            let (start, euler) = (free[0].h, free_times[1]);
+            let h_max = R::HALF.to_f64() * start.min(euler);
+            let (r, steps, times) = run::<R>(m, Some(h_max));
+            let what = format!("{} {m:?} h_max = {h_max}: {r:?}", R::NAME);
+            assert_eq!(r.termination, Termination::Reached, "{what}");
+            same(times[1], h_max, &format!("{what}: Euler evaluation"));
+            same(steps[0].h, start.min(h_max), &format!("{what}: first step"));
+            assert!(
+                steps.iter().all(|s| s.h.abs() <= h_max),
+                "{what}: a step above h_max"
+            );
+            assert!(
+                steps[1..]
+                    .iter()
+                    .filter(|s| s.h.to_bits() == h_max.to_bits())
+                    .count()
+                    > 1,
+                "{what}: the clip never acts after the first step"
+            );
+
+            // h_max at 3/4 of the largest free step: the controller then proposes sizes just
+            // above h_max (below 2·h_max), and each is clipped to h_max.
+            let largest = free.iter().map(|s| s.h).fold(0.0, f64::max);
+            let h_max = (R::ONE - R::HALF * R::HALF).to_f64() * largest;
+            let (r, steps, _) = run::<R>(m, Some(h_max));
+            let what = format!("{} {m:?} h_max = {h_max}: {r:?}", R::NAME);
+            assert_eq!(r.termination, Termination::Reached, "{what}");
+            let again = recompute(&steps, m);
+            let k = steps.len() - 1;
+            let mut just_above = 0;
+            for i in 1..k {
+                let want = again[i].min(h_max);
+                same(steps[i].h, want, &format!("{what} step {i}"));
+                if steps[i - 1].accepted && again[i] > h_max && again[i] <= R::TWO.to_f64() * h_max
+                {
+                    just_above += 1;
+                }
+            }
+            assert!(steps.iter().all(|s| s.h.abs() <= h_max), "{what}");
+            assert!(
+                just_above > 0,
+                "{what}: no proposal between h_max and 2 h_max"
+            );
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
 }
