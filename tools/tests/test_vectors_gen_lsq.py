@@ -301,6 +301,73 @@ def test_tridiagonal_eigenvalues_equal_the_closed_form() -> None:
 
 
 # Verifies: NUM-025
+def test_hilbert_eigenproblems_are_rounded_once_and_spd() -> None:
+    """The Hilbert eigenproblems (issue #38): entries RN(1/(i + j + 1)), positive definite.
+
+    Independent of the oracle's eigen-solver: the product of the reference eigenvalues equals the
+    exact rational determinant of the rounded matrix, and their sum its trace.
+    """
+    hil = [q for q in probs.eig_problems(small=True) if "-HILBERT-" in q.name]
+    assert sorted(q.precision for q in hil) == sorted(BOTH)
+    for p in hil:
+        n = p.n
+        rows = [[probs.dd_value(p.a[j * n + i]) for j in range(n)] for i in range(n)]
+        for i, j in itertools.product(range(n), range(n)):
+            exact = Fraction(1, i + j + 1)
+            hi = float(exact)
+            want = (hi, float(exact - Fraction(hi)) if p.precision == "DD" else 0.0)
+            assert p.a[j * n + i] == want
+        pivots, breakdown = probs.exact_ldl(p)
+        assert breakdown == 0
+        er = ref.eig_reference(p, PREC, CHECK, DIGITS)
+        assert mp.isfinite(er.kappa_a0)
+        with mp.workprec(PREC):
+            vals = [mpf(v) for v in er.values]
+            det = math.prod(pivots, start=Fraction(1))
+            assert abs(mp.fprod(vals) / (mpf(det.numerator) / det.denominator) - 1) <= mpf(10) ** (
+                -DIGITS + 5
+            )
+            trace = sum((rows[i][i] for i in range(n)), Fraction(0))
+            assert abs(mp.fsum(vals) - mpf(trace.numerator) / trace.denominator) <= mpf(10) ** (
+                -DIGITS + 5
+            )
+        run = model.jacobi(p.precision, p.a, n)
+        assert run.status == "Converged"
+
+
+def _hilbert_f64(n: int) -> probs.MatrixProblem:
+    """The binary64 Hilbert matrix RN(1/(i + j + 1)), 0-based, built here from its definition."""
+    a = tuple(probs.round_to(Fraction(1, i + j + 1), "F64") for j in range(n) for i in range(n))
+    return probs.MatrixProblem(f"HILBERT-N{n}", "EIG", "F64", n, a)
+
+
+# Verifies: NUM-025
+def test_every_hilbert_eigenproblem_is_rounded_once_and_spd_and_the_boundary() -> None:
+    """All registered Hilbert sizes (not only the pytest subset) by exact rational LDL^T.
+
+    Every registered problem, both precisions, has the entries RN(1/(i + j + 1)) and positive
+    pivots. ADR-0011's boundary: the binary64 matrix one size above the largest registered
+    (n = 13) is still positive definite, and two sizes above (n = 14) is indefinite.
+    """
+    hil = [q for q in probs.eig_problems() if "-HILBERT-" in q.name]
+    assert sorted({q.n for q in hil}) == sorted(probs.EIG_HILBERT_N)
+    assert sorted(q.precision for q in hil) == sorted(BOTH * len(probs.EIG_HILBERT_N))
+    for p in hil:
+        n = p.n
+        for i, j in itertools.product(range(n), range(n)):
+            exact = Fraction(1, i + j + 1)
+            hi = float(exact)
+            want = (hi, float(exact - Fraction(hi)) if p.precision == "DD" else 0.0)
+            assert p.a[j * n + i] == want, p.name
+        pivots, breakdown = probs.exact_ldl(p)
+        assert breakdown == 0, p.name
+        assert all(d > 0 for d in pivots), p.name
+    top = max(probs.EIG_HILBERT_N)
+    assert probs.exact_ldl(_hilbert_f64(top + 1))[1] == 0
+    assert probs.exact_ldl(_hilbert_f64(top + 2))[1] != 0
+
+
+# Verifies: NUM-025
 def test_jacobi_edge_cases() -> None:
     diag = next(q for q in probs.eig_problems(small=True) if "-DIAG-" in q.name)
     run = model.jacobi("F64", diag.a, diag.n)

@@ -123,6 +123,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-fidelity-oracle"
+version = "0.0.0"
+dependencies = [
+ "astro-float",
+ "ferro-fidelity-fixed",
+ "ferro-fidelity-real",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "ferro-fidelity-quad"
 version = "0.0.0"
 dependencies = [

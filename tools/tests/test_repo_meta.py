@@ -368,3 +368,35 @@ def test_fixed_crate_is_l0_has_no_dependency_no_alloc_and_builds_for_wasm32() ->
     std, no_std = wasm32_builds()
     assert any("-p ferro-fidelity-fixed " in r + " " for r in std)
     assert any("-p ferro-fidelity-fixed " in r + " " for r in no_std)
+
+
+# Verifies: DEP-014
+def test_oracle_crate_is_l3_with_exactly_real_fixed_and_exact_astro_float() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-oracle"
+    oracle = cargo_toml(crate / "Cargo.toml")
+    workspace_deps = cargo_toml(ROOT / "Cargo.toml")["workspace"]["dependencies"]
+    assert check_layers.LAYERS["ferro-fidelity-oracle"] == 3
+    assert "ferro-fidelity-oracle" not in check_layers.TEST_SUPPORT
+    deps = oracle.get("dependencies") or {}
+    assert set(deps) == {"ferro-fidelity-real", "ferro-fidelity-fixed", "astro-float"}
+    astro = deps["astro-float"]
+    if isinstance(astro, dict) and astro.get("workspace"):
+        astro = workspace_deps["astro-float"]
+    version = astro if isinstance(astro, str) else astro["version"]
+    assert version.startswith("="), version
+    assert not oracle.get("build-dependencies")
+    assert not oracle.get("target")
+    assert oracle["package"].get("publish") is False
+    # No crate below L3 depends on the oracle, under any dependency kind or target.
+    for path in sorted((ROOT / "crates").glob("*/Cargo.toml")):
+        name = path.parent.name
+        if check_layers.LAYERS.get(name, 99) >= 3:
+            continue
+        data = cargo_toml(path)
+        tables = [data, *(data.get("target") or {}).values()]
+        for table in tables:
+            for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+                assert "ferro-fidelity-oracle" not in (table.get(kind) or {}), (name, kind)
+    for path in sorted((crate / "src").rglob("*.rs")):
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bunsafe\b", code), path.name
