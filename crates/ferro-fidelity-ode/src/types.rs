@@ -334,7 +334,9 @@ pub struct Options<'a, T> {
     pub stepping: Stepping<'a>,
     /// Build the continuous extension of every accepted step and show it to the observer
     /// ([`AcceptedStep::dense`]). It is built anyway when the observer has events or output
-    /// times. It never feeds back into the step (NUM-031, NUM-033).
+    /// times. It never feeds back into the step (NUM-031, NUM-033), so the result does not depend
+    /// on it when `f` is well-behaved at DOP853's extra nodes; a NaN, `±∞` or failure there ends
+    /// the run (see [`integrate`](crate::integrate), Dense output).
     pub dense: bool,
     /// The variational equations to integrate (only with a [`Jacobian`], through
     /// [`integrate_sensitivities`](crate::integrate_sensitivities)).
@@ -561,7 +563,12 @@ pub struct EventReport<'a, T> {
 /// compared, so an even number of roots inside one step is **not detected**; bound that risk with
 /// `h_max`. A `g` that is exactly 0 at a step end gives no sign change, so a root that falls on a
 /// step end is **not reported**, neither on that step nor on the next, whose `g₀` is that 0
-/// (ADR-0012; decided in ROADMAP 10.4). A NaN of `g` at an end is no sign change either. The
+/// (ADR-0012; decided in ROADMAP 10.4): that holds for a transversal crossing that lands exactly
+/// on a step end too, not only for a root of even multiplicity. A NaN of `g` at a step end is no
+/// sign change either, so a crossing in either step next to that end is not reported. A NaN of
+/// `g` at a point of the interpolant inside the step stops the location: the event is reported at
+/// the middle of the last bracket with known signs (the whole step when `g` gave NaN at an end of
+/// the interpolant), not at the root finder's end of that bracket. The
 /// events of a step are reported in time order (in the direction of integration), ties by
 /// index; a terminal event ends the run at its located time (the earliest terminal one, ties by
 /// index), after the events located at or before that time. `g`, `event_count` and
@@ -570,11 +577,14 @@ pub struct EventReport<'a, T> {
 /// **Output times** ([`StepObserver::output_times`], finite and in the order of integration):
 /// each time in `(t_start, t]` of an accepted step is served from the continuous extension,
 /// never by shortening a step; a time equal to `t₀` is served with the initial state before the
-/// first evaluation, and times beyond `t_end` are never served. Output times not in order, or not
+/// first evaluation, times before `t₀` (in the direction of integration) are skipped without being
+/// served, and times beyond `t_end`, or beyond a terminal event, are never served. Output times not in order, or not
 /// finite, are [`Termination::InvalidInput`].
 ///
 /// **Order within an accepted step:** [`StepObserver::accepted`], then the output times up to the
-/// step's end (or the terminal event), then the events.
+/// step's end (or the terminal event), then the events (ADR-0012 as amended 2026-12-19). An
+/// output time served after an event's time in the same step is still served before that event's
+/// report.
 pub trait StepObserver<T: Real> {
     /// A step was accepted.
     fn accepted(&mut self, step: &AcceptedStep<'_, T>) {

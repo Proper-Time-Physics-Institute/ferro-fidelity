@@ -27,7 +27,7 @@ mod common;
 
 use astro_float::BigFloat;
 use common::{
-    Bound, Ev, EventObserver, G, P, RM, Sys, big, check_mismatches, consts, number_after,
+    Bound, Call, Ev, EventObserver, G, P, RM, Sys, big, check_mismatches, consts, number_after,
     parse_dec, parts, problem, q, quantity, to_f64, vector,
 };
 use ferro_fidelity_ode::{
@@ -816,5 +816,268 @@ fn invalid_events_and_output_times_are_invalid_input() {
             parts(&y),
             "{m:?} backward output at t_end"
         );
+    }
+}
+
+/// What `f` returns at DOP853's extra node `c₁₄ = 1/10` (and only there) in
+/// [`extra_stage_run`].
+#[derive(Clone, Copy, Debug)]
+enum AtNode {
+    Value(f64),
+    Failed,
+}
+
+/// `y′ = −y`, `y(0) = 1`, DOP853 in one fixed step `[0, 1]`, with `f` replaced by `bad` within
+/// `1/64` of `t = 1/10`: the extra node `c₁₄` of the continuous extension, which no main stage
+/// comes near (the nearest, `c₃ ≈ 0.079` and `c₄ ≈ 0.118`, are outside). With `dense`, or with
+/// the output time `1/2`, or with neither.
+fn extra_stage_run(
+    bad: AtNode,
+    dense: bool,
+    times: Vec<f64>,
+) -> (OdeResult<f64>, EventObserver<f64>, Vec<f64>) {
+    let node = q(1, 10);
+    let window = q(1, 64);
+    let mut sys = from_fn(1, move |t: f64, y: &[f64], dy: &mut [f64]| {
+        if (t - node).abs() < window {
+            match bad {
+                AtNode::Value(v) => dy[0] = v,
+                AtNode::Failed => return RhsStatus::Failed,
+            }
+        } else {
+            dy[0] = -y[0];
+        }
+        RhsStatus::Ok
+    });
+    let mut opts = Options::new(Method::Dop853, Tolerance::scalar(1.0, 1.0));
+    opts.stepping = Stepping::Fixed(1);
+    opts.dense = dense;
+    let mut obs = EventObserver::new(vec![]);
+    obs.times = times;
+    let mut y = vec![1.0];
+    let mut ws = vec![0.0; workspace_len(Method::Dop853, 1)];
+    let r = integrate(&mut sys, 0.0, &mut y, 1.0, &opts, &mut ws, &mut obs);
+    (r, obs, y)
+}
+
+/// DOP853's three extra stages are checked like a step's values (review of PR #78): `f` NaN,
+/// `+∞`, `−∞` or failing only at the extra node `c₁₄` ends a run that builds the continuous
+/// extension (with `dense`, or for an output time) with `NanEncountered`, `NonFiniteValue`,
+/// `NonFiniteValue` or `RhsFailed`, at the state before the step: `t = 0`, `y = 1` unchanged, no
+/// step accepted, nothing served, and as many evaluations counted as in the run without the
+/// extension (the extra ones are not counted). Without the extension the same run never evaluates `f` there and ends
+/// `Reached`.
+///
+/// Verifies: NUM-031, API-009
+#[test]
+fn a_bad_value_at_an_extra_stage_ends_the_run_before_the_step() {
+    let cases = [
+        (AtNode::Value(f64::NAN), Termination::NanEncountered),
+        (AtNode::Value(f64::INFINITY), Termination::NonFiniteValue),
+        (
+            AtNode::Value(f64::NEG_INFINITY),
+            Termination::NonFiniteValue,
+        ),
+        (AtNode::Failed, Termination::RhsFailed),
+    ];
+    for (bad, want) in cases {
+        let (r0, _, y) = extra_stage_run(bad, false, vec![]);
+        assert_eq!(
+            r0.termination,
+            Termination::Reached,
+            "{bad:?} without dense output"
+        );
+        assert!(y[0].is_finite());
+        for (dense, times) in [(true, vec![]), (false, vec![0.5])] {
+            let (r, obs2, y) = extra_stage_run(bad, dense, times);
+            assert_eq!(r.termination, want, "{bad:?} dense {dense}");
+            assert_eq!(r.t, 0.0, "{bad:?}: the state before the step");
+            assert_eq!(r.steps_accepted, 0);
+            assert_eq!(r.rhs_evaluations, r0.rhs_evaluations);
+            assert_eq!(y, [1.0], "{bad:?}: y unchanged");
+            assert_eq!(obs2.log, [], "{bad:?}");
+        }
+    }
+}
+
+/// The coefficients of the continuous extension are checked too: DOPRI5 on `y′ = M/2`
+/// (`M = f64::MAX`) in one fixed step `[0, 3/2]` has finite stages and state (`y = 3M/4`), but
+/// the coefficients overflow (`F₂ = 2F₀ − …` to `+∞`, the dense row's stage combination to `∞ − ∞`,
+/// NaN); with an output time the run ends `NanEncountered` (a NaN first, as for a step's values)
+/// at `t = 0` (it served the output time `3/4` as NaN before the review of PR #78), without it
+/// `Reached`.
+///
+/// Verifies: NUM-031, API-009
+#[test]
+fn an_overflow_in_the_dense_coefficients_ends_the_run_before_the_step() {
+    let run = |times: Vec<f64>| {
+        let mut sys = from_fn(1, |_t: f64, _y: &[f64], dy: &mut [f64]| {
+            dy[0] = f64::MAX * 0.5;
+            RhsStatus::Ok
+        });
+        let mut opts = Options::new(Method::Dopri5, Tolerance::scalar(1.0, 1.0));
+        opts.stepping = Stepping::Fixed(1);
+        let mut obs = EventObserver::new(vec![]);
+        obs.times = times;
+        let mut y = vec![0.0];
+        let mut ws = vec![0.0; workspace_len(Method::Dopri5, 1)];
+        let r = integrate(&mut sys, 0.0, &mut y, q(3, 2), &opts, &mut ws, &mut obs);
+        (r, obs, y)
+    };
+    let (r, _, y) = run(vec![]);
+    assert_eq!(r.termination, Termination::Reached);
+    assert!(y[0].is_finite());
+    let (r, obs, y) = run(vec![q(3, 4)]);
+    assert_eq!(r.termination, Termination::NanEncountered);
+    assert_eq!((r.t, r.steps_accepted), (0.0, 0));
+    assert_eq!(y, [0.0]);
+    assert_eq!(obs.outputs, []);
+}
+
+/// A NaN of `g` inside the step (`g = t − 1/2`, NaN on `(2/5, 3/5)`, on `y = t` in one fixed
+/// step `[0, 1]`): the event is reported at the middle of the last bracket with known signs that
+/// `find_root` reports, not at either end of it (the root finder's own estimate would be the
+/// step start), bit for bit, non-terminal and terminal (the run ends there with the interpolated
+/// state), each method, both backends.
+///
+/// Verifies: NUM-031
+#[test]
+fn a_nan_of_g_inside_a_step_reports_the_middle_of_the_last_bracket() {
+    fn check<R: Real>() {
+        let g = G::TimeNanOn {
+            c: 0.5,
+            lo: q(2, 5),
+            hi: q(3, 5),
+        };
+        let r = ferro_fidelity_roots::find_root(
+            |t: R| g.at(t, &[t]),
+            R::ZERO,
+            R::ONE,
+            &ferro_fidelity_roots::Options::with_tol(R::ZERO, R::ZERO),
+        );
+        assert_eq!(
+            r.termination,
+            ferro_fidelity_roots::Termination::NanEncountered
+        );
+        let mid = r.bracket.lo + (r.bracket.hi - r.bracket.lo) * R::HALF;
+        assert!(mid != r.bracket.lo && mid != r.bracket.hi && mid != r.root);
+        for m in Method::ALL {
+            for terminal in [false, true] {
+                let ev = Ev {
+                    g,
+                    direction: Direction::Both,
+                    terminal,
+                    time_tol: None,
+                };
+                let (res, obs, y) = line::<R>(m, 1, R::ZERO, R::ONE, vec![ev], vec![]);
+                let ctx = format!("{} {m:?} terminal {terminal}", R::NAME);
+                assert_eq!(obs.reports.len(), 1, "{ctx}");
+                assert_eq!(obs.reports[0].t, mid.to_parts(), "{ctx}");
+                if terminal {
+                    assert_eq!(res.termination, Termination::TerminalEvent, "{ctx}");
+                    assert_eq!(res.t.to_parts(), mid.to_parts(), "{ctx}");
+                    assert_eq!(parts(&y), obs.reports[0].y, "{ctx}");
+                } else {
+                    assert_eq!(res.termination, Termination::Reached, "{ctx}");
+                }
+            }
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
+
+/// A NaN of `g` at a step end is no sign change: on `y = t` in two fixed steps of `[0, 1]`, `g`
+/// NaN on `(7/16, 9/16)` (so at the step end `1/2`) loses the root `1/4` of the first step and
+/// the root `3/4` of the second; an event without NaN (`t − 3/8`) is still reported; the run ends
+/// `Reached`, each method, forward and backward.
+///
+/// Verifies: NUM-031
+#[test]
+fn a_nan_of_g_at_a_step_end_is_no_sign_change() {
+    for m in Method::ALL {
+        let nan_at_mid = |c: f64| Ev {
+            g: G::TimeNanOn {
+                c,
+                lo: q(7, 16),
+                hi: q(9, 16),
+            },
+            direction: Direction::Both,
+            terminal: true,
+            time_tol: None,
+        };
+        let evs = vec![
+            nan_at_mid(0.25),
+            nan_at_mid(q(3, 4)),
+            at_time(q(3, 8), false),
+        ];
+        for (t0, t1) in [(0.0, 1.0), (1.0, 0.0)] {
+            let (r, obs, _) = line::<f64>(m, 2, t0, t1, evs.clone(), vec![]);
+            assert_eq!(r.termination, Termination::Reached, "{m:?} from {t0}");
+            let got: Vec<_> = obs.reports.iter().map(|e| (e.index, e.t)).collect();
+            assert_eq!(got, [(2, (q(3, 8), 0.0))], "{m:?} from {t0}");
+        }
+    }
+}
+
+/// The order within an accepted step (ADR-0012 as amended 2026-12-19), on one shared log of the
+/// observer's calls: `accepted`, then the output times up to the step's end, then the events, even
+/// where an output time is later than an event of the step. On `y = t` in two fixed steps of
+/// `[0, 1]`: event 0 at `1/8` (first step, non-terminal), event 1 at `5/8` (second step,
+/// terminal); output times `3/8` (first step, after event 0's time), `9/16` (second step, before
+/// the terminal event) and `7/8` (after it, dropped). Each method, both backends.
+///
+/// Verifies: NUM-031, API-009
+#[test]
+fn accepted_then_outputs_then_events_within_a_step() {
+    fn check<R: Real>() {
+        let half = R::HALF.to_parts();
+        let one = R::ONE.to_parts();
+        for m in Method::ALL {
+            let evs = vec![at_time(q(1, 8), false), at_time(q(5, 8), true)];
+            let times = [q(3, 8), q(9, 16), q(7, 8)].map(R::from_f64).to_vec();
+            let (r, obs, _) = line::<R>(m, 2, R::ZERO, R::ONE, evs, times);
+            assert_eq!(r.termination, Termination::TerminalEvent, "{m:?}");
+            assert_eq!(r.t.to_parts(), R::from_f64(q(5, 8)).to_parts());
+            assert_eq!(
+                obs.log,
+                [
+                    Call::Accepted(half),
+                    Call::Output(0),
+                    Call::Event(0),
+                    Call::Accepted(one),
+                    Call::Output(1),
+                    Call::Event(1),
+                ],
+                "{} {m:?}",
+                R::NAME
+            );
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
+
+/// The event's time tolerance is `find_root`'s absolute tolerance (relative 0): on `y = t` in
+/// one fixed step `[2²⁰, 2²⁰ + 1]` with the tolerance `2⁻⁵`, the root `2²⁰ + 3/8` is located
+/// within `2(2⁻⁵ + EPSILON·2²¹)`. Taken as a relative tolerance, `2⁻⁵·2²⁰` would exceed the
+/// step and give a bracket end, `3/8` away.
+///
+/// Verifies: NUM-031
+#[test]
+fn the_event_time_tolerance_is_absolute() {
+    let t0 = f64::from(1u32 << 20);
+    let c = t0 + q(3, 8);
+    let tol = q(1, 32);
+    for m in Method::ALL {
+        let ev = Ev {
+            time_tol: Some(tol),
+            ..at_time(c, false)
+        };
+        let (r, obs, _) = line::<f64>(m, 1, t0, t0 + 1.0, vec![ev], vec![]);
+        assert_eq!(r.termination, Termination::Reached);
+        assert_eq!(obs.reports.len(), 1, "{m:?}");
+        let err = (obs.reports[0].t.0 - c).abs();
+        assert!(err <= 2.0 * (tol + f64::EPSILON * 2.0 * t0), "{m:?}: {err}"); // lint: allow-literal(twice the tolerance in force)
     }
 }

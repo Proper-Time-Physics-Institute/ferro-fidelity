@@ -646,6 +646,41 @@ pub enum G {
     Time(f64),
     /// `g = (t − c)² − d²` with `c = num/den` rounded to the backend.
     EvenRoots { num: i32, den: i32, d: f64 },
+    /// `g = t − c`, but NaN for `lo < t < hi`.
+    TimeNanOn { c: f64, lo: f64, hi: f64 },
+}
+
+impl G {
+    /// The value of `g` at `(t, y)`.
+    pub fn at<R: Real>(self, t: R, y: &[R]) -> R {
+        match self {
+            G::Level(c) => y[0] - R::from_f64(c),
+            G::Time(c) => t - R::from_f64(c),
+            G::EvenRoots { num, den, d } => {
+                let c = R::from_i32(num) / R::from_i32(den);
+                let d = R::from_f64(d);
+                (t - c) * (t - c) - d * d
+            }
+            G::TimeNanOn { c, lo, hi } => {
+                if t > R::from_f64(lo) && t < R::from_f64(hi) {
+                    R::from_f64(f64::NAN)
+                } else {
+                    t - R::from_f64(c)
+                }
+            }
+        }
+    }
+}
+
+/// One entry of an [`EventObserver`]'s shared log, in the order the callbacks came.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Call {
+    /// `accepted`, with the step's end.
+    Accepted((f64, f64)),
+    /// `output`, with the output index.
+    Output(usize),
+    /// `event`, with the event index.
+    Event(usize),
 }
 
 /// One event of an [`EventObserver`].
@@ -675,6 +710,8 @@ pub struct EventObserver<R> {
     pub times: Vec<R>,
     pub outputs: Vec<(usize, (f64, f64), Vec<(f64, f64)>)>,
     pub steps: Recorder,
+    /// Every `accepted`, `output` and `event` call, in order.
+    pub log: Vec<Call>,
 }
 
 impl<R: Real> EventObserver<R> {
@@ -685,12 +722,14 @@ impl<R: Real> EventObserver<R> {
             times: Vec::new(),
             outputs: Vec::new(),
             steps: Recorder::default(),
+            log: Vec::new(),
         }
     }
 }
 
 impl<R: Real> StepObserver<R> for EventObserver<R> {
     fn accepted(&mut self, s: &AcceptedStep<'_, R>) {
+        self.log.push(Call::Accepted(s.t.to_parts()));
         self.steps.accepted(s);
     }
     fn rejected(&mut self, t: R, h: R, err: f64) {
@@ -708,17 +747,10 @@ impl<R: Real> StepObserver<R> for EventObserver<R> {
         }
     }
     fn g(&mut self, i: usize, t: R, y: &[R]) -> R {
-        match self.events[i].g {
-            G::Level(c) => y[0] - R::from_f64(c),
-            G::Time(c) => t - R::from_f64(c),
-            G::EvenRoots { num, den, d } => {
-                let c = R::from_i32(num) / R::from_i32(den);
-                let d = R::from_f64(d);
-                (t - c) * (t - c) - d * d
-            }
-        }
+        self.events[i].g.at(t, y)
     }
     fn event(&mut self, r: &EventReport<'_, R>) {
+        self.log.push(Call::Event(r.index));
         self.reports.push(Seen2 {
             index: r.index,
             t: r.t.to_parts(),
@@ -732,6 +764,7 @@ impl<R: Real> StepObserver<R> for EventObserver<R> {
         &self.times
     }
     fn output(&mut self, i: usize, t: R, y: &[R], _sens: &[R]) {
+        self.log.push(Call::Output(i));
         self.outputs
             .push((i, t.to_parts(), y.iter().map(|v| v.to_parts()).collect()));
     }

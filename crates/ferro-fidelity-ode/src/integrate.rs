@@ -595,7 +595,12 @@ fn bad_values<T: Real>(k: &[T], y1: &[T]) -> Option<Termination> {
 
 /// The continuous extension of the step just attempted (before `z` is replaced by `y1`): DOP853's
 /// three extra stages (not counted in `rhs_evaluations`), then `y₀` and `F₀, F₁, …` in
-/// `w.dense`. `Err` when an extra stage's evaluation fails.
+/// `w.dense`. `Err` when an extra stage's evaluation fails ([`Termination::RhsFailed`]), or when
+/// the extra stages or the dense block hold a bad value: the order of [`bad_values`], with the
+/// extra stage values in place of the stage values and the dense block in place of the new state
+/// (a NaN among the extra stages, then `±∞` among them, then a NaN, then `±∞`, in the block).
+/// Either ends the run at the state before the step, as a bad value among the main stages does
+/// (ADR-0012 as amended 2026-12-19, review of PR #78).
 fn build_dense<T: Real, A: Augmented<T>>(
     sys: &mut A,
     lay: &Layout,
@@ -639,7 +644,10 @@ fn build_dense<T: Real, A: Augmented<T>>(
             *v = h * *v;
         }
     }
-    Ok(())
+    let extra =
+        w.k.get(sch.stages * big..(sch.stages + sch.dense_a.len()) * big)
+            .unwrap_or(&[]);
+    bad_values(extra, w.dense).map_or(Ok(()), Err)
 }
 
 /// True when `a` comes before `b` in the order of integration, ties by index.
@@ -703,11 +711,15 @@ fn locate<T: Real, O: StepObserver<T>>(
         hi,
         &ropts,
     );
-    if Real::is_finite(r.root) {
-        r.root
-    } else {
-        // A NaN of g inside the bracket: the middle of the last bracket with known signs.
+    if r.termination == ferro_fidelity_roots::Termination::NanEncountered
+        || !Real::is_finite(r.root)
+    {
+        // A NaN of g in the step: the middle of the last bracket with known signs (the root
+        // finder's `root` would be one of its ends, ADR-0009), the whole step when g gave NaN at
+        // an end of the interpolant.
         r.bracket.lo + (r.bracket.hi - r.bracket.lo) * T::HALF
+    } else {
+        r.root
     }
 }
 
@@ -1170,11 +1182,17 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
 /// **Dense output, output times and events** (NUM-031). With `opts.dense`, or when `obs` has
 /// events or output times, each accepted step's continuous extension is built ([`Interpolant`];
 /// DOPRI5 order 4, DOP853 order 7 with three extra evaluations of `f`, which `rhs_evaluations`
-/// does not count; a failure of one ends the run with [`Termination::RhsFailed`] at the state
-/// before the step). It never changes the step sequence or `y`. Output times are served from it
+/// does not count). It never changes the step sequence or `y` **when `f` is well-behaved at the
+/// extra nodes**: the extra stages and the extension's coefficients are checked like a step's
+/// values (a NaN among the extra stages, then `±∞` among them, then a NaN, then `±∞`, among the
+/// coefficients: [`Termination::NanEncountered`] or [`Termination::NonFiniteValue`]), and a
+/// failure of an extra evaluation is [`Termination::RhsFailed`]; each ends the run at the state
+/// before the step, which is then not accepted, although the same run without dense output may
+/// go on. Output times are served from it
 /// and events located on it as [`StepObserver`] states: only end-point signs are compared
 /// (strictly), so an even number of roots inside one step, and a root on which `g` is exactly 0
-/// at a step end, are not reported; bound the first risk with `h_max`. The location error is the
+/// at a step end (a transversal crossing that lands exactly on a step end included), are not
+/// reported; bound the first risk with `h_max`. The location error is the
 /// event's time tolerance plus the interpolant's error moving the root (rows ODE-*-EVENTS-TERR:
 /// up to about `8·10⁻⁸` in f64 at `rtol = 10⁻⁸`).
 ///

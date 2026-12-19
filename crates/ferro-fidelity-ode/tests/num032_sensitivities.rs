@@ -1246,3 +1246,151 @@ fn a_resumed_run_serves_the_outputs_and_events_after_its_checkpoint() {
         }
     }
 }
+
+/// Records `(t, y, Φ/S)` of every output and event, as parts.
+struct SensSeen<R> {
+    times: Vec<R>,
+    events: Vec<Ev>,
+    outputs: Vec<((f64, f64), Vec<(f64, f64)>, Vec<(f64, f64)>)>,
+    reports: Vec<((f64, f64), Vec<(f64, f64)>, Vec<(f64, f64)>)>,
+}
+
+impl<R: Real> StepObserver<R> for SensSeen<R> {
+    fn event_count(&self) -> usize {
+        self.events.len()
+    }
+    fn event_spec(&self, i: usize) -> EventSpec<R> {
+        EventSpec {
+            direction: self.events[i].direction,
+            terminal: self.events[i].terminal,
+            time_tol: None,
+        }
+    }
+    fn g(&mut self, i: usize, t: R, y: &[R]) -> R {
+        self.events[i].g.at(t, y)
+    }
+    fn event(&mut self, r: &EventReport<'_, R>) {
+        self.reports
+            .push((r.t.to_parts(), parts(r.y), parts(r.sens)));
+    }
+    fn output_times(&self) -> &[R] {
+        &self.times
+    }
+    fn output(&mut self, _i: usize, t: R, y: &[R], sens: &[R]) {
+        self.outputs.push((t.to_parts(), parts(y), parts(sens)));
+    }
+}
+
+/// `y′ = −p y` (`J = −p`, `∂f/∂p = −y`, `p = 1`) or `y′ = p` (`J = 0`, `∂f/∂p = 1`).
+struct Lin {
+    decay: bool,
+}
+
+impl<R: Real> System<R> for Lin {
+    fn dim(&self) -> usize {
+        1
+    }
+    fn rhs(&mut self, _t: R, y: &[R], dy: &mut [R]) -> RhsStatus {
+        dy[0] = if self.decay { -y[0] } else { R::ONE };
+        RhsStatus::Ok
+    }
+}
+
+impl<R: Real> Jacobian<R> for Lin {
+    fn n_params(&self) -> usize {
+        1
+    }
+    fn jac(&mut self, _t: R, y: &[R], dfdy: &mut [R], dfdp: &mut [R]) -> RhsStatus {
+        if self.decay {
+            dfdy[0] = -R::ONE;
+            dfdp[0] = -y[0];
+        } else {
+            dfdy[0] = R::ZERO;
+            dfdp[0] = R::ONE;
+        }
+        RhsStatus::Ok
+    }
+}
+
+/// `Φ` and `S` are interpolated with the state (the interpolant spans the whole augmented state,
+/// review of PR #78), at output times inside steps and at events, non-terminal and terminal, each
+/// method, both backends:
+/// * `y′ = −y`, `y0 = Φ0 = 1`, adaptive: `Φ` equals `y` bit for bit (the same arithmetic, as at
+///   the step ends), and `S = −t e^(−t)` to 100 times the tolerance as at `t_end`;
+/// * `y′ = p`, `y0 = 0`, `S0 = 0`, fixed steps: `S` equals `y` bit for bit (the same stages) and
+///   `Φ` stays exactly `Φ0 = 1`.
+///
+/// Verifies: NUM-031, NUM-032
+#[test]
+fn phi_and_s_are_interpolated_at_outputs_and_events() {
+    fn check<R: Real>() {
+        let tol = R::from_f64(common::tol_of_id("ODE-F64-DOPRI5-HO-T08-ERR"));
+        for m in Method::ALL {
+            for decay in [true, false] {
+                for terminal in [false, true] {
+                    let ctx = format!("{} {m:?} decay {decay} terminal {terminal}", R::NAME);
+                    let mut o = Options::new(m, Tolerance::scalar(tol, tol));
+                    o.sensitivities = Sensitivities::StmAndParams;
+                    if !decay {
+                        o.stepping = Stepping::Fixed(3);
+                    }
+                    // y′ = −y crosses 1/2 at ln 2, y′ = 1 at 1/2 (inside the second of 3 steps).
+                    let ev = Ev {
+                        g: G::Level(0.5),
+                        direction: Direction::Both,
+                        terminal,
+                        time_tol: None,
+                    };
+                    let mut obs = SensSeen {
+                        times: [q(1, 4), q(5, 8), q(7, 8)].map(R::from_f64).to_vec(),
+                        events: vec![ev],
+                        outputs: Vec::new(),
+                        reports: Vec::new(),
+                    };
+                    let mut y = [if decay { R::ONE } else { R::ZERO }];
+                    let mut sens = [R::ONE, R::ZERO];
+                    let mut ws =
+                        vec![R::ZERO; workspace_len_sensitivities(m, 1, o.sensitivities, 1)];
+                    let r = integrate_sensitivities(
+                        &mut Lin { decay },
+                        R::ZERO,
+                        &mut y,
+                        &mut sens,
+                        R::ONE,
+                        &o,
+                        &mut ws,
+                        &mut obs,
+                    );
+                    let want = if terminal {
+                        Termination::TerminalEvent
+                    } else {
+                        Termination::Reached
+                    };
+                    assert_eq!(r.termination, want, "{ctx}");
+                    assert_eq!(obs.reports.len(), 1, "{ctx}");
+                    assert!(!obs.outputs.is_empty(), "{ctx}: {}", obs.outputs.len());
+                    let one = R::ONE.to_parts();
+                    for (t, yv, sv) in obs.outputs.iter().chain(&obs.reports) {
+                        assert_eq!(sv.len(), 2, "{ctx}");
+                        if decay {
+                            assert_eq!(sv[0], yv[0], "{ctx} at {t:?}: Phi differs from y");
+                            let tt = R::from_f64(t.0) + R::from_f64(t.1);
+                            let exact = -tt * Real::exp(-tt);
+                            let s = R::from_f64(sv[1].0) + R::from_f64(sv[1].1);
+                            let e = Real::to_f64(Real::abs(s - exact));
+                            assert!(e < 100.0 * Real::to_f64(tol), "{ctx} at {t:?}: S {e:e}"); // lint: allow-literal(100 times the tolerance, as at t_end)
+                        } else {
+                            assert_eq!(sv[1], yv[0], "{ctx} at {t:?}: S differs from y");
+                            assert_eq!(sv[0], one, "{ctx} at {t:?}: Phi is not 1");
+                        }
+                    }
+                    if terminal {
+                        assert_eq!(parts(&sens), obs.reports[0].2, "{ctx}: final Phi/S");
+                    }
+                }
+            }
+        }
+    }
+    check::<f64>();
+    check::<DoubleDouble>();
+}
