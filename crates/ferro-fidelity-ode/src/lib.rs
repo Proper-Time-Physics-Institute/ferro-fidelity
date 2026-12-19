@@ -50,7 +50,7 @@
 //! **Determinism** (NUM-006, NUM-033): round-to-nearest, no fused operation, a fixed order of
 //! stages and sums (ascending stage index), the controller in f64 from the f64 value of the norm,
 //! so the same inputs and a deterministic `f` give the same steps and bit-identical results on
-//! every target. The crate calls no `mul_add` or `fma` outside [`FMA_SITES`], which is empty
+//! every target. The crate calls no fused multiply-add (`mul_add`, `fma` or an FMA intrinsic) outside [`FMA_SITES`], which is empty
 //! (`tests/num033_fma_sites.rs`).
 //!
 //! The crate is `no_std` without `alloc`, with the same `std` and `libm` features as
@@ -78,12 +78,13 @@ mod types;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
 
-/// The sites of the crate allowed to call a fused multiply-add (`mul_add` or `fma` in any
-/// syntax), each as `"<file under src/>::<enclosing fn>"` (NUM-033; ADR-0012, Determinism: "FMA
+/// The sites of the crate allowed to call a fused multiply-add (`mul_add`, `fma` and the other
+/// names listed in `tests/num033_fma_sites.rs`, in any syntax), each as `"<file under src/>::<enclosing fn>"` (NUM-033; ADR-0012, Determinism: "FMA
 /// only where written"). Empty: the crate fuses nothing, and a source check
 /// (`tests/num033_fma_sites.rs`, row ODE-FMA-SITES-MISMATCHES) fails on any call outside this
 /// list. A site added here changes the results of the runs through it, so it comes with a new
-/// digest set (NUM-006 notes).
+/// digest set (NUM-006 notes). The list covers this crate's own source only: the double-double
+/// arithmetic of `ferro-fidelity-real` fuses internally, under that crate's rules.
 pub const FMA_SITES: &[&str] = &[];
 pub use integrate::{
     integrate, integrate_sensitivities, resume, resume_sensitivities, workspace_len,

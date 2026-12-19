@@ -142,10 +142,11 @@ jobs:
   # double-double function (and, for the roots and quad crates, every evaluation point and result
   # field of every solver, rule and integrator; for the lsq crate, every output slice and result
   # field of every entry point; for the ode crate, every evaluation point, every value shown to the
-  # observer and every result field of every entry point; for the fixed crate, every operation's results on its grid; for the oracle, every
-  # measure and sweep report on its grid) and compare them with the values pinned in
-  # tests/vectors/reproducibility-digest.toml; here it runs on a GitHub-hosted Arm runner, where
-  # libm takes other code paths (NEON sqrt/fma) than on x86_64. Not a required check yet.
+  # observer and every result field of every entry point; for the fixed crate, every operation's
+  # results on its grid; for the oracle, every measure and sweep report on its grid) and compare
+  # them with the values pinned in tests/vectors/reproducibility-digest.toml; here it runs on a
+  # GitHub-hosted Arm runner, where libm takes other code paths (NEON sqrt/fma) than on x86_64.
+  # Not a required check yet.
   digest-aarch64:
     name: digest (aarch64)
     runs-on: ubuntu-24.04-arm
