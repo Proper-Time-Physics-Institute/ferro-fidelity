@@ -417,3 +417,35 @@ notes: >-
   measures the caller's functions against references the caller writes; it
   can be added when the oracle offers ready-made references.
 ```
+
+### DEP-015 — ferro-fidelity-ode is an L2 crate on ferro-fidelity-real and ferro-fidelity-roots only
+
+```yaml
+id: DEP-015
+title: "ferro-fidelity-ode sits in L2, depends at run time only on ferro-fidelity-real and ferro-fidelity-roots, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-ode SHALL be placed in layer L2, SHALL have
+  ferro-fidelity-real and ferro-fidelity-roots (events, ADR-0012 E1; a
+  same-layer edge) as its only run-time dependencies and no build
+  dependency, SHALL be no_std without the alloc crate, with the same `std`
+  and `libm` features as ferro-fidelity-real, SHALL contain no unsafe code,
+  and SHALL build for wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is pre-placed in LAYERS at layer 2); a tools/tests/test_repo_meta.py
+  check reads the crate's Cargo.toml and finds exactly ferro-fidelity-real
+  and ferro-fidelity-roots under [dependencies], no build-dependencies and
+  no `extern crate alloc` in its sources; the wasm32 job lists the crate in
+  both build commands (DEP-003).
+source: >-
+  ADR-0012 (Crate; E1); ADR-0001 (layers; same-layer edges allowed by the
+  maintainer decision of 2026-11-30); DEP-005.
+parent: DEP-005
+related: [DEP-003, DEP-010, DEP-011, API-009, NUM-031]
+notes: >-
+  New 2026-12-18 (ROADMAP 10.2). The test suite may use mpmath tables and
+  the generator's references as data and dev code.
+```

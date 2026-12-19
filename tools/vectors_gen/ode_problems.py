@@ -10,21 +10,23 @@ and 384 bits) and the calibration model (:mod:`vectors_gen.ode_model`, at 53 and
 
 Families:
 
-* **Closed forms** (``candidate = False``): the harmonic oscillator HO (y'' = -omega^2 y as a
-  first-order system, with its state-transition matrix, d y / d omega and zero crossings in
+* **Closed forms** (``odefun_reference = False``): the harmonic oscillator HO (y'' = -omega^2 y
+  as a first-order system, with its state-transition matrix, d y / d omega and zero crossings in
   closed form; Hamiltonian, so det Phi = 1), a linear system LIN3 y' = A y with closed-form
   exp(A t) (mpmath ``expm``), and three scalar problems: SQR y' = -2 t y^2 (y = 1/(1 + t^2)),
   ECOS y' = y cos t (y = exp(sin t), crossings of y = 2 at asin(ln 2) + 2 k pi and
   pi - asin(ln 2) + 2 k pi) and LOGI y' = y (1 - y) (logistic; y = 3/4 at t = ln 3).
-* **Candidate non-stiff problems** (``candidate = True``) after the comparisons of Hairer,
-  Norsett & Wanner I: LRNZ (Lorenz, sigma = 10, rho = 28, beta = 8/3 rounded to binary64, over
-  a short span), BRUS (the two-component Brusselator, A = 1, B = 3) and EULR (Euler's equations
-  of a free rigid body, without HNW's forcing term). ADR-0012 recalls the list (AREN, PLEI,
-  EULR, BRUS, LRNZ) without having checked it against the book; the forms, spans and initial
-  values here are this generator's choice and are fixed, against the book, when ROADMAP 10.2
-  registers them. AREN (restricted three-body orbit) and PLEI (seven-body problem) are
-  **not** included: both are orbit problems, which ADR-0012 keeps with the consumer. Their
-  references come from mpmath's ``odefun`` (Taylor series; BSD-3-Clause, used as a black box).
+* **Nonlinear problems without a closed form** (``odefun_reference = True``), each stated by
+  its own literature and with parameters, spans and initial values chosen **here**: LORENZ
+  (Lorenz 1963, sigma = 10, rho = 28, beta = 8/3 rounded to binary64, over a short span),
+  BRUSSEL (the two-component Brusselator of Prigogine & Lefever 1968, A = 1, B = 3) and RIGID
+  (Euler's equations of a free rigid body). ADR-0012 recalled these, with the Arenstorf orbit
+  and the Pleiades, as the problems of Hairer, Norsett & Wanner I's numerical comparisons; that
+  list was never checked against the book, so these problems do **not** claim to be HNW I's
+  published problems (renamed in ROADMAP 10.2 from the names HNW I uses for its own problems).
+  The Arenstorf orbit and the Pleiades are **not** included: both are orbit problems, which
+  ADR-0012 keeps with the consumer. Their references come from mpmath's ``odefun`` (Taylor
+  series; BSD-3-Clause, used as a black box).
 
 References: a closed form where one exists, else ``odefun``; each at 256 bits and again at 384
 bits, and generation fails unless both round to the same 45 significant digits (ADR-0008's
@@ -77,7 +79,7 @@ class Problem:
     pid: str
     description: str
     source: str
-    candidate: bool
+    odefun_reference: bool  # no closed form: the reference is mpmath's odefun
     t0: Fraction
     t_end: Fraction
     y0: tuple[Fraction, ...]
@@ -227,35 +229,35 @@ def _logi_jac(t: Num, y: Vec) -> list[Vec]:
     return [[1 - 2 * y[0]]]
 
 
-# ---------------------------------------------------------------------------------- candidates
-LRNZ_SIGMA = Fraction(10)
-LRNZ_RHO = Fraction(28)
-LRNZ_BETA = _f(8 / 3)  # 8/3 rounded to binary64: the problem integrated in every precision
+# ---------------------------------------------------------------------------------- odefun
+LORENZ_SIGMA = Fraction(10)
+LORENZ_RHO = Fraction(28)
+LORENZ_BETA = _f(8 / 3)  # 8/3 rounded to binary64: the problem integrated in every precision
 
 
-def _lrnz_rhs(t: Num, y: Vec) -> Vec:
-    s, r, b = _m(LRNZ_SIGMA), _m(LRNZ_RHO), _m(LRNZ_BETA)
+def _lorenz_rhs(t: Num, y: Vec) -> Vec:
+    s, r, b = _m(LORENZ_SIGMA), _m(LORENZ_RHO), _m(LORENZ_BETA)
     return [s * (y[1] - y[0]), y[0] * (r - y[2]) - y[1], y[0] * y[1] - b * y[2]]
 
 
-def _lrnz_jac(t: Num, y: Vec) -> list[Vec]:
-    s, r, b = _m(LRNZ_SIGMA), _m(LRNZ_RHO), _m(LRNZ_BETA)
+def _lorenz_jac(t: Num, y: Vec) -> list[Vec]:
+    s, r, b = _m(LORENZ_SIGMA), _m(LORENZ_RHO), _m(LORENZ_BETA)
     return [[-s, s, mpf(0)], [r - y[2], mpf(-1), -y[0]], [y[1], y[0], -b]]
 
 
-def _brus_rhs(t: Num, y: Vec) -> Vec:
+def _brussel_rhs(t: Num, y: Vec) -> Vec:
     return [1 + y[0] * y[0] * y[1] - 4 * y[0], 3 * y[0] - y[0] * y[0] * y[1]]
 
 
-def _brus_jac(t: Num, y: Vec) -> list[Vec]:
+def _brussel_jac(t: Num, y: Vec) -> list[Vec]:
     return [[2 * y[0] * y[1] - 4, y[0] * y[0]], [3 - 2 * y[0] * y[1], -y[0] * y[0]]]
 
 
-EULR_I = (Fraction(1, 2), Fraction(2), Fraction(3))
+RIGID_I = (Fraction(1, 2), Fraction(2), Fraction(3))
 
 
-def _eulr_rhs(t: Num, y: Vec) -> Vec:
-    i1, i2, i3 = (_m(v) for v in EULR_I)
+def _rigid_rhs(t: Num, y: Vec) -> Vec:
+    i1, i2, i3 = (_m(v) for v in RIGID_I)
     return [
         (i2 - i3) / i1 * y[1] * y[2],
         (i3 - i1) / i2 * y[2] * y[0],
@@ -263,8 +265,8 @@ def _eulr_rhs(t: Num, y: Vec) -> Vec:
     ]
 
 
-def _eulr_jac(t: Num, y: Vec) -> list[Vec]:
-    i1, i2, i3 = (_m(v) for v in EULR_I)
+def _rigid_jac(t: Num, y: Vec) -> list[Vec]:
+    i1, i2, i3 = (_m(v) for v in RIGID_I)
     p, q, r = (i2 - i3) / i1, (i3 - i1) / i2, (i1 - i2) / i3
     return [
         [mpf(0), p * y[2], p * y[1]],
@@ -273,7 +275,19 @@ def _eulr_jac(t: Num, y: Vec) -> list[Vec]:
     ]
 
 
-HNW = "Hairer, Norsett & Wanner, Solving ODEs I, 2nd ed. 1993, numerical comparisons (unchecked)"
+LORENZ_SOURCE = (
+    "Lorenz, E. N. 1963, Deterministic nonperiodic flow, J. Atmos. Sci. 20, 130-141 (the system "
+    "and sigma = 10, rho = 28, beta = 8/3); span and initial values chosen in ROADMAP 10.1"
+)
+BRUSSEL_SOURCE = (
+    "Prigogine, I. & Lefever, R. 1968, Symmetry breaking instabilities in dissipative systems II, "
+    "J. Chem. Phys. 48, 1695-1700 (the Brusselator); A = 1, B = 3, span and initial values chosen "
+    "in ROADMAP 10.1"
+)
+RIGID_SOURCE = (
+    "Euler's equations of a torque-free rigid body (any mechanics text); moments of inertia, span "
+    "and initial values chosen in ROADMAP 10.1"
+)
 
 PROBLEMS: tuple[Problem, ...] = (
     Problem(
@@ -346,40 +360,40 @@ PROBLEMS: tuple[Problem, ...] = (
         events=(Event("LOGI-Y34", lambda t, y: y[0] - mpf(3) / 4, 1, lambda: [(log(3), 1)]),),
     ),
     Problem(
-        "LRNZ",
+        "LORENZ",
         "Lorenz, sigma 10, rho 28, beta binary64(8/3), y0 (-8, 8, 27), t in [0, 1]",
-        HNW,
+        LORENZ_SOURCE,
         True,
         Fraction(0),
         Fraction(1),
         (Fraction(-8), Fraction(8), Fraction(27)),
-        _lrnz_rhs,
+        _lorenz_rhs,
         None,
-        _lrnz_jac,
+        _lorenz_jac,
     ),
     Problem(
-        "BRUS",
+        "BRUSSEL",
         "Brusselator y1' = 1 + y1^2 y2 - 4 y1, y2' = 3 y1 - y1^2 y2, y0 (3/2, 3)",
-        HNW,
+        BRUSSEL_SOURCE,
         True,
         Fraction(0),
         Fraction(10),
         (Fraction(3, 2), Fraction(3)),
-        _brus_rhs,
+        _brussel_rhs,
         None,
-        _brus_jac,
+        _brussel_jac,
     ),
     Problem(
-        "EULR",
+        "RIGID",
         "free rigid body, I = (1/2, 2, 3), y0 (1, 0, 7/8), unforced",
-        HNW,
+        RIGID_SOURCE,
         True,
         Fraction(0),
         Fraction(10),
         (Fraction(1), Fraction(0), Fraction(7, 8)),
-        _eulr_rhs,
+        _rigid_rhs,
         None,
-        _eulr_jac,
+        _rigid_jac,
     ),
 )
 BY_ID = {p.pid: p for p in PROBLEMS}
@@ -488,10 +502,10 @@ def references_text(problems: Sequence[Problem], source_sha: str) -> str:
         f"# precision: {REF_PREC} bits, check {REF_CHECK_PREC} bits, {REF_DIGITS} digits",
         "# tool: mpmath (closed forms; expm; odefun for problems without a closed form)",
         f"# generator_source_sha256: {source_sha}",
-        "problem,candidate,quantity,index,t,value",
+        "problem,odefun,quantity,index,t,value",
     ]
     for p in problems:
-        cand = "1" if p.candidate else "0"
+        cand = "1" if p.odefun_reference else "0"
         for k, v in enumerate(reference(p, p.t_end)):
             lines.append(f"{p.pid},{cand},y,{k},{p.t_end},{v}")
         if p.stm is not None:

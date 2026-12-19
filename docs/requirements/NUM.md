@@ -1679,8 +1679,9 @@ acceptance: >-
   (a) order-condition residuals below the registered bound (generator,
   TST-006); (b) observed global order 5 and 8 in fixed-step mode on the
   harmonic oscillator within the registered window; (c) for every
-  registered problem (candidate non-stiff test problems of Hairer, Nørsett
-  & Wanner, list and section to be fixed at registration; linear
+  registered problem (the nonlinear problems LORENZ, BRUSSEL and RIGID
+  with mpmath odefun references, stated by their own literature and not
+  as Hairer, Nørsett & Wanner's published problems; linear
   systems with closed-form exp(At), scalar closed forms) and tolerance, the
   global error at t_end within the registered factor of the tolerance, the
   log-log slope of error against tolerance in the registered band, and the
@@ -1705,7 +1706,13 @@ notes: >-
   controller exponents (the -1/8 of DOP853 corrects a draft that used the
   lower member's order plus one, review of FerroAstro #84, 2026-12-13). Deferred methods (Gragg–Bulirsch–Stoer,
   variable-order Adams, stiff BDF/LSODA, PI control) get their own
-  requirements when filed.
+  requirements when filed. Registered 2026-12-18 (ROADMAP 10.2) in
+  tests/vectors/ode.toml: the controller and starting-step constants with
+  provenance (ODE-CTRL-*, ODE-START-*; beta = 0), the coefficient rows
+  (ODE-COEF-*), the references (ODE-REF-*) and the calibrated windows,
+  factors, bands and behaviour rows. Until the crate exists (10.3) the
+  tests citing this requirement test the generator and its calibration
+  model, not ferro-fidelity-ode.
 ```
 
 ### NUM-031 — Dense output and switching-function events
@@ -1745,7 +1752,10 @@ parent: null
 related: [NUM-012, NUM-030, NUM-032, NUM-033]
 notes: >-
   New 2026-12-13. Uses the same-layer edge to ferro-fidelity-roots allowed
-  by the maintainer decision of 2026-11-30 (DEP-005).
+  by the maintainer decision of 2026-11-30 (DEP-005, DEP-015). Windows and
+  allowances registered 2026-12-18 (ROADMAP 10.2: ODE-*-DENSE-ORDER,
+  ODE-*-EVENTS-*, ODE-*-BEHAV-EVEN-ROOTS-*); until 10.4 the citing tests
+  test the generator, not the crate.
 ```
 
 ### NUM-032 — Variational (forward-sensitivity) augmentation
@@ -1787,7 +1797,8 @@ notes: >-
   caller's (ADR-0012). How the Jacobian is obtained is the caller's concern;
   FerroAstro's force-model Jacobians and their checker stay in FerroAstro.
   The default (excluded from the error norm) is a recommendation of
-  ADR-0012, not a founder decision.
+  ADR-0012, not a founder decision. Bands registered 2026-12-18 (ROADMAP
+  10.2: ODE-*-PHI-ERR, -DYDP-ERR, -DET-ERR, -COMPOSE-ERR, -FD-ERR).
 ```
 
 ### NUM-033 — Deterministic ODE solutions on every target
@@ -1827,7 +1838,9 @@ parent: null
 related: [NUM-006, NUM-030, NUM-031, NUM-032]
 notes: >-
   New 2026-12-13. The digest pins are regression pins set when the set
-  lands.
+  lands. The bit-identity rows (ODE-INVARIANT-*-MISMATCHES, ODE-FMA-SITES-
+  MISMATCHES) were registered 2026-12-18 (ROADMAP 10.2); the controller
+  test recomputes with the registered constants ODE-CTRL-*.
 ```
 
 ### NUM-034 — Dual-number value part bit-identical to the base arithmetic
