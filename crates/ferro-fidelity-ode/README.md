@@ -7,7 +7,7 @@ Generic ODE solvers over the `Real` trait, in `f64` and double-double (layer L2 
 ferro-fidelity; [ADR-0012](../../docs/adr/0012-generic-ode-solvers.md)). Not published yet
 (pre-0.1).
 
-**Contents** (ROADMAP sub-steps 10.3 and 10.4): DOPRI5 and DOP853 for `y′ = f(t, y)` with the
+**Contents** (ROADMAP sub-steps 10.3 to 10.5): DOPRI5 and DOP853 for `y′ = f(t, y)` with the
 scaled RMS error norm and the step-size controller of ADR-0012 (in f64 for every backend), HNW I's
 starting step, the last step landing on `t_end` exactly, fixed- and frozen-step modes, and the
 result, termination, option, tolerance, observer and workspace types (API-009); the continuous
@@ -15,8 +15,11 @@ extensions of order 4 and 7, output times and switching-function events located 
 `ferro-fidelity-roots` (NUM-031); the variational equations for the state-transition matrix and
 parameter sensitivities, excluded from the error norm by default (NUM-032); and checkpoints from
 which a run resumes bit for bit. The coefficients are the committed table
-`crates/ferro-fidelity-ode/tables/ode_tableaus.csv` as double words. The digest set follows in
-ROADMAP 10.5.
+`crates/ferro-fidelity-ode/tables/ode_tableaus.csv` as double words. The digest set ODE pins the
+step sequences, states, interpolants, sensitivities and result fields in f64 and double-double on
+every supported target, and the invariance tests check that dense output, output times,
+non-terminal events and (excluded) sensitivities change neither the steps nor `y` and that a
+resumed run continues bit for bit (NUM-033).
 
 ```rust
 use ferro_fidelity_ode::{Method, NoObserver, Options, RhsStatus, Termination, Tolerance, from_fn, integrate, workspace_len};
