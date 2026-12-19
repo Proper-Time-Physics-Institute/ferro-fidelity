@@ -6,8 +6,9 @@
 //! lengths and non-finite inputs, `t_end = t0`, backward integration and the last step an ulp
 //! long, in f64 and double-double. Each row counts the runs that miss its specification
 //! (`-MISMATCHES`, exact) or bounds an error (`-ERR`). The parameters of each run are read from
-//! its row's text. The rows on events, the Jacobian, `Phi`/`S` lengths and invariance belong to
-//! ROADMAP 10.4 and 10.5.
+//! its row's text. The `Phi`/`S` slices of ODE-BEHAV-WRONG-LENGTH-MISMATCHES are checked here
+//! since ROADMAP 10.4; the rows on events and the Jacobian are in `num031_dense_events.rs` and
+//! `num032_sensitivities.rs`, the invariance rows come with ROADMAP 10.5.
 
 #![allow(
     clippy::unwrap_used,
@@ -25,8 +26,9 @@ use common::{
     run_system,
 };
 use ferro_fidelity_ode::{
-    AcceptedStep, DoubleDouble, Method, OdeResult, Options, Real, RhsStatus, StepObserver,
-    Termination, Tol, Tolerance, from_fn, integrate, workspace_len,
+    AcceptedStep, DoubleDouble, Method, OdeResult, Options, Real, RhsStatus, Sensitivities,
+    StepObserver, Termination, Tol, Tolerance, from_fn, integrate, integrate_sensitivities,
+    workspace_len, workspace_len_sensitivities,
 };
 
 /// The method a row's text names (`, DOPRI5,` or `, DOP853,`).
@@ -458,12 +460,47 @@ fn wrong_lengths<R: Real>(miss: &mut Vec<String>) {
             len - 1,
             miss,
         );
+        // Phi/S one short (and the workspace of the variational equations one short), each kind.
+        for kind in [Sensitivities::Stm, Sensitivities::StmAndParams] {
+            let mut o = ok;
+            o.sensitivities = kind;
+            let np = problem("HO").n_params();
+            let full =
+                common::identity_sens::<R>(n, if kind == Sensitivities::Stm { 0 } else { np });
+            let wl = workspace_len_sensitivities(m, n, kind, np);
+            for (what, sl, wsl) in [
+                ("Phi/S short", full.len() - 1, wl),
+                ("variational workspace short", full.len(), wl - 1),
+            ] {
+                let mut sys = common::JacSys::new("HO");
+                let mut yy = y.clone();
+                let mut sens = full[..sl].to_vec();
+                let mut ws = vec![R::ZERO; wsl];
+                let r = integrate_sensitivities(
+                    &mut sys,
+                    R::ZERO,
+                    &mut yy,
+                    &mut sens,
+                    R::ONE,
+                    &o,
+                    &mut ws,
+                    &mut ferro_fidelity_ode::NoObserver,
+                );
+                if !(r.termination == Termination::InvalidInput
+                    && sys.evals == 0
+                    && sys.jac_evals == 0
+                    && r.rhs_evaluations == 0)
+                {
+                    miss.push(format!("{} {m:?} {kind:?} {what}: {r:?}", R::NAME));
+                }
+            }
+        }
     }
 }
 
-/// y, a per-component tolerance or the workspace one element short: InvalidInput without
-/// evaluating f, each method, both backends (ODE-BEHAV-WRONG-LENGTH-MISMATCHES; the Phi and S
-/// slices come with the sensitivities in ROADMAP 10.4).
+/// y, a per-component tolerance, Phi/S (each kind of sensitivities) or the workspace one element
+/// short: InvalidInput without evaluating f or the Jacobian, each method, both backends
+/// (ODE-BEHAV-WRONG-LENGTH-MISMATCHES).
 ///
 /// Verifies: API-009
 #[test]

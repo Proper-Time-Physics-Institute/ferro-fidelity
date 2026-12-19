@@ -128,6 +128,7 @@ version = "0.0.0"
 dependencies = [
  "astro-float",
  "ferro-fidelity-real",
+ "ferro-fidelity-roots",
  "sha2",
  "toml",
 ]

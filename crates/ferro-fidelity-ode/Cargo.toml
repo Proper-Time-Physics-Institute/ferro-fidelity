@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "ferro-fidelity-ode"
-description = "Generic ODE solvers (L2) over the Real trait: DOPRI5 and DOP853 with the scaled RMS error norm and step-size controller, caller-provided storage and a termination on every result (ADR-0012)"
+description = "Generic ODE solvers (L2) over the Real trait: DOPRI5 and DOP853 with the scaled RMS error norm and step-size controller, dense output, events, variational equations and checkpoints, caller-provided storage and a termination on every result (ADR-0012)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,14 +22,14 @@ default = ["std"]
 # (NUM-006): `std` only forwards to ferro-fidelity-real/std (this crate itself never links the
 # standard library), `libm` is kept so that the command `--no-default-features --features libm`
 # works.
-std = ["ferro-fidelity-real/std"]
-libm = ["ferro-fidelity-real/libm"]
+std = ["ferro-fidelity-real/std", "ferro-fidelity-roots/std"]
+libm = ["ferro-fidelity-real/libm", "ferro-fidelity-roots/libm"]
 
 [dependencies]
-# Run-time dependencies (DEP-015, ADR-0012): ferro-fidelity-real only in ROADMAP 10.3. The second
-# permitted one, ferro-fidelity-roots (event location, ADR-0012 E1), is added with the events in
-# ROADMAP 10.4.
+# Run-time dependencies (DEP-015, ADR-0012): ferro-fidelity-real, and ferro-fidelity-roots for the
+# event location of ROADMAP 10.4 (ADR-0012 E1; a same-layer edge, DEP-005).
 ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+ferro-fidelity-roots = { path = "../ferro-fidelity-roots", version = "0.0.0", default-features = false }
 
 [dev-dependencies]
 # astro-float (MIT): the exact measure of the global error against the 45-digit references of
