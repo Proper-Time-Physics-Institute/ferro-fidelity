@@ -9,8 +9,9 @@
   organisation, sets its scope and can overrule any decision.
 - **Maintainer.** The founder's designated maintainer decides what merges, accepts ADRs (by merging
   them as `accepted`), moves requirement statuses, applies the `golden-change` label and clears
-  holds. The maintainer is identified by GitHub account, not by a session or terminal name. The
-  maintainer accounts are listed in [.github/governance/maintainers.txt](.github/governance/maintainers.txt)
+  holds. Since 2026-12-18 the label is applied by the founder, or by the reviewer App under the
+  rule in "Residual risk" below. The maintainer is identified by GitHub account, not by a session
+  or terminal name. The maintainer accounts are listed in [.github/governance/maintainers.txt](.github/governance/maintainers.txt)
   and [.github/CODEOWNERS](.github/CODEOWNERS); today that is `@temoTxt` alone. A pytest check
   keeps the two files in step (ORG-008).
 - **Contributors**, including consumer organisations (AGENTS.md rule 11) and AI agents operated by
@@ -61,10 +62,35 @@ the current head counts for the ratchet's `approval` findings. The rule it follo
 rule, not a permission boundary:
 - it approves only from a session that did not author the PR;
 - its approval text cites a separate-context referee verdict at the same head SHA;
-- it never applies or removes the `hold` or `golden-change` labels. Because it is listed as a
-  maintainer, `tools/governance.py` would count such a label event as a maintainer's, and the App's
-  `pull_requests: write` permission is enough to label. Holds and golden changes stay with the human
-  maintainer.
+- it never applies or removes the `hold` label. Because it is listed as a maintainer,
+  `tools/governance.py` would count such a label event as a maintainer's, and the App's
+  `pull_requests: write` permission is enough to label. Holds stay with the human maintainer.
+- it may apply `golden-change`, under the rule below (founder decision, 2026-12-18; before that
+  date golden changes also stayed with the human maintainer).
+
+*Update 2026-12-18 (founder decision).* **Who applies `golden-change`.** The founder may apply it
+at any time. The ptpi-reviewer App may apply it to a PR only when all of these hold:
+1. the session applying it did not author the PR, and the PR was not opened from that session;
+2. the App's approving review is on the PR's current head SHA and meets the approval rule above
+   (it cites a separate-context referee verdict at that SHA);
+3. that review names the reviewing session and the session that authored the PR, and has a
+   section headed "Golden change verified" which names each changed value or pin and states, for
+   each, what was re-derived independently: unchanged values byte-identical, new or changed values
+   regenerated or recomputed by the reviewer, the new evidence present in the same PR, and no
+   tolerance widened without a stated reason (TST-003, TST-004);
+4. the label event comes after that review's `submitted_at`.
+
+**Head binding (enforced).** `tools/governance.py` counts `golden-change` only when its last
+`labeled` event, by a listed maintainer login, comes after the PR's current head arrived (the
+earliest check suite GitHub created for the head SHA on the PR's head branch). Any later push,
+including a merge of `main`, makes the label stale, and it must be applied again: by the founder, or by the App after a
+new review that satisfies 2 to 4. This binds the founder's labels too.
+
+The authoring session never applies the label. Removing a wrongly applied label, by the founder or
+the App, is always allowed. `hold` stays human-only. Items 1 to 4 are working rules: the checker
+does not read review text or know which session holds the shared key, so they depend on the
+reviewer session following them, as with approvals. Item 3 makes them auditable after the fact
+through the PR's label events and the cited review.
 
 The residual risk becomes this: any session holding the reviewer key can approve. The key is
 readable by two local accounts, so the rule depends on those sessions following it. Every

@@ -87,7 +87,8 @@ pub fn signed_ulps_binade(computed: f64, exact: &BigFloat) -> f64 {
 /// top binade's spacing 2⁹⁷¹ and reports fewer. It is the definition the registered ulp bounds
 /// of the other crates were measured with.
 ///
-/// The ratio is computed at [`PRECISION`] bits and rounded once to the nearest binary64. Edge
+/// The difference is computed at [`PRECISION`] bits (exact when it fits, else within a relative
+/// 2⁻³⁸⁴), and the final conversion to binary64 rounds once, to nearest with ties to even. Edge
 /// cases: NaN in gives NaN; an exact error of 0 gives 0; an exact zero with a nonzero error gives
 /// +∞; an infinite computed value with a finite exact value gives +∞; a finite exact value beyond
 /// the binary64 range uses the formula; an infinite exact value gives NaN. Never negative.
@@ -156,11 +157,13 @@ pub fn signed_rel_u2(computed: DoubleDouble, exact: &BigFloat) -> f64 {
 
 /// `|hi + lo − exact| / |exact| / 2⁻¹⁰⁶`, the relative error of a double-double result in units of
 /// u² (ADR-0014), as the existing `rel_u2` helpers define it. `hi + lo` is formed exactly; the
-/// difference and the ratio are computed at [`PRECISION`] bits and rounded once to the nearest
-/// binary64. Edge cases: NaN in `hi`, `lo` or `exact` gives NaN; an error of exactly 0 gives 0; an
-/// exact zero with a nonzero error gives +∞; a non-finite `hi` with a finite exact value gives +∞,
-/// whatever `lo` is (an overflowed double-double carries `(±∞, NaN)`), and so does an infinite `lo`
-/// with a finite `hi`; an infinite exact value gives NaN. Never negative.
+/// difference and the ratio are computed at [`PRECISION`] bits (each within a relative 2⁻³⁸⁴),
+/// and the final conversion to binary64 rounds once, to nearest with ties to even. Edge cases: NaN
+/// in `hi` or `exact` gives NaN; an infinite `hi` with a finite exact value gives +∞, whatever `lo`
+/// is (an overflowed double-double carries `(±∞, NaN)`, so the infinite `hi` is checked before a
+/// NaN `lo`); otherwise NaN in `lo` gives NaN; an infinite `lo` with a finite `hi` gives +∞; an
+/// error of exactly 0 gives 0; an exact zero with a nonzero error gives +∞; an infinite exact
+/// value gives NaN. Never negative.
 #[must_use]
 pub fn rel_u2(computed: DoubleDouble, exact: &BigFloat) -> f64 {
     signed_rel_u2(computed, exact).abs()

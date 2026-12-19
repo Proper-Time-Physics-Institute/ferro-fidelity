@@ -8,10 +8,13 @@
 //! **The f64 and double-double measures** take the exact value as an [`astro_float::BigFloat`],
 //! re-exported here as [`BigFloat`] at the workspace's exactly pinned version (`=0.9.6`, DEP-014).
 //! The caller writes the exact reference in astro-float; [`exact_f64`] lifts a binary64 number
-//! into it exactly. Each reported value is the exact ratio computed at [`PRECISION`] = 384 bits
-//! and then rounded **once** to the nearest binary64, ties to even (ADR-0014, B1), by this crate's
-//! own [`to_f64_nearest_scaled`]. That one rounding can understate the true error by at most a
-//! relative 2⁻⁵³; the registered ulp and u² bounds have far more slack. The existing test helpers
+//! into it exactly. The difference `computed − exact` (and, for the u² measures, its ratio to the
+//! exact value) is computed at [`PRECISION`] = 384 bits, which is exact whenever the result fits
+//! in 384 bits and otherwise rounds it by at most a relative 2⁻³⁸⁴. The final conversion to
+//! binary64 then rounds **once**, to nearest with ties to even (ADR-0014, B1), by this crate's own
+//! [`to_f64_nearest_scaled`], with no second rounding inside it. That final rounding can
+//! understate the true error by at most a relative 2⁻⁵³; the registered ulp and u² bounds have far
+//! more slack. The existing test helpers
 //! of the other crates truncate to 64 bits and then round, so a migrated measurement can move by
 //! one binary64 ulp of the ratio near a midpoint (ADR-0014, B1).
 //!
@@ -104,5 +107,5 @@ pub use sweep::{
 };
 
 /// The working precision of the f64 and double-double measures, in bits (ADR-0014): the exact
-/// difference and ratio are computed at this precision before the one rounding to binary64.
+/// difference and ratio are computed at this precision before the final rounding to binary64.
 pub const PRECISION: usize = 384;

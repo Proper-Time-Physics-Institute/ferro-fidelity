@@ -723,10 +723,13 @@ EIG_GRADED_LOG10 = 10
 EIG_TRIDIAG_N = (8, 32, 64)
 EIG_INDEF = ("-4", "-2.5", "-1", "-0.5", "0.25", "0.5", "1", "2", "3", "5")
 EIG_DIAG = ("3", "-1", "2", "0.5", "7", "-4")
+#: Hilbert eigenproblems (added 2026-12-09, issue #38: NUM-025's acceptance names Hilbert); last in
+#: the family so that the rows of the earlier problems keep their place in ``lsq_eig``.
+EIG_HILBERT_N = (4, 8, 12)
 
 
 def eig_problems(*, small: bool = False) -> list[MatrixProblem]:
-    """EIG: graded SPD, 1-2-1, Wilkinson W21+, I + u u^T, indefinite, diagonal, n = 1, 2, 64."""
+    """EIG: graded SPD, 1-2-1, W21+, I + u u^T, indefinite, diagonal, n = 1, 2, 64, Hilbert."""
     out = []
     for n in EIG_GRADED_N[:1] if small else EIG_GRADED_N:
         base = spectral(f"EIG-GRADED-N{n}", geometric(10, n))
@@ -824,6 +827,19 @@ def eig_problems(*, small: bool = False) -> list[MatrixProblem]:
             integer=True,
         )
     )
+    for n in EIG_HILBERT_N[:1] if small else EIG_HILBERT_N:
+        for prec in ("F64", "DD"):
+            out.append(
+                MatrixProblem(
+                    f"EIG-HILBERT-N{n}-{prec}",
+                    "EIG",
+                    prec,
+                    n,
+                    _sym(n, lambda i, j: Fraction(1, i + j + 1), prec),
+                    (),
+                    "H_ij = 1/(i + j + 1) rounded",
+                )
+            )
     return out
 
 

@@ -68,7 +68,7 @@ DESCRIPTION = {
     "lsq_nist": "NIST StRD linear regression data sets (rounded data and exact decimal data)",
     "lsq_gls": "GLS: m = 64, n = 4, AR(1) observation covariances and a non-positive-definite V",
     "lsq_chol": "CHOL: Pascal, Hilbert, WELL-type SPD, Theorem 10.7's boundary, breakdowns",
-    "lsq_eig": "EIG: graded SPD, 1-2-1, W21+, I + u u^T, indefinite, diagonal, n = 1, 2",
+    "lsq_eig": "EIG: graded SPD, 1-2-1, W21+, I + u u^T, indefinite, diagonal, n = 1, 2, Hilbert",
 }
 
 
