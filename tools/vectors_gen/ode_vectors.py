@@ -124,6 +124,27 @@ RUN_TOL = {
 EVENT_TOL = {"F64": 1e-12, "DD": 1e-24}
 #: Forward-difference increments of the frozen-step check: about sqrt(EPSILON).
 FD_DELTA = {"F64": Fraction(1, 2**26), "DD": Fraction(1, 2**52)}
+#: Rounding floor of a -FD-ERR band (:func:`fd_band`): two runs, each with an accumulated
+#: rounding error of about sqrt(N) EPSILON Y.
+FD_RUNS = 2
+FD_RATIONALE = (
+    f"The model's value times {MARGIN} plus the rounding floor of the forward difference, "
+    f"{FD_RUNS} sqrt(N) EPSILON Y / delta, rounded up to two significant digits (N the accepted "
+    "steps, Y the largest |y_i| at which the frozen run evaluates f, EPSILON the backend's, 2^-52 "
+    "or 2^-104; N and Y in the notes). Each of the two runs y(y0 + delta e_j) and y(y0) rounds y "
+    "about once per step, by up to about EPSILON |y| (a few rounding errors of half an ulp each); "
+    "taken as independent, the N rounding errors of one run add like a random walk to about "
+    "sqrt(N) EPSILON Y at t_end (the propagation taken as of order 1: the logistic contracts, the "
+    "Brusselator settles on its limit cycle). The two runs' errors do not cancel, and the "
+    "difference divides them by delta; an implementation whose steps differ from the model's in "
+    "the last bits (the starting step's power, for example) draws other rounding errors, so the "
+    "model's own draw is not a bound. Checked on the model (2026-12-19): with the starting step "
+    "moved by up to 4 ulps either way the measure rose to at most 10.7 times the model's value "
+    "(F64 DOP853 LOGI), never above the model's value plus 6.2 EPSILON Y / delta, and on every row"
+    " the floor is at least 4 times the largest rise; a Jacobian with one entry's sign flipped "
+    "exceeds the band by a factor above 1e10. The accuracy of Phi and S is not controlled under "
+    "the default (ADR-0012, Consequences)."
+)
 COMPOSE_T1 = Fraction(5)
 CALIBRATED_RATIONALE = (
     "Engineering target calibrated on the model (not a published count): the model's value times "
@@ -836,7 +857,13 @@ def run_job(job: Job) -> dict[str, Any]:  # noqa: PLR0911, PLR0912, PLR0915 - on
         base = om.integrate(p, _sens_opts(job), job.backend)
         n = p.dim
         frozen = om.Options(job.method, job.tol, job.tol, step_sizes=tuple(base.hs))
-        y0 = om.integrate(p, frozen, job.backend).y
+        seen = [0.0]
+
+        def rhs(t: Num, y: om.Vec) -> om.Vec:
+            seen[0] = max(seen[0], *(abs(float(v)) for v in y))
+            return p.rhs(t, y)
+
+        y0 = om.integrate(dataclasses.replace(p, rhs=rhs), frozen, job.backend).y
         delta = FD_DELTA[job.backend]
         worst = 0.0
         for col in range(n):
@@ -846,7 +873,7 @@ def run_job(job: Job) -> dict[str, Any]:  # noqa: PLR0911, PLR0912, PLR0915 - on
                 for r in range(n):
                     fd = (yd[r] - y0[r]) / op._m(delta)
                     worst = max(worst, float(abs(fd - base.y[n + r * n + col])))
-        return {"fd": worst, "steps": len(base.hs)}
+        return {"fd": worst, "steps": len(base.hs), "ymax": seen[0]}
     if job.kind == "invariance":
         p = dataclasses.replace(op.BY_ID[job.pid], events=())
         opts = om.Options(job.method, job.tol, job.tol)
@@ -1260,16 +1287,34 @@ def event_rows(res: Mapping[str, dict[str, Any]]) -> list[Row]:
     return rows
 
 
-def _sens_row(backend: str, vid: str, quantity: str, value: float, *, extra: str = "") -> Row:
+def _sens_row(  # noqa: PLR0913 - the row's fields and an optional band
+    backend: str,
+    vid: str,
+    quantity: str,
+    value: float,
+    *,
+    extra: str = "",
+    band: tuple[float, str] | None = None,
+) -> Row:
+    if band is None:
+        band = (
+            up(MARGIN * value) if value > 0 else 0.0,
+            CALIBRATED_RATIONALE + " The accuracy of Phi and S is not controlled under the "
+            "default (ADR-0012, Consequences); the band records it.",
+        )
     return _row(
         vid, ["NUM-032"], quantity, 0, "dimensionless",
         source=f"Calibrated on {model_ref()}.",
-        tolerance={"abs": up(MARGIN * value) if value > 0 else 0.0},
-        rationale=CALIBRATED_RATIONALE
-        + " The accuracy of Phi and S is not controlled under the default (ADR-0012, "
-        "Consequences); the band records it.",
+        tolerance={"abs": band[0]}, rationale=band[1],
         notes=f"class: calibrated. Model: {short(value)}.{extra}" + _dd_note(backend),
     )  # fmt: skip
+
+
+def fd_band(backend: str, value: float, steps: int, ymax: float) -> float:
+    """Band of a -FD-ERR row: MARGIN x the model plus the rounding floor (:data:`FD_RATIONALE`)."""
+    eps = 2.0 ** -om.EPS_BITS[backend]
+    floor = FD_RUNS * math.sqrt(steps) * eps * ymax / float(FD_DELTA[backend])
+    return up(MARGIN * value + floor)
 
 
 def sensitivity_rows(res: Mapping[str, dict[str, Any]]) -> list[Row]:
@@ -1325,7 +1370,8 @@ def sensitivity_rows(res: Mapping[str, dict[str, Any]]) -> list[Row]:
                     f"e_j) - y_i(y0)) / delta| with delta = 2^-{d.denominator.bit_length() - 1} "
                     "and the accepted step sequence of the run frozen (forward differences of "
                     "the numerical solution)", r["fd"],
-                    extra=f" Steps: {r['steps']}.",
+                    extra=f" Steps: {r['steps']}. Y: {short(r['ymax'])}.",
+                    band=(fd_band(b, r["fd"], r["steps"], r["ymax"]), FD_RATIONALE),
                 ))  # fmt: skip
     return rows
 
@@ -1339,10 +1385,11 @@ def behaviour_rows(res: Mapping[str, dict[str, Any]]) -> list[Row]:
             if not _expected(name, r):
                 msg = f"behaviour {name} {b}: {r}"
                 raise ValueError(msg)
+            # A setup that states both tolerances (ULP-REMAINDER: 1e-3) carries no default clause.
+            tols = "" if "rtol = atol" in setup else f", rtol = atol = {BEH_TOL[b]:g} unless stated"
             rows.append(_row(
                 f"ODE-{b}-BEHAV-{name}-MISMATCHES", ["NUM-030", "API-009"],
-                f"{setup}, {PREC_TEXT[b]}, rtol = atol = {BEH_TOL[b]:g} unless stated: 1 if the "
-                f"run does not end with {spec}, else 0",
+                f"{setup}, {PREC_TEXT[b]}{tols}: 1 if the run does not end with {spec}, else 0",
                 0, "runs", source=f"ADR-0012, Error control and API (terminations); the model "
                 f"({model_ref()}) shows it.", tolerance={"abs": 0}, rationale=EXACT_RATIONALE,
                 notes=f"class: exact. Model: {r['termination']} at t = {r['t']!r}, accepted "

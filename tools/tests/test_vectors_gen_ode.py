@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import re
 import tomllib
 from fractions import Fraction
 from typing import Any
@@ -587,6 +588,59 @@ def test_vector_file_records_the_current_model(ode_vectors: dict[str, dict[str, 
     assert calibrated
     for v in calibrated:
         assert f"sha256 of the three: {sha}" in v["source"], v["id"]
+
+
+# Verifies: TST-002, NUM-032
+def test_fd_rows_carry_the_rounding_floor(ode_vectors: dict[str, dict[str, Any]]) -> None:
+    # Golden change of the -FD-ERR bands: MARGIN x the model plus 2 sqrt(N) EPSILON Y / delta,
+    # rounded up to two digits, N and Y from the notes, EPSILON and delta from the backend.
+    rows = [v for v in ode_vectors.values() if v["id"].endswith("-FD-ERR")]
+    assert len(rows) == len(ov.BACKENDS) * len(om.Method) * len(ov.FD_PROBLEMS)
+    for v in rows:
+        backend = v["id"].split("-")[1]
+        notes = re.fullmatch(r"class: calibrated\. Model: (\S+)\. Steps: (\d+)\. Y: (\S+)\.(.*)",
+                             v["notes"])  # fmt: skip
+        assert notes is not None, v["id"]
+        model, steps, ymax = float(notes[1]), int(notes[2]), float(notes[3])
+        delta = ov.FD_DELTA[backend]
+        assert f"delta = 2^-{delta.denominator.bit_length() - 1} " in v["quantity"]
+        floor = 2 * math.sqrt(steps) * 2.0 ** -om.EPS_BITS[backend] * ymax / float(delta)
+        band = v["tolerance"]["abs"]
+        # Notes print three digits; the band rounds up to two (at most a tenth more).
+        assert floor + ov.MARGIN * model <= band * (1 + 1 / 100), v["id"]
+        assert band <= (floor + ov.MARGIN * model) * (1 + 1 / 10), v["id"]
+        assert v["tolerance_rationale"] == ov.FD_RATIONALE
+
+
+# Verifies: NUM-032
+def test_fd_band_catches_a_flipped_jacobian(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The band with its rounding floor is still far below the error of a wrong variational
+    # equation: LOGI's Jacobian 1 - 2y with its sign flipped.
+    method = om.Method.DOP853
+    job = ov.Job("fd", f"ODE-F64-{method.value}-LOGI", "LOGI", "F64", method,
+                 ov.RUN_TOL[("F64", method)])  # fmt: skip
+    good = ov.run_job(job)
+    band = ov.fd_band("F64", good["fd"], good["steps"], good["ymax"])
+    assert good["fd"] <= band
+    logi = op.BY_ID["LOGI"]
+    assert logi.jac is not None
+    jac = logi.jac
+    flipped = dataclasses.replace(logi, jac=lambda t, y: [[-e for e in r] for r in jac(t, y)])
+    monkeypatch.setitem(op.BY_ID, "LOGI", flipped)
+    assert ov.run_job(job)["fd"] > band
+
+
+# Verifies: TST-002
+def test_ulp_remainder_rows_state_one_tolerance(ode_vectors: dict[str, dict[str, Any]]) -> None:
+    # Review of PR #75: the runs use rtol = atol = 1e-3 and the rows say so once, without the
+    # default clause of the other behaviour rows.
+    rows = [v for v in ode_vectors.values() if "-BEHAV-ULP-REMAINDER-" in v["id"]]
+    assert len(rows) == len(ov.BACKENDS) * len(om.Method)
+    for v in rows:
+        setup = ov.BEHAVIOUR_TEXT[v["id"].split("-BEHAV-")[1].removesuffix("-MISMATCHES")][0]
+        assert v["quantity"].startswith(setup), v["id"]
+        assert v["quantity"].count("rtol = atol") == 1, v["id"]
+        assert "unless stated" not in v["quantity"]
 
 
 # Verifies: TST-002, TST-006
