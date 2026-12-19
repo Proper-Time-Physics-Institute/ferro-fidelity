@@ -275,8 +275,9 @@ fn sort_ascending<T: Real>(values: &mut [T], n: usize, mut v: Option<&mut [T]>) 
 /// transformations form intermediates (products of the high words, sums such as `s − b` in
 /// 2Sum) that can overflow, to NaN, while the same f64 run stays finite, so for entries within a
 /// small factor of the overflow threshold the double-double run may report
-/// [`EigenStatus::Overflow`] where the f64 run converges. It is never a wrong `Converged` (the
-/// final scan). Two such cases are handled and converge in both backends:
+/// [`EigenStatus::Overflow`] where the f64 run converges. It is never a wrong `Converged`: that
+/// rests on the halved and rescaled `ζ` operands (ADR-0011, G1), not on the final scan, which
+/// checks finiteness only. Two such cases are handled and converge in both backends:
 /// `[−1.7e308, 1e300, 1.7e308]` (upper triangle; `h_jj − h_ii` overflows, and the double-double
 /// division of the overflowed difference gave NaN) by the halved operands above, and diagonal
 /// entries of magnitude equal to the largest finite value (the root product `√|h_ii|·√|h_jj|` of

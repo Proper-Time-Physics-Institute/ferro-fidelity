@@ -280,6 +280,15 @@ notes: >-
   (crates/ferro-fidelity-quad/tests/reproducibility_digest.rs, digest set
   QUAD, vectors QUAD-F64-REPRO-DIGEST and QUAD-DD-REPRO-DIGEST; NUM-020),
   run by the same job and step.
+  So has ferro-fidelity-lsq
+  (crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs, digest set
+  LSQ, vectors LSQ-F64-REPRO-DIGEST and LSQ-DD-REPRO-DIGEST with their run
+  counts LSQ-F64-REPRO-DIGEST-RUNS and LSQ-DD-REPRO-DIGEST-RUNS, as for
+  FIXED; NUM-026, ROADMAP 7.7), run by the same job and step. Its problems
+  are a frozen list named in the test, so a problem added to a golden table
+  later does not join the set; as for QUAD, its double-double runs avoid
+  the open double-double defects (issue #26), and its overflow and
+  near-threshold cases run in f64 only.
   So has ferro-fidelity-fixed
   (crates/ferro-fidelity-fixed/tests/reproducibility_digest.rs, digest set
   FIXED, one digest vector FIXED-REPRO-DIGEST, since the crate has no f64
@@ -1472,7 +1481,23 @@ source: >-
 parent: null
 related: [NUM-006, NUM-021, NUM-024, NUM-025]
 notes: >-
-  The digest pins are regression pins set when the set lands.
+  The digest pins are regression pins set when the set lands. Implemented
+  in ROADMAP 7.7 by crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs
+  (digest set LSQ): every entry point (cholesky, cholesky_solve,
+  solve_least_squares, symmetric_eigen, the workspace-size functions and
+  the rank-tolerance options) on every problem of the committed golden
+  tables whose inputs are committed (a frozen list of names in the test)
+  and on behaviour cases that give every status, hashing every output
+  slice, every result field and the workspace contents the solver
+  documents on return; vectors LSQ-F64-REPRO-DIGEST, LSQ-DD-REPRO-DIGEST
+  and their run counts in tests/vectors/reproducibility-digest.toml,
+  regression pins set on the branch that adds the test, identical in
+  debug and release, with -C target-cpu=native and with both feature
+  sets. Run by the digest (aarch64) job and by the rust job's digest step
+  without std (NUM-006 notes). The overflow and near-threshold cases (every
+  Overflow status, the Jacobi inputs of the review of PR #67) run in f64
+  only, so that the double-double runs stay within the backend's stated
+  range and away from the open defects of issue #26.
 ```
 
 ### NUM-027 — Fixed-point rounding modes defined exactly against rational arithmetic

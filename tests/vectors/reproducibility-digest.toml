@@ -294,3 +294,59 @@ retrieved = "2026-12-15"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
 verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-15 (debug, release, -C target-cpu=native), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "LSQ-F64-REPRO-DIGEST"
+requirement = ["NUM-026", "NUM-006"]
+quantity = "SHA-256 digest of the f64 runs of digest set LSQ of ferro-fidelity-lsq (ROADMAP sub-step 7.7): cholesky_work_len, lsq_workspace_len (every WeightsKind, also from Weights::kind) on fixed sizes, saturating ones included, the constants MAX_EIGEN_ORDER, DEFAULT_MAX_SWEEPS and ESTIMATOR_MAX_ITERATIONS, LsqOptions::default_rank_tol and rank_tol_in_force; cholesky and cholesky_solve on every problem of the frozen list CHOL_PROBLEMS (tests/vectors/golden/lsq_chol.csv) and on the Cholesky behaviour cases; solve_least_squares on every problem of the frozen list LSQ_PROBLEMS (the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST and GLS tables, every problem whose inputs are committed, TRENDHARM with its design formed), default options, the residuals and covariance requested and the whitened residuals with V, and on the least-squares behaviour cases (optional outputs, rank tolerances, diagonal weights, V, shapes, every input, length and workspace check); symmetric_eigen with and without eigenvectors on every problem of the frozen list EIG_PROBLEMS (lsq_eig.csv) and on the eigen behaviour cases (sweep caps, ties, the skip threshold, every input check), and in f64 only the overflow cases of every entry point (Overflow), zeta = inf, the near-threshold Jacobi inputs of the review of PR #67 and the subnormal off-diagonals, so that every status of CholeskyStatus, SolveStatus, LsqStatus and EigenStatus occurs; per run the run's name, every result field (statuses as stable codes) and every output slice, and for a status with a solution the workspace contents the solver documents on return (the first m*n reals and, with V, the upper triangle of R_V); reals as leading and trailing binary64 words, usize and u64 as u64, u32 and codes as u32, little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "39931484397013169076364108477457631232587774777742908181968744387527747122943"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 7.7), set before merge, as the ROOTS, QUAD and FIXED pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-026 notes: the digest pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned); the problems are named in the test, so a problem added to a golden table later does not join this set. The solvers use only + - * /, sqrt, comparisons and exact power-of-two scalings of ferro-fidelity-real, with every sum in a fixed order and every tie broken by the lowest index (ADR-0011, Determinism), and the TRENDHARM design uses the double-double sin and cos of ferro-fidelity-real built on the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target (NUM-026)."
+citation = "docs/requirements/NUM.md (NUM-026, NUM-006); docs/adr/0011-least-squares.md (Determinism, digest set LSQ)"
+retrieved = "2026-12-18"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an output slice or a result field changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-18 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "LSQ-F64-REPRO-DIGEST-RUNS"
+requirement = ["NUM-026", "NUM-006"]
+quantity = "number of named runs of digest set LSQ hashed by the test of LSQ-F64-REPRO-DIGEST (f64): each run is one name group (a sizes or options group, or one call of an entry point on one problem or behaviour case) followed by its results, so this counts name groups, not individual operations"
+value = 252
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when LSQ-F64-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as FIXED-REPRO-DIGEST-RUNS and ORACLE-REPRO-DIGEST-RUNS). Target-independent for the same reason as the digest: the problems are a frozen list and the behaviour cases are fixed."
+citation = "docs/requirements/NUM.md (NUM-026, NUM-006); docs/adr/0011-least-squares.md"
+retrieved = "2026-12-18"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-18 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "LSQ-DD-REPRO-DIGEST"
+requirement = ["NUM-026", "NUM-006"]
+quantity = "SHA-256 digest of the double-double runs of digest set LSQ of ferro-fidelity-lsq (ROADMAP sub-step 7.7): cholesky_work_len, lsq_workspace_len (every WeightsKind, also from Weights::kind) on fixed sizes, saturating ones included, the constants MAX_EIGEN_ORDER, DEFAULT_MAX_SWEEPS and ESTIMATOR_MAX_ITERATIONS, LsqOptions::default_rank_tol and rank_tol_in_force; cholesky and cholesky_solve on every problem of the frozen list CHOL_PROBLEMS (tests/vectors/golden/lsq_chol.csv) and on the Cholesky behaviour cases; solve_least_squares on every problem of the frozen list LSQ_PROBLEMS (the WELL, GRADED, NEARRANK, RANKDEF, KAHAN, TRENDHARM, NIST and GLS tables, every problem whose inputs are committed, TRENDHARM with its design formed), default options, the residuals and covariance requested and the whitened residuals with V, and on the least-squares behaviour cases (optional outputs, rank tolerances, diagonal weights, V, shapes, every input, length and workspace check); symmetric_eigen with and without eigenvectors on every problem of the frozen list EIG_PROBLEMS (lsq_eig.csv) and on the eigen behaviour cases (sweep caps, ties, the skip threshold, every input check), so that every status of CholeskyStatus, SolveStatus, LsqStatus and EigenStatus except Overflow occurs (the overflow and near-threshold cases run in f64 only); per run the run's name, every result field (statuses as stable codes) and every output slice, and for a status with a solution the workspace contents the solver documents on return (the first m*n reals and, with V, the upper triangle of R_V); reals as leading and trailing binary64 words, usize and u64 as u64, u32 and codes as u32, little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "52326274902287903129280914143057297031326623484393897660691431415323640718382"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 7.7), set before merge, as the ROOTS, QUAD and FIXED pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-026 notes: the digest pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned); the problems are named in the test, so a problem added to a golden table later does not join this set. The solvers use only + - * /, sqrt, comparisons and exact power-of-two scalings of ferro-fidelity-real, with every sum in a fixed order and every tie broken by the lowest index (ADR-0011, Determinism), and the TRENDHARM design uses the double-double sin and cos of ferro-fidelity-real built on the pinned libm crate (ADR-0008 option B2), so the digest is the same on every supported target (NUM-026). The inputs avoid the open defects of the double-double backend, so that their later fixes cannot move this frozen set: no double-double run takes the reciprocal of or divides by +0 and no double-double value comes near +-MAX (issue #26), and no double-double input lies outside the backend's stated range [2^-400, 2^400] (the overflow and near-threshold cases, zeta = inf and the subnormal off-diagonals run in f64 only); checked before the pins were set with the backend's reciprocal, addition and product instrumented in a scratch build (no reciprocal of a zero, no NaN from finite operands). TRENDHARM's sin and cos arguments are at most 280, far below the arguments of issue #28."
+citation = "docs/requirements/NUM.md (NUM-026, NUM-006); docs/adr/0011-least-squares.md (Determinism, digest set LSQ)"
+retrieved = "2026-12-18"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an output slice or a result field changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-18 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); to be checked on aarch64 by the CI job digest (aarch64), not yet a required check."
+
+[[vector]]
+id = "LSQ-DD-REPRO-DIGEST-RUNS"
+requirement = ["NUM-026", "NUM-006"]
+quantity = "number of named runs of digest set LSQ hashed by the test of LSQ-DD-REPRO-DIGEST (double-double): each run is one name group (a sizes or options group, or one call of an entry point on one problem or behaviour case) followed by its results, so this counts name groups, not individual operations"
+value = 255
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-lsq/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when LSQ-DD-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as FIXED-REPRO-DIGEST-RUNS and ORACLE-REPRO-DIGEST-RUNS). Target-independent for the same reason as the digest: the problems are a frozen list and the behaviour cases are fixed."
+citation = "docs/requirements/NUM.md (NUM-026, NUM-006); docs/adr/0011-least-squares.md"
+retrieved = "2026-12-18"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-18 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
