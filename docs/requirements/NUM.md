@@ -1806,8 +1806,9 @@ notes: >-
   10.2: ODE-*-PHI-ERR, -DYDP-ERR, -DET-ERR, -COMPOSE-ERR, -FD-ERR).
   Checked on the crate since ROADMAP 10.4 (2026-12-19,
   crates/ferro-fidelity-ode/tests/num032_sensitivities.rs, with
-  ODE-BEHAV-JAC-FAILED); ODE-F64-DOP853-LOGI-FD-ERR measures 9.76e-9
-  against its band 9.3e-9 (model 2.31e-9), an open point.
+  ODE-BEHAV-JAC-FAILED); every row holds after the golden change of the
+  -FD-ERR bands (PR #77, rounding floor; ODE-F64-DOP853-LOGI-FD-ERR
+  measures 9.76e-9 against its band 1.4e-7, model 2.31e-9).
 ```
 
 ### NUM-033 — Deterministic ODE solutions on every target
