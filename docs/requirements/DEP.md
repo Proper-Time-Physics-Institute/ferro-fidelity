@@ -447,5 +447,9 @@ parent: DEP-005
 related: [DEP-003, DEP-010, DEP-011, API-009, NUM-031]
 notes: >-
   New 2026-12-18 (ROADMAP 10.2). The test suite may use mpmath tables and
-  the generator's references as data and dev code.
+  the generator's references as data and dev code. Deviation accepted by
+  the review of PR #76 (2026-12-19, ROADMAP 10.3): until ROADMAP 10.4 adds
+  the events, the crate depends on ferro-fidelity-real only, and the
+  tools/tests/test_repo_meta.py check is a subset check; 10.4 adds
+  ferro-fidelity-roots and makes it the equality the acceptance states.
 ```

@@ -144,30 +144,50 @@ pub fn number_after(text: &str, key: &str) -> f64 {
         .unwrap_or_else(|_| panic!("no number after `{key}` in `{text}`"))
 }
 
-/// The model's counts `(accepted, rejected, evaluations)` of a run, as its row's notes state them
-/// (`… accepted A, rejected R, evaluations E`); `None` when the notes give none.
-pub fn model_counts(id: &str) -> Option<(u32, u32, u32)> {
-    let v = vector(id);
-    let notes = v.get("notes")?.as_str()?;
-    if !notes.contains(", evaluations ") {
+/// The model's counts `(accepted, rejected, evaluations)` of a run as a row's notes state them
+/// (`… accepted A, rejected R, evaluations E`); `None` when the notes do not give all three.
+pub fn counts_in_notes(notes: &str) -> Option<(u32, u32, u32)> {
+    let keys = [", accepted ", ", rejected ", ", evaluations "];
+    if !keys.iter().all(|k| notes.contains(k)) {
         return None;
     }
     let count = |key: &str| -> u32 { format!("{}", number_after(notes, key)).parse().unwrap() };
-    Some((
-        count("accepted "),
-        count("rejected "),
-        count("evaluations "),
-    ))
+    Some((count(keys[0]), count(keys[1]), count(keys[2])))
 }
 
-/// `None` when the run's counts equal the model's counts in the row's notes (or the notes give
-/// none), else a description of the difference.
-pub fn counts_differ<R: Real>(id: &str, r: &OdeResult<R>) -> Option<String> {
-    let want = model_counts(id)?;
+/// The notes of row `id` (empty when it has none).
+pub fn notes(id: &str) -> String {
+    vector(id)
+        .get("notes")
+        .and_then(|n| n.as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The model's counts of row `id` (see [`counts_in_notes`]).
+pub fn model_counts(id: &str) -> Option<(u32, u32, u32)> {
+    counts_in_notes(&notes(id))
+}
+
+/// `None` when the run's counts equal the model's counts in `notes` (the notes of row `id`), else
+/// a description of the difference. Fails closed: notes that give no counts are a difference, so
+/// a reworded note cannot silently drop the check (review of PR #76).
+pub fn counts_differ_in<R: Real>(id: &str, notes: &str, r: &OdeResult<R>) -> Option<String> {
     let got = (r.steps_accepted, r.steps_rejected, r.rhs_evaluations);
+    let Some(want) = counts_in_notes(notes) else {
+        return Some(format!(
+            "{id}: the notes give no model counts (`accepted A, rejected R, evaluations E`), run \
+             {got:?}"
+        ));
+    };
     (got != want).then(|| {
         format!("{id}: accepted/rejected/evaluations {got:?}, the model's (notes) {want:?}")
     })
+}
+
+/// [`counts_differ_in`] with the notes of row `id` as registered.
+pub fn counts_differ<R: Real>(id: &str, r: &OdeResult<R>) -> Option<String> {
+    counts_differ_in(id, &notes(id), r)
 }
 
 /// The tolerance `10^-NN` of a tag `TNN` in a row id (the f64 nearest, as the model's `1e-NN`).

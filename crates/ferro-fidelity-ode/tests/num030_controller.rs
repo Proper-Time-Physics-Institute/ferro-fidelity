@@ -371,8 +371,8 @@ fn ulp_row_tol(m: Method) -> f64 {
 /// A step whose `t + h` equals `t_end` exactly is the last (ADR-0012: `(t + h − t_end)·dir ≥ 0`):
 /// HO on `[0, 1]` with `h0 = h_max = 1/2` and `1/4` (each a binary64 dividing the span), at the
 /// tolerance of the ULP-REMAINDER rows, takes exactly `1/h` accepted steps of size `h`, no
-/// zero-length step after them, and `1 + (s − 1)` evaluations per step (first same as last), in
-/// f64 and double-double.
+/// zero-length step after them, and `1 + (s − 1)·k` evaluations for its `k` steps (one at `t0`,
+/// then `s − 1` per step: first same as last), in f64 and double-double.
 ///
 /// Verifies: NUM-030, API-009
 #[test]

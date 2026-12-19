@@ -307,13 +307,19 @@ fn bad_values<T: Real>(k: &[T], y1: &[T]) -> Option<Termination> {
 /// **Error bound and domain** (AGENTS.md rule 3). The error control is local: each accepted step
 /// keeps the estimate of its local error within the tolerances (scaled RMS norm ≤ 1). The global
 /// error is not bounded a priori; on the registered problems of `tests/vectors/ode.toml` (smooth
-/// non-stiff systems over moderate spans) it stays within the registered factor of the tolerance
-/// (rows `ODE-*-T*-ERR`, about 0.2 to 50 times `tol` in f64), and it shrinks in proportion to the
-/// tolerance (rows `ODE-*-SLOPE`), down to tolerances of about `10⁻¹²` in f64 and `10⁻²⁴` in
-/// double-double. Domain: explicit, non-stiff problems with `f` smooth along the solution; stiff
-/// problems are integrated correctly but with very many steps, and near a singularity the steps
-/// collapse and the run ends with [`Termination::StepSizeUnderflow`]. Tolerances below about
-/// `100·EPSILON` relative give no further accuracy.
+/// non-stiff systems over moderate spans) it stays within each run's registered bound on
+/// `error / tol` (rows `ODE-*-T*-ERR`, 4 times the model's value: bounds from about 0.008 to 77 in
+/// f64 and 0.07 to 77 in double-double; the f64 runs measure about 0.002 to 19), and it shrinks
+/// in proportion to the tolerance (rows `ODE-*-SLOPE`), down to tolerances of about `10⁻¹²` in f64
+/// and `10⁻²⁴` in double-double. Domain: explicit, non-stiff problems with `f` smooth along the
+/// solution; stiff problems are integrated correctly but with very many steps, and near a
+/// singularity the steps collapse and the run ends with [`Termination::StepSizeUnderflow`].
+/// Tolerances below about `100·EPSILON` relative give no further accuracy. Values near the
+/// overflow threshold are outside the domain; scale such problems. There an overflow inside a
+/// step may end the run with [`Termination::NanEncountered`] although `f` returned no NaN (for
+/// example the fixed step `(t_end − t0)/N` of a span wider than the largest finite value is
+/// infinite, and the run ends before its first step), and DOP853 may stop where DOPRI5 reaches
+/// `t_end`. No registered row covers this edge.
 ///
 /// [`Controller`]: crate::Controller
 ///
