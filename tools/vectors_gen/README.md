@@ -334,6 +334,7 @@ uv run python -m vectors_gen ode-references [--only HO] [--out ode_references.cs
 uv run python -m vectors_gen ode-model [--only DOP853] [--small]
 uv run python -m vectors_gen ode-vectors --out ../tests/vectors/ode.toml  # [--jobs N]
 uv run python -m vectors_gen ode-verify [--small] [--jobs N]         # every check below
+uv run python -m vectors_gen ode-fd-check [--jobs N] [--json F]      # ~1.5 min on 30 CPUs
 ```
 
 * **Coefficients** ([`ode_tableaus.py`](ode_tableaus.py)). DOPRI5 (Dormand & Prince 1980) is
@@ -396,6 +397,14 @@ uv run python -m vectors_gen ode-verify [--small] [--jobs N]         # every che
   behaviour) or specified exactly (bit-identity and behaviour the model does not reach). The model
   jobs run in parallel (`--jobs`, default every CPU). `ode-verify` regenerates the file and
   compares it byte for byte; the CI job `ode generator` runs it.
+* **Forward-difference bands** ([`ode_fd_check.py`](ode_fd_check.py), golden change of
+  2026-12-19, ROADMAP 10.4): the -FD-ERR bands are 4 times the model's value plus the rounding
+  floor 2 sqrt(N) EPSILON Y / delta. `ode-fd-check` measures what the rows' rationale records:
+  the measure with the model's starting step moved by -4 to +4 ulps (largest over the model's
+  value, over the band, floor over the largest rise), and with one Jacobian entry wrong (sign
+  flipped, or times 1 + 1e-2, 1e-4, 1e-6) for every entry of LOGI and BRUSSEL, both methods and
+  backends, as a ratio to the band. Its findings: a spread above a band, a floor under 4 times
+  the rise, a sign flip not caught. pytest re-measures the f64 rows against `FD_CHECKED`.
 
 ## The fixed-point table `fixed_point` (ADR-0007)
 

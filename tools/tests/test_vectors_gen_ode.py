@@ -33,7 +33,7 @@ from typing import Any
 import pytest
 from mpmath import cos, mp, mpf, sqrt
 
-from vectors_gen import golden, ode_cli
+from vectors_gen import golden, ode_cli, ode_fd_check
 from vectors_gen import ode_model as om
 from vectors_gen import ode_problems as op
 from vectors_gen import ode_tableaus as ot
@@ -609,25 +609,70 @@ def test_fd_rows_carry_the_rounding_floor(ode_vectors: dict[str, dict[str, Any]]
         # Notes print three digits; the band rounds up to two (at most a tenth more).
         assert floor + ov.MARGIN * model <= band * (1 + 1 / 100), v["id"]
         assert band <= (floor + ov.MARGIN * model) * (1 + 1 / 10), v["id"]
-        assert v["tolerance_rationale"] == ov.FD_RATIONALE
+        assert v["tolerance_rationale"] == ov.fd_rationale(v["id"]), v["id"]
+        # TST-003: the golden change of the band changed the rows' evidence too.
+        assert v["retrieved"] == ov.FD_RETRIEVED, v["id"]
+        assert v["verified_by"] == ov.FD_VERIFIED, v["id"]
+    assert {v["id"] for v in rows} == set(ov.FD_CHECKED)
 
 
 # Verifies: NUM-032
-def test_fd_band_catches_a_flipped_jacobian(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The band with its rounding floor is still far below the error of a wrong variational
-    # equation: LOGI's Jacobian 1 - 2y with its sign flipped.
-    method = om.Method.DOP853
-    job = ov.Job("fd", f"ODE-F64-{method.value}-LOGI", "LOGI", "F64", method,
-                 ov.RUN_TOL[("F64", method)])  # fmt: skip
-    good = ov.run_job(job)
-    band = ov.fd_band("F64", good["fd"], good["steps"], good["ymax"])
-    assert good["fd"] <= band
-    logi = op.BY_ID["LOGI"]
-    assert logi.jac is not None
-    jac = logi.jac
-    flipped = dataclasses.replace(logi, jac=lambda t, y: [[-e for e in r] for r in jac(t, y)])
-    monkeypatch.setitem(op.BY_ID, "LOGI", flipped)
-    assert ov.run_job(job)["fd"] > band
+def test_fd_band_hand_values() -> None:
+    # 2 sqrt(36) 2^-52 1 / 2^-26 = 12 / 2^26 = 1.788e-7, plus 4e-9: 1.828e-7, up to 1.9e-7.
+    assert ov.fd_band("F64", 1e-9, 36, 1.0) == 1.9e-7  # lint: allow-literal(hand value of fd_band)
+    # 2 sqrt(100) 2^-104 2 / 2^-52 = 40 / 2^52 = 8.88e-15 (the model's value 0), up to 8.9e-15.
+    assert ov.fd_band("DD", 0.0, 100, 2.0) == 8.9e-15  # lint: allow-literal(hand value of fd_band)
+    # 2 sqrt(4) 2^-52 0.5 / 2^-26 = 2^-25 = 2.98e-8, plus 4e-6: 4.03e-6, up to 4.1e-6.
+    assert ov.fd_band("F64", 1e-6, 4, 0.5) == 4.1e-6  # lint: allow-literal(hand value of fd_band)
+
+
+def _fd_job(backend: str, method: om.Method, pid: str) -> ov.Job:
+    return ov.Job("fd", f"ODE-{backend}-{method.value}-{pid}", pid, backend, method,
+                  ov.RUN_TOL[(backend, method)])  # fmt: skip
+
+
+# Verifies: NUM-032
+def test_fd_band_catches_a_flipped_jacobian() -> None:
+    # The band with its rounding floor stays below the error of a wrong variational equation:
+    # every Jacobian entry of LOGI (1 entry) and BRUSSEL (4 entries) with its sign flipped, f64,
+    # both methods, exceeds the band, and the smallest factor is the one the row records.
+    for method in om.Method:
+        for pid in ov.FD_PROBLEMS:
+            job = _fd_job("F64", method, pid)
+            p = op.BY_ID[pid]
+            good = ov.fd_measure(p, job)
+            band = ov.fd_band("F64", good["fd"], good["steps"], good["ymax"])
+            assert good["fd"] <= band
+            ratios = {}
+            for r in range(p.dim):
+                for c in range(p.dim):
+                    bad = ov.fd_measure(ode_fd_check.perturbed(p, (r, c), "flip"), job)
+                    ratios[f"({r},{c})"] = bad["fd"] / band
+                    assert ratios[f"({r},{c})"] > 1, (job.run_id, r, c)
+            weakest = min(ratios, key=ratios.__getitem__)
+            recorded, entry = ov.FD_CHECKED[f"{job.run_id}-FD-ERR"][3]["flip"]
+            assert weakest == entry, job.run_id
+            assert ratios[weakest] == pytest.approx(recorded, rel=1 / 100), job.run_id
+
+
+# Verifies: NUM-032, TST-002
+def test_fd_check_reproduces_the_recorded_f64_measurements() -> None:
+    # vectors_gen ode-fd-check (the harness the -FD-ERR rationale cites) on the four f64 rows,
+    # serially: the start-step spread and every wrong-Jacobian ratio the rows record.
+    jobs = [j for j in ode_fd_check.fd_jobs() if j.backend == "F64"]
+    assert len(jobs) == len(om.Method) * len(ov.FD_PROBLEMS)
+    results = ode_fd_check.measure(jobs, 1)
+    sp, det = ode_fd_check.spread(results), ode_fd_check.detection(results)
+    assert ode_fd_check.findings(sp, det) == []
+    for row, s in sp.items():
+        over_model, over_band, cover, detect = ov.FD_CHECKED[row]
+        assert s["max_over_model"] == pytest.approx(over_model, rel=1 / 100), row
+        assert s["max_over_band"] == pytest.approx(over_band, rel=1 / 100), row
+        assert s["floor_over_rise"] == pytest.approx(cover, rel=1 / 100), row
+        for variant, (ratio, entry) in detect.items():
+            got = {e: v[variant] for e, v in det[row].items()}
+            assert min(got, key=got.__getitem__) == entry, (row, variant)
+            assert got[entry] == pytest.approx(ratio, rel=1 / 100), (row, variant)
 
 
 # Verifies: TST-002
