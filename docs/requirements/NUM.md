@@ -1487,10 +1487,11 @@ notes: >-
   solve_least_squares, symmetric_eigen, the workspace-size functions and
   the rank-tolerance options) on every problem of the committed golden
   tables whose inputs are committed (a frozen list of names in the test)
-  and on behaviour cases that give every status, hashing every output
-  slice, every result field and the workspace contents the solver
-  documents on return; vectors LSQ-F64-REPRO-DIGEST, LSQ-DD-REPRO-DIGEST
-  and their run counts in tests/vectors/reproducibility-digest.toml,
+  and on behaviour cases that give every status (double-double: every
+  status except Overflow, issue #26), hashing every output slice, every
+  result field and the workspace contents the solver documents on return;
+  vectors LSQ-F64-REPRO-DIGEST, LSQ-DD-REPRO-DIGEST and their run counts
+  in tests/vectors/reproducibility-digest.toml,
   regression pins set on the branch that adds the test, identical in
   debug and release, with -C target-cpu=native and with both feature
   sets. Run by the digest (aarch64) job and by the rust job's digest step
