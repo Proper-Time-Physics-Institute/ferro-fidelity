@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 // SPDX-License-Identifier: Apache-2.0
 //! The options, status and result types of the symmetric eigen-solver (ADR-0011, G1 and H1;
-//! API-005, NUM-025). The solver itself lands in ROADMAP sub-step 7.6; these types are fixed here
-//! so that it extends them.
+//! API-005, NUM-025), fixed in ROADMAP sub-step 7.3; the solver, [`symmetric_eigen`], landed in
+//! 7.6.
+//!
+//! [`symmetric_eigen`]: crate::symmetric_eigen
 
 /// The largest order the eigen-solver accepts, `N = 64` (ADR-0011, G1; maintainer decision DP-3);
 /// a larger order is [`EigenStatus::DimensionTooLarge`].

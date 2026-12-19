@@ -7,11 +7,12 @@ Dense least squares, Cholesky and a small symmetric eigen-solver over the `Real`
 and double-double (layer L2 of ferro-fidelity; [ADR-0011](../../docs/adr/0011-least-squares.md)).
 Not published yet (pre-0.1).
 
-**Contents** (ROADMAP sub-steps 7.3 and 7.4): the least-squares solver (Householder QR with column
+**Contents** (ROADMAP sub-steps 7.3 to 7.6): the least-squares solver (Householder QR with column
 pivoting on the equilibrated design, diagonal weights with row sorting, rank, status, residuals and
-condition estimate), Cholesky factorization, its solve and the Hager–Higham condition estimate; the
-types of the eigen-solver (7.6). The covariance output and the whitening by a full observation
-covariance follow in 7.5 (until then `solve_least_squares` reports them as `InvalidInput`).
+condition estimate; 7.4), the unscaled covariance and the whitening by a full observation
+covariance (7.5), Cholesky factorization, its solve and the Hager–Higham condition estimate (7.3),
+and the symmetric eigen-solver `symmetric_eigen` (cyclic Jacobi with Demmel & Veselić's relative
+stopping test, n ≤ 64, eigenvalues ascending and optional eigenvectors; 7.6, NUM-025).
 
 ```rust
 use ferro_fidelity_lsq::{CholeskyStatus, SolveStatus, cholesky, cholesky_solve, cholesky_work_len};
