@@ -1758,7 +1758,8 @@ notes: >-
   test the generator, not the crate. Since ROADMAP 10.4 (2026-12-19) the
   crate's tests (crates/ferro-fidelity-ode/tests/num031_dense_events.rs)
   check every one of these rows, with ODE-BEHAV-TERMINAL-EVENT and
-  ODE-BEHAV-EVENT-TIES; (d) is asserted under NUM-033 in 10.5. A g that
+  ODE-BEHAV-EVENT-TIES; (d) is asserted under NUM-033 since 10.5
+  (ODE-INVARIANT-OUTPUT-TIMES- and -EVENTS-MISMATCHES). A g that
   is exactly 0 at a step end is not reported (ADR-0012's strict test,
   kept by the crate; an open point).
 ```
@@ -1850,7 +1851,19 @@ notes: >-
   New 2026-12-13. The digest pins are regression pins set when the set
   lands. The bit-identity rows (ODE-INVARIANT-*-MISMATCHES, ODE-FMA-SITES-
   MISMATCHES) were registered 2026-12-18 (ROADMAP 10.2); the controller
-  test recomputes with the registered constants ODE-CTRL-*.
+  test recomputes with the registered constants ODE-CTRL-*. Since ROADMAP
+  10.5 (2026-12-19) the crate's tests check them:
+  crates/ferro-fidelity-ode/tests/num033_invariance.rs (dense output,
+  output times, non-terminal events, excluded sensitivities, resume from
+  the first 5 checkpoints, also with Phi and S, and the step sizes
+  recomputed from the recorded f64 norms; every row 0 in f64 and
+  double-double) and num033_fma_sites.rs (no mul_add or fma outside the
+  crate's FMA_SITES, which is empty). The digest set ODE
+  (tests/reproducibility_digest.rs) is pinned by ODE-F64-REPRO-DIGEST,
+  ODE-DD-REPRO-DIGEST and their -RUNS rows in
+  tests/vectors/reproducibility-digest.toml, regression pins set when the
+  set landed (identical in debug and release, with -C target-cpu=native
+  and without std), and runs in the digest (aarch64) job.
 ```
 
 ### NUM-034 — Dual-number value part bit-identical to the base arithmetic
