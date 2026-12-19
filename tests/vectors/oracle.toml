@@ -24,7 +24,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-BINADE-BELOW-TWO"
@@ -38,7 +38,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-BINADE-JUST-BELOW-ONE"
@@ -52,7 +52,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-BINADE-SUBNORMAL"
@@ -66,7 +66,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-SPACING-SUBNORMAL"
@@ -80,7 +80,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-BINADE-BEYOND-RANGE"
@@ -94,7 +94,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ULPS-SPACING-BEYOND-RANGE"
@@ -108,7 +108,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-SIGNED-ULPS-BINADE-NEXTDOWN-ONE"
@@ -122,7 +122,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-REL-U2-DOUBLE-WORD"
@@ -136,7 +136,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-LSB-ERROR-Q15-THIRD"
@@ -150,7 +150,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the rational error is 1/3 by definition and the reported binary64 is its upward rounding, a single representable value."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-LSB-ERROR-Q15-TIES"
@@ -164,7 +164,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-SIGNED-LSB-ERROR-Q15-HALF"
@@ -178,7 +178,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition evaluated by hand admits no deviation; the oracle rounds the exact ratio once to binary64 and the value is representable, so the reported value equals it exactly."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-EDGE-CASE-MISMATCHES"
@@ -192,7 +192,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Decision Outcome, Measures);
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a definition admits no deviation."
-verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num037_known_answers.rs, added with the crate in #65, asserts this row bit for bit (the exact inputs are built from words, not by astro-float arithmetic)."
 
 [[vector]]
 id = "ORACLE-ASTRO-CROSSCHECK-MISMATCHES"
@@ -206,7 +206,7 @@ citation = "docs/adr/0014-high-precision-oracle.md (Reference arithmetic); docs/
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: any disagreement means the oracle's reference library cannot be trusted for that operation."
-verified_by = "crates/ferro-fidelity-oracle/tests/num038_astro_crosscheck.rs (to be added with the crate)."
+verified_by = "crates/ferro-fidelity-oracle/tests/num038_astro_crosscheck.rs, added with the crate in #65, counts 0 mismatches. Per operation: exact_f64 289 inputs, abs 286, exponent read 284, exponent set 1704, add, sub, mul and cmp 832 each, div 2216, conversion to binary64 2587 (133 of them just below a power of two, covering the rounding carry). The test asserts this exact list of operations and counts. Add, sub and mul are compared where the exact result fits the 320-bit reference."
 
 [[vector]]
 id = "ORACLE-FIXED-NOT-REAL-COMPILE-FAIL"
@@ -220,4 +220,4 @@ citation = "docs/adr/0014-high-precision-oracle.md; docs/adr/0007-fixed-point-se
 retrieved = "2026-12-14"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the count of required checks."
-verified_by = "A source scan in crates/ferro-fidelity-oracle/tests/ counts the compile_fail blocks (to be added with the crate); the doctests themselves run under cargo test --doc."
+verified_by = "A source scan in crates/ferro-fidelity-oracle/tests/ (api008_behaviour.rs, added with the crate in #65) counts 2 compile_fail blocks, both expecting E0277, covering Fixed<1, 15> and UFixed<0, 16>; the doctests run under cargo test --doc, and nightly rustdoc checks the E0277 code."
