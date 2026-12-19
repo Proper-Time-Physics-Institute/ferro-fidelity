@@ -10,21 +10,29 @@ densities against their known values; DOPRI5's exact order conditions and that i
 the order conditions at the check precision; perturbing a single coefficient must break them;
 closed forms against ``odefun``; the model's fixed-step and dense orders; the NUM-033 properties
 in the model (sensitivities excluded leave y and the steps unchanged; the steps follow from the
-recorded f64 norms alone). No numeric literal is an expected value (TST-001).
+recorded f64 norms alone, a check that shares the model's constants). The controller factor, the
+scaled RMS norm, the error estimates, the starting step, the stage times (non-autonomous closed
+forms), the event directions and the evaluation counts (counted calls) are pinned against values
+derived in the test from ADR-0012 and HNW I, with every constant written out in the test. No
+numeric literal is an expected value (TST-001).
 """
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from fractions import Fraction
 
 import pytest
-from mpmath import mp, mpf
+from mpmath import cos, mp, mpf, sqrt
 
 from vectors_gen import golden, ode_cli
 from vectors_gen import ode_model as om
 from vectors_gen import ode_problems as op
 from vectors_gen import ode_tableaus as ot
+
+Num = om.Num
+Vec = om.Vec
 
 # Number of rooted trees with n vertices, n = 1..8 (OEIS A000081); strings, not code literals.
 TREE_COUNTS = "1 1 2 4 9 20 48 115"
@@ -275,3 +283,239 @@ def test_proportionality_slope_of_a_power_law() -> None:
     tols = [10.0**-k for k in range(4, 9)]
     errs = [t ** (7 / 8) for t in tols]
     assert math.isclose(om.proportionality_slope(errs, tols), 7 / 8)
+
+
+# ---------------------------------------------------------------------------------- numerics
+# The tests below pin the model's numerics against values derived in the test from the formulas
+# of ADR-0012 (Error control) and HNW I Sec. II.4, with every constant written out here, never
+# read from ``ORDER``, ``DEFAULT_CONTROLLER``, ``EVALS_PER_STEP`` or the model's helpers.
+#
+# Controller constants as ADR-0012 and the model docstring record them (recalled from Hairer's
+# codes; provenance in ROADMAP 10.2): (fac, facmin, facmax) and the exponent alpha per method.
+HAND_CONTROLLER = {
+    om.Method.DOPRI5: (Fraction(9, 10), Fraction(1, 5), Fraction(10), Fraction(1, 5)),
+    om.Method.DOP853: (Fraction(9, 10), Fraction(333, 1000), Fraction(6), Fraction(1, 8)),
+}
+# The order exponent k of the starting step (ADR-0012: k = 5 for DOPRI5, 8 for DOP853).
+HAND_START_ORDER = {om.Method.DOPRI5: 5, om.Method.DOP853: 8}
+# Fixed-step global order (ADR-0012 Scope: DOPRI5 order 5, DOP853 order 8).
+HAND_ORDER = {om.Method.DOPRI5: 5, om.Method.DOP853: 8}
+# Right-hand-side evaluations per attempted step: DOPRI5 has 7 stages, the first reused from the
+# previous step (FSAL), so 6 new ones; DOP853 has 12 stages plus the evaluation at the new point,
+# which is the first stage of the next step, so 11 + 1 new ones (HNW I Sec. II.5, II.10).
+HAND_EVALS = {om.Method.DOPRI5: 7 - 1, om.Method.DOP853: 12 - 1 + 1}
+# Comparison slack: a few binary64 roundings, and a difference of rounded weights (the model's
+# coefficients are rounded once to binary64, the test's are exact or at 256 bits).
+REL_F64 = float(Fraction(1, 10**14))
+REL_WEIGHTS = float(Fraction(1, 10**9))
+
+
+def _hand_factor(method: om.Method, err: float, *, rejected: bool, after_reject: bool) -> float:
+    """ADR-0012: h_new = h min(facmax, max(facmin, fac err^-alpha)); no growth after a rejection."""
+    fac, facmin, facmax, alpha = (float(x) for x in HAND_CONTROLLER[method])
+    if rejected:
+        return float(max(facmin, fac * err ** (-alpha)))
+    f = facmax if err == 0 else min(facmax, max(facmin, fac * err ** (-alpha)))
+    return min(1.0, f) if after_reject else f
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_step_size_factor_is_the_adr_controller(method: om.Method) -> None:
+    # HO from a small and from a large first step: the first clips at facmax, the second is
+    # rejected; in between the factor is fac err^-alpha unclipped. Budgeted so that no step is
+    # shortened to land on t_end.
+    p = op.BY_ID["HO"]
+    tol = float(Fraction(1, 10**6))
+    _, facmin, facmax, _ = (float(x) for x in HAND_CONTROLLER[method])
+    seen = set()
+    for h0 in (float(Fraction(1, 2**12)), float(Fraction(5, 2))):
+        run = om.integrate(p, om.Options(method, tol, tol, h0=h0, max_steps=8), "F64")
+        assert run.termination is om.Termination.STEP_BUDGET
+        after_reject = False
+        for h, h_next, err in zip(run.attempted, run.attempted[1:], run.norms, strict=False):
+            rejected = err > 1
+            want = _hand_factor(method, err, rejected=rejected, after_reject=after_reject)
+            assert math.isclose(h_next / h, want, rel_tol=REL_F64), (h0, err)
+            if rejected:
+                seen.add("reject")
+            elif want == facmax:
+                seen.add("facmax")
+            elif facmin < want < facmax and not after_reject:
+                seen.add("interior")
+            after_reject = rejected
+    assert seen == {"reject", "facmax", "interior"}
+
+
+# Verifies: NUM-030
+def test_scaled_rms_norm_by_hand() -> None:
+    # ADR-0012: err = sqrt((1/m) sum (e_i/sc_i)^2), sc_i = atol + rtol max(|y0_i|, |y1_i|).
+    e, y0, y1 = [3, 4, 7], [1, -2, 5], [-3, 1, 0]
+    atol, rtol = Fraction(1, 2), Fraction(1, 4)
+    opts = om.Options(om.Method.DOPRI5, float(rtol), float(atol))
+    for m in (len(e), 2):
+        sc = [atol + rtol * max(abs(a), abs(b)) for a, b in zip(y0, y1, strict=True)]
+        mean_sq = sum((Fraction(e[i]) / sc[i]) ** 2 for i in range(m)) / m
+        want = math.sqrt(mean_sq)
+        with mp.workprec(om.PREC["F64"]):
+            got = om._norm([mpf(x) for x in e], [mpf(x) for x in y0], [mpf(x) for x in y1], m, opts)
+        assert math.isclose(got, want, rel_tol=REL_F64)
+
+
+def _poly_problem(power: int) -> op.Problem:
+    """y' = t^power, y(0) = 0: the stages are k_i = (c_i h)^power from t = 0."""
+    return op.Problem(
+        "POLY", f"y' = t^{power}", "test", False, Fraction(0), Fraction(64), (Fraction(0),),
+        lambda t, y: [t**power],
+    )  # fmt: skip
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_error_estimate_by_hand(method: om.Method) -> None:
+    # One step of size h from t = 0 on y' = t^q. The stages k_i = (c_i h)^q depend only on the
+    # stage times, so the error estimate follows from the weights alone:
+    #   DOPRI5: e = h sum (b_i - bhat_i) k_i, err = |e| / sc (ADR-0012, m = 1);
+    #   DOP853: E5 = |sum e5_i k_i| / sc, E3 = |sum e3_i k_i| / sc (no h),
+    #           err = |h| E5^2 / sqrt(E5^2 + E3^2 / 100);
+    # with sc = atol + rtol max(|y0|, |y1|), y1 = h sum b_i k_i.
+    q = 5
+    h = Fraction(1, 2)
+    atol, rtol = Fraction(1, 2**20), Fraction(1, 4)
+    with mp.workprec(ot.WORK_PREC):
+        if method is om.Method.DOPRI5:
+            c = [mpf(x) for x in ot.DOPRI5_C]
+            b = {j: mpf(v) for j, v in ot.DOPRI5_B.items()}
+            bhat = {j: mpf(v) for j, v in ot.DOPRI5_BHAT.items()}
+        else:
+            t = ot.dop853()
+            c, b = t.c()[:13], t.b()
+            bhat5 = {j: b.get(j, mpf(0)) - v for j, v in t.e5().items()}
+            bhat3 = t.bhat3()
+        k = [(ci * mpf(h)) ** q for ci in c]
+        y1 = mpf(h) * sum(v * k[j] for j, v in b.items())
+        sc = mpf(atol) + mpf(rtol) * abs(y1)
+
+        def weighted(w: dict[int, Num]) -> Num:
+            return sum(w.get(j, mpf(0)) * k[j] for j in range(len(k)))
+
+        if method is om.Method.DOPRI5:
+            want = abs(mpf(h) * (weighted(b) - weighted(bhat))) / sc
+        else:
+            e5 = abs(weighted(b) - weighted(bhat5)) / sc
+            e3 = abs(weighted(b) - weighted(bhat3)) / sc
+            want = mpf(h) * e5**2 / sqrt(e5**2 + e3**2 / 100)
+        assert want != 0
+    run = om.integrate(
+        _poly_problem(q), om.Options(method, float(rtol), float(atol), h0=float(h), max_steps=1),
+        "F64",
+    )  # fmt: skip
+    assert run.attempted[0] == float(h)
+    assert math.isclose(run.norms[0], float(want), rel_tol=REL_WEIGHTS)
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_starting_step_by_hand(method: om.Method) -> None:
+    # HNW I Sec. II.4 as ADR-0012 states it, on y' = lam y, y0 = 1, all with sc = atol + rtol|y0|:
+    #   d0 = |y0|/sc, d1 = |lam y0|/sc, h0 = d0/d1/100 (both >= 1e-5 here);
+    #   y1 = y0 + h0 lam y0, d2 = |lam y1 - lam y0| / sc / h0 = lam^2 |y0| / sc;
+    #   h1 = (1/100 / max(d1, d2))^(1/k), h = min(100 h0, h1).
+    lam = Fraction(2)
+    for tol in (Fraction(1, 2**10), Fraction(1, 10**6)):
+        sc = tol + tol * 1
+        d0, d1 = 1 / sc, lam / sc
+        h0 = d0 / d1 / 100
+        d2 = lam * lam / sc
+        h1 = (Fraction(1, 100) / max(d1, d2)) ** (1 / HAND_START_ORDER[method])
+        want = min(float(100 * h0), h1)
+        assert want == h1  # the order exponent decides the step
+        p = op.Problem(
+            "EXP", "y' = 2 y", "test", False, Fraction(0), Fraction(64), (Fraction(1),),
+            lambda t, y: [2 * y[0]],
+        )  # fmt: skip
+        run = om.integrate(p, om.Options(method, float(tol), float(tol), max_steps=1), "F64")
+        assert math.isclose(run.attempted[0], want, rel_tol=REL_F64)
+
+
+def _fixed_order(p: op.Problem, method: om.Method, steps: tuple[int, int]) -> float:
+    errs = [
+        om.global_error(p, om.integrate(p, om.Options(method, 0.0, 0.0, fixed_steps=n), "F64"))
+        for n in steps
+    ]
+    return om.observed_order(errs, steps)[0]
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+@pytest.mark.parametrize("pid", ["SQR", "ECOS"])
+def test_non_autonomous_closed_forms(method: om.Method, pid: str) -> None:
+    # SQR and ECOS have time-dependent right-hand sides, so the stage times t + c_i h matter: the
+    # fixed-step global error against the closed form falls with the method's order, and a
+    # tolerance-controlled run stays within a factor of the tolerance of the closed form.
+    p = op.BY_ID[pid]
+    steps = (64, 128) if method is om.Method.DOPRI5 else (16, 32)
+    order = _fixed_order(p, method, steps)
+    assert abs(order - HAND_ORDER[method]) < 1, order
+    tol = float(Fraction(1, 10**8))
+    run = om.integrate(p, om.Options(method, tol, tol), "F64")
+    assert run.termination is om.Termination.REACHED
+    assert om.global_error(p, run) < 100 * tol
+
+
+def _g_slope_sign(p: op.Problem, ev: op.Event, tc: Num) -> int:
+    """Sign of dg/dt along the closed-form solution at tc, by a central difference."""
+    assert p.exact is not None
+    with mp.workprec(op.REF_PREC):
+        dt = mpf(2) ** -40
+        gp = ev.g(tc + dt, p.exact(tc + dt))
+        gm = ev.g(tc - dt, p.exact(tc - dt))
+        return 1 if gp > gm else -1
+
+
+# Verifies: NUM-031
+def test_event_directions_are_the_sign_of_dg_dt() -> None:
+    # A crossing is rising (+1) where g increases along the solution and falling (-1) where it
+    # decreases; checked against the closed forms, independently of the recorded directions.
+    for p in op.PROBLEMS:
+        for ev in p.events:
+            for tc, d in ev.crossings():
+                assert d == _g_slope_sign(p, ev, tc), (ev.name, tc)
+    # ECOS by hand: g = exp(sin t) - 2, dg/dt = exp(sin t) cos t, so the sign is that of cos t.
+    ev = op.BY_ID["ECOS"].events[0]
+    with mp.workprec(op.REF_PREC):
+        for tc, d in ev.crossings():
+            assert d == (1 if cos(tc) > 0 else -1)
+    # The model's located ECOS crossings carry the sign of dg/dt too.
+    p = op.BY_ID["ECOS"]
+    tol = float(Fraction(1, 10**10))
+    run = om.integrate(p, om.Options(om.Method.DOPRI5, tol, tol), "F64")
+    assert len(run.events) == len(ev.crossings())
+    for _, tc, d in run.events:
+        assert d == _g_slope_sign(p, ev, tc)
+
+
+# Verifies: NUM-030
+@pytest.mark.parametrize("method", list(om.Method))
+def test_rhs_evaluations_are_counted_calls(method: om.Method) -> None:
+    # Wrap f with a counter: the reported count is the number of real calls, and that number is
+    # 1 (f at t0) + 1 (the starting step's Euler point, when h0 is not given) + the new
+    # evaluations per attempted step, with and without rejected steps.
+    base = op.BY_ID["SQR"]
+    calls = [0]
+
+    def counted(t: Num, y: Vec) -> Vec:
+        calls[0] += 1
+        return base.rhs(t, y)
+
+    p = dataclasses.replace(base, rhs=counted, events=())
+    tol = float(Fraction(1, 10**8))
+    for h0, start in ((None, 1), (float(base.t_end), 0)):
+        calls[0] = 0
+        run = om.integrate(p, om.Options(method, tol, tol, h0=h0), "F64")
+        assert run.termination is om.Termination.REACHED
+        attempts = run.steps_accepted + run.steps_rejected
+        assert run.rhs_evaluations == calls[0]
+        assert calls[0] == 1 + start + HAND_EVALS[method] * attempts
+        if h0 is not None:
+            assert run.steps_rejected > 0

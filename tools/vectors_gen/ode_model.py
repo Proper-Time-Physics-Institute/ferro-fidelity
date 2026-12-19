@@ -17,12 +17,14 @@ implementation and produces no golden table. It follows ADR-0012:
   exponent 1/8;
 * **controller in f64**: the norms are formed in the backend and converted to binary64; the
   step factor min(facmax, max(facmin, fac err^-alpha)) and every step size are binary64; no
-  growth on the step after a rejection;
+  growth on the step after a rejection; a plain controller (the Lund-stabilisation exponent
+  beta of Hairer's DOPRI5 code is 0 here, to be stated with the provenance in ROADMAP 10.2);
 * the starting step of HNW I Sec. II.4 as ADR-0012 states it (one Euler step, order exponent 5 or
   8), counting one extra evaluation;
 * the last step shortened to land on t_end exactly;
 * evaluations per attempted step: 6 (DOPRI5) and 12 (DOP853), the evaluation at the new point
   reused as the first stage of the next step (first same as last), plus one at t0;
+  ``rhs_evaluations`` does not count the three extra DOP853 stages that dense output evaluates;
 * the variational augmentation of ADR-0012 C1 (Phi' = J Phi, S' = J S + df/dp) in the same
   stages and steps, excluded from the norm by default;
 * dense output in the nested form of :mod:`vectors_gen.ode_tableaus` (order 4 and 7), never fed
