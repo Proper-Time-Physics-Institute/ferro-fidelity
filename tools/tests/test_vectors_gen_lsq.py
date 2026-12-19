@@ -22,6 +22,7 @@ import math
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterator, Sequence
 from fractions import Fraction
 from pathlib import Path
@@ -29,7 +30,7 @@ from pathlib import Path
 import pytest
 from mpmath import mp, mpf
 
-from vectors_gen import golden, lsq_appendix, lsq_figures, lsq_nist, lsq_tables
+from vectors_gen import golden, lsq_appendix, lsq_figures, lsq_nist, lsq_tables, lsq_vectors
 from vectors_gen import lsq_model as model
 from vectors_gen import lsq_problems as probs
 from vectors_gen import lsq_reference as ref
@@ -346,12 +347,20 @@ def test_every_hilbert_eigenproblem_is_rounded_once_and_spd_and_the_boundary() -
     """All registered Hilbert sizes (not only the pytest subset) by exact rational LDL^T.
 
     Every registered problem, both precisions, has the entries RN(1/(i + j + 1)) and positive
-    pivots. ADR-0011's boundary: the binary64 matrix one size above the largest registered
-    (n = 13) is still positive definite, and two sizes above (n = 14) is indefinite.
+    pivots. The problems are exactly the runs pre-registered in tests/vectors/least-squares.toml
+    (an expectation independent of EIG_HILBERT_N, from which eig_problems builds them). ADR-0011's
+    boundary: the binary64 matrix one size above the largest registered (n = 13) is still
+    positive definite, and two sizes above (n = 14) is indefinite.
     """
     hil = [q for q in probs.eig_problems() if "-HILBERT-" in q.name]
-    assert sorted({q.n for q in hil}) == sorted(probs.EIG_HILBERT_N)
-    assert sorted(q.precision for q in hil) == sorted(BOTH * len(probs.EIG_HILBERT_N))
+    vectors = tomllib.loads(lsq_vectors.VECTOR_FILE.read_text(encoding="utf-8"))["vector"]
+    status = re.compile(r"^LSQ-(?P<prec>F64|DD)-EIG-HILBERT-N(?P<n>\d+)-STATUS$")
+    registered = {
+        (m["prec"], int(m["n"])) for v in vectors if (m := status.match(str(v["id"])))
+    }  # fmt: skip
+    assert registered, "no Hilbert run in least-squares.toml"
+    assert {p for p, _ in registered} == set(BOTH)
+    assert sorted((q.precision, q.n) for q in hil) == sorted(registered)
     for p in hil:
         n = p.n
         for i, j in itertools.product(range(n), range(n)):
@@ -362,7 +371,7 @@ def test_every_hilbert_eigenproblem_is_rounded_once_and_spd_and_the_boundary() -
         pivots, breakdown = probs.exact_ldl(p)
         assert breakdown == 0, p.name
         assert all(d > 0 for d in pivots), p.name
-    top = max(probs.EIG_HILBERT_N)
+    top = max(n for _, n in registered)
     assert probs.exact_ldl(_hilbert_f64(top + 1))[1] == 0
     assert probs.exact_ldl(_hilbert_f64(top + 2))[1] != 0
 
