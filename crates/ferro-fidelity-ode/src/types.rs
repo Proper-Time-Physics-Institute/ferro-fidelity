@@ -5,7 +5,7 @@
 
 use ferro_fidelity_real::Real;
 
-/// What a right-hand side (or, from ROADMAP 10.4, a Jacobian) reports for one evaluation.
+/// What a right-hand side or a Jacobian reports for one evaluation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RhsStatus {
     /// The values written are the caller's values of `f` (finite or not: a NaN or an infinity is
@@ -22,6 +22,17 @@ pub trait System<T> {
     fn dim(&self) -> usize;
     /// Write `f(t, y)` into `dy` (both of length [`System::dim`]) and report whether that worked.
     fn rhs(&mut self, t: T, y: &[T], dy: &mut [T]) -> RhsStatus;
+}
+
+/// A [`System`] with the Jacobian the variational equations need (ADR-0012 C1, NUM-032):
+/// `J = ∂f/∂y` (`n × n`) and `∂f/∂p` (`n × p`), both row-major.
+pub trait Jacobian<T>: System<T> {
+    /// The number `p` of parameters (0 when only the state-transition matrix is wanted).
+    fn n_params(&self) -> usize;
+    /// Write `∂f/∂y` at `(t, y)` into `dfdy` (`n·n` values, row-major: `dfdy[r·n + c] = ∂fᵣ/∂y_c`)
+    /// and `∂f/∂p` into `dfdp` (`n·p` values, row-major) and report whether that worked; a
+    /// failure ends the run with [`Termination::RhsFailed`].
+    fn jac(&mut self, t: T, y: &[T], dfdy: &mut [T], dfdp: &mut [T]) -> RhsStatus;
 }
 
 /// A [`System`] from a dimension and a closure `f(t, y, dy) -> RhsStatus` ([`from_fn`]).
@@ -252,9 +263,9 @@ impl<T> Tolerance<'_, T> {
 }
 
 /// How steps are chosen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[non_exhaustive]
-pub enum Stepping {
+pub enum Stepping<'a> {
     /// The error-controlled steps of ADR-0012 (the default).
     #[default]
     Adaptive,
@@ -262,11 +273,44 @@ pub enum Stepping {
     /// step size), no error estimate and no rejection; the `N`-th step lands on `t_end`. For the
     /// order rows (ODE-*-ORDER). `h0`, `h_min` and `h_max` do not apply.
     Fixed(u32),
+    /// Exactly these steps (binary64 sizes, each finite, non-zero and of the sign of
+    /// `t_end − t₀`), no error estimate and no rejection: step `i` (counted over the whole run,
+    /// a resumed run included) has size `sizes[i]`, and the step numbered `sizes.len()` is the
+    /// last one and lands on `t_end` (ADR-0012's frozen-step mode; the forward differences of
+    /// NUM-032 (d) with the step sequence of an adaptive run). `h0`, `h_min` and `h_max` do not
+    /// apply. An empty slice is [`Termination::InvalidInput`].
+    Frozen(&'a [f64]),
 }
 
-/// The options of [`integrate`](crate::integrate) (ADR-0012, API-009). Build with
-/// [`Options::new`] and set the public fields; `#[non_exhaustive]` because ROADMAP 10.4 adds dense
-/// output and sensitivities.
+/// Which variational equations are integrated alongside `y` (ADR-0012 C1, NUM-032).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Sensitivities {
+    /// None (the default).
+    #[default]
+    None,
+    /// The state-transition matrix `Φ′ = J Φ`, `Φ(t₀) = I` as the caller sets it (`n × n`,
+    /// row-major).
+    Stm,
+    /// `Φ` and the parameter sensitivities `S′ = J S + ∂f/∂p` (`n × p`, row-major, after `Φ`).
+    StmAndParams,
+}
+
+/// Whether the sensitivities enter the error norm (ADR-0012 C1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SensitivityNorm {
+    /// The norm runs over `y` only, so asking for sensitivities leaves the step sequence and `y`
+    /// bit-identical (NUM-033); the accuracy of `Φ` and `S` is not controlled (the default).
+    #[default]
+    Excluded,
+    /// The norm runs over `y`, `Φ` and `S`: their accuracy is controlled, at the cost of a
+    /// different step sequence. A component of `Φ` or `S` in row `r` takes the tolerance of
+    /// component `r` of `y`.
+    Included,
+}
+
+/// The options of [`integrate`](crate::integrate) and its relatives (ADR-0012, API-009). Build
+/// with [`Options::new`] and set the public fields; `#[non_exhaustive]` so that fields can be
+/// added before 0.1.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Options<'a, T> {
@@ -286,8 +330,17 @@ pub struct Options<'a, T> {
     pub max_steps: Option<u32>,
     /// The largest number of consecutive rejections; `None`: no limit.
     pub max_consecutive_rejections: Option<u32>,
-    /// Adaptive (default) or fixed steps.
-    pub stepping: Stepping,
+    /// Adaptive (default), fixed or frozen steps.
+    pub stepping: Stepping<'a>,
+    /// Build the continuous extension of every accepted step and show it to the observer
+    /// ([`AcceptedStep::dense`]). It is built anyway when the observer has events or output
+    /// times. It never feeds back into the step (NUM-031, NUM-033).
+    pub dense: bool,
+    /// The variational equations to integrate (only with a [`Jacobian`], through
+    /// [`integrate_sensitivities`](crate::integrate_sensitivities)).
+    pub sensitivities: Sensitivities,
+    /// Whether `Φ` and `S` enter the error norm (default [`SensitivityNorm::Excluded`]).
+    pub sensitivity_norm: SensitivityNorm,
 }
 
 impl<'a, T> Options<'a, T> {
@@ -303,12 +356,122 @@ impl<'a, T> Options<'a, T> {
             max_steps: None,
             max_consecutive_rejections: None,
             stepping: Stepping::Adaptive,
+            dense: false,
+            sensitivities: Sensitivities::None,
+            sensitivity_norm: SensitivityNorm::Excluded,
+        }
+    }
+}
+
+/// Everything the controller needs to continue a run bit for bit from the end of an accepted
+/// step (API-009, NUM-033), apart from the state itself and the derivative there, which the
+/// caller keeps from the same [`AcceptedStep`] (`y`, `sens` and `f`). Resume with
+/// [`resume`](crate::resume) or [`resume_sensitivities`](crate::resume_sensitivities) and the same
+/// `t_end`, options and observer state: the resumed run takes the same steps and gives the same
+/// states and result fields as the uninterrupted one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Checkpoint<T> {
+    /// The time of the state.
+    pub t: T,
+    /// The size of the next step the controller proposes (before the landing rule), in f64.
+    pub h_next: f64,
+    /// Accepted steps so far.
+    pub steps_accepted: u32,
+    /// Rejected steps so far.
+    pub steps_rejected: u32,
+    /// Evaluations of `f` so far.
+    pub rhs_evaluations: u32,
+    /// The size of the last accepted step.
+    pub h_last: T,
+    /// The error norm of the last accepted step.
+    pub error_norm_last: f64,
+}
+
+/// The continuous extension of one accepted step (ADR-0012, NUM-031): DOPRI5's of order 4 and
+/// DOP853's of order 7 (with its three extra stages), in the nested form
+/// `y(t + θh) = y₀ + θ(F₀ + (1 − θ)(F₁ + θ(F₂ + (1 − θ)(F₃ + …))))` with `F₀ = h Σ bⱼkⱼ`,
+/// `F₁ = h k₀ − F₀`, `F₂ = 2F₀ − h k₀ − h k_fsal` and `Fᵣ = h Σ dᵣⱼkⱼ` from the committed table
+/// (HNW I §II.6 and §II.10; Shampine 1986 for the construction). It covers `Φ` and `S` when they
+/// are integrated.
+#[derive(Debug, Clone, Copy)]
+pub struct Interpolant<'a, T> {
+    pub(crate) t_start: T,
+    pub(crate) h: T,
+    pub(crate) t_end: T,
+    /// `y₀` then `F₀, F₁, …`, `len` values each.
+    pub(crate) coef: &'a [T],
+    /// The state at the end of the step.
+    pub(crate) y1: &'a [T],
+    pub(crate) terms: usize,
+    pub(crate) len: usize,
+}
+
+impl<T: Real> Interpolant<'_, T> {
+    /// The number of values of the interpolated state (`n`, plus `n·n` and `n·p` with
+    /// sensitivities).
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Always false (a state has at least one component).
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The start of the step.
+    #[must_use]
+    pub const fn t_start(&self) -> T {
+        self.t_start
+    }
+
+    /// The end of the step.
+    #[must_use]
+    pub const fn t_end(&self) -> T {
+        self.t_end
+    }
+
+    /// Write the interpolated state at `t` into `out` (its first [`Interpolant::len`] values; a
+    /// shorter `out` gets its own length). At the step's ends the states themselves are written
+    /// exactly; elsewhere `θ = (t − t_start)/h` in `T`. Meant for `t` inside the step; outside it
+    /// the polynomial is extrapolated.
+    pub fn eval(&self, t: T, out: &mut [T]) {
+        if t == self.t_start {
+            for (o, &v) in out.iter_mut().zip(self.coef.iter().take(self.len)) {
+                *o = v;
+            }
+            return;
+        }
+        if t == self.t_end {
+            for (o, &v) in out.iter_mut().zip(self.y1.iter().take(self.len)) {
+                *o = v;
+            }
+            return;
+        }
+        self.eval_theta((t - self.t_start) / self.h, out);
+    }
+
+    /// Write the interpolated state at `t_start + θh` into `out`, by the nested form (no special
+    /// case at `θ = 0` or `1`).
+    pub fn eval_theta(&self, theta: T, out: &mut [T]) {
+        let one_minus = T::ONE - theta;
+        let len = self.len;
+        for (i, o) in out.iter_mut().enumerate().take(len) {
+            let mut acc = T::ZERO;
+            for r in (0..self.terms).rev() {
+                let f = self.coef.get((r + 1) * len + i).copied().unwrap_or(T::ZERO);
+                let factor = if r & 1 == 0 { theta } else { one_minus };
+                acc = (acc + f) * factor;
+            }
+            *o = self.coef.get(i).copied().unwrap_or(T::ZERO) + acc;
         }
     }
 }
 
 /// One accepted step, as the observer sees it.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct AcceptedStep<'a, T> {
     /// The start of the step.
     pub t_start: T,
@@ -318,13 +481,101 @@ pub struct AcceptedStep<'a, T> {
     pub t: T,
     /// The new state.
     pub y: &'a [T],
-    /// The step's error norm (0 in fixed-step mode).
+    /// `Φ` then `S` at the end of the step (empty without sensitivities).
+    pub sens: &'a [T],
+    /// The derivative of `(y, Φ, S)` at the end of the step (the first stage of the next one).
+    pub f: &'a [T],
+    /// The step's error norm (0 in fixed- and frozen-step mode).
     pub error_norm: f64,
+    /// The continuous extension of the step, when it is built (`dense`, events or output times).
+    pub dense: Option<Interpolant<'a, T>>,
+    /// The checkpoint at the end of the step.
+    pub checkpoint: Checkpoint<T>,
 }
 
-/// Sees each step of a run. Every method has a default that does nothing; ROADMAP 10.4 adds
-/// output times and events.
-pub trait StepObserver<T> {
+/// The direction filter of an event, or the direction of a crossing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Direction {
+    /// `g` goes from negative to positive.
+    Rising,
+    /// `g` goes from positive to negative.
+    Falling,
+    /// Either (a filter only; a crossing is never reported as `Both`).
+    #[default]
+    Both,
+}
+
+/// How an event is located and what it does (ADR-0012, NUM-031).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EventSpec<T> {
+    /// The crossings reported.
+    pub direction: Direction,
+    /// A terminal event ends the run at the located time with the interpolated state and
+    /// [`Termination::TerminalEvent`].
+    pub terminal: bool,
+    /// The absolute time tolerance of the location (`ferro-fidelity-roots`' `abs`; `rel` is 0, so
+    /// its floor `EPSILON` applies); `None` is the full resolution of the backend. Negative or NaN
+    /// is [`Termination::InvalidInput`].
+    pub time_tol: Option<T>,
+}
+
+impl<T> Default for EventSpec<T> {
+    /// Both directions, not terminal, full resolution.
+    fn default() -> Self {
+        Self {
+            direction: Direction::Both,
+            terminal: false,
+            time_tol: None,
+        }
+    }
+}
+
+/// A located event.
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct EventReport<'a, T> {
+    /// The event's index.
+    pub index: usize,
+    /// The located time.
+    pub t: T,
+    /// The interpolated state there.
+    pub y: &'a [T],
+    /// The interpolated `Φ` and `S` there, **as integrated**: not corrected for the dependence
+    /// of the event time on `y₀` and `p` (ADR-0012; the correction is the caller's).
+    pub sens: &'a [T],
+    /// The crossing's direction ([`Direction::Rising`] or [`Direction::Falling`]).
+    pub direction: Direction,
+    /// Whether the event is terminal.
+    pub terminal: bool,
+}
+
+/// Sees each step of a run and holds its events and output times. Every method has a default:
+/// no events, no output times, and nothing done.
+///
+/// **Events** (ADR-0012, NUM-031). Event `i` of [`StepObserver::event_count`] has the switching
+/// function [`StepObserver::g`] and the [`EventSpec`] of [`StepObserver::event_spec`]. After each
+/// accepted step, `g` is evaluated at both ends (`(t_start, y₀)` and `(t, y₁)`, the states
+/// themselves); a **strict** sign change (`g₀ < 0 < g₁` rising, `g₀ > 0 > g₁` falling) that the
+/// direction filter admits is solved on the continuous extension with `ferro-fidelity-roots`'
+/// `find_root` (TOMS 748, ADR-0009) to the event's time tolerance. Only end-point signs are
+/// compared, so an even number of roots inside one step is **not detected**; bound that risk with
+/// `h_max`. A `g` that is exactly 0 at a step end gives no sign change, so a root that falls on a
+/// step end is **not reported**, neither on that step nor on the next, whose `g₀` is that 0
+/// (ADR-0012; decided in ROADMAP 10.4). A NaN of `g` at an end is no sign change either. The
+/// events of a step are reported in time order (in the direction of integration), ties by
+/// index; a terminal event ends the run at its located time (the earliest terminal one, ties by
+/// index), after the events located at or before that time. `g`, `event_count` and
+/// `event_spec` must be deterministic: they are evaluated more than once at the same point.
+///
+/// **Output times** ([`StepObserver::output_times`], finite and in the order of integration):
+/// each time in `(t_start, t]` of an accepted step is served from the continuous extension,
+/// never by shortening a step; a time equal to `t₀` is served with the initial state before the
+/// first evaluation, and times beyond `t_end` are never served. Output times not in order, or not
+/// finite, are [`Termination::InvalidInput`].
+///
+/// **Order within an accepted step:** [`StepObserver::accepted`], then the output times up to the
+/// step's end (or the terminal event), then the events.
+pub trait StepObserver<T: Real> {
     /// A step was accepted.
     fn accepted(&mut self, step: &AcceptedStep<'_, T>) {
         let _ = step;
@@ -333,16 +584,42 @@ pub trait StepObserver<T> {
     fn rejected(&mut self, t: T, h: T, error_norm: f64) {
         let _ = (t, h, error_norm);
     }
+    /// The number of event functions.
+    fn event_count(&self) -> usize {
+        0
+    }
+    /// The specification of event `index`.
+    fn event_spec(&self, index: usize) -> EventSpec<T> {
+        let _ = index;
+        EventSpec::default()
+    }
+    /// The switching function of event `index` at `(t, y)`.
+    fn g(&mut self, index: usize, t: T, y: &[T]) -> T {
+        let _ = (index, t, y);
+        T::ZERO
+    }
+    /// An event was located.
+    fn event(&mut self, report: &EventReport<'_, T>) {
+        let _ = report;
+    }
+    /// The requested output times, in the order of integration.
+    fn output_times(&self) -> &[T] {
+        &[]
+    }
+    /// The state (and `Φ`, `S`) at output time number `index`.
+    fn output(&mut self, index: usize, t: T, y: &[T], sens: &[T]) {
+        let _ = (index, t, y, sens);
+    }
 }
 
 /// The observer that observes nothing.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoObserver;
 
-impl<T> StepObserver<T> for NoObserver {}
+impl<T: Real> StepObserver<T> for NoObserver {}
 
-/// Why a run stopped. Only [`Termination::Reached`] (and, from ROADMAP 10.4,
-/// [`Termination::TerminalEvent`]) is a completed run.
+/// Why a run stopped. Only [`Termination::Reached`] and [`Termination::TerminalEvent`] are
+/// completed runs.
 ///
 /// `#[non_exhaustive]`: the reasons below are fixed by ADR-0012, but further reasons may be added
 /// before 0.1 (ADR-0006).
@@ -351,7 +628,7 @@ impl<T> StepObserver<T> for NoObserver {}
 pub enum Termination {
     /// `t_end` reached exactly.
     Reached,
-    /// A terminal event was located (ROADMAP 10.4); `t` is the event time.
+    /// A terminal event was located; `t` is the event time and the state the interpolated one.
     TerminalEvent,
     /// The budget of accepted steps was used up before `t_end`.
     StepBudget,
@@ -359,7 +636,7 @@ pub enum Termination {
     RejectionLimit,
     /// A step other than the last had `h = 0`, `|h| ≤ 16·EPSILON·|t|` or `|h| < h_min`.
     StepSizeUnderflow,
-    /// The caller's right-hand side reported [`RhsStatus::Failed`].
+    /// The caller's right-hand side or Jacobian reported [`RhsStatus::Failed`].
     RhsFailed,
     /// A NaN among the values of `f` of a step, or in the new state.
     NanEncountered,
@@ -374,15 +651,19 @@ pub enum Termination {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct OdeResult<T> {
-    /// The time of the state in `y`: `t_end` when [`Termination::Reached`], else the last
-    /// accepted time (`t₀` when no step was accepted).
+    /// The time of the state in `y`: `t_end` when [`Termination::Reached`], the event time when
+    /// [`Termination::TerminalEvent`], else the last accepted time (`t₀` when no step was
+    /// accepted).
     pub t: T,
     /// Accepted steps.
     pub steps_accepted: u32,
     /// Rejected steps.
     pub steps_rejected: u32,
     /// Evaluations of `f`: one at `t₀`, one more for the starting-step algorithm, and per attempted
-    /// step 6 (DOPRI5) or 12 (DOP853), a failing evaluation included.
+    /// step 6 (DOPRI5) or 12 (DOP853), a failing evaluation included. The three extra stages of
+    /// DOP853's continuous extension are not counted, so that the result is the same with and
+    /// without dense output (NUM-033); with sensitivities, each evaluation of `f` is followed by
+    /// one of the Jacobian.
     pub rhs_evaluations: u32,
     /// The size of the last accepted step (0 when none was accepted).
     pub h_last: T,

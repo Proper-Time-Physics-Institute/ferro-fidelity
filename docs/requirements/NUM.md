@@ -1755,7 +1755,12 @@ notes: >-
   by the maintainer decision of 2026-11-30 (DEP-005, DEP-015). Windows and
   allowances registered 2026-12-18 (ROADMAP 10.2: ODE-*-DENSE-ORDER,
   ODE-*-EVENTS-*, ODE-*-BEHAV-EVEN-ROOTS-*); until 10.4 the citing tests
-  test the generator, not the crate.
+  test the generator, not the crate. Since ROADMAP 10.4 (2026-12-19) the
+  crate's tests (crates/ferro-fidelity-ode/tests/num031_dense_events.rs)
+  check every one of these rows, with ODE-BEHAV-TERMINAL-EVENT and
+  ODE-BEHAV-EVENT-TIES; (d) is asserted under NUM-033 in 10.5. A g that
+  is exactly 0 at a step end is not reported (ADR-0012's strict test,
+  kept by the crate; an open point).
 ```
 
 ### NUM-032 — Variational (forward-sensitivity) augmentation
@@ -1799,6 +1804,10 @@ notes: >-
   The default (excluded from the error norm) is a recommendation of
   ADR-0012, not a founder decision. Bands registered 2026-12-18 (ROADMAP
   10.2: ODE-*-PHI-ERR, -DYDP-ERR, -DET-ERR, -COMPOSE-ERR, -FD-ERR).
+  Checked on the crate since ROADMAP 10.4 (2026-12-19,
+  crates/ferro-fidelity-ode/tests/num032_sensitivities.rs, with
+  ODE-BEHAV-JAC-FAILED); ODE-F64-DOP853-LOGI-FD-ERR measures 9.76e-9
+  against its band 9.3e-9 (model 2.31e-9), an open point.
 ```
 
 ### NUM-033 — Deterministic ODE solutions on every target

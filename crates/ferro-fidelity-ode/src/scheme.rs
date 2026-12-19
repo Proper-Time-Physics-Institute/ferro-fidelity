@@ -6,8 +6,9 @@
 use crate::Method;
 use crate::tableau::{
     DOP853_A1, DOP853_A2, DOP853_A3, DOP853_A4, DOP853_A5, DOP853_A6, DOP853_A7, DOP853_A8,
-    DOP853_A9, DOP853_A10, DOP853_A11, DOP853_B, DOP853_BHAT3, DOP853_C, DOP853_E5, DOPRI5_A1,
-    DOPRI5_A2, DOPRI5_A3, DOPRI5_A4, DOPRI5_A5, DOPRI5_A6, DOPRI5_B, DOPRI5_BHAT, DOPRI5_C, Dw,
+    DOP853_A9, DOP853_A10, DOP853_A11, DOP853_A13, DOP853_A14, DOP853_A15, DOP853_B, DOP853_BHAT3,
+    DOP853_C, DOP853_D0, DOP853_D1, DOP853_D2, DOP853_D3, DOP853_E5, DOPRI5_A1, DOPRI5_A2,
+    DOPRI5_A3, DOPRI5_A4, DOPRI5_A5, DOPRI5_A6, DOPRI5_B, DOPRI5_BHAT, DOPRI5_C, DOPRI5_D, Dw,
     Term,
 };
 
@@ -80,7 +81,7 @@ pub(crate) enum Estimator {
 pub(crate) struct Scheme {
     /// Stages per step, the first-same-as-last one included.
     pub(crate) stages: usize,
-    /// Nodes `c_i`, at least `stages` of them.
+    /// Nodes `c_i`, at least `stages` of them (and those of the extra stages after them).
     pub(crate) c: &'static [Dw],
     /// Rows 1 to `stages − 2` of `A` (row `i − 1` here is stage `i`); the last stage is evaluated
     /// at the new state `y + h·Σ bⱼ kⱼ`.
@@ -89,6 +90,12 @@ pub(crate) struct Scheme {
     pub(crate) b: &'static [Term],
     /// The error estimator.
     pub(crate) estimator: Estimator,
+    /// The rows of `A` of the extra stages of the continuous extension (stage `stages + i` is row
+    /// `i`; none for DOPRI5).
+    pub(crate) dense_a: &'static [&'static [Term]],
+    /// The coefficients of `F₃, F₄, …` per `h` of the nested continuous extension (DOPRI5's `d`;
+    /// DOP853's rows of `D`).
+    pub(crate) dense_d: &'static [&'static [Term]],
 }
 
 const DOPRI5_ROWS: [&[Term]; 5] = [&DOPRI5_A1, &DOPRI5_A2, &DOPRI5_A3, &DOPRI5_A4, &DOPRI5_A5];
@@ -106,6 +113,10 @@ const DOP853_ROWS: [&[Term]; 11] = [
     &DOP853_A11,
 ];
 
+const DOP853_DENSE_A: [&[Term]; 3] = [&DOP853_A13, &DOP853_A14, &DOP853_A15];
+const DOP853_DENSE_D: [&[Term]; 4] = [&DOP853_D0, &DOP853_D1, &DOP853_D2, &DOP853_D3];
+const DOPRI5_DENSE_D: [&[Term]; 1] = [&DOPRI5_D];
+
 /// Row 6 of DOPRI5's `A` equals `b` (first same as last); kept for the table check.
 const _: () = assert!(DOPRI5_A6.len() == DOPRI5_B.len());
 
@@ -118,6 +129,8 @@ pub(crate) const fn scheme(method: Method) -> Scheme {
             a: &DOPRI5_ROWS,
             b: &DOPRI5_B,
             estimator: Estimator::Dopri5(&DOPRI5_ERROR_WEIGHTS),
+            dense_a: &[],
+            dense_d: &DOPRI5_DENSE_D,
         },
         Method::Dop853 => Scheme {
             stages: 13,
@@ -128,6 +141,8 @@ pub(crate) const fn scheme(method: Method) -> Scheme {
                 e5: &DOP853_E5,
                 e3: &DOP853_E3_WEIGHTS,
             },
+            dense_a: &DOP853_DENSE_A,
+            dense_d: &DOP853_DENSE_D,
         },
     }
 }

@@ -7,12 +7,16 @@ Generic ODE solvers over the `Real` trait, in `f64` and double-double (layer L2 
 ferro-fidelity; [ADR-0012](../../docs/adr/0012-generic-ode-solvers.md)). Not published yet
 (pre-0.1).
 
-**Contents** (ROADMAP sub-step 10.3): DOPRI5 and DOP853 for `y′ = f(t, y)` with the scaled RMS
-error norm and the step-size controller of ADR-0012 (in f64 for every backend), HNW I's starting
-step, the last step landing on `t_end` exactly, a fixed-step mode, and the result, termination,
-option, tolerance, observer and workspace types (API-009). The coefficients are the committed
-table `crates/ferro-fidelity-ode/tables/ode_tableaus.csv` as double words. Dense output, events, the
-variational augmentation and checkpoints follow in ROADMAP 10.4, the digest set in 10.5.
+**Contents** (ROADMAP sub-steps 10.3 and 10.4): DOPRI5 and DOP853 for `y′ = f(t, y)` with the
+scaled RMS error norm and the step-size controller of ADR-0012 (in f64 for every backend), HNW I's
+starting step, the last step landing on `t_end` exactly, fixed- and frozen-step modes, and the
+result, termination, option, tolerance, observer and workspace types (API-009); the continuous
+extensions of order 4 and 7, output times and switching-function events located with
+`ferro-fidelity-roots` (NUM-031); the variational equations for the state-transition matrix and
+parameter sensitivities, excluded from the error norm by default (NUM-032); and checkpoints from
+which a run resumes bit for bit. The coefficients are the committed table
+`crates/ferro-fidelity-ode/tables/ode_tableaus.csv` as double words. The digest set follows in
+ROADMAP 10.5.
 
 ```rust
 use ferro_fidelity_ode::{Method, NoObserver, Options, RhsStatus, Termination, Tolerance, from_fn, integrate, workspace_len};
@@ -25,5 +29,5 @@ let r = integrate(&mut sys, 0.0, &mut y, 1.0, &opts, &mut ws, &mut NoObserver);
 assert_eq!(r.termination, Termination::Reached);
 ```
 
-`no_std` without `alloc`, features `std` (default) and `libm` as `ferro-fidelity-real`; builds for
-wasm32 (DEP-015).
+`no_std` without `alloc`, features `std` (default) and `libm` as `ferro-fidelity-real`; run-time
+dependencies `ferro-fidelity-real` and `ferro-fidelity-roots`; builds for wasm32 (DEP-015).

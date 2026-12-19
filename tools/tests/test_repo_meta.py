@@ -349,10 +349,9 @@ def test_ode_crate_is_l2_on_real_and_roots_has_no_alloc_and_builds_for_wasm32() 
     real = cargo_toml(ROOT / "crates" / "ferro-fidelity-real" / "Cargo.toml")
     assert check_layers.LAYERS["ferro-fidelity-ode"] == 2
     deps = set(ode.get("dependencies", {}))
-    # ROADMAP 10.3 needs ferro-fidelity-real only; ferro-fidelity-roots, the second permitted
-    # dependency (events, ADR-0012 E1), comes with the events in 10.4, which makes this an equality.
-    assert "ferro-fidelity-real" in deps
-    assert deps <= {"ferro-fidelity-real", "ferro-fidelity-roots"}
+    # Exactly the two of the acceptance since ROADMAP 10.4 (the events, ADR-0012 E1, added
+    # ferro-fidelity-roots; 10.3 checked a subset).
+    assert deps == {"ferro-fidelity-real", "ferro-fidelity-roots"}
     assert not ode.get("build-dependencies")
     assert ode["package"].get("publish") is False
     features = ode["features"]
@@ -361,6 +360,8 @@ def test_ode_crate_is_l2_on_real_and_roots_has_no_alloc_and_builds_for_wasm32() 
     assert features["default"] == ["std"]
     assert features["std"][0] == "ferro-fidelity-real/std"
     assert features["libm"][0] == "ferro-fidelity-real/libm"
+    assert "ferro-fidelity-roots/std" in features["std"]
+    assert "ferro-fidelity-roots/libm" in features["libm"]
     for dep in deps:
         assert ode["dependencies"][dep].get("default-features") is False
     sources = sorted((crate / "src").rglob("*.rs"))

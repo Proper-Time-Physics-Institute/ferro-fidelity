@@ -452,4 +452,6 @@ notes: >-
   the events, the crate depends on ferro-fidelity-real only, and the
   tools/tests/test_repo_meta.py check is a subset check; 10.4 adds
   ferro-fidelity-roots and makes it the equality the acceptance states.
+  Done in ROADMAP 10.4 (2026-12-19): both dependencies, the check an
+  equality, the std and libm features forwarded to both.
 ```

@@ -6,7 +6,7 @@
 //! and double-double (f128 builds, without stated bounds), with the embedded Runge–Kutta pairs
 //! of Dormand and Prince.
 //!
-//! This release (ROADMAP sub-step 10.3) holds:
+//! This release (ROADMAP sub-steps 10.3 and 10.4) holds:
 //!
 //! * **DOPRI5** (Dormand & Prince 1980; 5(4), 7 stages, first same as last) and **DOP853**
 //!   (Prince & Dormand 1981; HNW I §II.10; order 8 with the 8(5,3) error estimate), one generic
@@ -17,16 +17,27 @@
 //!   `|h|·E₅²/√(E₅² + 0.01·E₃²)`), no growth after a rejection, no Lund-stabilisation term, HNW I
 //!   §II.4's starting step, and the last step landing on `t_end` exactly. Every constant is the
 //!   one registered in `tests/vectors/ode.toml` (rows ODE-CTRL-*, ODE-START-*).
+//! * **Dense output, output times and events** (NUM-031): the continuous extensions of order 4
+//!   (DOPRI5) and 7 (DOP853, with its three extra stages) of the committed table
+//!   ([`Interpolant`]), output times served from them without shortening a step, and switching
+//!   functions `g(t, y)` with a direction filter, terminal events and ties by index, located with
+//!   `ferro-fidelity-roots`' `find_root` (ADR-0009) through a [`StepObserver`].
+//! * **The variational augmentation** (NUM-032): `Φ′ = J Φ` and `S′ = J S + ∂f/∂p` from a caller
+//!   [`Jacobian`], in the same stages and steps, excluded from the error norm by default
+//!   ([`integrate_sensitivities`], [`Sensitivities`], [`SensitivityNorm`]).
+//! * **Checkpoints** (API-009, NUM-033): each accepted step's [`Checkpoint`], from which
+//!   [`resume`] and [`resume_sensitivities`] continue a run bit for bit; and a frozen-step mode
+//!   ([`Stepping::Frozen`]).
 //! * **The coefficients** ([`tableau`]): the committed table
 //!   `crates/ferro-fidelity-ode/tables/ode_tableaus.csv` of the ROADMAP 10.1 generator (DOPRI5 exact rationals, DOP853 refined from its published
 //!   decimals and verified by its order conditions in at least 50-digit arithmetic), as double
 //!   words; `f64` uses the leading words.
 //! * **The types** of API-009: [`System`] (or [`from_fn`]) with [`RhsStatus`], [`Method`],
-//!   [`Tolerance`], [`Options`] with [`Stepping`], [`StepObserver`], [`OdeResult`] with its
-//!   `#[non_exhaustive]` [`Termination`], and [`workspace_len`].
+//!   [`Tolerance`], [`Options`] with [`Stepping`], [`StepObserver`] with [`EventSpec`] and
+//!   [`EventReport`], [`AcceptedStep`], [`OdeResult`] with its `#[non_exhaustive]`
+//!   [`Termination`], and [`workspace_len`] and [`workspace_len_sensitivities`].
 //!
-//! Dense output, events, the variational augmentation and checkpoints come in ROADMAP 10.4, the
-//! digest set ODE in 10.5.
+//! The digest set ODE and the invariance tests come in ROADMAP 10.5.
 //!
 //! **Error bound and domain:** see [`integrate`].
 //!
@@ -36,7 +47,8 @@
 //! target. The crate calls no `mul_add`.
 //!
 //! The crate is `no_std` without `alloc`, with the same `std` and `libm` features as
-//! `ferro-fidelity-real`, neither of which changes a result, and builds for wasm32 (DEP-015).
+//! `ferro-fidelity-real` (forwarded to it and to `ferro-fidelity-roots`), neither of which changes
+//! a result, and builds for wasm32 (DEP-015).
 
 #![no_std]
 
@@ -58,10 +70,15 @@ pub mod tableau;
 mod types;
 
 pub use ferro_fidelity_real::{DoubleDouble, Real};
-pub use integrate::{integrate, workspace_len};
+pub use integrate::{
+    integrate, integrate_sensitivities, resume, resume_sensitivities, workspace_len,
+    workspace_len_sensitivities,
+};
 pub use scheme::{DOP853_E3_WEIGHTS, DOPRI5_ERROR_WEIGHTS};
 pub use types::{
-    ACCEPT_THRESHOLD, AcceptedStep, Controller, DEFAULT_MAX_STEPS, DOP853_E3_WEIGHT, FnSystem,
-    Method, NO_GROWTH_AFTER_REJECT, NoObserver, OdeResult, Options, RhsStatus, StepObserver,
-    Stepping, System, Termination, Tol, Tolerance, UNDERFLOW_FACTOR, from_fn, start,
+    ACCEPT_THRESHOLD, AcceptedStep, Checkpoint, Controller, DEFAULT_MAX_STEPS, DOP853_E3_WEIGHT,
+    Direction, EventReport, EventSpec, FnSystem, Interpolant, Jacobian, Method,
+    NO_GROWTH_AFTER_REJECT, NoObserver, OdeResult, Options, RhsStatus, Sensitivities,
+    SensitivityNorm, StepObserver, Stepping, System, Termination, Tol, Tolerance, UNDERFLOW_FACTOR,
+    from_fn, start,
 };

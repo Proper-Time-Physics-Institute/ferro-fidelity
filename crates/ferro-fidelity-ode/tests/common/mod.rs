@@ -7,6 +7,7 @@
 //! Adapted from ferro-fidelity-quad's `tests/common/mod.rs` (each crate's tests stand alone).
 
 #![allow(
+    clippy::type_complexity,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::indexing_slicing,
@@ -21,8 +22,8 @@
 
 use astro_float::{BigFloat, Consts, Radix, RoundingMode, Sign};
 use ferro_fidelity_ode::{
-    AcceptedStep, Method, OdeResult, Options, Real, RhsStatus, StepObserver, System, Termination,
-    Tolerance, integrate, workspace_len,
+    AcceptedStep, Direction, EventReport, EventSpec, Jacobian, Method, OdeResult, Options, Real,
+    RhsStatus, StepObserver, System, Termination, Tolerance, integrate, workspace_len,
 };
 use std::path::PathBuf;
 
@@ -532,4 +533,242 @@ pub fn slope(errors: &[f64], tols: &[f64]) -> f64 {
     let num: f64 = xs.iter().zip(&ys).map(|(x, y)| (x - mx) * (y - my)).sum();
     let den: f64 = xs.iter().map(|x| (x - mx) * (x - mx)).sum();
     num / den
+}
+
+// --- Jacobians (tools/vectors_gen/ode_problems.py) ---------------------------------------------
+
+impl Problem {
+    /// The number of parameters of the registered `∂f/∂p` (HO: `ω`; the others none).
+    pub fn n_params(&self) -> usize {
+        usize::from(self.pid == "HO")
+    }
+
+    /// `∂f/∂y` (row-major), written as `ode_problems.py` writes it.
+    pub fn jac<R: Real>(&self, t: R, y: &[R], j: &mut [R]) {
+        let z = R::ZERO;
+        let rows: Vec<R> = match self.pid {
+            "HO" => {
+                let w = R::ONE;
+                vec![z, R::ONE, -w * w, z]
+            }
+            "LIN3" => vec![
+                frac(-1, 2),
+                int(2),
+                int(1),
+                int(-2),
+                frac(-1, 2),
+                frac(3, 4),
+                z,
+                z,
+                frac(-1, 4),
+            ],
+            "SQR" => vec![int::<R>(-4) * t * y[0]],
+            "ECOS" => vec![Real::cos(t)],
+            "LOGI" => vec![R::ONE - R::TWO * y[0]],
+            "BRUSSEL" => vec![
+                R::TWO * y[0] * y[1] - int::<R>(4),
+                y[0] * y[0],
+                int::<R>(3) - R::TWO * y[0] * y[1],
+                -y[0] * y[0],
+            ],
+            other => panic!("no Jacobian written for {other}"),
+        };
+        j.copy_from_slice(&rows);
+    }
+
+    /// `∂f/∂p` (`n × n_params`, row-major): HO's `∂f/∂ω = (0, −2ω y₀)`.
+    pub fn dfdp<R: Real>(&self, y: &[R], out: &mut [R]) {
+        if self.pid == "HO" {
+            let w = R::ONE;
+            out[0] = R::ZERO;
+            out[1] = -R::TWO * w * y[0];
+        }
+    }
+}
+
+/// A [`Jacobian`] system from a problem, counting evaluations of `f` and of the Jacobian.
+pub struct JacSys {
+    pub p: Problem,
+    pub evals: u32,
+    pub jac_evals: u32,
+}
+
+impl JacSys {
+    pub fn new(pid: &str) -> Self {
+        Self {
+            p: problem(pid),
+            evals: 0,
+            jac_evals: 0,
+        }
+    }
+}
+
+impl<R: Real> System<R> for JacSys {
+    fn dim(&self) -> usize {
+        self.p.n
+    }
+    fn rhs(&mut self, t: R, y: &[R], dy: &mut [R]) -> RhsStatus {
+        self.evals += 1;
+        self.p.rhs(t, y, dy);
+        RhsStatus::Ok
+    }
+}
+
+impl<R: Real> Jacobian<R> for JacSys {
+    fn n_params(&self) -> usize {
+        self.p.n_params()
+    }
+    fn jac(&mut self, t: R, y: &[R], dfdy: &mut [R], dfdp: &mut [R]) -> RhsStatus {
+        self.jac_evals += 1;
+        self.p.jac(t, y, dfdy);
+        self.p.dfdp(y, dfdp);
+        RhsStatus::Ok
+    }
+}
+
+/// `Φ(t0) = I` and `S(t0) = 0` for dimension `n` and `p` parameters.
+pub fn identity_sens<R: Real>(n: usize, p: usize) -> Vec<R> {
+    let mut v = vec![R::ZERO; n * n + n * p];
+    for i in 0..n {
+        v[i * n + i] = R::ONE;
+    }
+    v
+}
+
+// --- events -----------------------------------------------------------------------------------
+
+/// A switching function of the registered event problems.
+#[derive(Clone, Copy, Debug)]
+pub enum G {
+    /// `g = y₀ − c`.
+    Level(f64),
+    /// `g = t − c` (exactly 0 at `t = c`, whatever the interpolant's rounding).
+    Time(f64),
+    /// `g = (t − c)² − d²` with `c = num/den` rounded to the backend.
+    EvenRoots { num: i32, den: i32, d: f64 },
+}
+
+/// One event of an [`EventObserver`].
+#[derive(Clone, Copy, Debug)]
+pub struct Ev {
+    pub g: G,
+    pub direction: Direction,
+    pub terminal: bool,
+    pub time_tol: Option<f64>,
+}
+
+/// A reported event: index, time as `(hi, lo)`, direction, terminal flag, and the state.
+#[derive(Clone, Debug)]
+pub struct Seen2 {
+    pub index: usize,
+    pub t: (f64, f64),
+    pub direction: Direction,
+    pub terminal: bool,
+    pub y: Vec<(f64, f64)>,
+    pub sens: Vec<(f64, f64)>,
+}
+
+/// An observer with events and output times that records the reports, the outputs and the steps.
+pub struct EventObserver<R> {
+    pub events: Vec<Ev>,
+    pub reports: Vec<Seen2>,
+    pub times: Vec<R>,
+    pub outputs: Vec<(usize, (f64, f64), Vec<(f64, f64)>)>,
+    pub steps: Recorder,
+}
+
+impl<R: Real> EventObserver<R> {
+    pub fn new(events: Vec<Ev>) -> Self {
+        Self {
+            events,
+            reports: Vec::new(),
+            times: Vec::new(),
+            outputs: Vec::new(),
+            steps: Recorder::default(),
+        }
+    }
+}
+
+impl<R: Real> StepObserver<R> for EventObserver<R> {
+    fn accepted(&mut self, s: &AcceptedStep<'_, R>) {
+        self.steps.accepted(s);
+    }
+    fn rejected(&mut self, t: R, h: R, err: f64) {
+        StepObserver::<R>::rejected(&mut self.steps, t, h, err);
+    }
+    fn event_count(&self) -> usize {
+        self.events.len()
+    }
+    fn event_spec(&self, i: usize) -> EventSpec<R> {
+        let e = self.events[i];
+        EventSpec {
+            direction: e.direction,
+            terminal: e.terminal,
+            time_tol: e.time_tol.map(R::from_f64),
+        }
+    }
+    fn g(&mut self, i: usize, t: R, y: &[R]) -> R {
+        match self.events[i].g {
+            G::Level(c) => y[0] - R::from_f64(c),
+            G::Time(c) => t - R::from_f64(c),
+            G::EvenRoots { num, den, d } => {
+                let c = R::from_i32(num) / R::from_i32(den);
+                let d = R::from_f64(d);
+                (t - c) * (t - c) - d * d
+            }
+        }
+    }
+    fn event(&mut self, r: &EventReport<'_, R>) {
+        self.reports.push(Seen2 {
+            index: r.index,
+            t: r.t.to_parts(),
+            direction: r.direction,
+            terminal: r.terminal,
+            y: r.y.iter().map(|v| v.to_parts()).collect(),
+            sens: r.sens.iter().map(|v| v.to_parts()).collect(),
+        });
+    }
+    fn output_times(&self) -> &[R] {
+        &self.times
+    }
+    fn output(&mut self, i: usize, t: R, y: &[R], _sens: &[R]) {
+        self.outputs
+            .push((i, t.to_parts(), y.iter().map(|v| v.to_parts()).collect()));
+    }
+}
+
+/// The parts of every value of a slice (bitwise comparison of states).
+pub fn parts<R: Real>(v: &[R]) -> Vec<(f64, f64)> {
+    v.iter().map(|x| x.to_parts()).collect()
+}
+
+/// Assert that a `-MISMATCHES` row's count is the registered one, listing the misses.
+pub fn check_mismatches(id: &str, misses: &[String]) {
+    let want = Bound::load(id).count();
+    for m in misses {
+        println!("{id}: {m}");
+    }
+    assert_eq!(
+        u32::try_from(misses.len()).unwrap(),
+        want,
+        "{id}: {}",
+        misses.join("; ")
+    );
+}
+
+/// The model's step count `Steps: N` in a row's notes; fails closed when the notes give none.
+pub fn steps_in_notes(id: &str) -> u32 {
+    let n = notes(id);
+    assert!(
+        n.contains("Steps: "),
+        "{id}: the notes give no model step count"
+    );
+    format!("{}", number_after(&n, "Steps: ").trunc())
+        .parse()
+        .unwrap()
+}
+
+/// The exact binary64 value `a/b` of a dyadic hand value (`3/8`), for hand-value tests.
+pub fn q(a: i32, b: i32) -> f64 {
+    f64::from(a) / f64::from(b)
 }
