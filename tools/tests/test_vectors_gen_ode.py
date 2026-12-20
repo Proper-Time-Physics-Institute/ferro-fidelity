@@ -708,6 +708,29 @@ def test_vector_file_constant_spec_and_reference_rows_regenerate(
     assert len(ids) == len(set(ids))
 
 
+# Verifies: NUM-033, TST-002
+def test_run_count_rows_recount_from_the_committed_rows(
+    ode_vectors: dict[str, dict[str, Any]],
+) -> None:
+    # The -RUNS rows are counted from the committed rows, and each names its -MISMATCHES row.
+    fresh = ov.run_count_rows(list(ode_vectors.values()))
+    assert len(fresh) == 6
+    for row in fresh:
+        got = ode_vectors[row["id"]]
+        want = tomllib.loads(ov.render([row]).split("schema_version = 1\n", 1)[1])["vector"][0]
+        assert got == want, row["id"]
+        assert str(row["id"]).removesuffix("-RUNS") + "-MISMATCHES" in ode_vectors
+    runs = {str(r["id"]): int(r["value"]) for r in fresh}
+    assert runs["ODE-INVARIANT-RESUME-RUNS"] == ov.RESUME_STEPS * (
+        runs["ODE-INVARIANT-DENSE-RUNS"] + runs["ODE-INVARIANT-SENSITIVITIES-RUNS"]
+    )
+    assert runs["ODE-INVARIANT-CONTROLLER-RUNS"] == runs["ODE-INVARIANT-DENSE-RUNS"]
+    # Dropping one accuracy row changes the counts it drives.
+    fewer = [r for r in ode_vectors.values() if r["id"] != "ODE-F64-DOPRI5-HO-T08-ERR"]
+    less = {str(r["id"]): int(r["value"]) for r in ov.run_count_rows(fewer)}
+    assert less["ODE-INVARIANT-DENSE-RUNS"] == runs["ODE-INVARIANT-DENSE-RUNS"] - 1
+
+
 # Verifies: NUM-030, NUM-032
 def test_frozen_steps_replay_a_run_bit_for_bit() -> None:
     # The frozen-step mode of the forward-difference rows: replaying the accepted steps of a run
