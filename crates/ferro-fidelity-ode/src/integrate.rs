@@ -987,6 +987,11 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
             if t_end == t0 {
                 return Termination::Reached;
             }
+            // The fixed step (t_end − t0)/N is ±∞ exactly when the span is not finite (N ≥ 1):
+            // end before any evaluation of f (ADR-0012 as amended 2026-12-19).
+            if matches!(opts.stepping, Stepping::Fixed(_)) && !Real::is_finite(t_end - t0) {
+                return Termination::SpanOverflow;
+            }
             c.evals = 1;
             let Some(f0) = w.k.get_mut(..big) else {
                 return Termination::InvalidInput;
@@ -1162,7 +1167,9 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
 /// zero or of the wrong sign; sensitivities requested (they need
 /// [`integrate_sensitivities`]); an event time tolerance that is negative or NaN; output times not
 /// finite or not in the order of integration. Then output times equal to `t0` are served,
-/// `t_end = t0` gives [`Termination::Reached`] with no evaluation and `y` unchanged, and
+/// `t_end = t0` gives [`Termination::Reached`] with no evaluation and `y` unchanged, in
+/// fixed-step mode a span `t_end − t0` that is not finite in `T` (wider than the largest finite
+/// value) gives [`Termination::SpanOverflow`] with no evaluation and `y` unchanged, and
 /// `t_end < t0` integrates backward.
 ///
 /// **Steps.** The first step is `h0` (limited to `h_max`) or HNW I's starting step. A step is
@@ -1208,10 +1215,10 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
 /// singularity the steps collapse and the run ends with [`Termination::StepSizeUnderflow`].
 /// Tolerances below about `100·EPSILON` relative give no further accuracy. Values near the
 /// overflow threshold are outside the domain; scale such problems. There an overflow inside a
-/// step may end the run with [`Termination::NanEncountered`] although `f` returned no NaN (for
-/// example the fixed step `(t_end − t0)/N` of a span wider than the largest finite value is
-/// infinite, and the run ends before its first step), and DOP853 may stop where DOPRI5 reaches
-/// `t_end`. No registered row covers this edge.
+/// step may end the run with [`Termination::NanEncountered`] although `f` returned no NaN, and
+/// DOP853 may stop where DOPRI5 reaches `t_end`; no registered row covers this edge. The one
+/// overflow that is detected is a fixed-step span that is not finite
+/// ([`Termination::SpanOverflow`], above).
 ///
 /// [`Controller`]: crate::Controller
 ///

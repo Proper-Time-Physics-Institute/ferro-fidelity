@@ -654,6 +654,12 @@ pub enum Termination {
     NonFiniteValue,
     /// An input was invalid; `f` was not evaluated.
     InvalidInput,
+    /// Fixed-step mode ([`Stepping::Fixed`]) on a span `t_end − t0` that is not finite in the
+    /// backend (wider than the largest finite value, so the fixed step `(t_end − t0)/N` is
+    /// `±∞`); `f` was not evaluated, `t = t0` and `y` is unchanged. ADR-0012, amended 2026-12-19.
+    /// Before that amendment such a run ended with [`Termination::NanEncountered`] after one
+    /// evaluation, although `f` returned no NaN.
+    SpanOverflow,
 }
 
 /// The result of a run: where it stopped and why, with the counters. The state is the caller's

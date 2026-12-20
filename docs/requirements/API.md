@@ -465,15 +465,17 @@ statement: >-
   rhs_evaluations, h_last, error_norm_last as f64, termination) with a
   #[non_exhaustive] termination enum (Reached, TerminalEvent, StepBudget,
   RejectionLimit, StepSizeUnderflow, RhsFailed, NanEncountered,
-  NonFiniteValue, InvalidInput) for every input, without panicking,
-  without allocating and without a Result error path. Invalid input
-  (negative or NaN tolerances, NaN or infinite t0, t_end, y0 or h0, h0 = 0
-  or of the wrong sign, h_min > h_max, a slice of the wrong length) SHALL
-  give InvalidInput before any evaluation of f; t_end = t0 SHALL give
-  Reached with no evaluation and y unchanged; t_end < t0 SHALL integrate
-  backward. A NaN among the values of f SHALL give NanEncountered and an
-  infinity among them NonFiniteValue, f's values checked before the new
-  state. max_steps None SHALL mean the registered default budget
+  NonFiniteValue, InvalidInput, SpanOverflow) for every input, without
+  panicking, without allocating and without a Result error path. Invalid
+  input (negative or NaN tolerances, NaN or infinite t0, t_end, y0 or h0,
+  h0 = 0 or of the wrong sign, h_min > h_max, a slice of the wrong length)
+  SHALL give InvalidInput before any evaluation of f; t_end = t0 SHALL give
+  Reached with no evaluation and y unchanged; in fixed-step mode a span
+  t_end - t0 that is not finite SHALL give SpanOverflow with no evaluation
+  and y unchanged (ADR-0012 as amended 2026-12-19); t_end < t0 SHALL
+  integrate backward. A NaN among the values of f SHALL give
+  NanEncountered and an infinity among them NonFiniteValue, f's values
+  checked before the new state. max_steps None SHALL mean the registered default budget
   (ODE-CTRL-DEFAULT-MAX-STEPS); max_consecutive_rejections None SHALL mean
   no limit. A Checkpoint SHALL hold everything the controller needs to
   continue a run bit for bit (NUM-033).
