@@ -50,9 +50,10 @@
 //!    step budget and the rejection limit on HO; for each method, step-size underflow on `y′ = y²`
 //!    without and with `h_min`; for each method, NaN, `+∞`, `−∞` and a failure of `f` on `y′ = −y`
 //!    for `t > 1/2`, and HO with sensitivities and a Jacobian failing for `t > 1/2`; negative and
-//!    NaN tolerances; `t_end = t₀`; then for each method the last step an ulp long
-//!    (`h0 = h_max = 0.1` on `[0, 1]`), LOGI backward from 10 to 0, `h0` above `h_max = 1/4` on HO,
-//!    and per-component tolerances on LIN3. Every run's termination is asserted, every
+//!    NaN tolerances; `t_end = t₀`; for each method HO in [`FIXED_STEPS`] fixed steps from the
+//!    negated largest finite value to the largest (a span that overflows, `SpanOverflow`); then
+//!    for each method the last step an ulp long (`h0 = h_max = 0.1` on `[0, 1]`), LOGI backward
+//!    from 10 to 0, `h0` above `h_max = 1/4` on HO, and per-component tolerances on LIN3. Every run's termination is asserted, every
 //!    [`Termination`] occurs, and both crossing directions occur (tallies kept beside the hash).
 //!
 //! **Bytes hashed** per run, in order: the run's name (UTF-8); every evaluation of `f` (a tag
@@ -225,12 +226,13 @@ fn termination_code(t: Termination) -> u32 {
         Termination::NanEncountered => 7,
         Termination::NonFiniteValue => 8,
         Termination::InvalidInput => 9,
+        Termination::SpanOverflow => 10,
         other => panic!("termination {other:?} has no digest code: a new digest set is needed"),
     }
 }
 
 /// The number of termination codes of [`termination_code`].
-const TERMINATIONS: u32 = 9;
+const TERMINATIONS: u32 = 10;
 
 /// The stable code of a direction (frozen with the pins).
 fn direction_code(d: Direction) -> u32 {
@@ -1201,6 +1203,24 @@ fn behaviour<R: Real>(h: &mut Hasher, backend: &str) {
         &o,
         Termination::Reached,
     );
+
+    // A fixed step on a span wider than the largest finite value: SpanOverflow before any
+    // evaluation (ADR-0012 as amended 2026-12-19).
+    let big = R::from_f64(f64::MAX);
+    for m in Method::ALL {
+        let mut o = scalar_tol(m, row_tol::<R>(&i));
+        o.stepping = Stepping::Fixed(FIXED_STEPS);
+        plain(
+            h,
+            &format!("SPAN-OVERFLOW/{}", name(m)),
+            Kind::Problem(ho),
+            -big,
+            &ho.y0(),
+            big,
+            &o,
+            Termination::SpanOverflow,
+        );
+    }
 
     let logi = problem("LOGI");
     for m in Method::ALL {

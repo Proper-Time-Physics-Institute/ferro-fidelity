@@ -4,7 +4,8 @@
 //! exact terminations of the step budget, the rejection limit, step-size underflow (and
 //! `h_min`), NaN and `±∞` from `f`, a failing right-hand side, invalid tolerances, wrong slice
 //! lengths and non-finite inputs, `t_end = t0`, backward integration and the last step an ulp
-//! long, in f64 and double-double. Each row counts the runs that miss its specification
+//! long, in f64 and double-double; and since ADR-0012's amendment of 2026-12-19, a fixed step on
+//! a span that overflows (`SpanOverflow`). Each row counts the runs that miss its specification
 //! (`-MISMATCHES`, exact) or bounds an error (`-ERR`). The parameters of each run are read from
 //! its row's text. The `Phi`/`S` slices of ODE-BEHAV-WRONG-LENGTH-MISMATCHES are checked here
 //! since ROADMAP 10.4; the rows on events and the Jacobian are in `num031_dense_events.rs` and
@@ -27,8 +28,8 @@ use common::{
 };
 use ferro_fidelity_ode::{
     AcceptedStep, DoubleDouble, Method, OdeResult, Options, Real, RhsStatus, Sensitivities,
-    StepObserver, Termination, Tol, Tolerance, from_fn, integrate, integrate_sensitivities,
-    workspace_len, workspace_len_sensitivities,
+    StepObserver, Stepping, Termination, Tol, Tolerance, from_fn, integrate,
+    integrate_sensitivities, workspace_len, workspace_len_sensitivities,
 };
 
 /// The method a row's text names (`, DOPRI5,` or `, DOP853,`).
@@ -891,4 +892,82 @@ fn h_min_boundary<R: Real>(backend: &str) {
 fn a_step_of_exactly_h_min_is_taken() {
     h_min_boundary::<f64>("F64");
     h_min_boundary::<DoubleDouble>("DD");
+}
+
+/// A run of `y′ = 0` (`y(t0) = 1`) from `t0` to `t_end` with `stepping`; returns the result, the
+/// final state and the evaluations of `f`.
+fn zero_run<R: Real>(
+    m: Method,
+    stepping: Stepping<'_>,
+    t0: R,
+    t_end: R,
+) -> (OdeResult<R>, Vec<R>, u32) {
+    let tol = R::from_f64(common::tol_of_id("ODE-F64-DOPRI5-HO-T08-ERR"));
+    let mut o = Options::new(m, Tolerance::scalar(tol, tol));
+    o.stepping = stepping;
+    let mut evals = 0;
+    let mut sys = from_fn(1, |_t: R, _y: &[R], dy: &mut [R]| {
+        evals += 1;
+        dy[0] = R::ZERO;
+        RhsStatus::Ok
+    });
+    let (r, y, _) = run_system(&mut sys, t0, &[R::ONE], t_end, &o);
+    (r, y, evals)
+}
+
+fn span_overflow<R: Real>(backend: &str) {
+    let max = R::from_f64(f64::MAX);
+    let half = max / R::TWO;
+    for m in Method::ALL {
+        // The span ±2·MAX is not finite: SpanOverflow before any evaluation, y unchanged, forward
+        // and backward, for one step and for several.
+        for (t0, t_end) in [(-max, max), (max, -max)] {
+            for steps in [1, 2, 16] {
+                let (r, y, evals) = zero_run(m, Stepping::Fixed(steps), t0, t_end);
+                let what = format!("{backend} {m:?} Fixed({steps}) on [{t0:?}, {t_end:?}]");
+                assert_eq!(r.termination, Termination::SpanOverflow, "{what}");
+                assert_eq!((evals, r.rhs_evaluations), (0, 0), "{what}: evaluations");
+                assert_eq!(
+                    (r.steps_accepted, r.steps_rejected),
+                    (0, 0),
+                    "{what}: steps"
+                );
+                assert_eq!(r.t, t0, "{what}: t");
+                assert_eq!(y, [R::ONE], "{what}: y");
+            }
+        }
+        // Controls. A span of MAX (from −MAX/2 to MAX/2) is finite: the fixed run reaches t_end.
+        let (r, y, _) = zero_run(m, Stepping::Fixed(2), -half, half);
+        assert_eq!(
+            r.termination,
+            Termination::Reached,
+            "{backend} {m:?} span MAX"
+        );
+        assert_eq!(
+            (r.t, r.steps_accepted),
+            (half, 2),
+            "{backend} {m:?} span MAX"
+        );
+        assert_eq!(y, [R::ONE], "{backend} {m:?} span MAX: y");
+        // Frozen steps compute no span: MAX, then the last step t_end − 0 = MAX, reach t_end.
+        let sizes = [f64::MAX, f64::MAX];
+        let (r, _, _) = zero_run(m, Stepping::Frozen(&sizes), -max, max);
+        assert_eq!(
+            r.termination,
+            Termination::Reached,
+            "{backend} {m:?} frozen"
+        );
+        assert_eq!(r.t, max, "{backend} {m:?} frozen");
+    }
+}
+
+/// A fixed step on a span wider than the largest finite value ends with SpanOverflow before any
+/// evaluation of `f` (ADR-0012 as amended 2026-12-19); a finite span of MAX and frozen steps over
+/// the same ends are not affected.
+///
+/// Verifies: API-009
+#[test]
+fn a_fixed_step_on_a_span_that_overflows_is_span_overflow() {
+    span_overflow::<f64>("F64");
+    span_overflow::<DoubleDouble>("DD");
 }
