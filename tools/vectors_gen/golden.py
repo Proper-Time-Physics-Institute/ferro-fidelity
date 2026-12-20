@@ -65,6 +65,7 @@ import mpmath
 from mpmath import mp
 
 from vectors_gen import (
+    dual_cli,
     fixed_point,
     kronrod_rust,
     lsq_appendix,
@@ -933,6 +934,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     vec.add_argument("--out", type=Path, help="output file (default: standard output)")
     ode_cli.add_parsers(sub)
+    dual_cli.add_parsers(sub)
     rust = sub.add_parser(
         "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
     )
@@ -1144,10 +1146,13 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
 
 
 def _prefixed_command(args: argparse.Namespace) -> list[str]:
-    """Run an ``lsq-*`` or ``ode-*`` mode; return the findings."""
+    """Run an ``lsq-*``, ``ode-*`` or ``dual-*`` mode; return the findings."""
     if args.cmd.startswith("ode-"):
         check_mpmath()
         return ode_cli.run(args, source_sha256())
+    if args.cmd.startswith("dual-"):
+        check_mpmath()
+        return dual_cli.run(args, source_sha256())
     return _lsq_command(args)
 
 
@@ -1172,6 +1177,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "ROADMAP 10.1; modes ode-tableaus, ode-references, ode-model, ode-verify); "
                 "tests/vectors/ode.toml by mode ode-vectors (ROADMAP 10.2)"
             )
+            print(
+                "dual derivative tables: per-operation exact derivatives and weights (ADR-0013, "
+                "ROADMAP 11.1; modes dual-tables, dual-model, dual-compose, dual-conventions, "
+                "dual-verify)"
+            )
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -1184,7 +1194,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             findings = closed_form_findings(verbose=True)
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
-        elif args.cmd.startswith(("lsq-", "ode-")):
+        elif args.cmd.startswith(("lsq-", "ode-", "dual-")):
             findings = _prefixed_command(args)
         else:
             findings = [f for p in args.paths for f in check_table(p)]
