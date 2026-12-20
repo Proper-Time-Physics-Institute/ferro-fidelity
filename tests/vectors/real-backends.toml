@@ -376,3 +376,48 @@ retrieved = "2026-10-15"
 tolerance = { abs = 8.0 }
 tolerance_rationale = "Derived from the proved bounds of the three building blocks (7.125 u^2), rounded up to 8 u^2 for the O(u^3) terms. Written in WP7 before the first hypot measurement."
 verified_by = "WP7 builder agent, 2026-10-15: derived from the cited theorems before the first property-test run; measured maxima are reported in IMPLEMENTATION-NOTES WP7."
+
+[[vector]]
+id = "REAL-DD-ARITH-SPECIAL-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases whose double-double result differs in class or sign from the IEEE 754 binary64 result of the same operation on the same single-word operands, over: +, -, x and / on every ordered pair, and recip (1/x), sqrt, neg and abs on every element, of S = {+0, -0, +1, -1, +2, -2, +MIN_POSITIVE, -MIN_POSITIVE, +MAX, -MAX, +inf, -inf, NaN} (MAX and MIN_POSITIVE the binary64 extremes); a double-double is read by its leading word; the classes are NaN, +inf, -inf, +0, -0, positive finite non-zero, negative finite non-zero"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #26; founder decision 2026-12-20, ADR-0002 amendment of that date): on single-word operands the double-double backend gives the IEEE 754 class and sign of the binary64 operation, so division by a signed zero gives a correctly signed infinity, an overflowing sum or product gives a correctly signed infinity instead of NaN, an infinite operand propagates as in IEEE 754, and signed zeros follow IEEE 754 (for example -0 + -0 = -0, (-1) x (+0) = -0, sqrt(-0) = -0, abs(-0) = +0). The binary64 result is the expected value; no rounding question arises, because the class and sign of these results do not depend on rounding."
+citation = "IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, clauses 6.1 (infinity arithmetic), 6.2 (NaN propagation), 6.3 (the sign bit), 7.3 (division by zero), 7.4 (overflow); docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-20)"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect."
+verified_by = "Pre-registered 2026-12-20 for issue #26, before the fix; not yet measured. At origin/main 0613ec9 a probe (not committed) counts 235 of the 728 cases, among them 1/(+0) = NaN, inf + 1 = NaN, MAX + MAX = NaN, -0 + -0 = +0 and sqrt(+inf) = NaN."
+notes = "class: specification. The fix that makes this row hold changes double-double results on non-finite and signed-zero inputs, which the frozen digest set REAL-DD-REPRO-DIGEST feeds (its special inputs include +-0, +-MAX, +-inf and NaN); whether other frozen sets change is established by the fix."
+
+[[vector]]
+id = "REAL-DD-RANGE-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases whose double-double result is not finite, or whose relative error against astro-float exceeds the operation's REAL-DD-ADD-REL-ERR, REAL-DD-SUB-REL-ERR, REAL-DD-MUL-REL-ERR or REAL-DD-DIV-REL-ERR bound, over a fixed seeded sweep near the ends of the binary64 range whose exact results lie in [2^-960, 2^1023]: sums and differences of normalised double-words with leading words in [2^1020, MAX] in magnitude, both signs, in both operand orders; products with leading words in [2^500, 2^523]; quotients with a divisor whose reciprocal overflows (leading word in [2^-1074, 2^-1024], so the divisor is a single binary64 subnormal) or exceeds 2^1000 in magnitude; plus the case of issue #26, (-MAX) + 5.7995e306 in both orders"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #26; founder decision 2026-12-20): when the exact result is finite and away from the overflow and underflow thresholds, the double-double result is finite and meets the operation's proved bound, whatever the order of the operands; an intermediate of the algorithm may not overflow when the result does not. Knuth's 2Sum can overflow in an intermediate when an operand is near the overflow threshold (Boldo, Graillat & Muller 2017), and the reciprocal of a divisor below 2^-1024 overflows although the quotient may be finite."
+citation = "Boldo, S., Graillat, S. & Muller, J.-M. 2017, On the robustness of the 2Sum and Fast2Sum algorithms, ACM TOMS 44(1), article 4; Joldes, M., Muller, J.-M. & Popescu, V. 2017, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (the bounds of the operations); issue #26"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a non-finite result for a finite exact result, or an error above a proved bound, is a defect."
+verified_by = "Pre-registered 2026-12-20 for issue #26, before the fix; not yet measured. At origin/main 0613ec9, MAX + MAX already gives NaN instead of +inf (REAL-DD-ARITH-SPECIAL-MISMATCHES) and issue #26 reports (-MAX) + 5.7995e306 = NaN in one order."
+notes = "class: specification. The sweep (seed, counts and ranges) is fixed in the test that measures this row; each case is a double-word with both words normal."
+
+[[vector]]
+id = "REAL-DD-POWF-SPECIAL-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases where the double-double powf(x, y) differs in class or sign from the binary64 pow of IEEE 754 and ISO C Annex F (F.10.4.4) on the same single-word operands, over every ordered pair of S' = S + {+0.5, -0.5, +3, -3} (S as in REAL-DD-ARITH-SPECIAL-MISMATCHES), plus the cases whose relative error against astro-float exceeds the REAL-DD-POWF-REL-ERR bound over a fixed seeded sweep of a negative base x in [-1e3, -1e-3] with an integral exponent y in [-20, 20]"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (founder decision 2026-12-20, with issue #26; finding 1 of the ROADMAP 11.1 generator, PR #83): the double-double powf follows the special cases of pow: pow(x, +-0) = 1 for any x, NaN included; pow(+1, y) = 1 for any y, NaN included; pow(+-0, y) for y < 0 is +-inf (odd integer y, sign of the zero) or +inf, and for y > 0 +-0 or +0; pow(-1, +-inf) = 1; pow(x, -inf) is +inf for |x| < 1 and +0 for |x| > 1, pow(x, +inf) the reverse; pow(-inf, y) and pow(+inf, y) by the sign and parity of y; a finite x < 0 with a finite non-integral y gives NaN; a negative base with an integral exponent gives (-1)^y |x|^y. The magnitude |x|^y is computed as for a positive base, so the REAL-DD-POWF-REL-ERR bound carries over."
+citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2.1 (pow); ISO/IEC 9899:2018, Annex F, F.10.4.4 (the pow functions); docs/adr/0013-dual-number-real-backend.md (D1 conventions that rely on these values)"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect, and an error above the registered bound is a defect."
+verified_by = "Pre-registered 2026-12-20 for issue #26, before the fix; not yet measured. At origin/main 0613ec9 the double-double powf is exp(y ln x): powf(-2, 3) and powf(0, 0) give NaN where pow gives -8 and 1, and a probe (not committed) counts 158 of the 289 special pairs."
+notes = "class: specification. The f64 backend's powf is libm's pow, which follows F.10.4.4; it is the reference for the class and sign."
