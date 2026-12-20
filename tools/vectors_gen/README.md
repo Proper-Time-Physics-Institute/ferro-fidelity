@@ -406,6 +406,48 @@ uv run python -m vectors_gen ode-fd-check [--jobs N] [--json F]      # ~1.5 min 
   backends, as a ratio to the band. Its findings: a spread above a band, a floor under 4 times
   the rise, a sign flip not caught. pytest re-measures the f64 rows against `FD_CHECKED`.
 
+## The dual-number generator and calibration model (ADR-0013, ROADMAP 11.1)
+
+[ADR-0013](../../docs/adr/0013-dual-number-real-backend.md) (the dual-number `Real` backend)
+registers its vectors in ROADMAP 11.2 (`tests/vectors/dual.toml`); this generator lands first
+(11.1, TST-006) and commits no table. Modes (from `tools/`):
+
+```sh
+uv run python -m vectors_gen dual-tables [--only atan2] [--small] [--out dual.csv]
+uv run python -m vectors_gen dual-model [--only powf] [--small]
+uv run python -m vectors_gen dual-compose [--small]
+uv run python -m vectors_gen dual-conventions
+uv run python -m vectors_gen dual-verify [--small]        # every check below, about 40 s
+```
+
+* **Golden tables** ([`dual_ops.py`](dual_ops.py)). For every operation of `Real` a grid of 48
+  points per backend, seeded by SHA-256 of `dual:<op>:<backend>`, inside the stated domains of
+  its base functions (the rows of `tests/vectors/real-backends.toml` and
+  `elementary-functions.toml`), each point with unit, random and, for every multi-term rule,
+  exact- and near-cancellation directions. Per component: the exact derivative sum_i f'_i d_i
+  from the closed-form partials at 256 bits (checked at 384 bits) and the weight W of ADR-0013's
+  normalised bound (|f'_i d_i|; |d_i| where a double-double coefficient comes from sin or cos,
+  which have absolute bounds). Columns: `op, backend, case, component, args, param, directions,
+  exact_derivative, weight`; binary64 values in hex, double words as `hi:lo`.
+* **Calibration model** ([`dual_model.py`](dual_model.py)). One set of rules for every operation:
+  ADR-0013's formulas where it states them, this model's proposals elsewhere (each listed with
+  its formula in `RULES`); zero-direction terms skipped; the D1 conventions. It runs on mpmath at
+  53 and 106 bits, correctly rounded and with every base operation moved by its registered bound
+  in every sign pattern (sampled above 8 moving operations), and on IEEE binary64 floats for the
+  convention cases. Errors are normalised by u W (u = 2^-53, or u^2 = 2^-106).
+* **Compositions** ([`dual_compose.py`](dual_compose.py)): the rational function, the product of
+  transcendentals, the inverse-square law -r/|r|^3 and an Arenstorf-type right-hand side, with
+  closed-form Jacobians; the model's Jacobian error (row-normalised, in u) and the central
+  differences with ADR-0013's step eps^(1/3) max(1, |x|).
+* **Conventions** ([`dual_conv.py`](dual_conv.py)): the D1 and zero-direction cases with the
+  values transcribed from ADR-0013; the f64 model must equal them; the double-double differences
+  and the cases that pass through a division by zero or an infinite operand (issue #26) are
+  findings for ROADMAP 11.2.
+* **Checks** (`dual-verify`, pytest on the small grids): every closed-form partial and Jacobian
+  against `mpmath.diff`; two precisions; the model's correctly rounded errors below a sanity
+  ceiling (a wrong rule, planted in pytest, gives errors of order 1/u); the f64 conventions; the
+  examples of NUM-035's acceptance read from `docs/requirements/NUM.md`.
+
 ## The fixed-point table `fixed_point` (ADR-0007)
 
 Exact references for `ferro-fidelity-fixed` (NUM-027 to NUM-029) on sixteen Q formats of 8, 16,

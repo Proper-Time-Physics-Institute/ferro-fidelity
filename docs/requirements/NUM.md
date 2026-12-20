@@ -1960,7 +1960,15 @@ notes: >-
   New 2026-12-13. This requirement carries the clause "the derivative rules
   need stated accuracy" raised in the review of FerroAstro #86. Errors of
   compositions accumulate and are not bounded by it; the composition rows
-  measure them on registered functions.
+  measure them on registered functions. ROADMAP 11.1 (2026-12-19): the
+  generator under tools/vectors_gen/ (dual_*.py; modes dual-tables,
+  dual-model, dual-compose, dual-conventions, dual-verify) computes the
+  closed-form derivatives at 256 bits (checked at 384 bits and against
+  mpmath.diff), the weights W and the calibration model's errors on which
+  the k_FN of ROADMAP 11.2 are to be calibrated; its findings (formulas the
+  ADR leaves open, double-double powf and issue #26 at the conventions, tan
+  near its poles) are listed in the ROADMAP 11.1 row. Until 11.3, the tests
+  citing NUM-035 in TRACE.md test the generator, not a crate.
 ```
 
 ### NUM-036 — Deterministic dual-number results on every target
