@@ -146,7 +146,7 @@ jobs:
   # results on its grid; for the oracle, every measure and sweep report on its grid) and compare
   # them with the values pinned in tests/vectors/reproducibility-digest.toml; here it runs on a
   # GitHub-hosted Arm runner, where libm takes other code paths (NEON sqrt/fma) than on x86_64.
-  # Not a required check yet.
+  # A required check since 2026-12-19 (founder decision; Protect Main ruleset).
   digest-aarch64:
     name: digest (aarch64)
     runs-on: ubuntu-24.04-arm
