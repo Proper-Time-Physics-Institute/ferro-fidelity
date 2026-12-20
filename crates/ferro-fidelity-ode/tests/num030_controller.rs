@@ -372,7 +372,8 @@ fn ulp_row_tol(m: Method) -> f64 {
 /// HO on `[0, 1]` with `h0 = h_max = 1/2` and `1/4` (each a binary64 dividing the span), at the
 /// tolerance of the ULP-REMAINDER rows, takes exactly `1/h` accepted steps of size `h`, no
 /// zero-length step after them, and `1 + (s − 1)·k` evaluations for its `k` steps (one at `t0`,
-/// then `s − 1` per step: first same as last), in f64 and double-double.
+/// then `s − 1` per step: first same as last), in f64 and double-double; and the same backward on
+/// `[0, −1]` with steps of size `−h` (the backward test is `t + h − t_end ≤ 0`, not `< 0`).
 ///
 /// Verifies: NUM-030, API-009
 #[test]
@@ -380,23 +381,27 @@ fn a_step_reaching_t_end_exactly_is_the_last() {
     fn check<R: Real>() {
         for m in Method::ALL {
             let tol = R::from_f64(ulp_row_tol(m));
-            for h in [R::HALF, R::HALF * R::HALF] {
+            for (dir, size) in [R::HALF, R::HALF * R::HALF]
+                .into_iter()
+                .flat_map(|size| [(R::ONE, size), (-R::ONE, size)])
+            {
+                let h = dir * size;
                 let mut opts = Options::new(m, Tolerance::scalar(tol, tol));
                 opts.h0 = Some(h.to_f64());
-                opts.h_max = Some(h.to_f64());
+                opts.h_max = Some(size.to_f64());
                 let p = problem("HO");
                 let mut sys = Sys { p, evals: 0 };
-                let (r, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), R::ONE, &opts);
+                let (r, _, steps) = run_system(&mut sys, R::ZERO, &p.y0(), dir, &opts);
                 let mut k: u32 = 0;
                 let mut t = R::ZERO;
                 while t < R::ONE {
-                    t += h;
+                    t += size;
                     k += 1;
                 }
                 let per_step = u32::try_from(m.stages() - 1).unwrap();
                 let what = format!("{} {m:?} h = {}: {r:?}", R::NAME, h.to_f64());
                 assert_eq!(r.termination, Termination::Reached, "{what}");
-                assert!(r.t == R::ONE, "{what}");
+                assert!(r.t == dir, "{what}");
                 assert_eq!((r.steps_accepted, r.steps_rejected), (k, 0), "{what}");
                 assert_eq!(r.rhs_evaluations, 1 + per_step * k, "{what}");
                 assert_eq!(r.rhs_evaluations, sys.evals, "{what}");
