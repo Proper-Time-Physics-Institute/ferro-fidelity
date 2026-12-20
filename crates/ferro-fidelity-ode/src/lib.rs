@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Generic ODE solvers over [`Real`] (layer L2, ADR-0012, DEP-015).
 //!
-//! Explicit initial-value problems `y′ = f(t, y)`, `y ∈ ℝⁿ`, forward or backward in `t`, in `f64`
-//! and double-double (f128 builds, without stated bounds), with the embedded Runge–Kutta pairs
-//! of Dormand and Prince.
+//! Explicit initial-value problems `y′ = f(t, y)`, `y ∈ ℝⁿ`, forward or backward in `t`, in
+//! `f64` and double-double (f128 builds, without stated bounds), with the embedded Runge–Kutta
+//! pairs of Dormand and Prince.
 //!
 //! This release (ROADMAP sub-steps 10.3 to 10.5) holds:
 //!
@@ -14,14 +14,14 @@
 //! * **The error norm and controller** of ADR-0012 (B1): the scaled RMS norm with scalar or
 //!   per-component tolerances ([`Tolerance`]), acceptance at `err ≤ 1`, the per-method
 //!   [`Controller`] in f64 for every backend (DOPRI5 `α = 1/5`; DOP853 `α = 1/8` on
-//!   `|h|·E₅²/√(E₅² + 0.01·E₃²)`), no growth after a rejection, no Lund-stabilisation term, HNW I
-//!   §II.4's starting step, and the last step landing on `t_end` exactly. Every constant is the
-//!   one registered in `tests/vectors/ode.toml` (rows ODE-CTRL-*, ODE-START-*).
+//!   `|h|·E₅²/√(E₅² + 0.01·E₃²)`), no growth after a rejection, no Lund-stabilisation term,
+//!   HNW I §II.4's starting step, and the last step landing on `t_end` exactly. Every constant
+//!   is the one registered in `tests/vectors/ode.toml` (rows ODE-CTRL-*, ODE-START-*).
 //! * **Dense output, output times and events** (NUM-031): the continuous extensions of order 4
 //!   (DOPRI5) and 7 (DOP853, with its three extra stages) of the committed table
 //!   ([`Interpolant`]), output times served from them without shortening a step, and switching
-//!   functions `g(t, y)` with a direction filter, terminal events and ties by index, located with
-//!   `ferro-fidelity-roots`' `find_root` (ADR-0009) through a [`StepObserver`].
+//!   functions `g(t, y)` with a direction filter, terminal events and ties by index, located
+//!   with `ferro-fidelity-roots`' `find_root` (ADR-0009) through a [`StepObserver`].
 //! * **The variational augmentation** (NUM-032): `Φ′ = J Φ` and `S′ = J S + ∂f/∂p` from a caller
 //!   [`Jacobian`], in the same stages and steps, excluded from the error norm by default
 //!   ([`integrate_sensitivities`], [`Sensitivities`], [`SensitivityNorm`]).
@@ -29,9 +29,9 @@
 //!   [`resume`] and [`resume_sensitivities`] continue a run bit for bit; and a frozen-step mode
 //!   ([`Stepping::Frozen`]).
 //! * **The coefficients** ([`tableau`]): the committed table
-//!   `crates/ferro-fidelity-ode/tables/ode_tableaus.csv` of the ROADMAP 10.1 generator (DOPRI5 exact rationals, DOP853 refined from its published
-//!   decimals and verified by its order conditions in at least 50-digit arithmetic), as double
-//!   words; `f64` uses the leading words.
+//!   `crates/ferro-fidelity-ode/tables/ode_tableaus.csv` of the ROADMAP 10.1 generator (DOPRI5
+//!   exact rationals, DOP853 refined from its published decimals and verified by its order
+//!   conditions in at least 50-digit arithmetic), as double words; `f64` uses the leading words.
 //! * **The types** of API-009: [`System`] (or [`from_fn`]) with [`RhsStatus`], [`Method`],
 //!   [`Tolerance`], [`Options`] with [`Stepping`], [`StepObserver`] with [`EventSpec`] and
 //!   [`EventReport`], [`AcceptedStep`], [`OdeResult`] with its `#[non_exhaustive]`
@@ -50,8 +50,8 @@
 //! **Determinism** (NUM-006, NUM-033): round-to-nearest, no fused operation, a fixed order of
 //! stages and sums (ascending stage index), the controller in f64 from the f64 value of the norm,
 //! so the same inputs and a deterministic `f` give the same steps and bit-identical results on
-//! every target. The crate calls no fused multiply-add (`mul_add`, `fma` or an FMA intrinsic) outside [`FMA_SITES`], which is empty
-//! (`tests/num033_fma_sites.rs`).
+//! every target. The crate calls no fused multiply-add (`mul_add`, `fma` or an FMA intrinsic)
+//! outside [`FMA_SITES`], which is empty (`tests/num033_fma_sites.rs`).
 //!
 //! The crate is `no_std` without `alloc`, with the same `std` and `libm` features as
 //! `ferro-fidelity-real` (forwarded to it and to `ferro-fidelity-roots`), neither of which changes
@@ -79,8 +79,9 @@ mod types;
 pub use ferro_fidelity_real::{DoubleDouble, Real};
 
 /// The sites of the crate allowed to call a fused multiply-add (`mul_add`, `fma` and the other
-/// names listed in `tests/num033_fma_sites.rs`, in any syntax), each as `"<file under src/>::<enclosing fn>"` (NUM-033; ADR-0012, Determinism: "FMA
-/// only where written"). Empty: the crate fuses nothing, and a source check
+/// names listed in `tests/num033_fma_sites.rs`, in any syntax), each as
+/// `"<file under src/>::<enclosing fn>"` (NUM-033; ADR-0012, Determinism: "FMA only where
+/// written"). Empty: the crate fuses nothing, and a source check
 /// (`tests/num033_fma_sites.rs`, row ODE-FMA-SITES-MISMATCHES) fails on any call outside this
 /// list. A site added here changes the results of the runs through it, so it comes with a new
 /// digest set (NUM-006 notes). The list covers this crate's own source only: the double-double

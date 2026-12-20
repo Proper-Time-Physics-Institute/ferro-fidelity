@@ -240,7 +240,8 @@ notes: >-
   twelve functions of ROADMAP sub-steps 4.2 to 4.4), so an existing pin
   changes only when an output it covers changes. The second-architecture run is the CI job
   `digest (aarch64)` in .github/workflows/ci.yml (GitHub-hosted
-  ubuntu-24.04-arm); it is not a required check yet. NaN payloads are
+  ubuntu-24.04-arm); a required check since 2026-12-19 (founder decision;
+  Protect Main ruleset). NaN payloads are
   not hashed (one canonical NaN), since IEEE 754 leaves them to the
   platform; `max`/`min` order signed zeros explicitly so that they are
   hashed as raw bits. A wasm32 run under a WASI runtime is a possible

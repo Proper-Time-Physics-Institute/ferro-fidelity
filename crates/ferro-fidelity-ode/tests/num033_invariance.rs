@@ -16,7 +16,9 @@
 //! * ODE-INVARIANT-CONTROLLER-MISMATCHES: every accuracy run's attempted step sizes against those
 //!   recomputed from its recorded f64 error norms with the registered constants ODE-CTRL-* by this
 //!   file's own f64 implementation; the attempt that lands on `t_end` is compared with
-//!   `t_end − t` (the shortened last step, which the row excepts, is checked rather than skipped).
+//!   `t_end − t`, as the row states.
+//!
+//! Each row's number of runs is registered too (`ODE-INVARIANT-*-RUNS`) and asserted.
 //!
 //! "Differ" is bitwise: every attempted step (accepted or not, its start, size, end and error
 //! norm), `y` (and `Φ`, `S`) as leading and trailing words, and every result field. The event
@@ -67,6 +69,16 @@ fn registered(id: &str) -> u32 {
 fn check(id: &str, runs: usize, misses: &[String]) {
     assert!(runs > 0, "{id}: no runs");
     println!("{id}: {runs} runs, {} mismatches", misses.len());
+    // The number of runs is registered too (`-RUNS`), so a run list that shrinks or grows fails.
+    let runs_id = id
+        .strip_suffix("-MISMATCHES")
+        .map(|stem| format!("{stem}-RUNS"))
+        .unwrap();
+    assert_eq!(
+        u32::try_from(runs).unwrap(),
+        registered(&runs_id),
+        "{runs_id}: runs"
+    );
     for m in misses {
         println!("{id}: {m}");
     }
