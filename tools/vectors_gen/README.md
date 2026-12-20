@@ -421,14 +421,16 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
 ```
 
 * **Golden tables** ([`dual_ops.py`](dual_ops.py)). For every operation of `Real` a grid of 48
-  points per backend, seeded by SHA-256 of `dual:<op>:<backend>`, inside the stated domains of
-  its base functions (the rows of `tests/vectors/real-backends.toml` and
-  `elementary-functions.toml`), each point with unit, random and, for every multi-term rule,
+  points per backend, seeded by SHA-256 of `dual:<op>:<backend>`, inside stated limits (`limits`
+  of each `Domain`, checked by pytest) within the domains of its base functions (the rows of
+  `tests/vectors/real-backends.toml` and `elementary-functions.toml`; powf's literal coefficient
+  argument y - 1 too), each point with unit, random and, for every multi-term rule,
   exact- and near-cancellation directions. Per component: the exact derivative sum_i f'_i d_i
   from the closed-form partials at 256 bits (checked at 384 bits) and the weight W of ADR-0013's
-  normalised bound (|f'_i d_i|; |d_i| where a double-double coefficient comes from sin or cos,
-  which have absolute bounds). Columns: `op, backend, case, component, args, param, directions,
-  exact_derivative, weight`; binary64 values in hex, double words as `hi:lo`.
+  normalised bound (|f'_i d_i|; |d_i| where a double-double coefficient comes from sin or cos
+  with an absolute bound: cos always, sin above |x| = pi/4). Columns: `op, backend, case,
+  component, args, param, directions, exact_derivative, weight`; binary64 values in hex, double
+  words as `hi:lo`.
 * **Calibration model** ([`dual_model.py`](dual_model.py)). One set of rules for every operation:
   ADR-0013's formulas where it states them, this model's proposals elsewhere (each listed with
   its formula in `RULES`); zero-direction terms skipped; the D1 conventions. It runs on mpmath at
@@ -444,7 +446,7 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   and the cases that pass through a division by zero or an infinite operand (issue #26) are
   findings for ROADMAP 11.2.
 * **Checks** (`dual-verify`, pytest on the small grids): every closed-form partial and Jacobian
-  against `mpmath.diff`; two precisions; the model's correctly rounded errors below a sanity
+  against a central difference of the function at three times the precision; two precisions; the model's correctly rounded errors below a sanity
   ceiling (a wrong rule, planted in pytest, gives errors of order 1/u); the f64 conventions; the
   examples of NUM-035's acceptance read from `docs/requirements/NUM.md`.
 

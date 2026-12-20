@@ -7,12 +7,13 @@ evaluated on duals: a rational function, a product of transcendentals, the inver
 its Jacobian, and an Arenstorf-type right-hand side. Each is written once against an operation set
 (:class:`Ops`) and evaluated
 
-* in mpmath at high precision (:class:`ExactOps`): the function itself, for ``mpmath.diff`` (the
-  independent check of the closed-form Jacobians) and for the central differences;
+* in mpmath at high precision (:class:`ExactOps`): the function itself, for the numerical
+  derivative (the independent check of the closed-form Jacobians) and for the central differences;
 * on the calibration model's duals (:class:`ModelOps`, :mod:`vectors_gen.dual_model`), correctly
   rounded at 53 and 106 bits: the Jacobian whose error calibrates the targets of ROADMAP 11.2.
 
-The **exact Jacobians** are closed forms (:data:`FUNCTIONS`), checked against ``mpmath.diff``. The
+The **exact Jacobians** are closed forms (:data:`FUNCTIONS`), checked against
+:func:`vectors_gen.dual_ops.numeric_derivative`. The
 error measure is row-normalised: for output i, max_j |J_model_ij - J_ij| / (u max_j |J_ij|), in u
 (2^-53) or u^2 (2^-106). The **central-difference smoke check** uses the step h = eps^(1/3)
 max(1, |x_j|) of ADR-0013 (eps the backend's EPSILON, 2^-52 or 2^-104, h rounded to the backend)
@@ -45,6 +46,10 @@ MU = 0.012277471
 MUP = 1.0 - MU  # binary64 rounding of 1 - mu: a constant of the test function, exact as given
 EXACT_PREC = 256
 POINTS = 8
+#: Central differences agree with the exact Jacobian to about h^2 = eps^(2/3) (truncation and
+#: rounding balanced); the registered functions' derivative scales keep the deviation below
+#: CD_FACTOR h^2 (a sanity ceiling of the tests, not a registered band).
+CD_FACTOR = 1024
 SMALL_POINTS = 2
 
 
@@ -278,7 +283,7 @@ def exact_eval(fn: Function, x: Sequence[Num]) -> list[Num]:
 
 
 def diff_crosscheck(fn: Function, x: Sequence[Num]) -> Num:
-    """Largest difference of the closed-form Jacobian from mpmath.diff, row-normalised."""
+    """Largest difference of the closed-form Jacobian from a numerical one, row-normalised."""
     with mp.workprec(do.CHECK_PREC):
         jac = fn.jac(x)
         worst = mpf(0)
@@ -291,7 +296,8 @@ def diff_crosscheck(fn: Function, x: Sequence[Num]) -> Num:
                     w[j] = t
                     return exact_eval(fn, w)[i]
 
-                worst = max(worst, abs(mpmath.diff(g, x[j]) - row[j]) / scale)
+                num = do.numeric_derivative(g, x[j])
+                worst = max(worst, abs(num - row[j]) / scale)
     return worst
 
 

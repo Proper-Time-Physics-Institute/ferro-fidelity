@@ -13,10 +13,10 @@
 * ``dual-conventions``: the ADR-0013 D1 cases (:mod:`vectors_gen.dual_conv`) on the f64 and
   double-double convention models, with the double-double findings.
 * ``dual-verify [--small]``: every check: the exact derivatives at two precisions, the closed
-  forms against ``mpmath.diff`` (operations and compositions), the f64 conventions against the
-  ADR, and the model's correctly rounded errors below :data:`CR_SANITY` (a wrong rule gives
-  errors of order 1/u); the double-double convention findings and undecided cases are printed,
-  not failed.
+  forms against a numerical derivative (operations and compositions), the f64 conventions
+  against the ADR, and the model's correctly rounded errors below :data:`CR_SANITY` (a wrong rule
+  gives errors of order 1/u); the double-double convention findings and undecided cases are
+  printed, not failed.
 """
 
 from __future__ import annotations
@@ -36,14 +36,14 @@ from vectors_gen import dual_ops as do
 #: 2^5 u even with the powf literal form in double-double); not a registered bound.
 CR_SANITY = 64
 #: Measurements exempt from CR_SANITY, each a finding for ROADMAP 11.2: ADR-0013's literal powf
-#: coefficient y powf(x, y - 1) rounds y - 1 and loses up to about 73 u^2 in double-double (the
-#: reuse form y (powf(x, y)/x) about 3 u^2).
+#: coefficient y powf(x, y - 1) rounds y - 1 and loses up to about 43 u^2 in double-double (the
+#: reuse form y (powf(x, y)/x) about 2 u^2).
 CR_EXEMPT = frozenset({("powf[literal]", "DD")})
 #: Sanity ceiling of a composition's correctly rounded row-normalised error (in u).
 COMPOSE_SANITY = 64
-#: Ceiling of the closed forms' disagreement with mpmath.diff (row- or partial-normalised).
+#: Ceiling of the closed forms' disagreement with the numerical derivative (normalised).
 DIFF_CEILING = do.DIFF_REL
-#: Grid points of the mpmath.diff cross-check per operation and backend (full and small).
+#: Grid points of the numerical-derivative cross-check per operation and backend (full and small).
 DIFF_POINTS = (6, 2)
 
 
@@ -102,7 +102,7 @@ def model_findings(*, only: str = "", small: bool = False, verbose: bool = True)
 
 
 def diff_findings(*, small: bool, verbose: bool = True) -> list[str]:
-    """Closed-form partials (operations) and Jacobians (compositions) against mpmath.diff."""
+    """Check closed-form partials and Jacobians against a numerical derivative."""
     out: list[str] = []
     n = DIFF_POINTS[1] if small else DIFF_POINTS[0]
     worst = mpf(0)
@@ -112,16 +112,18 @@ def diff_findings(*, small: bool, verbose: bool = True) -> list[str]:
                 w = do.diff_crosscheck(case)
                 worst = max(worst, w)
                 if w > DIFF_CEILING:
-                    out.append(f"{name} {backend} {case.index}: partials off diff by {nstr(w, 3)}")
+                    out.append(f"{name} {backend} {case.index}: partials off by {nstr(w, 3)}")
     for fn in dcp.FUNCTIONS:
         for backend in dm.BACKENDS:
             for pt in dcp.points(fn, backend, n):
                 w = dcp.diff_crosscheck(fn, [do.value(p) for p in pt])
                 worst = max(worst, w)
                 if w > DIFF_CEILING:
-                    out.append(f"{fn.fid} {backend}: Jacobian off diff by {nstr(w, 3)}")
+                    out.append(
+                        f"{fn.fid} {backend}: Jacobian off the numerical derivative by {nstr(w, 3)}"
+                    )
     if verbose:
-        print(f"closed forms against mpmath.diff: largest difference {nstr(worst, 3)}")
+        print(f"closed forms against the numerical derivative: largest difference {nstr(worst, 3)}")
     return out
 
 
@@ -139,7 +141,9 @@ def compose_findings(*, small: bool, verbose: bool = True) -> list[str]:
             if m.dual > COMPOSE_SANITY:
                 out.append(f"{fn.fid} {backend}: dual error {nstr(m.dual, 4)} u")
             if m.diff > DIFF_CEILING:
-                out.append(f"{fn.fid} {backend}: Jacobian off diff by {nstr(m.diff, 3)}")
+                out.append(
+                    f"{fn.fid} {backend}: Jacobian off the numerical one by {nstr(m.diff, 3)}"
+                )
     return out
 
 

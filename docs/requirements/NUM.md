@@ -1964,7 +1964,7 @@ notes: >-
   generator under tools/vectors_gen/ (dual_*.py; modes dual-tables,
   dual-model, dual-compose, dual-conventions, dual-verify) computes the
   closed-form derivatives at 256 bits (checked at 384 bits and against
-  mpmath.diff), the weights W and the calibration model's errors on which
+  a numerical derivative at three times the precision), the weights W and the calibration model's errors on which
   the k_FN of ROADMAP 11.2 are to be calibrated; its findings (formulas the
   ADR leaves open, double-double powf and issue #26 at the conventions, tan
   near its poles) are listed in the ROADMAP 11.1 row. Until 11.3, the tests

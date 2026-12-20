@@ -12,7 +12,8 @@ component:
 * the **exact derivative** sum_i f'_i(v) d_i from the closed-form partial derivatives
   (:data:`PARTIALS`) at the exact input, at :data:`PREC` bits, and the same at :data:`CHECK_PREC`
   bits (the two must agree to :data:`AGREE_REL`); the closed forms are cross-checked against
-  ``mpmath.diff`` of the function itself (:func:`diff_crosscheck`), an independent method;
+  a numerical derivative of the function itself (:func:`numeric_derivative`, a central
+  difference at three times the precision), an independent method;
 * the **weight** W = sum_i w_i of ADR-0013's normalised bound: w_i = |f'_i d_i|, except c_i |d_i|
   (c = 1) where the double-double coefficient comes from a base function with an absolute bound
   (``cos`` and ``sin`` in the rules of sin, cos and sin_cos);
@@ -46,7 +47,7 @@ PREC = 256
 CHECK_PREC = 384
 #: Relative agreement required of the exact derivative at PREC and CHECK_PREC bits.
 AGREE_REL = mpf("1e-70")
-#: Relative agreement required of a closed-form partial with mpmath.diff (at CHECK_PREC bits).
+#: Relative agreement of a closed-form partial with the numerical derivative (CHECK_PREC bits).
 DIFF_REL = mpf("1e-40")
 DIGITS = 40
 #: Grid points per operation and backend (full and pytest subset).
@@ -82,26 +83,44 @@ def _near_one(k_lo: int, k_hi: int, *, signed: bool = True, above: bool = False)
 
 
 def _ln_near(rng: Num) -> float:
-    return 1.0 + sp.signed(rng, sp.log_uniform(rng, -60, -4))
+    # d >= 2^-52 so that 1 + d is not 1 (and no point repeats x = 1).
+    return 1.0 + sp.signed(rng, sp.log_uniform(rng, -52, -4))
+
+
+Limits = tuple[tuple[float, float], ...]
 
 
 @dataclass(frozen=True)
 class Domain:
-    """The samplers of each argument (one strategy per row, used in turn) and a citation."""
+    """The grid of one operation and backend.
+
+    The samplers of each argument (one strategy per row, used in turn) and the closed interval each
+    argument stays in (``limits``, inside the stated domain cited in ``source``).
+    """
 
     strategies: tuple[tuple[Sampler, ...], ...]
+    limits: Limits
     source: str
 
 
-def _d(source: str, *strategies: tuple[Sampler, ...]) -> Domain:
-    return Domain(tuple(strategies), source)
+def _d(source: str, limits: Limits, *strategies: tuple[Sampler, ...]) -> Domain:
+    return Domain(tuple(strategies), limits, source)
 
 
+def _sym(m: float) -> tuple[float, float]:
+    return (-m, m)
+
+
+_P = math.ldexp
 _ARITH = "REAL-*-ADD/SUB/MUL/DIV-*: |exponent| <= 60"
 _TRIG = "REAL-F64-SIN/COS/TAN-ULP all finite; REAL-DD-SIN/COS-ABS-ERR, -TAN-NORM-ERR |x| <= 1e4"
+_A60 = _sym(_P(1.0, 61))
+_UNIT = (-0.999, 0.999)
 
-#: Per operation and backend: the grid's samplers (a subset of the base functions' stated
-#: domains, chosen so that every derivative is in the normal range; ROADMAP 11.1 findings).
+#: Per operation and backend: the grid's samplers and limits (a subset of the base functions'
+#: stated domains, chosen so that every derivative is in the normal range, its low word too in
+#: double-double; ROADMAP 11.1 findings). powf's literal coefficient powf(x, y - 1) also stays in
+#: the domain: y - 1 >= -50 (f64) and >= -20 (double-double).
 DOMAINS: dict[str, dict[str, Domain]] = {}
 
 
@@ -110,69 +129,116 @@ def _both(name: str, dom: Domain) -> None:
 
 
 for _n in ("add", "sub", "mul", "div", "max", "min"):
-    _both(_n, _d(_ARITH, (_l(-60, 60), _l(-60, 60))))
-_both("mul_add", _d(_ARITH + "; REAL-DD-MULADD-ERR", (_l(-60, 60),) * 3))
+    _both(_n, _d(_ARITH, (_A60, _A60), (_l(-60, 60), _l(-60, 60))))
+_both("mul_add", _d(_ARITH + "; REAL-DD-MULADD-ERR", (_A60,) * 3, (_l(-60, 60),) * 3))
 for _n in ("neg", "recip", "scale", "abs"):
-    _both(_n, _d(_ARITH, (_l(-60, 60),)))
-_both("sqrt", _d("REAL-DD-SQRT-REL-ERR |exponent| <= 200", (_l(-200, 200, signed=False),)))
-_both("cbrt", _d("REAL-*-CBRT-*", (_l(-300, 300),)))
-_both("hypot", _d("REAL-DD-HYPOT-REL-ERR |exponent| <= 200", (_l(-200, 200), _l(-200, 200))))
+    _both(_n, _d(_ARITH, (_A60,), (_l(-60, 60),)))
+_both("sqrt", _d("REAL-DD-SQRT-REL-ERR |exponent| <= 200", ((0.0, _P(1.0, 201)),),
+                 (_l(-200, 200, signed=False),)))  # fmt: skip
+_both("cbrt", _d("REAL-*-CBRT-*", (_sym(_P(1.0, 301)),), (_l(-300, 300),)))
+_both("hypot", _d("REAL-DD-HYPOT-REL-ERR |exponent| <= 200", (_sym(_P(1.0, 201)),) * 2,
+                  (_l(-200, 200), _l(-200, 200))))  # fmt: skip
 DOMAINS["exp"] = {
-    "F64": _d("REAL-F64-EXP-ULP [-708, 709.7]", (_u(-700, 700),), (_l(-30, 5),)),
-    "DD": _d("REAL-DD-EXP-REL-ERR [-600, 700]", (_u(-600, 700),), (_l(-30, 5),)),
-}
+    "F64": _d("REAL-F64-EXP-ULP [-708, 709.7]", ((-708.0, 709.7),), (_u(-700, 700),),
+              (_l(-30, 5),)),
+    "DD": _d("REAL-DD-EXP-REL-ERR [-600, 700]", ((-600.0, 700.0),), (_u(-600, 700),),
+             (_l(-30, 5),)),
+}  # fmt: skip
 DOMAINS["exp_m1"] = {
-    "F64": _d("REAL-F64-EXPM1-ULP [-40, 709.7]", (_u(-40, 700),), (_l(-40, -1),)),
-    "DD": _d("REAL-DD-EXPM1-REL-ERR [-30, 30]", (_u(-30, 30),), (_l(-40, -1),)),
-}
+    "F64": _d("REAL-F64-EXPM1-ULP [-40, 709.7]", ((-40.0, 709.7),), (_u(-40, 700),),
+              (_l(-40, -2),)),
+    "DD": _d("REAL-DD-EXPM1-REL-ERR [-30, 30]", ((-30.0, 30.0),), (_u(-30, 30),),
+             (_l(-40, -2),)),
+}  # fmt: skip
 DOMAINS["exp2"] = {
-    "F64": _d("REAL-F64-EXP2-ULP [-1022, 1023.9]", (_u(-1000, 1000),)),
-    "DD": _d("REAL-DD-EXP2-REL-ERR [-900, 1023]", (_u(-900, 1000),)),
+    "F64": _d("REAL-F64-EXP2-ULP [-1022, 1023.9]", ((-1022.0, 1023.9),), (_u(-1000, 1000),)),
+    "DD": _d("REAL-DD-EXP2-REL-ERR [-900, 1023]", ((-900.0, 1023.0),), (_u(-900, 1000),)),
 }
 for _n in ("ln", "log2", "log10"):
     _both(_n, _d("REAL-*-LN/LOG2/LOG10-*: x = m 2^k, |k| <= 500, and 1 + d",
-                 (_l(-500, 500, signed=False),), (_ln_near,)))  # fmt: skip
-_both("ln_1p", _d("REAL-DD-LN1P-REL-ERR (-0.9, 100)", (_u(-0.9, 100),), (_l(-40, -1),)))
+                 ((_P(1.0, -500), _P(1.0, 501)),), (_l(-500, 500, signed=False),),
+                 (_ln_near,)))  # fmt: skip
+_both("ln_1p", _d("REAL-DD-LN1P-REL-ERR (-0.9, 100) and |x| in [2^-40, 0.5]", ((-0.9, 100.0),),
+                  (_u(-0.9, 100),), (_l(-40, -2),)))  # fmt: skip
 DOMAINS["powf"] = {
-    "F64": _d("REAL-F64-POWF-ULP x in [2^-20, 2^20], y in [-50, 50]",
-              (_l(-20, 19, signed=False), _u(-50, 50))),
-    "DD": _d("REAL-DD-POWF-REL-ERR x in [1e-3, 1e3], y in [-20, 20]",
-             (_l(-9, 8, signed=False), _u(-20, 20))),
+    "F64": _d("REAL-F64-POWF-ULP x in [2^-20, 2^20], y in [-50, 50] (y - 1 too)",
+              ((_P(1.0, -20), _P(1.0, 20)), (-49.0, 50.0)),
+              (_l(-20, 19, signed=False), _u(-49, 50))),
+    "DD": _d("REAL-DD-POWF-REL-ERR x in [1e-3, 1e3], y in [-20, 20] (y - 1 too)",
+             ((1e-3, 1e3), (-19.0, 20.0)), (_l(-9, 8, signed=False), _u(-19, 20))),
 }  # fmt: skip
-_both("powi", _d("x in +-[0.5, 2] (no powi row in ADR-0008; finding)", (_u(0.5, 2.0),)))
+_both("powi", _d("x in +-[0.5, 2] (no powi row in ADR-0008; finding)", (_sym(2.0),),
+                 (_u(0.5, 2.0),)))  # fmt: skip
 for _n in ("sin", "cos", "sin_cos.sin", "sin_cos.cos", "tan"):
-    _both(_n, _d(_TRIG, (_u(-1e4, 1e4),), (_l(-30, 1),)))
-for _n in ("asin", "acos", "atanh"):
-    _both(_n, _d("REAL-F64-ASIN/ACOS-ULP [-1, 1], REAL-DD-ASIN/ACOS-ABS-ERR [-0.999, 0.999], "
-                 "-ATANH-*; near +-1 for the coefficient", (_u(-0.999, 0.999),),
-                 (_near_one(11, 50),)))  # fmt: skip
-_both("atan", _d("REAL-*-ATAN-* all finite (|x| <= 2^500: 1 + x^2 finite)", (_l(-500, 500),)))
+    _both(_n, _d(_TRIG, (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)))
+DOMAINS["asin"] = DOMAINS["acos"] = {
+    "F64": _d("REAL-F64-ASIN/ACOS-ULP [-1, 1]; near +-1 for the coefficient", (_sym(1.0),),
+              (_u(-0.999, 0.999),), (_near_one(11, 50),)),
+    "DD": _d("REAL-DD-ASIN/ACOS-ABS-ERR [-0.999, 0.999]; up to 1 - 2^-9", (_UNIT,),
+             (_u(-0.999, 0.999),), (_near_one(1, 9),)),
+}  # fmt: skip
+DOMAINS["atanh"] = {
+    "F64": _d("REAL-F64-ATANH-ULP (-1, 1)", (_sym(1.0),), (_u(-0.999, 0.999),),
+              (_near_one(11, 50),)),
+    "DD": _d("REAL-DD-ATANH-REL-ERR 1 - |x| >= 2^-100", (_sym(1.0 - _P(1.0, -100)),),
+             (_u(-0.999, 0.999),), (_near_one(11, 50),)),
+}  # fmt: skip
+DOMAINS["atan"] = {
+    "F64": _d("REAL-F64-ATAN-ULP all finite (|x| <= 2^501: 1 + x^2 finite)",
+              (_sym(_P(1.0, 501)),), (_l(-500, 500),)),
+    "DD": _d("REAL-DD-ATAN-REL-ERR all finite (|x| <= 2^431: the derivative's low word normal)",
+             (_sym(_P(1.0, 431)),), (_l(-500, 430),)),
+}  # fmt: skip
 DOMAINS["atan2"] = {
-    "F64": _d("REAL-F64-ATAN2-ULP all finite; REAL-F64-HYPOT-ULP",
+    "F64": _d("REAL-F64-ATAN2-ULP all finite; REAL-F64-HYPOT-ULP", (_sym(_P(1.0, 201)),) * 2,
               (_l(-200, 200), _l(-200, 200))),
-    "DD": _d("REAL-DD-ATAN2-ABS-ERR y, x in [-1e3, 1e3]", (_u(-1e3, 1e3), _u(-1e3, 1e3)),
-             (_l(-30, 9), _l(-30, 9))),
+    "DD": _d("REAL-DD-ATAN2-ABS-ERR y, x in [-1e3, 1e3]", (_sym(1e3),) * 2,
+             (_u(-1e3, 1e3), _u(-1e3, 1e3)), (_l(-30, 8), _l(-30, 8))),
 }  # fmt: skip
 DOMAINS["sinh"] = DOMAINS["cosh"] = {
-    "F64": _d("REAL-F64-SINH/COSH-ULP |x| <= 709", (_u(-709, 709),), (_l(-30, 1),)),
-    "DD": _d("REAL-DD-SINH/COSH-REL-ERR |x| <= 600", (_u(-600, 600),), (_l(-30, 1),)),
-}
-_both("tanh", _d("REAL-*-TANH-*; cosh(x)^2 finite: |x| <= 300", (_u(-300, 300),), (_l(-30, 1),)))
+    "F64": _d("REAL-F64-SINH/COSH-ULP |x| <= 709", (_sym(709.0),), (_u(-709, 709),),
+              (_l(-30, 1),)),
+    "DD": _d("REAL-DD-SINH/COSH-REL-ERR |x| <= 600", (_sym(600.0),), (_u(-600, 600),),
+             (_l(-30, 1),)),
+}  # fmt: skip
+_both("tanh", _d("REAL-*-TANH-*; cosh(x)^2 finite: |x| <= 300", (_sym(300.0),),
+                 (_u(-300, 300),), (_l(-30, 1),)))  # fmt: skip
 DOMAINS["asinh"] = {
-    "F64": _d("REAL-F64-ASINH-ULP all finite", (_l(-500, 500),)),
-    "DD": _d("REAL-DD-ASINH-REL-ERR; REAL-DD-HYPOT-REL-ERR |exponent| <= 200", (_l(-200, 200),)),
-}
-_both("acosh", _d("REAL-*-ACOSH-* [1, 2^1000]", (_l(0, 500, signed=False),),
+    "F64": _d("REAL-F64-ASINH-ULP all finite", (_sym(_P(1.0, 501)),), (_l(-500, 500),)),
+    "DD": _d("REAL-DD-ASINH-REL-ERR; REAL-DD-HYPOT-REL-ERR |exponent| <= 200",
+             (_sym(_P(1.0, 201)),), (_l(-200, 200),)),
+}  # fmt: skip
+_both("acosh", _d("REAL-*-ACOSH-* [1, 2^1000]", ((1.0, _P(1.0, 501)),),
+                  (_l(0, 500, signed=False),),
                   (_near_one(1, 40, signed=False, above=True),)))  # fmt: skip
-_both("floor", _d("all finite", (_u(-1e6, 1e6),)))
-_both("round", _d("all finite", (_u(-1e6, 1e6),)))
-_both("rem_euclid", _d("rhs > 0 (Real::rem_euclid)", (_u(-1e6, 1e6), _l(-5, 10, signed=False))))
+_both("floor", _d("all finite", (_sym(1e6),), (_u(-1e6, 1e6),)))
+_both("round", _d("all finite", (_sym(1e6),), (_u(-1e6, 1e6),)))
+_both("rem_euclid", _d("rhs > 0 (Real::rem_euclid)", (_sym(1e6), (0.0, _P(1.0, 11))),
+                       (_u(-1e6, 1e6), _l(-5, 10, signed=False))))  # fmt: skip
 
 #: Operations whose rule has more than one term (ADR-0013's list, and add, sub).
 MULTI_TERM = ("add", "sub", "mul", "div", "atan2", "hypot", "mul_add", "powf", "rem_euclid")
 #: Operations whose double-double coefficient comes from a base function with an absolute bound
 #: (c = 1, ADR-0013 "Stated accuracy").
 DD_ABS_WEIGHT = frozenset({"sin", "cos", "sin_cos.sin", "sin_cos.cos"})
+#: Rules whose coefficient is sin(x): relative below |x| = pi/4 (REAL-DD-SIN-SMALL-REL-ERR).
+SIN_COEFFICIENT = frozenset({"cos", "sin_cos.cos"})
+
+
+def abs_weight(name: str, backend: str, x: Num) -> bool:
+    """Whether w = |d| (c = 1): the double-double coefficient has an absolute bound at ``x``.
+
+    The sin and sin_cos.sin rules use cos (always absolute); the cos and sin_cos.cos rules use sin,
+    whose bound is relative for |x| <= pi/4 (the model moves it by that relative bound there).
+    """
+    if backend != "DD" or name not in DD_ABS_WEIGHT:
+        return False
+    if name in SIN_COEFFICIENT:
+        with mp.workprec(dm.WORK_PREC):
+            return bool(abs(x) > mpmath.pi / 4)
+    return True
+
+
 OPS = tuple(DOMAINS)
 
 
@@ -289,7 +355,7 @@ def grid(name: str, backend: str, points: int, powf_form: str = "literal") -> li
 
 
 def exact_fn(name: str, v: Sequence[Num], param: Num) -> Num:  # noqa: PLR0911
-    """Return the exact function value (mpmath, current precision), for ``mpmath.diff``."""
+    """Return the exact function value (mpmath, current precision), for the numerical derivative."""
     base = name.removeprefix("sin_cos.")
     if name in ("add", "sub", "mul", "div"):
         return {"add": v[0] + v[1], "sub": v[0] - v[1], "mul": v[0] * v[1],
@@ -413,13 +479,25 @@ def exact_derivative(case: Case, comp: int, prec: int) -> tuple[Num, Num]:
             if di == 0:
                 continue  # a skipped term: contributes exactly 0 (ADR-0013)
             exact += fi * di
-            absw = case.backend == "DD" and case.name in DD_ABS_WEIGHT
-            weight += abs(di) if absw else abs(fi * di)
+            weight += abs(di) if abs_weight(case.name, case.backend, v[0]) else abs(fi * di)
         return exact, weight
 
 
+def numeric_derivative(g: Callable[[Num], Num], x: Num) -> Num:
+    """Return the central difference of ``g`` at ``x`` at three times the current precision.
+
+    The step is |x| 2^-p (2^-p at 0) for the current precision p, so the truncation error is about
+    2^-2p relative and the rounding error about 2^-2p: an independent numerical derivative at any
+    magnitude of x (``mpmath.diff``'s absolute default step exceeds a tiny |x| such as 2^-340).
+    """
+    p = mp.prec
+    with mp.workprec(3 * p):
+        h = mpmath.ldexp(abs(x) if x != 0 else mpf(1), -p)
+        return (g(x + h) - g(x - h)) / (2 * h)
+
+
 def diff_crosscheck(case: Case) -> Num:
-    """Largest relative difference of the closed-form partials from ``mpmath.diff``."""
+    """Return the largest relative difference of the closed-form partials from a numerical one."""
     worst = mpf(0)
     with mp.workprec(CHECK_PREC):
         v = [value(a) for a in case.args]
@@ -431,7 +509,7 @@ def diff_crosscheck(case: Case) -> Num:
                 w[i] = t
                 return exact_fn(case.name, w, case.param)
 
-            num = mpmath.diff(g, v[i])
+            num = numeric_derivative(g, v[i])
             worst = max(worst, abs(num - f[i]) / max(abs(f[i]), mpf(1)))
     return worst
 
