@@ -169,8 +169,19 @@ DOMAINS["powf"] = {
 }  # fmt: skip
 _both("powi", _d("x in +-[0.5, 2] (no powi row in ADR-0008; finding)", (_sym(2.0),),
                  (_u(0.5, 2.0),)))  # fmt: skip
-for _n in ("sin", "cos", "sin_cos.sin", "sin_cos.cos", "tan"):
+#: The double-double tan derivative's stated domain (ADR-0013 as amended 2026-12-20, founder
+#: decision): |tan x| <= TAN_DD_LIMIT. At the registered tan bound (REAL-DD-TAN-NORM-ERR, an
+#: absolute error up to B (1 + t^2) in t) the coefficient 1 + t^2 is off by about 2 B |t| (1 + t^2),
+#: so the normalised error grows like 2 B |t| and has no finite bound near the poles; at 1 it is
+#: about 2 B, comparable to the other rules. No bound is stated outside.
+TAN_DD_LIMIT = 1.0
+for _n in ("sin", "cos", "sin_cos.sin", "sin_cos.cos"):
     _both(_n, _d(_TRIG, (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)))
+DOMAINS["tan"] = {
+    "F64": _d(_TRIG, (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)),
+    "DD": _d(_TRIG + "; derivative stated for |tan x| <= 1 only (ADR-0013 amended 2026-12-20)",
+             (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)),
+}  # fmt: skip
 DOMAINS["asin"] = DOMAINS["acos"] = {
     "F64": _d("REAL-F64-ASIN/ACOS-ULP [-1, 1]; near +-1 for the coefficient", (_sym(1.0),),
               (_u(-0.999, 0.999),), (_near_one(11, 50),)),
@@ -319,7 +330,7 @@ def _dir(rng: Num, backend: str) -> Pair:
     return (hi, sp.low_word(rng, hi) if backend == "DD" else 0.0)
 
 
-def grid(name: str, backend: str, points: int, powf_form: str = "literal") -> list[Case]:
+def grid(name: str, backend: str, points: int, powf_form: str = dm.POWF_RULE) -> list[Case]:
     """Return the deterministic grid of one operation and backend."""
     rng = sp.make_rng(seed_of(name, backend))
     dom = DOMAINS[name][backend]
@@ -343,6 +354,8 @@ def grid(name: str, backend: str, points: int, powf_form: str = "literal") -> li
         if name in ("max", "min") and vals[0] == vals[1]:
             continue
         if name == "rem_euclid" and abs(vals[0] / vals[1]) > 2**40:
+            continue
+        if name == "tan" and backend == "DD" and abs(math.tan(vals[0])) > TAN_DD_LIMIT:
             continue
         unit = [tuple((1.0, 0.0) if j == k else (0.0, 0.0) for j in range(arity))
                 for k in range(arity)]  # fmt: skip
@@ -529,7 +542,7 @@ class Measure:
     agree: Num = 0
 
 
-def measure(name: str, backend: str, points: int, powf_form: str = "literal") -> Measure:
+def measure(name: str, backend: str, points: int, powf_form: str = dm.POWF_RULE) -> Measure:
     """Run the model on the grid; normalised errors |model - exact| / (u W)."""
     m = Measure(name, backend)
     unit = mpmath.ldexp(1, -dm.UNIT_BITS[backend])

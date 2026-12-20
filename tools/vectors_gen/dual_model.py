@@ -718,10 +718,13 @@ def _powi_d(A: Arith, v: Values, p: Num, d: Dirs, n: int) -> Num:
     return A.mul(c, d[0])
 
 
-#: The two forms of powf's dx-coefficient y x^(y-1) the model measures: ``"literal"`` (ADR-0013's
-#: formula, ``y * powf(x, y - 1)``) and ``"reuse"`` (``y * (powf(x, y)/x)``, the computed value
-#: reused as for powi at i32::MIN). ADR-0013 fixes neither the evaluation of x^(y-1) nor y - 1.
-POWF_FORMS = ("literal", "reuse")
+#: The two forms of powf's dx-coefficient y x^(y-1) the model measures: ``"reuse"``
+#: (``y * (powf(x, y)/x)``, the computed value reused as for powi at i32::MIN), the rule adopted by
+#: ADR-0013 as amended 2026-12-20 (founder decision; x = 0 by D1, the formula's limits), and
+#: ``"literal"`` (``y * powf(x, y - 1)``), kept only as a reported comparison: it rounds y - 1.
+POWF_FORMS = ("reuse", "literal")
+#: The adopted form (ADR-0013 as amended 2026-12-20).
+POWF_RULE = "reuse"
 
 
 def _powf_d(A: Arith, v: Values, p: Num, d: Dirs, form: str) -> Num:
@@ -732,8 +735,10 @@ def _powf_d(A: Arith, v: Values, p: Num, d: Dirs, form: str) -> Num:
         if x == 0 and y == 1:
             t1 = d[0]  # D1: powf(0, 1): dx (the formula's limit)
         else:
-            if form == "reuse":
+            if form == "reuse" and x != 0:
                 c = A.mul(y, A.div(p, x))
+            # x = 0 (D1: the formula's limits, which IEEE pow gives for powf(0, y - 1)) and the
+            # literal comparison form.
             else:
                 c = A.mul(y, A.fn("powf", x, A.sub(y, A.num(1.0))))
             t1 = A.mul(c, d[0])
@@ -800,7 +805,7 @@ RULES: dict[str, Rule] = {
     "log10": Rule(1, _fn1("log10"), _over(lambda A, x, _l: A.mul(x, A.const("ln10"))),
                   "dx/(x ln 10), ln 10 rounded to the backend"),
     "powf": Rule(2, lambda A, v, _p: A.fn("powf", v[0], v[1]), _powf_d,
-                 "y x^(y-1) dx + (ln(x) x^y) dy, x^y reused", adr_given=True),
+                 "(y (x^y/x)) dx + (ln(x) x^y) dy, x^y reused; x = 0 by D1", adr_given=True),
     "powi": Rule(1, lambda A, v, n: powi_value(A, v[0], n), _powi_d,
                  "(n x^(n-1)) dx; i32::MIN: n (powi(x, n)/x)", adr_given=True),
     "sin": Rule(1, _fn1("sin"), _unary(lambda A, x, _s: A.fn("cos", x)), "cos(x) dx",
