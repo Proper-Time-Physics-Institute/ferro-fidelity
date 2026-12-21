@@ -84,12 +84,56 @@ fn mismatches<R: Real>(backend: &str) -> (Vec<String>, usize) {
     (misses, results)
 }
 
+/// The data lines of a golden table whose second field is `backend`, read from the raw file (not
+/// through the parsers the comparison uses).
+fn raw_lines(name: &str, backend: &str) -> Vec<Vec<String>> {
+    let path = common::root().join("tests/vectors/golden").join(name);
+    std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+        .skip(1)
+        .map(|l| l.split(',').map(str::to_owned).collect::<Vec<_>>())
+        .filter(|f| f[1] == backend)
+        .collect()
+}
+
+/// The number of results the comparison must make for `backend`, derived from the golden tables
+/// independently of the comparison loop: three (N = 0, 1, 4) per grid row of the backend, and one
+/// per output of each composition point (the rows of its Jacobian). The tables' total row counts are
+/// checked against their registered pins DUAL-GOLDEN-DERIV-ROWS and DUAL-GOLDEN-COMPOSE-ROWS.
+fn expected_results(backend: &str) -> usize {
+    let deriv_total = raw_lines("dual_derivatives.csv", "F64").len()
+        + raw_lines("dual_derivatives.csv", "DD").len();
+    assert_eq!(
+        u64::try_from(deriv_total).unwrap(),
+        Bound::load("DUAL-GOLDEN-DERIV-ROWS").count(),
+        "dual_derivatives.csv rows"
+    );
+    let compose_total = raw_lines("dual_compositions.csv", "F64").len()
+        + raw_lines("dual_compositions.csv", "DD").len();
+    assert_eq!(
+        u64::try_from(compose_total).unwrap(),
+        Bound::load("DUAL-GOLDEN-COMPOSE-ROWS").count(),
+        "dual_compositions.csv rows"
+    );
+    let grid = raw_lines("dual_derivatives.csv", backend).len();
+    // A composition output is one Jacobian row: count the distinct (function, point, row) triples.
+    let outputs: std::collections::BTreeSet<(String, String, String)> =
+        raw_lines("dual_compositions.csv", backend)
+            .into_iter()
+            .map(|f| (f[0].clone(), f[2].clone(), f[3].clone()))
+            .collect();
+    let per_row = [0, 1, 4].len();
+    per_row * grid + outputs.len()
+}
+
 fn check<R: Real>(backend: &str) {
     let id = format!("DUAL-{backend}-VALUE-BITS-MISMATCHES");
     let row = Bound::load(&id);
     let (misses, results) = mismatches::<R>(backend);
     println!("{id}: {} of {results} results differ", misses.len());
-    assert!(results > 0, "{id}: nothing compared");
+    assert_eq!(results, expected_results(backend), "{id}: results compared");
     assert_eq!(
         u64::try_from(misses.len()).unwrap(),
         row.count(),

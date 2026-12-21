@@ -406,3 +406,59 @@ retrieved = "2026-12-19"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
 verified_by = "Re-pinned on 2026-12-19 with the digest by the golden change that adds Termination::SpanOverflow (two runs added, one per method). Printed and asserted by the digest test on x86_64 Linux (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "DUAL-F64-REPRO-DIGEST"
+requirement = ["NUM-036", "NUM-006"]
+quantity = "SHA-256 digest of the f64 runs of digest set DUAL of ferro-fidelity-dual (ROADMAP sub-step 11.4): the constants LN_2_PARTS and LN_10_PARTS as backend values; one run per operation of the frozen list OPS (41 operations, every operation of tests/vectors/golden/dual_derivatives.csv, sin_cos as its two parts) over every row of the backend's grid in that table (frozen by its SHA-256, registered in DUAL-GOLDEN-DERIV-ROWS): the row's case and component index, the value and derivative on Dual<R, 1> seeded with the row's directions, and the value and all four derivative components on Dual<R, 4> seeded with (direction, 0, argument, -direction); one run per convention row DUAL-CONV-* of tests/vectors/dual.toml (as many as API-007's notes state): the value and four derivative components of the case on Dual<R, 4>, the case's components first and the rest zero; one run per point of the backend in tests/vectors/golden/dual_compositions.csv (frozen by its SHA-256, registered in DUAL-GOLDEN-COMPOSE-ROWS): the function's value parts and Jacobian on Dual<R, 4>, then the sizes and the Jacobian of jacobian_chunked with two directions per evaluation; reals as leading and trailing binary64 words, sizes as u64, little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "115165368646400161313038367965810998185832077409452956235380287812600698916367"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-dual/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 11.4), set before merge, as the ROOTS, QUAD, LSQ and ODE pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-036 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The value part of every operation is exactly the base operation of ferro-fidelity-real (NUM-034) and every derivative rule is a fixed sequence of the base backend's operations with no FMA beyond those written (ADR-0013, Determinism), so the digest is the same on every supported target (NUM-036). The grid points lie inside the stated domains and the convention cases are registered rows, so the open special-value questions of the elementary functions (issue #85) do not reach this set except where a registered convention row fixes the result."
+citation = "docs/requirements/NUM.md (NUM-036, NUM-006); docs/adr/0013-dual-number-real-backend.md (Determinism, digest set DUAL)"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or a value or derivative bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-21 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "DUAL-F64-REPRO-DIGEST-RUNS"
+requirement = ["NUM-036", "NUM-006"]
+quantity = "number of named runs of digest set DUAL hashed by the test of DUAL-F64-REPRO-DIGEST (f64): one for the constants, one per operation, one per convention row and one per composition point"
+value = 125
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-dual/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when DUAL-F64-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as LSQ-F64-REPRO-DIGEST-RUNS). Target-independent: the operations are a frozen list, the golden tables are frozen by their SHA-256 and the convention rows are counted against API-007."
+citation = "docs/requirements/NUM.md (NUM-036, NUM-006); docs/adr/0013-dual-number-real-backend.md"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-21 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "DUAL-DD-REPRO-DIGEST"
+requirement = ["NUM-036", "NUM-006"]
+quantity = "SHA-256 digest of the double-double runs of digest set DUAL of ferro-fidelity-dual (ROADMAP sub-step 11.4): the constants LN_2_PARTS and LN_10_PARTS as backend values; one run per operation of the frozen list OPS (41 operations, every operation of tests/vectors/golden/dual_derivatives.csv, sin_cos as its two parts) over every row of the backend's grid in that table (frozen by its SHA-256, registered in DUAL-GOLDEN-DERIV-ROWS): the row's case and component index, the value and derivative on Dual<R, 1> seeded with the row's directions, and the value and all four derivative components on Dual<R, 4> seeded with (direction, 0, argument, -direction); one run per convention row DUAL-CONV-* of tests/vectors/dual.toml (as many as API-007's notes state): the value and four derivative components of the case on Dual<R, 4>, the case's components first and the rest zero; one run per point of the backend in tests/vectors/golden/dual_compositions.csv (frozen by its SHA-256, registered in DUAL-GOLDEN-COMPOSE-ROWS): the function's value parts and Jacobian on Dual<R, 4>, then the sizes and the Jacobian of jacobian_chunked with two directions per evaluation; reals as leading and trailing binary64 words, sizes as u64, little-endian, NaN words hashed as one canonical NaN; read as a big-endian unsigned integer"
+value = "101920863730526421128516401610864708442379002622145773896161914525346738029457"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-dual/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 11.4), set before merge, as the ROOTS, QUAD, LSQ and ODE pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-036 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The value part of every operation is exactly the base operation of ferro-fidelity-real (NUM-034) and every derivative rule is a fixed sequence of the base backend's operations with no FMA beyond those written (ADR-0013, Determinism), so the digest is the same on every supported target (NUM-036). The grid points lie inside the stated domains and the convention cases are registered rows, so the open special-value questions of the elementary functions (issue #85) do not reach this set except where a registered convention row fixes the result."
+citation = "docs/requirements/NUM.md (NUM-036, NUM-006); docs/adr/0013-dual-number-real-backend.md (Determinism, digest set DUAL)"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or a value or derivative bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-21 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "DUAL-DD-REPRO-DIGEST-RUNS"
+requirement = ["NUM-036", "NUM-006"]
+quantity = "number of named runs of digest set DUAL hashed by the test of DUAL-DD-REPRO-DIGEST (double-double): one for the constants, one per operation, one per convention row and one per composition point"
+value = 125
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-dual/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when DUAL-DD-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as LSQ-F64-REPRO-DIGEST-RUNS). Target-independent: the operations are a frozen list, the golden tables are frozen by their SHA-256 and the convention rows are counted against API-007."
+citation = "docs/requirements/NUM.md (NUM-036, NUM-006); docs/adr/0013-dual-number-real-backend.md"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-21 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."

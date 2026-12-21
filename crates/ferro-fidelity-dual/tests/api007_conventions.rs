@@ -571,12 +571,21 @@ fn ln2_and_ln10_are_the_registered_constants() {
 #[test]
 fn library_source_scan() {
     let src = common::root().join("crates/ferro-fidelity-dual/src");
-    let mut files = 0;
-    for entry in std::fs::read_dir(&src).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_none_or(|e| e != "rs") {
-            continue;
+    // Every `.rs` file under `src/` at any depth.
+    let mut paths = Vec::new();
+    let mut todo = vec![src];
+    while let Some(dir) = todo.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                paths.push(path);
+            }
         }
+    }
+    let mut files = 0;
+    for path in paths {
         files += 1;
         let code: String = std::fs::read_to_string(&path)
             .unwrap()

@@ -68,7 +68,7 @@ jobs:
       # NUM-006 ("no feature changes a result"): the digest tests again without the std feature,
       # against the same pins, so that a result that depends on the feature set fails here.
       - name: reproducibility digests without std (libm)
-        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode --no-default-features --features libm --test reproducibility_digest
+        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual --no-default-features --features libm --test reproducibility_digest
       - name: cargo deny check
         run: cargo deny check
       - name: cargo doc
@@ -138,15 +138,17 @@ jobs:
       - name: Build no_std (libm) for wasm32-unknown-unknown
         run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual --no-default-features --features libm --target wasm32-unknown-unknown
 
-  # NUM-006, NUM-015, NUM-020, NUM-026, NUM-033: the reproducibility digest on a second
+  # NUM-006, NUM-015, NUM-020, NUM-026, NUM-033, NUM-036: the reproducibility digest on a second
   # architecture. The digest tests (one per crate) hash the output bits of every f64 and
   # double-double function (and, for the roots and quad crates, every evaluation point and result
   # field of every solver, rule and integrator; for the lsq crate, every output slice and result
   # field of every entry point; for the ode crate, every evaluation point, every value shown to the
-  # observer and every result field of every entry point; for the fixed crate, every operation's
-  # results on its grid; for the oracle, every measure and sweep report on its grid) and compare
-  # them with the values pinned in tests/vectors/reproducibility-digest.toml; here it runs on a
-  # GitHub-hosted Arm runner, where libm takes other code paths (NEON sqrt/fma) than on x86_64.
+  # observer and every result field of every entry point; for the dual crate, every value and
+  # derivative bit on its grids, conventions and composition points; for the fixed crate, every
+  # operation's results on its grid; for the oracle, every measure and sweep report on its grid)
+  # and compare them with the values pinned in tests/vectors/reproducibility-digest.toml; here it
+  # runs on a GitHub-hosted Arm runner, where libm takes other code paths (NEON sqrt/fma) than on
+  # x86_64.
   # A required check since 2026-12-19 (founder decision; Protect Main ruleset).
   digest-aarch64:
     name: digest (aarch64)
@@ -160,7 +162,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Run the reproducibility digest test
-        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
+        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
 
   # Timeout 20 minutes (15 until ROADMAP 10.2): the whole job took about 6.5 minutes at PR #73,
   # pytest about 4.7 of them, of which the DOP853 refinement of the ODE generator (ROADMAP 10.1)

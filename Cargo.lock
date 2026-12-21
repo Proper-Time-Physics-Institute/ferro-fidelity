@@ -109,6 +109,7 @@ dependencies = [
  "astro-float",
  "ferro-fidelity-real",
  "proptest",
+ "sha2",
  "toml",
 ]
 
