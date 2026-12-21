@@ -35,9 +35,10 @@ from vectors_gen import dual_ops as do
 #: Sanity ceiling of a correctly rounded rule's normalised error (a handful of roundings, below
 #: 2^5 u even with the powf literal form in double-double); not a registered bound.
 CR_SANITY = 64
-#: Measurements exempt from CR_SANITY, each a finding for ROADMAP 11.2: ADR-0013's literal powf
-#: coefficient y powf(x, y - 1) rounds y - 1 and loses up to about 43 u^2 in double-double (the
-#: reuse form y (powf(x, y)/x) about 2 u^2).
+#: Measurements exempt from CR_SANITY: the literal powf coefficient y powf(x, y - 1), reported
+#: only as a comparison since ADR-0013's amendment of 2026-12-20 adopted the reuse form
+#: y (powf(x, y)/x), rounds y - 1 and loses up to about 43 u^2 in double-double (the reuse form
+#: about 2 u^2).
 CR_EXEMPT = frozenset({("powf[literal]", "DD")})
 #: Sanity ceiling of a composition's correctly rounded row-normalised error (in u).
 COMPOSE_SANITY = 64
@@ -84,7 +85,7 @@ def model_findings(*, only: str = "", small: bool = False, verbose: bool = True)
     out: list[str] = []
     pts = do.SMALL_POINTS if small else do.POINTS
     for name in _names(only):
-        forms = dm.POWF_FORMS if name == "powf" else ("literal",)
+        forms = dm.POWF_FORMS if name == "powf" else (dm.POWF_RULE,)
         for backend in dm.BACKENDS:
             for form in forms:
                 m = do.measure(name, backend, pts, form)
