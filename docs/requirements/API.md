@@ -403,6 +403,10 @@ related: [API-001, NUM-034, NUM-035, DEP-013]
 notes: >-
   New 2026-12-13. Paths that leave Real drop derivatives silently by
   design (ADR-0013 C1); consumers cross-check by central differences.
+  ROADMAP 11.2 (2026-12-21): the 51 DUAL-CONV-* rows are registered in
+  tests/vectors/dual.toml, each for f64 and double-double (issue #26 fixed
+  first, founder decision 2026-12-20), with the case in a fixed
+  parseable form in its notes; DUAL-CONV-POWI-MIN among them.
 ```
 ### API-008 — Oracle API: named measures, report-only sweeps, no panics
 

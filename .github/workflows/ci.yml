@@ -191,6 +191,11 @@ jobs:
       # whole file and compares it byte for byte. Its SHA-256 pin is checked by pytest.
       - name: golden table gauss_legendre, full regeneration (TST-006)
         run: (cd tools && uv run python -m vectors_gen check ../tests/vectors/golden/gauss_legendre.csv)
+      # TST-006, ROADMAP 11.2: every check of the dual-number generator (ADR-0013), and the
+      # regeneration of tests/vectors/dual.toml and its golden tables dual_derivatives.csv and
+      # dual_compositions.csv byte for byte (about two minutes).
+      - name: vectors_gen dual-verify (TST-006; regenerates tests/vectors/dual.toml)
+        run: (cd tools && uv run python -m vectors_gen dual-verify)
       - name: check_layers.py (DEP-005)
         run: (cd tools && uv run python check_layers.py)
       - name: trace.py --check (AGENTS.md)
