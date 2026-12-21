@@ -434,7 +434,7 @@ citation = "Steele, G. L., Lea, D. & Flood, C. H. 2014, Fast splittable pseudora
 retrieved = "2026-12-20"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: the sweep is deterministic, so its in-range count is fixed."
-verified_by = "Pre-registered 2026-12-20 before the fix of issue #26; the count 3878 was taken from the sweep's exact results, which do not depend on the double-double code under test."
+verified_by = "Pre-registered 2026-12-20 before the fix of issue #26; the count 3878 was taken from the sweep's exact results, which do not depend on the double-double code under test. The case filter that reproduces it is in the test added by commit b087d93 of PR #87 (the row was committed one commit earlier, before any Rust change); the count is the same from that commit on."
 notes = "class: specification. Pins the sweep that REAL-DD-RANGE-MISMATCHES (merged in PR #84) describes in words, so that row is a measurement over a fixed, pre-registered set of cases."
 
 [[vector]]
@@ -464,7 +464,7 @@ citation = "docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-
 retrieved = "2026-12-20"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a trailing word is zero or it is not."
-verified_by = "Pre-registered 2026-12-20 before the fix of issue #26; not yet measured."
+verified_by = "Pre-registered 2026-12-20 before the fix of issue #26 (PR #87, commit ca445d1); measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::non_finite_results_have_zero_trailing_words from commit b087d93 on."
 notes = "class: specification. The three earlier rows count a non-zero trailing word on a non-finite result as a failure too; this row reports it on its own."
 
 [[vector]]
@@ -479,7 +479,7 @@ citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, ACM TOMS 44(2), 15res,
 retrieved = "2026-12-21"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a non-finite quotient of a finite exact quotient, or an error above the proved bound, is a defect."
-verified_by = "Pre-registered 2026-12-21 before the change of the scaled division; exact quotients computed with mpmath 1.4.1 at 40 digits from the binary64 operands; not yet measured."
+verified_by = "Pre-registered 2026-12-21 before the change of the scaled division (PR #87, commit 816e7ba); exact quotients computed with mpmath 1.4.1 at 40 digits from the binary64 operands; measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::quotients_by_extreme_divisors_stay_finite with the shift 2^-(k+1); with the earlier shift 2^-k the first two pairs give +inf (2 failing cases)."
 notes = "class: specification."
 
 [[vector]]
@@ -494,7 +494,7 @@ citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2.1 (p
 retrieved = "2026-12-21"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a class or sign either matches or is a defect."
-verified_by = "Pre-registered 2026-12-21; magnitudes computed with mpmath 1.4.1 at 40 digits; not yet measured."
+verified_by = "Pre-registered 2026-12-21 (PR #87, commit 816e7ba); magnitudes computed with mpmath 1.4.1 at 40 digits; measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::powf_exponent_parity_uses_the_trailing_word; a powf whose parity ignores the trailing word fails it."
 notes = "class: specification."
 
 [[vector]]
@@ -539,5 +539,5 @@ citation = "docs/adr/0013-dual-number-real-backend.md (D1); docs/adr/0002-real-s
 retrieved = "2026-12-21"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a class or sign either matches or is a defect."
-verified_by = "Pre-registered 2026-12-21; a scratch probe on the fix at da81329 found all 46 matching (not committed); not yet measured by a committed test."
+verified_by = "Pre-registered 2026-12-21 (PR #87, commit 816e7ba); measured 0 of 46 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::dual_convention_base_operations_match_binary64."
 notes = "class: specification. A value equal only to within u^2 (for example powf(-2, 3) = -8.0 - 6.0e-32) matches in class and sign; the row does not claim exactness."

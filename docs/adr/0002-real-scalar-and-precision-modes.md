@@ -64,25 +64,35 @@ the exact sum is finite (issue #26). From this amendment:
   by a signed zero gives a correctly signed infinity, overflow gives a correctly signed infinity,
   an infinite operand propagates as in IEEE 754, NaN propagates, and signed zeros follow IEEE 754
   (row REAL-DD-ARITH-SPECIAL-MISMATCHES).
-- **No spurious overflow.** When the exact result is finite and away from the overflow and
-  underflow thresholds, the result is finite and meets the operation's proved bound in either
-  operand order (row REAL-DD-RANGE-MISMATCHES).
+- **No spurious overflow.** When the exact result is finite, in the normal range and at most
+  `MAX` less about one ulp in magnitude, the result is finite and meets the operation's proved
+  bound in either operand order (rows REAL-DD-RANGE-MISMATCHES and
+  REAL-DD-DIV-SCALED-RANGE-MISMATCHES).
 - **powf.** `powf` follows the special cases of IEEE 754 `pow` and ISO C Annex F.10.4.4,
   including a negative base with an integral exponent, `(−1)^y |x|^y`, and `pow(x, ±0) = 1`
-  (row REAL-DD-POWF-SPECIAL-MISMATCHES). `pow(x, 1) = x` exactly: `exp(ln x)` overflows early
-  near `MAX` and rounds elsewhere (an error of at most a few hundredths of `u²`, now zero).
-- **Trailing word.** A non-finite result has a zero trailing word.
-
+  (rows REAL-DD-POWF-SPECIAL-MISMATCHES and REAL-DD-POWF-WIDE-EXPONENT-MISMATCHES; the parity
+  and integrality of a double-double exponent use its trailing word). `pow(x, 1) = x` exactly:
+  `exp(ln x)` overflows early near `MAX` and rounds elsewhere (on the digest grid an error of
+  about `0.05 u²` to `11 u²` of the result, now zero).
+- **Trailing word.** A non-finite result has a zero trailing word (row
+  REAL-DD-NONFINITE-TRAILING-MISMATCHES).
 - **Quotients by extreme divisors.** A divisor outside `[2^-900, 2^900]` in magnitude is scaled
-  to near 1 together with the dividend, so that its reciprocal neither overflows nor has a
-  correction term below the normal range; such quotients become accurate to the division bound
-  where they were not.
+  together with the dividend by `2^-(k+1)`, `k` its binary exponent, into `[1/2, 1)`, so that its
+  reciprocal neither overflows nor has a correction term below the normal range, and the scaled
+  dividend, the quotient times a factor below 1, stays finite whenever the quotient is; such
+  quotients become accurate to the division bound where they were not (rows
+  REAL-DD-DIV-SCALED-RANGE-MISMATCHES and REAL-DD-RANGE-MISMATCHES).
 - **No new infinities outside stated domains.** Where the IEEE 754 arithmetic would otherwise turn
   an out-of-domain NaN into a wrong infinity or angle, the function keeps NaN (`sin`, `cos` and
   `sin_cos` past the three-word reduction, `rem_euclid` with a quotient beyond the binary64 range,
   and R_D, R_J of ferro-fidelity-special when scaled arguments underflow), and `atan2` scales
   arguments outside `[2^-500, 2^500]` by a power of two (results inside are unchanged) and gives
   IEEE 754's angles for infinite arguments.
+- **One out-of-domain NaN becomes finite.** Legendre's `F(φ, k)` of ferro-fidelity-special at
+  `φ = 7.407196256800469·10⁴¹` (outside its stated domain) is now finite, `7.407196256800469·10⁴¹`
+  for `k = ±7.68·10⁻¹²²`, correct to binary64 against mpmath, where it was NaN; `E(φ, k)` there
+  stays NaN. No bound is stated outside the domain (NUM.md), so both are permitted; the change
+  is two words of SPECIAL-F64-REPRO-DIGEST-LEGENDRE.
 
 The error bounds of the finite operations are unchanged. Results on non-finite and signed-zero
 inputs change, so the frozen digest sets that feed such inputs change with the fix (a golden
