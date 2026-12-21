@@ -421,3 +421,123 @@ tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a class or sign either matches or is a defect, and an error above the registered bound is a defect."
 verified_by = "Pre-registered 2026-12-20 for issue #26, before the fix; not yet measured. At origin/main 0613ec9 the double-double powf is exp(y ln x): powf(-2, 3) and powf(0, 0) give NaN where pow gives -8 and 1, and a probe (not committed) counts 158 of the 289 special pairs."
 notes = "class: specification. The f64 backend's powf is libm's pow, which follows F.10.4.4; it is the reference for the class and sign."
+
+[[vector]]
+id = "REAL-DD-RANGE-SWEEP-PIN"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of in-range cases of the REAL-DD-RANGE-MISMATCHES sweep (target: exactly this count; a different count means the sweep changed), with the sweep fixed as follows. Generator: SplitMix64 (Steele, Lea & Flood 2014) with seed 0x26000026, 512 rounds. A double-word draw with exponents [e_lo, e_hi] takes e uniform in [e_lo, e_hi], a random sign, leading word (1 + u) 2^e with u uniform in [0, 1) (53 bits), and trailing word leading x 2^-53 x (2v - 1) with v uniform in [0, 1), normalised by 2Sum. Each round, in this order: a, b drawn on [1020, 1023], each of a + b, b + a, a - b, b - a; a, b drawn on [500, 510], a x b and b x a; a subnormal divisor +-bits(1 + (r >> 14)) (r a 64-bit draw, sign drawn first) dividing a dividend drawn on [-1000, -100]; a dividend drawn on [64, 1023] divided by a divisor drawn on [1001, 1023]. Before the rounds: (-MAX) + 5.7995e306 and (-MAX) + 2^1018 (1 + 2^-47 + 2^-48), each in both orders. A case counts when its exact result lies in [2^-960, (1 - 2^-50) MAX] in magnitude. The overflow cases of REAL-DD-RANGE-MISMATCHES are not counted here; their operands are (MAX, 2^969) + (0.75 x 2^970, 0) and its negation, each in both orders, (MAX, 2^969) x (1, 2^-54) in both orders, and recip(+-2^-1074)"
+value = 3878
+unit = "cases"
+kind = "defined"
+source = "Specification: the sweep of REAL-DD-RANGE-MISMATCHES, pinned before the fix of issue #26 so that the sweep cannot be changed after the measurement (review of PR #84). The count is a property of the sweep and of the exact arithmetic (astro-float), not of the double-double code: it was taken with the case filter of crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs, which compares the exact result only."
+citation = "Steele, G. L., Lea, D. & Flood, C. H. 2014, Fast splittable pseudorandom number generators, OOPSLA 2014, doi:10.1145/2660193.2660195 (SplitMix64); issue #26; docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-20)"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the sweep is deterministic, so its in-range count is fixed."
+verified_by = "Pre-registered 2026-12-20 before the fix of issue #26; the count 3878 was taken from the sweep's exact results, which do not depend on the double-double code under test. The case filter that reproduces it is in the test added by commit b087d93 of PR #87 (the row was committed one commit earlier, before any Rust change); the count is the same from that commit on."
+notes = "class: specification. Pins the sweep that REAL-DD-RANGE-MISMATCHES (merged in PR #84) describes in words, so that row is a measurement over a fixed, pre-registered set of cases."
+
+[[vector]]
+id = "REAL-DD-POWF-SWEEP-PIN"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases of the negative-base sweep of REAL-DD-POWF-SPECIAL-MISMATCHES (target: exactly this count), fixed as: SplitMix64 seed 0x26000F0F, each case drawing |x| = 10^(-3 + 6u) with u uniform in [0, 1), x = -(|x|, |x| 2^-53 (2v - 1)) normalised by 2Sum, and an integral y uniform in [-20, 20]"
+value = 512
+unit = "cases"
+kind = "defined"
+source = "Specification: the negative-base sweep of REAL-DD-POWF-SPECIAL-MISMATCHES, pinned before the fix of issue #26 (review of PR #84)."
+citation = "Steele, G. L., Lea, D. & Flood, C. H. 2014, OOPSLA 2014, doi:10.1145/2660193.2660195 (SplitMix64); issue #26"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the sweep is deterministic."
+verified_by = "Pre-registered 2026-12-20 before the fix of issue #26."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-NONFINITE-TRAILING-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of double-double results that are not finite (leading word +-inf or NaN) but have a non-zero trailing word (target 0), over every case of REAL-DD-ARITH-SPECIAL-MISMATCHES, every special pair of REAL-DD-POWF-SPECIAL-MISMATCHES and the overflow cases of REAL-DD-RANGE-MISMATCHES"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (ADR-0002 amendment 2026-12-20, 'A non-finite result has a zero trailing word'; review of PR #84)."
+citation = "docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-20); issue #26"
+retrieved = "2026-12-20"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a trailing word is zero or it is not."
+verified_by = "Pre-registered 2026-12-20 before the fix of issue #26 (PR #87, commit ca445d1); measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::non_finite_results_have_zero_trailing_words from commit b087d93 on."
+notes = "class: specification. The three earlier rows count a non-zero trailing word on a non-finite result as a failure too; this row reports it on its own."
+
+[[vector]]
+id = "REAL-DD-DIV-SCALED-RANGE-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases whose double-double quotient is not finite, or whose relative error against astro-float exceeds the REAL-DD-DIV-REL-ERR bound (target 0), over the pairs x / y, each with single-word operands (the binary64 values the expressions round to): 4 / (1.9 x 2^-1022) = 9.461542815064821009287824e307; -4 / (1.9 x 2^-1022) = -9.461542815064821009287824e307; 1 / (1.2 x 2^-1024) (a subnormal divisor) = 1.498077612385263034681053e308; 1.75 / 2^-1022 = 7.86490746502263209631571e307; 0.75 MAX / (1.9 x 2^1000) = 6622585.263157894066083464; 1.5 x 2^100 / (1.9 x 2^1000) = 9.339885680264011312705139e-272 (exact quotients of the binary64 operands, mpmath at 40 digits)"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (review of PR #87, required item 1): a divisor outside [2^-900, 2^900] is scaled together with the dividend; the scaled dividend must not overflow when the quotient is finite, so the quotients near MAX by divisors below 2^-1021 stay finite and within the division bound, and the large-divisor end is pinned too. The first two pairs gave +inf at da81329 (the divisor scaled into [1, 2) puts the dividend at q times a factor up to 2); at origin/main 9b26c97 the first gave 9.46154281506482e307."
+citation = "Joldes, M., Muller, J.-M. & Popescu, V. 2017, ACM TOMS 44(2), 15res, doi:10.1145/3121432 (the division bound); issue #26; PR #87 review"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a non-finite quotient of a finite exact quotient, or an error above the proved bound, is a defect."
+verified_by = "Pre-registered 2026-12-21 before the change of the scaled division (PR #87, commit 816e7ba); exact quotients computed with mpmath 1.4.1 at 40 digits from the binary64 operands; measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::quotients_by_extreme_divisors_stay_finite with the shift 2^-(k+1); with the earlier shift 2^-k the first two pairs give +inf (2 failing cases)."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-POWF-WIDE-EXPONENT-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases where the double-double powf(x, y) differs in class or sign from the expected IEEE 754 pow result (target 0), over exponents whose integrality or parity is decided by the trailing word: x = -1 with y = (2^53, 1) (odd: -1), (2^53, 2) (even: +1) and (2^53, 0.5) (not integral: NaN); x = -(1 + 2^-52) with y = (2^53, 1) (odd: -7.389056098930650227230427, i.e. -(1 + 2^-52)^(2^53 + 1), mpmath at 40 digits) and with y = (2^53, 2) (even: +7.38905609893065186793047); x = -0 with y = (2^53, 1) (odd positive: -0); x = -inf with y = (2^53, 1) (odd positive: -inf)"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (review of PR #87: the parity of y must use the trailing word): a double-double y = (hi, lo) with hi = 2^53 even and an odd integral lo is an odd integer, and a non-integral lo makes y non-integral; the special cases of IEEE 754 pow and ISO C F.10.4.4 then decide the class and sign as for any other odd, even or non-integral exponent."
+citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2.1 (pow); ISO/IEC 9899:2018, Annex F, F.10.4.4; PR #87 review"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect."
+verified_by = "Pre-registered 2026-12-21 (PR #87, commit 816e7ba); magnitudes computed with mpmath 1.4.1 at 40 digits; measured 0 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::powf_exponent_parity_uses_the_trailing_word; a powf whose parity ignores the trailing word fails it."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-POWF-SWEEP-ODD-EXPONENTS"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases of the negative-base sweep of REAL-DD-POWF-SPECIAL-MISMATCHES (as fixed by REAL-DD-POWF-SWEEP-PIN) whose drawn exponent is odd (target: exactly this count)"
+value = 250
+unit = "cases"
+kind = "defined"
+source = "Specification (review of PR #87): a count of what the sweep draws, not of its rounds, so that a change of the seed or of the exponent range fails the test. It depends on the generator only, not on the double-double code."
+citation = "Steele, G. L., Lea, D. & Flood, C. H. 2014, OOPSLA 2014, doi:10.1145/2660193.2660195 (SplitMix64); PR #87 review"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the sweep is deterministic."
+verified_by = "Pre-registered 2026-12-21; counted from the sweep's draws (generator only)."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-POWF-SWEEP-SMALL-BASES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases of the negative-base sweep of REAL-DD-POWF-SPECIAL-MISMATCHES (as fixed by REAL-DD-POWF-SWEEP-PIN) whose drawn base magnitude |x| is below 1 (target: exactly this count)"
+value = 249
+unit = "cases"
+kind = "defined"
+source = "Specification (review of PR #87): a count of what the sweep draws, so that a change of the base range (for example [1e-3, 1e3] to [1e-3, 10^2.5]) fails the test. It depends on the generator only."
+citation = "Steele, G. L., Lea, D. & Flood, C. H. 2014, OOPSLA 2014, doi:10.1145/2660193.2660195 (SplitMix64); PR #87 review"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the sweep is deterministic."
+verified_by = "Pre-registered 2026-12-21; counted from the sweep's draws (generator only)."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-DUAL-BASE-OPS-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of the 46 base operations that ADR-0013's D1 conventions rely on whose double-double result differs in class or sign from the binary64 result of the same expression (target 0): sqrt(+0), 1/(2 sqrt(+0)), sqrt(-0), 1/(2 sqrt(-0)); at x = 1 and at x = -1 each of 1/sqrt(1 - x^2), -1/sqrt(1 - x^2), asin x, acos x, 1/(1 - x^2), atanh x (12); 1/sqrt(x^2 - 1) and acosh x at x = 1; ln 0, log2 0, log10 0, 1/0, ln_1p(-1), 1/(1 + x) at x = -1; for y in {0, 1, 2, 0.5, -1} each of powf(0, y), powf(0, y) ln 0 and y powf(0, y) / 0 (15); powf(-2, 3), 3 powf(-2, 3) / (-2), ln(-2); inf x 2, inf + 1, 0 x inf, exp(1000)"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (ADR-0013 D1 conventions, ROADMAP 11.1 findings 1 and 2; review of PR #87): the dual-number rules evaluate these base operations at the convention points, so the double-double backend must give their IEEE 754 class and sign, as the f64 backend does, before ROADMAP 11.2 registers the double-double convention rows."
+citation = "docs/adr/0013-dual-number-real-backend.md (D1); docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-20); IEEE Std 754-2019"
+retrieved = "2026-12-21"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect."
+verified_by = "Pre-registered 2026-12-21 (PR #87, commit 816e7ba); measured 0 of 46 by crates/ferro-fidelity-real/tests/num002_dd_ieee_special.rs::dual_convention_base_operations_match_binary64."
+notes = "class: specification. A value equal only to within u^2 (for example powf(-2, 3) = -8.0 - 6.0e-32) matches in class and sign; the row does not claim exactness."
