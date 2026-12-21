@@ -56,8 +56,12 @@ VECTOR_FILE = REPO / "tests" / "vectors" / "dual.toml"
 GOLDEN_DIR = REPO / "tests" / "vectors" / "golden"
 DERIV_TABLE = "dual_derivatives.csv"
 COMPOSE_TABLE = "dual_compositions.csv"
-#: The calibration model's sources, hashed into every calibrated row (:func:`model_sha256`).
-MODEL_FILES = ("dual_model.py", "dual_ops.py", "dual_compose.py", "dual_conv.py", "sampling.py")
+#: The calibration model's sources, hashed into every calibrated row with this module (MARGIN,
+#: up) and the registered bounds the model reads (:func:`model_sha256`).
+MODEL_FILES = (
+    "dual_model.py", "dual_ops.py", "dual_compose.py", "dual_conv.py", "sampling.py",
+    "dual_vectors.py",
+)  # fmt: skip
 RETRIEVED = "2026-12-21"
 #: The merged generator whose values these rows and tables hold (ROADMAP 11.1, PR #83, amended by
 #: PR #86, merged as 1e2ebd4). Only the double-double convention model changed since (issue #26 is
@@ -102,12 +106,25 @@ SAMPLED_NOTE = (
 )
 
 
+def bounds_text() -> str:
+    """Return the registered bounds the model reads, canonically (row ids and values)."""
+    rows = {b: {op: [dm.BOUND_ROWS[b][op], v] for op, v in sorted(m.items())}
+            for b, m in sorted(dm.base_bounds().items())}  # fmt: skip
+    return json.dumps(rows, sort_keys=True)
+
+
 def model_sha256() -> str:
-    """SHA-256 over the model's sources (name, NUL, bytes, NUL), recorded by calibrated rows."""
+    """SHA-256 over the model's sources (name, NUL, bytes, NUL) and :func:`bounds_text`.
+
+    Recorded by every calibrated row: a change of the model, of this module (MARGIN, up) or of a
+    registered bound the model reads changes it, and pytest then fails until the file is
+    regenerated (``dual-vectors``).
+    """
     h = hashlib.sha256()
     for name in MODEL_FILES:
         path = TOOLS / "vectors_gen" / name
         h.update(name.encode() + b"\0" + path.read_bytes() + b"\0")
+    h.update(b"bounds\0" + bounds_text().encode() + b"\0")
     return h.hexdigest()
 
 
@@ -115,7 +132,8 @@ def model_ref() -> str:
     """Return the calibration model as the calibrated rows cite it."""
     return (
         "Calibrated on tools/vectors_gen/dual_model.py with dual_ops.py, dual_compose.py, "
-        f"dual_conv.py and sampling.py (sha256 of the five: {model_sha256()}; command: cd tools && "
+        "dual_conv.py, sampling.py and dual_vectors.py and the registered bounds they read "
+        f"(sha256 of the six and the bounds: {model_sha256()}; command: cd tools && "
         "uv run python -m vectors_gen dual-vectors), the ADR-0013 rules in mpmath at 53 bits "
         "(f64) and 106 bits (double-double) with every base operation moved by its registered "
         "bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust "
@@ -379,7 +397,7 @@ def derivative_rows(measures: Mapping[tuple[str, str], DerivMeasure]) -> list[Ro
             if sampled:
                 rationale += SAMPLED_NOTE
             out.append(_row(
-                f"DUAL-{b}-{op_id(name)}-DERIV-NORM-ERR", ["NUM-035"],
+                deriv_row_id(b, name), ["NUM-035"],
                 f"{name}, {PREC_TEXT[b]}: over its grid in tests/vectors/golden/{DERIV_TABLE}, "
                 f"the largest |computed - exact| / ({UNIT[b]} sum_i w_ij) of a derivative "
                 f"component, inputs with exact derivative parts; rule {rule.formula} ({given}); "
@@ -404,11 +422,40 @@ def convention_spec(case: dc.Case) -> str:
     if case.op == "powi":
         param = f" param = {case.param};"
     exp = ", ".join(case.expected or ())
-    return f"op = {case.op}; args = [{args}]; dirs = [{dirs}];{param} expected = [{exp}]"
+    within = dd_within(case)
+    dd = ""
+    if any(w != "exact" for w in within):
+        dd = f"; dd_within = [{', '.join(within)}]"
+    return f"op = {case.op}; args = [{args}]; dirs = [{dirs}];{param} expected = [{exp}]{dd}"
 
 
-def convention_rows() -> list[Row]:
-    """API-007, NUM-035: the D1 and zero-direction cases, exact, both backends."""
+def deriv_row_id(backend: str, name: str) -> str:
+    """Return the id of an operation's derivative row."""
+    return f"DUAL-{backend}-{op_id(name)}-DERIV-NORM-ERR"
+
+
+def dd_within(case: dc.Case) -> list[str]:
+    """Per component: ``exact``, or the derivative row whose k bounds the double-double value."""
+    inexact = dc.dd_inexact()
+    return [deriv_row_id("DD", case.op) if (case.cid, j) in inexact else "exact"
+            for j in range(len(case.dirs))]  # fmt: skip
+
+
+DD_INEXACT_RATIONALE = (
+    " Double-double components marked in dd_within: the double-double powf is not exact (review "
+    "of ROADMAP 11.2, finding F1: powf(-2, 3) = -8 - 6.0e-32 in the Rust backend), so such a "
+    "component counts as a mismatch only if |computed - expected| > k u^2 |expected|, with k the "
+    "tolerance.abs of the named derivative row (|expected| is the weight sum_i w_ij: the other "
+    "terms are skipped); f64 stays exact."
+)
+
+
+def convention_rows(dd_k: Mapping[str, float]) -> list[Row]:
+    """API-007, NUM-035: the D1 and zero-direction cases, both backends.
+
+    Exact, except a double-double component whose rule passes an inexact double-double powf
+    (:func:`vectors_gen.dual_conv.dd_inexact`): within the k of ``dd_k[<its derivative row>]``.
+    """
     out = []
     for c in dc.CASES:
         if c.expected is None:
@@ -419,20 +466,31 @@ def convention_rows() -> list[Row]:
             if not o.ok:
                 msg = f"DUAL-CONV-{c.cid}: {b} model {o.derivs}, ADR {list(c.expected)}"
                 raise ValueError(msg)
+        within = [w for w in dd_within(c) if w != "exact"]
+        dd_text = "".join(
+            f"; double-double components marked in dd_within: within k = {dd_k[w]!r} u^2 of {w}"
+            for w in sorted(set(within))
+        )
         out.append(_row(
             f"DUAL-CONV-{c.cid}", ["API-007", "NUM-035"],
             f"{c.op} at {', '.join(_hex(a) for a in c.args)}, f64 and double-double, N = "
             f"{len(c.dirs)} directions (component j has the j-th direction of notes): the number "
             "of derivative components, over both backends, that differ from the expected values "
-            "of notes (0 matches either zero; nan matches any NaN; inf by sign)",
+            "of notes (0 matches either zero; nan matches any NaN; inf by sign)" + dd_text,
             0, "components",
             source=f"ADR-0013, D1 and zero-direction skipping: {c.clause}.",
-            tolerance={"abs": 0}, rationale=EXACT_RATIONALE,
+            tolerance={"abs": 0},
+            rationale=EXACT_RATIONALE + (DD_INEXACT_RATIONALE if within else ""),
             notes=(
-                "class: exact (a convention). " + convention_spec(c) + ". The IEEE model "
-                "(tools/vectors_gen/dual_model.py FloatArith) gives these values on both backends; "
-                "the double-double base operations it uses are checked against binary64 in Rust by "
-                "REAL-DD-DUAL-BASE-OPS-MISMATCHES (issue #26 fixed, PR #87)."
+                ("class: exact in f64, within k in double-double where dd_within names a row "
+                 "(a convention). " if within else "class: exact (a convention). ")
+                + convention_spec(c) + ". The IEEE model (tools/vectors_gen/dual_model.py "
+                "FloatArith) gives these values on both backends; the double-double base "
+                "operations it uses are checked against binary64 in Rust by "
+                "REAL-DD-DUAL-BASE-OPS-MISMATCHES (class and sign; issue #26 fixed, PR #87)."
+                + (" The Rust double-double value of each marked component, recorded from a probe "
+                   "of the backend in tools/vectors_gen/dual_conv.py DD_RUST_PROBE, is within the "
+                   "named k (pytest)." if within else "")
             ),
         ))  # fmt: skip
     return out
@@ -441,25 +499,47 @@ def convention_rows() -> list[Row]:
 # ---------------------------------------------------------------------------------- compositions
 @dataclass(frozen=True)
 class ComposeFigures:
-    """The model's figures for one composition function and backend."""
+    """The model's figures for one composition function and backend (at the bounds)."""
 
     fid: str
     backend: str
+    dual_cr: float
     dual: float
+    cd_cr: float
     cd: float
+    floor: float
     points: int
+    patterns: int
+    moving: int
 
 
 def compose_one(job: tuple[str, str]) -> ComposeFigures:
     """Run the model on one composition function (a worker of :func:`all_rows`)."""
     fid, backend = job
     fn = next(f for f in dcp.FUNCTIONS if f.fid == fid)
-    m = dcp.measure(fn, backend, dcp.POINTS)
-    return ComposeFigures(fid, backend, float(m.dual), float(m.cd), m.points)
+    m = dcp.measure_at_bounds(fn, backend, dcp.POINTS)
+    return ComposeFigures(
+        fid, backend, float(m.dual_cr), float(m.dual), float(m.cd_cr), float(m.cd),
+        float(m.floor), m.points, m.patterns, m.moving,
+    )  # fmt: skip
+
+
+COMPOSE_SAMPLED = (
+    " Every base operation of the whole evaluation is moved by its registered bound with one sign "
+    f"pattern: all +, all -, alternating and {dcp.COMPOSE_PATTERNS} fixed pseudo-random patterns "
+    "per point (tools/vectors_gen/dual_compose.py measure_at_bounds), never the full enumeration: "
+    "the at-bound figure is a lower bound of the worst case."
+)
+CD_FLOOR_TEXT = (
+    "the rounding floor 2 sqrt(N) EPSILON Y / h_j / max_j |J_ij| (N the operations of one "
+    "evaluation of f, each rounding once; Y = max(|f_i(x + h_j e_j)|, |f_i(x - h_j e_j)|); "
+    "ADR-0012's forward-difference floor of 2026-12-19 applied to the central difference, ADR-0013 "
+    "as amended 2026-12-21), largest over rows, columns and points"
+)
 
 
 def composition_rows(figs: Mapping[tuple[str, str], ComposeFigures]) -> list[Row]:
-    """NUM-035: Jacobian error targets and the central-difference smoke bands."""
+    """NUM-035: Jacobian error targets and the central-difference smoke bands, at the bounds."""
     out = []
     for fn in dcp.FUNCTIONS:
         for b in BACKENDS:
@@ -471,10 +551,11 @@ def composition_rows(figs: Mapping[tuple[str, str], ComposeFigures]) -> list[Row
                 f"{COMPOSE_TABLE}, row-normalised error max_j |J_ij - exact_ij| / ({UNIT[b]} "
                 "max_j |exact_ij|), largest over rows and points",
                 0, UNIT[b], source=model_ref(), tolerance={"abs": up(MARGIN * f.dual)},
-                rationale=CALIBRATED_RATIONALE,
-                notes=(f"class: calibrated. Model: {short(f.dual)} {UNIT[b]} over {f.points} "
-                       "points (ADR-0013 finding 13: the measure is the generator's)."
-                       + _dd_note(b)),
+                rationale=CALIBRATED_RATIONALE + COMPOSE_SAMPLED,
+                notes=(f"class: calibrated. Model: correctly rounded {short(f.dual_cr)}, at the "
+                       f"bounds {short(f.dual)} {UNIT[b]} over {f.points} points, {f.patterns} "
+                       f"patterns, up to {f.moving} moving operations per evaluation (ADR-0013 "
+                       "finding 13: the measure is the generator's)." + _dd_note(b)),
             ))  # fmt: skip
             out.append(_row(
                 f"DUAL-{b}-{fn.fid}-CD-DEV", ["NUM-035"],
@@ -483,14 +564,19 @@ def composition_rows(figs: Mapping[tuple[str, str], ComposeFigures]) -> list[Row
                 "Jacobian, max |CD_ij - J_ij| / max_j |J_ij|, largest over rows, columns and the "
                 f"points of tests/vectors/golden/{COMPOSE_TABLE}: the smoke band (catches a "
                 "dropped derivative, not an accuracy oracle)",
-                0, "relative", source=model_ref(), tolerance={"abs": up(MARGIN * f.cd)},
+                0, "relative", source=model_ref(),
+                tolerance={"abs": up(MARGIN * f.cd + f.floor)},
                 rationale=(
-                    CALIBRATED_RATIONALE + " The deviation is mostly the step's truncation "
-                    "error, about h^2 = EPSILON^(2/3) times the third derivative; a dropped "
-                    "derivative gives an error of order 1."
+                    f"Smoke band calibrated on the model: {MARGIN} times the model's largest "
+                    "deviation with the function values at the bounds (each sampled pattern at "
+                    "x + h_j, its opposite at x - h_j), plus " + CD_FLOOR_TEXT + ", rounded up "
+                    "to two significant digits. The deviation is mostly the step's truncation "
+                    "error, about h^2 = EPSILON^(2/3) times the third derivative, and the values' "
+                    "rounding; a dropped derivative gives an error of order 1." + COMPOSE_SAMPLED
                 ),
-                notes=f"class: calibrated (smoke). Model: {short(f.cd)} over {f.points} points."
-                + _dd_note(b),
+                notes=(f"class: calibrated (smoke). Model: correctly rounded {short(f.cd_cr)}, "
+                       f"at the bounds {short(f.cd)}, floor {short(f.floor)}, over {f.points} "
+                       "points." + _dd_note(b)),
             ))  # fmt: skip
     return out
 
@@ -572,10 +658,12 @@ HEADER = """\
 # Each row's notes give its class: exact, specification or calibrated.
 #
 # Calibration. Calibrated rows are engineering targets from the model in mpmath at 53 and 106 bits
-# with every base operation moved by its registered bound (not the Rust implementation; the
-# double-double rows are verified against the Rust when the crate lands, 11.3), with the margin of
-# each row's rationale; each records the SHA-256 of the model's sources, which pytest checks. The
-# digest set DUAL (NUM-036) is pinned when it lands (11.4), in reproducibility-digest.toml.
+# with every base operation moved by its registered bound in every sign pattern (sampled above 8
+# moving operations and for the compositions: those figures are lower bounds, as the rows say),
+# not the Rust implementation (the double-double rows are verified against the Rust when the crate
+# lands, 11.3), with the margin of each row's rationale; each records the SHA-256 of the model's
+# sources and the bounds it reads, which pytest checks. The digest set DUAL (NUM-036) is pinned
+# when it lands (11.4), in reproducibility-digest.toml.
 schema_version = 1
 """
 
@@ -614,9 +702,9 @@ def render(rows: Sequence[Row]) -> str:
     return "".join(out)
 
 
-def spec_rows() -> list[Row]:
-    """Return the rows that need no model run (pytest regenerates them)."""
-    return [*value_bit_rows(), *convention_rows(), *constant_rows()]
+def spec_rows(dd_k: Mapping[str, float]) -> list[Row]:
+    """Return the rows that need no model run (pytest regenerates them, ``dd_k`` read back)."""
+    return [*value_bit_rows(), *convention_rows(dd_k), *constant_rows()]
 
 
 def all_rows(deriv_text: str, compose_text: str, workers: int) -> list[Row]:
@@ -634,7 +722,7 @@ def all_rows(deriv_text: str, compose_text: str, workers: int) -> list[Row]:
         *table_pin_rows(deriv_text, compose_text),
         *value_bit_rows(),
         *derivative_rows({(m.name, m.backend): m for m in dms}),
-        *convention_rows(),
+        *convention_rows({deriv_row_id(m.backend, m.name): up(MARGIN * m.worst) for m in dms}),
         *composition_rows({(f.fid, f.backend): f for f in cfs}),
         *constant_rows(),
     ]

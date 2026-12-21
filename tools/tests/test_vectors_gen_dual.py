@@ -478,7 +478,9 @@ def _dual_rows() -> dict[str, dict[str, object]]:
 def test_dual_toml_specification_rows_regenerate() -> None:
     """The rows that need no model run are regenerated exactly (the rest by dual-verify)."""
     rows = _dual_rows()
-    for row in dv.spec_rows():
+    dd_k = {vid: float(r["tolerance"]["abs"]) for vid, r in rows.items()  # type: ignore[index]
+            if vid.endswith("-DERIV-NORM-ERR")}  # fmt: skip
+    for row in dv.spec_rows(dd_k):
         assert rows[row["id"]] == row, row["id"]
 
 
@@ -513,7 +515,8 @@ def test_dual_toml_has_every_row() -> None:
 def test_dual_toml_sampled_rows_say_lower_bound() -> None:
     """A row whose at-bound figure comes from sampled sign patterns says so (review of #83)."""
     for r in _dual_rows().values():
-        sampled = "sign-sampled" in str(r["notes"])
+        composition = str(r["id"]).endswith(("-JAC-ERR", "-CD-DEV"))  # always sampled
+        sampled = "sign-sampled" in str(r["notes"]) or composition
         assert sampled == ("lower bound" in str(r["tolerance_rationale"])), r["id"]
 
 
@@ -536,7 +539,8 @@ def test_dual_toml_convention_notes_parse_back() -> None:
     """Each DUAL-CONV row's notes give its case in a form the crate's test can parse (11.3)."""
     rows = _dual_rows()
     pat = re.compile(r"op = (\w+); args = \[([^\]]*)\]; dirs = \[([^\]]*)\];"
-                     r"(?: param = (-?\d+);)? expected = \[([^\]]*)\]")  # fmt: skip
+                     r"(?: param = (-?\d+);)? expected = \[([^\]]*)\]"
+                     r"(?:; dd_within = \[([^\]]*)\])?")  # fmt: skip
     for c in dc.CASES:
         m = pat.search(str(rows[f"DUAL-CONV-{c.cid}"]["notes"]))
         assert m, c.cid
@@ -552,22 +556,101 @@ def test_dual_toml_convention_notes_parse_back() -> None:
         if c.op == "powi":
             assert int(m.group(4)) == c.param
         assert tuple(m.group(5).split(", ")) == c.expected
+        within = dv.dd_within(c)
+        if m.group(6) is None:
+            assert set(within) == {"exact"}, c.cid
+        else:
+            assert m.group(6).split(", ") == within, c.cid
 
 
 # Verifies: TST-002, NUM-035
 def test_dual_toml_bounds_follow_the_calibration_convention() -> None:
-    """Each derivative row's k is MARGIN times the model's at-bound figure, rounded up."""
-    pat = re.compile(r"at the bounds ([0-9.e+-]+) ")
+    """Each calibrated k is up(MARGIN x figure (+ floor)) for the figure its notes print.
+
+    The notes print figures to three significant digits, so the test allows the figure anywhere
+    in its printed interval and requires k between the two roundings: a k raised or lowered by
+    hand, a changed MARGIN or a changed rounding rule is caught without rerunning the model.
+    """
+
+    def interval(text: str) -> tuple[float, float]:
+        digits = len(text.replace("-", "").replace(".", "").split("e")[0].lstrip("0"))
+        exp = math.floor(math.log10(float(text))) if float(text) else 0
+        half = float(mpf(10) ** (exp - digits + 1) / 2) if float(text) else 0.0
+        return float(text) - half, float(text) + half
+
+    num = r"([0-9][0-9.e+-]*)"
+    worst_pat = re.compile(rf"at the bounds {num}[ ,]")
+    floor_pat = re.compile(rf"floor {num},")
+    checked = 0
     for vid, r in _dual_rows().items():
-        if not vid.endswith("-DERIV-NORM-ERR"):
+        if not vid.endswith(("-DERIV-NORM-ERR", "-JAC-ERR", "-CD-DEV")):
             continue
-        m = pat.search(str(r["notes"]))
+        m = worst_pat.search(str(r["notes"]))
         assert m, vid
-        worst = float(m.group(1))
+        lo, hi = interval(m.group(1))
+        lo, hi = dv.MARGIN * lo, dv.MARGIN * hi
+        if vid.endswith("-CD-DEV"):
+            f = floor_pat.search(str(r["notes"]))
+            assert f, vid
+            flo, fhi = interval(f.group(1))
+            lo, hi = lo + flo, hi + fhi
         k = float(r["tolerance"]["abs"])  # type: ignore[index]
-        # The notes print the figure to three digits, so it may sit half a unit of the third
-        # digit above the true one: compare with that slack.
-        printed = len(m.group(1).replace("-", "").replace(".", "").split("e")[0].lstrip("0"))
-        slack = worst * mpmath.ldexp(1, -1) * mpf(10) ** (1 - printed) if worst else 0
-        assert k >= dv.MARGIN * (worst - float(slack)), vid
+        assert dv.up(lo) <= k <= dv.up(hi), (vid, k, lo, hi)
         assert float(f"{k:.2g}") == k, vid  # two significant digits
+        checked += 1
+    assert checked == len(do.OPS) * len(dm.BACKENDS) + 2 * len(dcp.FUNCTIONS) * len(dm.BACKENDS)
+
+
+# Verifies: TST-002, NUM-035, API-007
+def test_dd_convention_inexact_components_match_the_rust_probe() -> None:
+    """The model's inexact double-double components are those the Rust probe found inexact, and
+    the probe's value is within the registered k of the named derivative row (review of 11.2)."""
+    assert dc.dd_inexact() == set(dc.DD_RUST_PROBE)
+    rows = _dual_rows()
+    by_id = {c.cid: c for c in dc.CASES}
+    unit = mpmath.ldexp(1, -dm.UNIT_BITS["DD"])
+    for (cid, j), (hi, lo) in dc.DD_RUST_PROBE.items():
+        case = by_id[cid]
+        assert case.expected is not None
+        vid = dv.dd_within(case)[j]
+        with mp.workprec(dm.WORK_PREC):
+            expected = mpf(case.expected[j])
+            got = mpf(hi) + mpf(lo)
+            assert got != expected  # not exact in double-double
+            k = mpf(rows[vid]["tolerance"]["abs"])  # type: ignore[index]
+            assert abs(got - expected) <= k * unit * abs(expected), cid
+        assert vid in str(rows[f"DUAL-CONV-{cid}"]["quantity"])
+        # f64 is exact on the same case.
+        assert dc.matches(case.expected[j], dc.component(case, "F64", j)[0])
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_margin_is_the_adr_s() -> None:
+    """MARGIN is read from ADR-0013's amendment of 2026-12-21, not from the generator."""
+    text = " ".join((REPO / "docs/adr/0013-dual-number-real-backend.md").read_text().split())
+    m = re.search(r"k_FN = (\d+) times the calibration model", text)
+    assert m
+    assert int(m.group(1)) == dv.MARGIN
+
+
+# Verifies: TST-002, NUM-035
+@pytest.mark.parametrize(("name", "backend"), [("ln", "F64"), ("mul", "DD"), ("tanh", "DD")])
+def test_dual_toml_k_recomputed_from_the_model(name: str, backend: str) -> None:
+    """A few k recomputed from the model output (dual-verify regenerates all of them)."""
+    m = do.measure(name, backend, do.POINTS)
+    row = _dual_rows()[dv.deriv_row_id(backend, name)]
+    assert float(row["tolerance"]["abs"]) == dv.up(dv.MARGIN * float(m.worst))  # type: ignore[index]
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_composition_rows_recomputed_at_the_bounds() -> None:
+    fn = dcp.FUNCTIONS[0]
+    rows = _dual_rows()
+    for backend in dm.BACKENDS:
+        m = dcp.measure_at_bounds(fn, backend, dcp.POINTS)
+        jac = rows[f"DUAL-{backend}-{fn.fid}-JAC-ERR"]["tolerance"]["abs"]  # type: ignore[index]
+        cd = rows[f"DUAL-{backend}-{fn.fid}-CD-DEV"]["tolerance"]["abs"]  # type: ignore[index]
+        assert float(jac) == dv.up(dv.MARGIN * float(m.dual))
+        assert float(cd) == dv.up(dv.MARGIN * float(m.cd) + float(m.floor))
+        assert m.dual >= m.dual_cr  # the patterns include the correctly rounded evaluation
+        assert m.floor > 0

@@ -113,7 +113,10 @@ def _sym(m: float) -> tuple[float, float]:
 
 _P = math.ldexp
 _ARITH = "REAL-*-ADD/SUB/MUL/DIV-*: |exponent| <= 60"
-_TRIG = "REAL-F64-SIN/COS/TAN-ULP all finite; REAL-DD-SIN/COS-ABS-ERR, -TAN-NORM-ERR |x| <= 1e4"
+_TRIG = {
+    "F64": "REAL-F64-SIN/COS/TAN-ULP all finite; grid |x| <= 1e4",
+    "DD": "REAL-DD-SIN/COS-ABS-ERR, REAL-DD-SIN-SMALL-REL-ERR, REAL-DD-TAN-NORM-ERR |x| <= 1e4",
+}
 _A60 = _sym(_P(1.0, 61))
 _UNIT = (-0.999, 0.999)
 
@@ -176,10 +179,10 @@ _both("powi", _d("x in +-[0.5, 2] (no powi row in ADR-0008; finding)", (_sym(2.0
 #: about 2 B, comparable to the other rules. No bound is stated outside.
 TAN_DD_LIMIT = 1.0
 for _n in ("sin", "cos", "sin_cos.sin", "sin_cos.cos"):
-    _both(_n, _d(_TRIG, (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)))
+    DOMAINS[_n] = {b: _d(_TRIG[b], (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)) for b in _TRIG}
 DOMAINS["tan"] = {
-    "F64": _d(_TRIG, (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)),
-    "DD": _d(_TRIG + "; derivative stated for |tan x| <= 1 only (ADR-0013 amended 2026-12-20)",
+    "F64": _d(_TRIG["F64"], (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)),
+    "DD": _d(_TRIG["DD"] + "; derivative stated for |tan x| <= 1 only (ADR-0013, 2026-12-20)",
              (_sym(1e4),), (_u(-1e4, 1e4),), (_l(-30, 1),)),
 }  # fmt: skip
 DOMAINS["asin"] = DOMAINS["acos"] = {

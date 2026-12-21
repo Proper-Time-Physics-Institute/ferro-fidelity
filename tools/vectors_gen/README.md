@@ -458,9 +458,14 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   (NUM-034); one `DUAL-<B>-<FN>-DERIV-NORM-ERR` per operation and backend, k_FN = 4 times the
   model's error at the bounds, rounded up to two digits (0 where the rule rounds nothing), a
   sampled figure stated as a lower bound; the 51 `DUAL-CONV-*` rows (both backends; the case in a
-  fixed parseable form in notes); `-JAC-ERR` and `-CD-DEV` per composition; the step factor
+  fixed parseable form in notes; a double-double component whose rule passes an inexact
+  double-double powf is registered within its derivative row's k, as `dd_within` names, and
+  checked against the Rust probe recorded in `dual_conv.DD_RUST_PROBE`); `-JAC-ERR` (every base
+  operation at its bound, sampled patterns: a lower bound) and `-CD-DEV` (4 times the deviation at
+  the bounds plus the rounding floor 2 sqrt(N) EPSILON Y/h) per composition; the step factor
   EPSILON^(1/3) and the constants ln 2, ln 10 (f64 and the double-double hi, lo). Every
-  calibrated row records the SHA-256 of the model's five sources, which pytest checks.
+  calibrated row records the SHA-256 of the model's sources, `dual_vectors.py` and the registered
+  bounds the model reads, which pytest checks.
 * **Checks** (`dual-verify`, pytest on the small grids): every closed-form partial and Jacobian
   against a central difference of the function at three times the precision; two precisions; the model's correctly rounded errors below a sanity
   ceiling (a wrong rule, planted in pytest, gives errors of order 1/u); the conventions on both
