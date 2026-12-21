@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-dual"
+description = "Dual-number Real backend (L0): Dual<R, N> implements Real with first-order forward-mode derivatives along N directions, value parts bit-identical to the base backend, a stated bound per derivative rule and chunked Jacobians (ADR-0013)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_dual"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-013), forwarded to it. No feature changes a result
+# (NUM-006, NUM-036): `std` only forwards to ferro-fidelity-real/std (this crate itself never links
+# the standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-013, ADR-0013 E1): a same-layer edge at L0 (DEP-005).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the exact measure of the derivative errors against the 40-digit golden
+# derivatives of tests/vectors/golden/dual_*.csv. Dev-dependency only.
+astro-float.workspace = true
+# proptest (MIT OR Apache-2.0): the randomised bit-identity property test (NUM-034).
+proptest.workspace = true
+# The tests read tests/vectors/dual.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

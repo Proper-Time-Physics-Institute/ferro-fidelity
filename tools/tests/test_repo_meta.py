@@ -376,6 +376,31 @@ def test_ode_crate_is_l2_on_real_and_roots_has_no_alloc_and_builds_for_wasm32() 
     assert any("-p ferro-fidelity-ode " in r + " " for r in no_std)
 
 
+# Verifies: DEP-013
+def test_dual_crate_is_l0_on_real_only_has_no_alloc_and_builds_for_wasm32() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-dual"
+    dual = cargo_toml(crate / "Cargo.toml")
+    assert check_layers.LAYERS["ferro-fidelity-dual"] == 0
+    assert set(dual.get("dependencies", {})) == {"ferro-fidelity-real"}
+    assert dual["dependencies"]["ferro-fidelity-real"].get("default-features") is False
+    assert not dual.get("build-dependencies")
+    assert dual["package"].get("publish") is False
+    features = dual["features"]
+    assert features["default"] == ["std"]
+    assert features["std"] == ["ferro-fidelity-real/std"]
+    assert features["libm"] == ["ferro-fidelity-real/libm"]
+    sources = sorted((crate / "src").rglob("*.rs"))
+    assert sources
+    for path in sources:
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bextern\s+crate\s+(alloc|std)\b", code), path.name
+        assert "unsafe" not in code, path.name
+    assert "#![no_std]" in (crate / "src" / "lib.rs").read_text(encoding="utf-8")
+    std, no_std = wasm32_builds()
+    assert any("-p ferro-fidelity-dual " in r + " " for r in std)
+    assert any("-p ferro-fidelity-dual " in r + " " for r in no_std)
+
+
 # Verifies: DEP-012
 def test_fixed_crate_is_l0_has_no_dependency_no_alloc_and_builds_for_wasm32() -> None:
     crate = ROOT / "crates" / "ferro-fidelity-fixed"

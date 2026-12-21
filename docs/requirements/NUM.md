@@ -1905,7 +1905,9 @@ notes: >-
   (2026-12-21): rows DUAL-F64-VALUE-BITS-MISMATCHES and
   DUAL-DD-VALUE-BITS-MISMATCHES registered in tests/vectors/dual.toml, on
   the grids of tests/vectors/golden/dual_derivatives.csv and the points of
-  dual_compositions.csv.
+  dual_compositions.csv. ROADMAP 11.3 (2026-12-21): both rows hold on the
+  crate (0 of 16 056 results per backend), with a property test over
+  every operation (tests/num034_value_bits.rs).
 ```
 
 ### NUM-035 — Stated accuracy of every dual-number derivative rule
@@ -1981,7 +1983,13 @@ notes: >-
   central-difference step factor EPSILON^(1/3) and the constants ln 2
   and ln 10, with the golden tables dual_derivatives.csv and
   dual_compositions.csv. Until 11.3, the tests
-  citing NUM-035 in TRACE.md test the generator, not a crate.
+  citing NUM-035 in TRACE.md test the generator, not a crate. ROADMAP
+  11.3 (2026-12-21): crates/ferro-fidelity-dual implements the rules;
+  every DERIV-NORM-ERR row holds on the crate in f64 and double-double
+  (largest measured k: f64 7.3 for powi, double-double 125 u^2 for
+  powf), and so do the composition and smoke rows (tests
+  num035_derivatives.rs, num035_compositions.rs; the golden decimals'
+  own resolution, half a unit in their 40th digit, is allowed for).
 ```
 
 ### NUM-036 — Deterministic dual-number results on every target

@@ -406,7 +406,11 @@ notes: >-
   ROADMAP 11.2 (2026-12-21): the 51 DUAL-CONV-* rows are registered in
   tests/vectors/dual.toml, each for f64 and double-double (issue #26 fixed
   first, founder decision 2026-12-20), with the case in a fixed
-  parseable form in its notes; DUAL-CONV-POWI-MIN among them.
+  parseable form in its notes; DUAL-CONV-POWI-MIN among them. ROADMAP
+  11.3 (2026-12-21): every DUAL-CONV-* row holds on the crate in both
+  backends; the other acceptance clauses are tests in
+  crates/ferro-fidelity-dual/tests/api007_conventions.rs and the crate's
+  doc test.
 ```
 ### API-008 — Oracle API: named measures, report-only sweeps, no panics
 
