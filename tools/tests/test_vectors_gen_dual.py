@@ -15,10 +15,13 @@ its form (ulps in f64; relative, absolute, tan's 1 + tan^2, mul_add's |ab| + |c|
 sin below pi/4 in double-double), the bounds read from the vector files; every sign pattern
 enumerated up to the cap, and the worst case equal to the maximum over them; every double-double
 rule strictly worse at the bounds than correctly rounded; a skipped term forms no coefficient. The
-conventions of ADR-0013 D1 on the f64 model equal the values transcribed from the ADR, the three
-examples of NUM-035's acceptance are read from ``docs/requirements/NUM.md`` itself, and the
-double-double differences from the ADR are exactly the findings reported for ROADMAP 11.2. No
-numeric literal is an expected value (TST-001).
+conventions of ADR-0013 D1 on the f64 and double-double models (the latter since the fix of issue
+#26) equal the values transcribed from the ADR, and the three examples of NUM-035's acceptance are
+read from ``docs/requirements/NUM.md`` itself. The pre-registration of ROADMAP 11.2
+(``tests/vectors/dual.toml``): its specification rows regenerate exactly, its calibrated rows
+record the current model hash, every operation, backend, convention case and composition has its
+row, the constants ln 2 and ln 10 are the correct roundings, and each convention row's notes parse
+back to its case. No numeric literal is an expected value (TST-001).
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from vectors_gen import dual_compose as dcp
 from vectors_gen import dual_conv as dc
 from vectors_gen import dual_model as dm
 from vectors_gen import dual_ops as do
+from vectors_gen import dual_vectors as dv
 
 REPO = Path(__file__).resolve().parents[2]
 NUM_MD = REPO / "docs" / "requirements" / "NUM.md"
@@ -45,8 +49,6 @@ NUM_MD = REPO / "docs" / "requirements" / "NUM.md"
 OPS = list(do.OPS)
 #: Rules with no rounded operation in their derivative (exact selections, signs and zeros).
 NO_ARITHMETIC = frozenset({"neg", "abs", "floor", "round", "max", "min"})
-#: The double-double convention cases whose rule differs from the ADR (ROADMAP 11.1 findings).
-DD_DIFFERENT = "POWF-ZERO-BASE-DY-Y0 POWF-NEG-BASE"
 
 
 # Verifies: TST-006, NUM-035
@@ -269,14 +271,17 @@ def test_num035_acceptance_examples() -> None:
         assert dc.matches(m.group(1), dc.evaluate(case, "F64").derivs[comp])
 
 
-# Verifies: TST-006
+# Verifies: TST-006, NUM-035, API-007
 def test_double_double_differences_are_the_reported_findings() -> None:
-    different = {c.cid for c in dc.CASES
-                 if c.expected is not None and not dc.evaluate(c, "DD").ok}  # fmt: skip
-    assert different == set(DD_DIFFERENT.split())
-    assert any("issue #26" in f for f in dc.dd_findings())
+    """The double-double differences from the ADR: none since the fix of issue #26 (PR #87)."""
+    assert dc.failures("DD") == []
+    for c in dc.CASES:
+        assert c.expected is not None, c.cid
+        assert dc.evaluate(c, "DD").ok, c.cid
+    # The non-finite paths are recorded (they pass a division by zero or an infinite operand).
+    assert "SQRT-ZERO" in dc.nonfinite_cases()
     # Every case is decided since ADR-0013's amendment of 2026-12-20 (sqrt at -0 as at +0).
-    assert [c.cid for c in dc.CASES if c.expected is None] == []
+    assert dc.undecided() == []
 
 
 # Verifies: TST-006, NUM-035
@@ -461,3 +466,191 @@ def test_weights_by_hand() -> None:
             w = do.exact_derivative(case, 0, do.PREC)[1]
             small = abs(x) <= mpmath.pi / 4
             assert w == (abs(mpmath.sin(x) * dx) if small else abs(dx))
+
+
+# ---------------------------------------------------------------------------------- ROADMAP 11.2
+def _dual_rows() -> dict[str, dict[str, object]]:
+    data = tomllib.loads(dv.VECTOR_FILE.read_text(encoding="utf-8"))
+    return {str(r["id"]): r for r in data["vector"]}
+
+
+# Verifies: TST-002, NUM-034, NUM-035, API-007
+def test_dual_toml_specification_rows_regenerate() -> None:
+    """The rows that need no model run are regenerated exactly (the rest by dual-verify)."""
+    rows = _dual_rows()
+    dd_k = {vid: float(r["tolerance"]["abs"]) for vid, r in rows.items()  # type: ignore[index]
+            if vid.endswith("-DERIV-NORM-ERR")}  # fmt: skip
+    for row in dv.spec_rows(dd_k):
+        assert rows[row["id"]] == row, row["id"]
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_records_the_current_model() -> None:
+    sha = dv.model_sha256()
+    calibrated = [r for r in _dual_rows().values() if "Calibrated on" in str(r["source"])]
+    assert calibrated
+    for r in calibrated:
+        assert sha in str(r["source"]), r["id"]
+
+
+# Verifies: TST-002, NUM-034, NUM-035, API-007
+def test_dual_toml_has_every_row() -> None:
+    ids = set(_dual_rows())
+    for b in dm.BACKENDS:
+        assert f"DUAL-{b}-VALUE-BITS-MISMATCHES" in ids
+        for name in do.OPS:
+            assert f"DUAL-{b}-{dv.op_id(name)}-DERIV-NORM-ERR" in ids, name
+        for fn in dcp.FUNCTIONS:
+            assert f"DUAL-{b}-{fn.fid}-JAC-ERR" in ids
+            assert f"DUAL-{b}-{fn.fid}-CD-DEV" in ids
+    for c in dc.CASES:
+        assert f"DUAL-CONV-{c.cid}" in ids
+    # The names ADR-0013 and NUM-035 use for rows are among them.
+    for named in ("DUAL-CONV-POWI-MIN", "DUAL-CONV-SQRT-MINUS-ZERO"):
+        assert named in ids
+    assert len(ids) == len(_dual_rows())
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_sampled_rows_say_lower_bound() -> None:
+    """A row whose at-bound figure comes from sampled sign patterns says so (review of #83)."""
+    for r in _dual_rows().values():
+        composition = str(r["id"]).endswith(("-JAC-ERR", "-CD-DEV"))  # always sampled
+        sampled = "sign-sampled" in str(r["notes"]) or composition
+        assert sampled == ("lower bound" in str(r["tolerance_rationale"])), r["id"]
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_constants_are_the_roundings() -> None:
+    rows = _dual_rows()
+    with mp.workprec(512):
+        for name, exact in (("LN2", mpmath.log(2)), ("LN10", mpmath.log(10))):
+            hi = float(str(rows[f"DUAL-DD-{name}-HI"]["value"]))
+            lo = float(str(rows[f"DUAL-DD-{name}-LO"]["value"]))
+            assert float(str(rows[f"DUAL-F64-{name}"]["value"])) == hi
+            assert hi == float(exact)
+            assert lo == float(exact - mpf(hi))
+            # The pair is ln to about 2^-106 relative, the double-double unit.
+            assert abs(mpf(hi) + mpf(lo) - exact) <= mpmath.ldexp(abs(exact), -dm.UNIT_BITS["DD"])
+
+
+# Verifies: TST-002, API-007
+def test_dual_toml_convention_notes_parse_back() -> None:
+    """Each DUAL-CONV row's notes give its case in a form the crate's test can parse (11.3)."""
+    rows = _dual_rows()
+    pat = re.compile(r"op = (\w+); args = \[([^\]]*)\]; dirs = \[([^\]]*)\];"
+                     r"(?: param = (-?\d+);)? expected = \[([^\]]*)\]"
+                     r"(?:; dd_within = \[([^\]]*)\])?")  # fmt: skip
+    for c in dc.CASES:
+        m = pat.search(str(rows[f"DUAL-CONV-{c.cid}"]["notes"]))
+        assert m, c.cid
+        assert m.group(1) == c.op
+        args = tuple(float.fromhex(t) for t in m.group(2).split(", "))
+        assert all((a == b or (math.isnan(a) and math.isnan(b))) and
+                   math.copysign(1, a) == math.copysign(1, b)
+                   for a, b in zip(args, c.args, strict=True)), c.cid  # fmt: skip
+        dirs = tuple(tuple(float.fromhex(t) for t in comp.split(", "))
+                     for comp in m.group(3).split("; "))  # fmt: skip
+        assert dirs == c.dirs, c.cid
+        assert (m.group(4) is not None) == (c.op == "powi")
+        if c.op == "powi":
+            assert int(m.group(4)) == c.param
+        assert tuple(m.group(5).split(", ")) == c.expected
+        within = dv.dd_within(c)
+        if m.group(6) is None:
+            assert set(within) == {"exact"}, c.cid
+        else:
+            assert m.group(6).split(", ") == within, c.cid
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_bounds_follow_the_calibration_convention() -> None:
+    """Each calibrated k is up(MARGIN x figure (+ floor)) for the figure its notes print.
+
+    The notes print figures to three significant digits, so the test allows the figure anywhere
+    in its printed interval and requires k between the two roundings: a k raised or lowered by
+    hand, a changed MARGIN or a changed rounding rule is caught without rerunning the model.
+    """
+
+    def interval(text: str) -> tuple[float, float]:
+        digits = len(text.replace("-", "").replace(".", "").split("e")[0].lstrip("0"))
+        exp = math.floor(math.log10(float(text))) if float(text) else 0
+        half = float(mpf(10) ** (exp - digits + 1) / 2) if float(text) else 0.0
+        return float(text) - half, float(text) + half
+
+    num = r"([0-9][0-9.e+-]*)"
+    worst_pat = re.compile(rf"at the bounds {num}[ ,]")
+    floor_pat = re.compile(rf"floor {num},")
+    checked = 0
+    for vid, r in _dual_rows().items():
+        if not vid.endswith(("-DERIV-NORM-ERR", "-JAC-ERR", "-CD-DEV")):
+            continue
+        m = worst_pat.search(str(r["notes"]))
+        assert m, vid
+        lo, hi = interval(m.group(1))
+        lo, hi = dv.MARGIN * lo, dv.MARGIN * hi
+        if vid.endswith("-CD-DEV"):
+            f = floor_pat.search(str(r["notes"]))
+            assert f, vid
+            flo, fhi = interval(f.group(1))
+            lo, hi = lo + flo, hi + fhi
+        k = float(r["tolerance"]["abs"])  # type: ignore[index]
+        assert dv.up(lo) <= k <= dv.up(hi), (vid, k, lo, hi)
+        assert float(f"{k:.2g}") == k, vid  # two significant digits
+        checked += 1
+    assert checked == len(do.OPS) * len(dm.BACKENDS) + 2 * len(dcp.FUNCTIONS) * len(dm.BACKENDS)
+
+
+# Verifies: TST-002, NUM-035, API-007
+def test_dd_convention_inexact_components_match_the_rust_probe() -> None:
+    """The model's inexact double-double components are those the Rust probe found inexact, and
+    the probe's value is within the registered k of the named derivative row (review of 11.2)."""
+    assert dc.dd_inexact() == set(dc.DD_RUST_PROBE)
+    rows = _dual_rows()
+    by_id = {c.cid: c for c in dc.CASES}
+    unit = mpmath.ldexp(1, -dm.UNIT_BITS["DD"])
+    for (cid, j), (hi, lo) in dc.DD_RUST_PROBE.items():
+        case = by_id[cid]
+        assert case.expected is not None
+        vid = dv.dd_within(case)[j]
+        with mp.workprec(dm.WORK_PREC):
+            expected = mpf(case.expected[j])
+            got = mpf(hi) + mpf(lo)
+            assert got != expected  # not exact in double-double
+            k = mpf(rows[vid]["tolerance"]["abs"])  # type: ignore[index]
+            assert abs(got - expected) <= k * unit * abs(expected), cid
+        assert vid in str(rows[f"DUAL-CONV-{cid}"]["quantity"])
+        # f64 is exact on the same case.
+        assert dc.matches(case.expected[j], dc.component(case, "F64", j)[0])
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_margin_is_the_adr_s() -> None:
+    """MARGIN is read from ADR-0013's amendment of 2026-12-21, not from the generator."""
+    text = " ".join((REPO / "docs/adr/0013-dual-number-real-backend.md").read_text().split())
+    m = re.search(r"k_FN = (\d+) times the calibration model", text)
+    assert m
+    assert int(m.group(1)) == dv.MARGIN
+
+
+# Verifies: TST-002, NUM-035
+@pytest.mark.parametrize(("name", "backend"), [("ln", "F64"), ("mul", "DD"), ("tanh", "DD")])
+def test_dual_toml_k_recomputed_from_the_model(name: str, backend: str) -> None:
+    """A few k recomputed from the model output (dual-verify regenerates all of them)."""
+    m = do.measure(name, backend, do.POINTS)
+    row = _dual_rows()[dv.deriv_row_id(backend, name)]
+    assert float(row["tolerance"]["abs"]) == dv.up(dv.MARGIN * float(m.worst))  # type: ignore[index]
+
+
+# Verifies: TST-002, NUM-035
+def test_dual_toml_composition_rows_recomputed_at_the_bounds() -> None:
+    fn = dcp.FUNCTIONS[0]
+    rows = _dual_rows()
+    for backend in dm.BACKENDS:
+        m = dcp.measure_at_bounds(fn, backend, dcp.POINTS)
+        jac = rows[f"DUAL-{backend}-{fn.fid}-JAC-ERR"]["tolerance"]["abs"]  # type: ignore[index]
+        cd = rows[f"DUAL-{backend}-{fn.fid}-CD-DEV"]["tolerance"]["abs"]  # type: ignore[index]
+        assert float(jac) == dv.up(dv.MARGIN * float(m.dual))
+        assert float(cd) == dv.up(dv.MARGIN * float(m.cd) + float(m.floor))
+        assert m.dual >= m.dual_cr  # the patterns include the correctly rounded evaluation
+        assert m.floor > 0

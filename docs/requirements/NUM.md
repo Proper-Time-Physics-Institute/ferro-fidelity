@@ -1901,7 +1901,11 @@ parent: null
 related: [NUM-006, NUM-035, NUM-036, API-007]
 notes: >-
   New 2026-12-13. The property consumers rely on: computing derivatives
-  never changes the values a code path produces.
+  never changes the values a code path produces. ROADMAP 11.2
+  (2026-12-21): rows DUAL-F64-VALUE-BITS-MISMATCHES and
+  DUAL-DD-VALUE-BITS-MISMATCHES registered in tests/vectors/dual.toml, on
+  the grids of tests/vectors/golden/dual_derivatives.csv and the points of
+  dual_compositions.csv.
 ```
 
 ### NUM-035 — Stated accuracy of every dual-number derivative rule
@@ -1970,7 +1974,13 @@ notes: >-
   near its poles) are listed in the ROADMAP 11.1 row and settled or
   recorded by the ADR-0013 amendment of 2026-12-20 (powf by the reuse
   form; the double-double tan derivative on |tan x| <= 1; issue #26 fixed
-  before 11.2). Until 11.3, the tests
+  before 11.2). ROADMAP 11.2 (2026-12-21): tests/vectors/dual.toml
+  registers k_FN for every operation and backend (rows
+  DUAL-<B>-<FN>-DERIV-NORM-ERR, 4 times the model's error at the base
+  functions' bounds), the composition targets and smoke bands, the
+  central-difference step factor EPSILON^(1/3) and the constants ln 2
+  and ln 10, with the golden tables dual_derivatives.csv and
+  dual_compositions.csv. Until 11.3, the tests
   citing NUM-035 in TRACE.md test the generator, not a crate.
 ```
 

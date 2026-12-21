@@ -409,15 +409,17 @@ uv run python -m vectors_gen ode-fd-check [--jobs N] [--json F]      # ~1.5 min 
 ## The dual-number generator and calibration model (ADR-0013, ROADMAP 11.1)
 
 [ADR-0013](../../docs/adr/0013-dual-number-real-backend.md) (the dual-number `Real` backend)
-registers its vectors in ROADMAP 11.2 (`tests/vectors/dual.toml`); this generator lands first
-(11.1, TST-006) and commits no table. Modes (from `tools/`):
+registers its vectors in ROADMAP 11.2 (`tests/vectors/dual.toml`); this generator landed first
+(11.1, TST-006). Its tables and the vector file are committed by the `dual-vectors` mode of 11.2
+([`dual_vectors.py`](dual_vectors.py)). Modes (from `tools/`):
 
 ```sh
 uv run python -m vectors_gen dual-tables [--only atan2] [--small] [--out dual.csv]
 uv run python -m vectors_gen dual-model [--only powf] [--small]
 uv run python -m vectors_gen dual-compose [--small]
 uv run python -m vectors_gen dual-conventions
-uv run python -m vectors_gen dual-verify [--small]        # every check below, about 40 s
+uv run python -m vectors_gen dual-vectors [--jobs N]      # writes the three files below (11.2)
+uv run python -m vectors_gen dual-verify [--small]        # every check below, about two minutes
 ```
 
 * **Golden tables** ([`dual_ops.py`](dual_ops.py)). For every operation of `Real` a grid of 48
@@ -445,13 +447,30 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   closed-form Jacobians; the model's Jacobian error (row-normalised, in u) and the central
   differences with ADR-0013's step eps^(1/3) max(1, |x|).
 * **Conventions** ([`dual_conv.py`](dual_conv.py)): the D1 and zero-direction cases with the
-  values transcribed from ADR-0013; the f64 model must equal them; the double-double differences
-  and the cases that pass through a division by zero or an infinite operand (issue #26) are
-  findings for ROADMAP 11.2.
+  values transcribed from ADR-0013; the f64 and double-double models must equal them (the
+  double-double base operations follow IEEE 754 at zero divisors and infinities since the fix of
+  issue #26, PR #87, checked in Rust by REAL-DD-DUAL-BASE-OPS-MISMATCHES); the cases that pass
+  through a division by zero or an infinite operand are listed for information.
+* **Pre-registration** ([`dual_vectors.py`](dual_vectors.py), ROADMAP 11.2): `dual-vectors`
+  writes `tests/vectors/dual.toml` and the golden tables `tests/vectors/golden/dual_derivatives.csv`
+  (every grid point, direction, exact derivative and weight) and `dual_compositions.csv` (the
+  composition points and exact Jacobians). Rows: the two table pins; `DUAL-*-VALUE-BITS-MISMATCHES`
+  (NUM-034); one `DUAL-<B>-<FN>-DERIV-NORM-ERR` per operation and backend, k_FN = 4 times the
+  model's error at the bounds, rounded up to two digits (0 where the rule rounds nothing), a
+  sampled figure stated as a lower bound; the 51 `DUAL-CONV-*` rows (both backends; the case in a
+  fixed parseable form in notes; a double-double component whose rule passes an inexact
+  double-double powf is registered within its derivative row's k, as `dd_within` names, and
+  checked against the Rust probe recorded in `dual_conv.DD_RUST_PROBE`); `-JAC-ERR` (every base
+  operation at its bound, sampled patterns: a lower bound) and `-CD-DEV` (4 times the deviation at
+  the bounds plus the rounding floor 2 sqrt(N) EPSILON Y/h) per composition; the step factor
+  EPSILON^(1/3) and the constants ln 2, ln 10 (f64 and the double-double hi, lo). Every
+  calibrated row records the SHA-256 of the model's sources, `dual_vectors.py` and the registered
+  bounds the model reads, which pytest checks.
 * **Checks** (`dual-verify`, pytest on the small grids): every closed-form partial and Jacobian
   against a central difference of the function at three times the precision; two precisions; the model's correctly rounded errors below a sanity
-  ceiling (a wrong rule, planted in pytest, gives errors of order 1/u); the f64 conventions; the
-  examples of NUM-035's acceptance read from `docs/requirements/NUM.md`.
+  ceiling (a wrong rule, planted in pytest, gives errors of order 1/u); the conventions on both
+  backends; the examples of NUM-035's acceptance read from `docs/requirements/NUM.md`; and, without
+  `--small`, the regeneration of the three 11.2 files byte for byte (the python CI job).
 
 ## The fixed-point table `fixed_point` (ADR-0007)
 

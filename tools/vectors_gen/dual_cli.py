@@ -11,12 +11,16 @@
 * ``dual-compose [--small]``: the composition functions (:mod:`vectors_gen.dual_compose`): the
   model's Jacobian error (row-normalised, in u) and the central-difference deviation.
 * ``dual-conventions``: the ADR-0013 D1 cases (:mod:`vectors_gen.dual_conv`) on the f64 and
-  double-double convention models, with the double-double findings.
-* ``dual-verify [--small]``: every check: the exact derivatives at two precisions, the closed
-  forms against a numerical derivative (operations and compositions), the f64 conventions
-  against the ADR, and the model's correctly rounded errors below :data:`CR_SANITY` (a wrong rule
-  gives errors of order 1/u); the double-double convention findings and undecided cases are
-  printed, not failed.
+  double-double convention models (both must give the ADR's values).
+* ``dual-vectors [--jobs N]``: write ``tests/vectors/dual.toml`` and the golden tables
+  ``tests/vectors/golden/dual_derivatives.csv`` and ``dual_compositions.csv`` (ROADMAP 11.2,
+  :mod:`vectors_gen.dual_vectors`).
+* ``dual-verify [--small] [--jobs N]``: every check: the exact derivatives at two precisions, the
+  closed forms against a numerical derivative (operations and compositions), the conventions against
+  the ADR on both backends (double-double since the fix of issue #26), and the model's correctly
+  rounded errors below :data:`CR_SANITY` (a wrong rule gives errors of order 1/u); without
+  ``--small`` it also regenerates the three files of ``dual-vectors`` and compares them with the
+  committed ones byte for byte.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from vectors_gen import dual_compose as dcp
 from vectors_gen import dual_conv as dc
 from vectors_gen import dual_model as dm
 from vectors_gen import dual_ops as do
+from vectors_gen import dual_vectors as dv
 
 #: Sanity ceiling of a correctly rounded rule's normalised error (a handful of roundings, below
 #: 2^5 u even with the powf literal form in double-double); not a registered bound.
@@ -60,8 +65,11 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     com = sub.add_parser("dual-compose", help="composition functions and central differences")
     com.add_argument("--small", action="store_true", help="the pytest subset of points")
     sub.add_parser("dual-conventions", help="the ADR-0013 D1 convention cases")
-    ver = sub.add_parser("dual-verify", help="every dual-number generator check (11.1)")
+    vec = sub.add_parser("dual-vectors", help="write tests/vectors/dual.toml and its tables (11.2)")
+    vec.add_argument("--jobs", type=int, default=1, help="worker processes for the model")
+    ver = sub.add_parser("dual-verify", help="every dual-number generator check (11.1, 11.2)")
     ver.add_argument("--small", action="store_true", help="the pytest subset")
+    ver.add_argument("--jobs", type=int, default=1, help="worker processes for the model")
 
 
 def _names(only: str) -> list[str]:
@@ -149,7 +157,7 @@ def compose_findings(*, small: bool, verbose: bool = True) -> list[str]:
 
 
 def convention_findings(*, verbose: bool = True) -> list[str]:
-    """f64 conventions against the ADR (failures); double-double findings printed."""
+    """Both backends' conventions against the ADR (failures; since the fix of issue #26)."""
     if verbose:
         for c in dc.CASES:
             f = dc.evaluate(c, "F64")
@@ -159,11 +167,10 @@ def convention_findings(*, verbose: bool = True) -> list[str]:
                 f"DUAL-CONV-{c.cid} {c.op}{c.args}: ADR [{exp}]; f64 {f.derivs}; "
                 f"double-double {d.derivs}{' (non-finite path)' if d.nonfinite else ''}"
             )
-        for line in dc.dd_findings():
-            print(f"finding (double-double): {line}")
+        print(f"double-double non-finite paths (information): {' '.join(dc.nonfinite_cases())}")
         for line in dc.undecided():
             print(f"finding (undecided): {line}")
-    return dc.f64_failures()
+    return dc.failures("F64") + dc.failures("DD") + [f"undecided: {u}" for u in dc.undecided()]
 
 
 def run(args: argparse.Namespace, source_sha: str) -> list[str]:
@@ -184,6 +191,11 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
         return compose_findings(small=args.small)
     if args.cmd == "dual-conventions":
         return convention_findings()
+    if args.cmd == "dual-vectors":
+        dv.write(dv.generate(args.jobs))
+        print(f"wrote {dv.VECTOR_FILE}, {dv.GOLDEN_DIR / dv.DERIV_TABLE}, "
+              f"{dv.GOLDEN_DIR / dv.COMPOSE_TABLE}")  # fmt: skip
+        return []
     found = convention_findings()
     found += diff_findings(small=args.small)
     found += compose_findings(small=args.small)
@@ -191,4 +203,9 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
     # The table itself: two precisions must agree on every row (raises otherwise).
     pts = do.SMALL_POINTS if args.small else do.POINTS
     do.table_text(list(do.OPS), dm.BACKENDS, pts, header(source_sha, "dual-verify", pts))
+    if not args.small:
+        files = dv.generate(args.jobs)
+        found += dv.file_findings(files)
+        print(f"dual.toml and both golden tables regenerated: "
+              f"{'identical' if not dv.file_findings(files) else 'DIFFERENT'}")  # fmt: skip
     return found

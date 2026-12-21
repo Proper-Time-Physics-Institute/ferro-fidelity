@@ -430,13 +430,19 @@ def _ieee_unary(name: str, x: float) -> float:  # noqa: PLR0911 - special values
 class FloatArith:
     """IEEE binary64 on Python floats: the convention model (signed zeros, infinities, NaN).
 
-    ``backend="DD"`` takes ``powf(x, y) = exp(y ln x)`` as double-double does and sets
-    ``nonfinite`` when an operation divides by zero or has an infinite operand (issue #26: the
-    double-double arithmetic gives NaN for 1/(+0) and may give NaN in other non-finite cases).
+    ``backend="DD"`` is the same model: since the fix of issue #26 (PR #87) the double-double
+    arithmetic and ``powf`` give these IEEE 754 results (checked in Rust by the row
+    REAL-DD-DUAL-BASE-OPS-MISMATCHES, which checks their class and sign). ``nonfinite`` records an
+    operation that divides by zero or has an infinite operand, as information. ``inexact``
+    (double-double only) records a ``powf`` whose finite nonzero result is not one of the exact
+    special cases (y = 0, y = 1, x = 1): double-double powf is not correctly rounded, so for
+    example powf(-2, 3) is -8 - 6.0e-32 (review of ROADMAP 11.2), and a value computed from it is
+    within the registered bound, not exact.
     """
 
     backend: str = "F64"
     nonfinite: bool = False
+    inexact: bool = False
 
     def _note(self, *xs: float) -> None:
         if any(math.isinf(x) for x in xs):
@@ -479,9 +485,11 @@ class FloatArith:
     def fn(self, name: str, *args: float) -> float:  # noqa: D102
         if name == "powf":
             x, y = args
-            if self.backend == "DD":
-                return self.fn("exp", self.mul(y, self.fn("ln", x)))
-            return _ieee_pow(x, y)
+            r = _ieee_pow(x, y)
+            exact_case = y in {0.0, 1.0} or x == 1.0
+            if self.backend == "DD" and math.isfinite(r) and r != 0.0 and not exact_case:
+                self.inexact = True
+            return r
         if name == "atan2":
             return math.atan2(args[0], args[1])
         if name == "hypot":

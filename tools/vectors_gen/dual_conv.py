@@ -8,12 +8,14 @@ ADR-0013 states for each component (:attr:`Case.expected`, transcribed from the 
 it comes from). The rules of :mod:`vectors_gen.dual_model` are evaluated on IEEE binary64
 (:class:`vectors_gen.dual_model.FloatArith`) and must give exactly that value in f64.
 
-The double-double backend is evaluated with its own ``powf`` (``exp(y ln x)``, as ``dd.rs``) and
-with a record of every operation that divides by zero or has an infinite operand (where issue #26
-reports NaN from the double-double arithmetic). A double-double difference from the ADR, and every
-case whose double-double rule passes through such an operation, is a finding for ROADMAP 11.2
-(:func:`dd_findings`), not a failure here. A case with ``expected = None`` is a point the ADR does
-not decide (a finding; the model's value is reported).
+The double-double backend is evaluated on the same IEEE model: since the fix of issue #26 (PR #87)
+its arithmetic and ``powf`` give IEEE 754 results at zero divisors, infinities and signed zeros
+(ADR-0002 as amended 2026-12-20), and the row REAL-DD-DUAL-BASE-OPS-MISMATCHES of
+``tests/vectors/real-backends.toml`` checks the 46 base operations these cases use against binary64
+in Rust. Each case must give the ADR's value on both backends (:func:`failures`); the record of
+operations that divide by zero or have an infinite operand (``nonfinite``) is kept as information.
+A case with ``expected = None`` is a point the ADR does not decide (none since the amendment of
+2026-12-20; :func:`undecided`).
 """
 
 from __future__ import annotations
@@ -168,28 +170,52 @@ def evaluate(case: Case, backend: str) -> Outcome:
     return Outcome(case, backend, [float(d) for d in r.derivs], A.nonfinite)
 
 
+def component(case: Case, backend: str, j: int) -> tuple[float, bool]:
+    """Component ``j`` on the model of ``backend`` and whether it is inexact there.
+
+    Inexact: the double-double rule passed a powf that double-double does not compute exactly
+    (:attr:`vectors_gen.dual_model.FloatArith.inexact`) and the component is finite and nonzero,
+    so the crate's value is within the operation's registered k, not equal to the ADR's value.
+    """
+    A = dm.FloatArith(backend)
+    d = float(dm.apply(A, case.op, list(case.args), [case.dirs[j]], case.param).derivs[0])
+    return d, A.inexact and math.isfinite(d) and d != 0.0
+
+
+def dd_inexact() -> set[tuple[str, int]]:
+    """Return the double-double components within k, not exact (case id, component)."""
+    return {(c.cid, j) for c in CASES for j in range(len(c.dirs)) if component(c, "DD", j)[1]}
+
+
+#: The Rust double-double backend on the convention cases (review of ROADMAP 11.2): a scratch
+#: probe evaluated every case's rule with ``ferro_fidelity_real::DoubleDouble`` at f7d913d (issue
+#: #26 fixed) and found every component equal to the ADR's value (hi exact, lo 0; NaN and the
+#: signed infinities as stated) except these, as (hi, lo). The pytest check ties
+#: :func:`dd_inexact` to this record and the value to the registered k; the crate's own test
+#: (ROADMAP 11.3) evaluates every case on the crate.
+DD_RUST_PROBE: dict[tuple[str, int], tuple[float, float]] = {
+    ("POWF-NEG-BASE", 0): (12.0, 9.038581441840642e-32),
+}
+
+
+def failures(backend: str) -> list[str]:
+    """Cases whose model on ``backend`` differs from the ADR's values (must be empty)."""
+    out = []
+    for c in CASES:
+        o = evaluate(c, backend)
+        if c.expected is not None and not o.ok:
+            out.append(f"DUAL-CONV-{c.cid}: {backend} model {o.derivs}, ADR {list(c.expected)}")
+    return out
+
+
 def f64_failures() -> list[str]:
     """Cases whose f64 model differs from the ADR's values (must be empty)."""
-    out = []
-    for c in CASES:
-        o = evaluate(c, "F64")
-        if c.expected is not None and not o.ok:
-            out.append(f"DUAL-CONV-{c.cid}: f64 model {o.derivs}, ADR {list(c.expected)}")
-    return out
+    return failures("F64")
 
 
-def dd_findings() -> list[str]:
-    """Double-double cases that differ from the ADR or pass a non-finite intermediate."""
-    out = []
-    for c in CASES:
-        o = evaluate(c, "DD")
-        if c.expected is not None and not o.ok:
-            out.append(f"DUAL-CONV-{c.cid}: double-double rule gives {o.derivs}, ADR "
-                       f"{list(c.expected)}")  # fmt: skip
-        elif o.nonfinite:
-            out.append(f"DUAL-CONV-{c.cid}: double-double rule divides by zero or meets an "
-                       "infinite operand (issue #26)")  # fmt: skip
-    return out
+def nonfinite_cases() -> list[str]:
+    """Cases whose double-double rule divides by zero or has an infinite operand (information)."""
+    return [c.cid for c in CASES if evaluate(c, "DD").nonfinite]
 
 
 def undecided() -> list[str]:

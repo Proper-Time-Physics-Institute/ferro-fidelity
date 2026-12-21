@@ -102,13 +102,22 @@ class MDual:
 
 @dataclass
 class ModelOps:
-    """Duals of the calibration model (correctly rounded) with ``n`` directions."""
+    """Duals of the calibration model with ``n`` directions.
+
+    Correctly rounded by default; with ``arith`` every operation of the whole evaluation goes
+    through that one :class:`vectors_gen.dual_model.ModelArith` (``mode="count"`` counts the
+    operations that may move, ``mode="worst"`` moves each by its registered bound with the next
+    sign of one pattern for the whole evaluation).
+    """
 
     backend: str
     n: int
+    arith: dm.ModelArith | None = None
+    calls: int = 0
 
     def _ap(self, name: str, *args: MDual) -> MDual:
-        A = dm.ModelArith(self.backend)
+        self.calls += 1
+        A = self.arith if self.arith is not None else dm.ModelArith(self.backend)
         dirs = [tuple(a.d[j] for a in args) for j in range(self.n)]
         r = dm.apply(A, name, [a.v for a in args], dirs)
         return MDual(r.value, r.derivs)
@@ -313,17 +322,21 @@ class ComposeMeasure:
     points: int = 0
 
 
-def model_jacobian(fn: Function, backend: str, x: Sequence[Num]) -> list[list[Num]]:
+def model_jacobian(
+    fn: Function, backend: str, x: Sequence[Num], arith: dm.ModelArith | None = None
+) -> list[list[Num]]:
     """Return the Jacobian the model's duals give (directions seeded as variable(v, j))."""
     n = len(x)
-    o = ModelOps(backend, n)
+    o = ModelOps(backend, n, arith)
     duals = [MDual(x[j], [mpf(1) if k == j else mpf(0) for k in range(n)]) for j in range(n)]
     return [out.d for out in fn.expr(o, duals)]
 
 
-def model_value(fn: Function, backend: str, x: Sequence[Num]) -> list[Num]:
+def model_value(
+    fn: Function, backend: str, x: Sequence[Num], arith: dm.ModelArith | None = None
+) -> list[Num]:
     """Return the function's values on the model (no directions)."""
-    o = ModelOps(backend, 0)
+    o = ModelOps(backend, 0, arith)
     return [out.v for out in fn.expr(o, [MDual(t, []) for t in x])]
 
 
@@ -366,4 +379,105 @@ def measure(fn: Function, backend: str, n_points: int) -> ComposeMeasure:
                 for j in range(len(x)):
                     m.dual = max(m.dual, abs(got[i][j] - row[j]) / (unit * scale))
                     m.cd = max(m.cd, abs(cd_cols[j][i] - row[j]) / scale)
+    return m
+
+
+#: Random sign patterns per point of the at-bound composition measure, besides all +, all - and
+#: alternating (:func:`vectors_gen.dual_model.sign_patterns` with the enumeration switched off: a
+#: composition has dozens of moving operations, so the at-bound figure is a lower bound).
+COMPOSE_PATTERNS = 32
+#: EPSILON of each backend (Real::EPSILON), for the central differences' rounding floor.
+EPS_BITS = {"F64": 52, "DD": 104}
+
+
+@dataclass
+class AtBoundMeasure:
+    """Composition figures with every base operation at its registered bound (ROADMAP 11.2).
+
+    ``dual_cr`` and ``dual``: the largest row-normalised Jacobian error (in u, or u^2), correctly
+    rounded and over the sampled sign patterns (a lower bound of the worst case). ``cd_cr`` and
+    ``cd``: the central differences' largest relative deviation, correctly rounded and with the
+    function values at the bounds (each sampled pattern at x + h, its opposite at x - h, so that
+    the two values' errors add). ``floor``: the largest rounding floor of the central differences,
+    :func:`cd_floor`. ``moving``: the largest number of operations a pattern moves.
+    """
+
+    fid: str
+    backend: str
+    dual_cr: Num = 0
+    dual: Num = 0
+    cd_cr: Num = 0
+    cd: Num = 0
+    floor: Num = 0
+    points: int = 0
+    patterns: int = 0
+    moving: int = 0
+
+
+def cd_floor(backend: str, n_ops: int, y: Num, h: Num, scale: Num) -> Num:
+    """Return the central difference's rounding floor of one entry, relative to the row scale.
+
+    2 sqrt(N) EPSILON Y / h / max_j |J_ij|: N the operations of one evaluation of f (each rounds),
+    Y = max(|f_i(x + h e_j)|, |f_i(x - h e_j)|), h the step of column j. It is ADR-0012's floor of
+    the forward differences (2 sqrt(N) EPSILON Y / delta, amendment of 2026-12-19) applied to the
+    central difference, whose two rounded values are divided by 2 h.
+    """
+    with mp.workprec(dm.WORK_PREC):
+        eps = mpmath.ldexp(1, -EPS_BITS[backend])
+        return 2 * mpmath.sqrt(max(n_ops, 1)) * eps * y / h / scale
+
+
+def measure_at_bounds(fn: Function, backend: str, n_points: int) -> AtBoundMeasure:
+    """Jacobian error at the bounds (sampled patterns) and the central differences with floor."""
+    m = AtBoundMeasure(fn.fid, backend)
+    unit = mpmath.ldexp(1, -dm.UNIT_BITS[backend])
+    for pt in points(fn, backend, n_points):
+        x = [do.value(p) for p in pt]
+        m.points += 1
+        with mp.workprec(EXACT_PREC):
+            jac = fn.jac(x)
+        counter = dm.ModelArith(backend, mode="count")
+        cr = model_jacobian(fn, backend, x, counter)
+        k = counter.used
+        m.moving = max(m.moving, k)
+        results = [cr]
+        for signs in dm.sign_patterns(k, cap=-1, extra=COMPOSE_PATTERNS):
+            m.patterns += 1
+            results.append(model_jacobian(fn, backend, x, dm.ModelArith(backend, "worst", signs)))
+        ops = ModelOps(backend, 0)
+        fn.expr(ops, [MDual(t, []) for t in x])  # N: every rounded operation of one evaluation
+        cols = []
+        for j in range(len(x)):
+            h = cd_step(backend, x[j])
+            plus, minus = list(x), list(x)
+            with mp.workprec(dm.WORK_PREC):
+                plus[j] = dm.rnd(x[j] + h, dm.PREC[backend])
+                minus[j] = dm.rnd(x[j] - h, dm.PREC[backend])
+            fp, fm = model_value(fn, backend, plus), model_value(fn, backend, minus)
+            A = dm.ModelArith(backend)
+            two_h = A.add(h, h)
+            cds = [[A.div(A.sub(a, b), two_h) for a, b in zip(fp, fm, strict=True)]]
+            vc = dm.ModelArith(backend, mode="count")
+            model_value(fn, backend, plus, vc)
+            for signs in dm.sign_patterns(vc.used, cap=-1, extra=COMPOSE_PATTERNS):
+                opposite = tuple(-t for t in signs)
+                wp = model_value(fn, backend, plus, dm.ModelArith(backend, "worst", signs))
+                wm = model_value(fn, backend, minus, dm.ModelArith(backend, "worst", opposite))
+                cds.append([A.div(A.sub(a, b), two_h) for a, b in zip(wp, wm, strict=True)])
+            cols.append((h, fp, fm, cds))
+        with mp.workprec(dm.WORK_PREC):
+            for i, row in enumerate(jac):
+                scale = max(abs(t) for t in row)
+                if scale == 0:
+                    continue
+                for j in range(len(x)):
+                    m.dual_cr = max(m.dual_cr, abs(cr[i][j] - row[j]) / (unit * scale))
+                    for got in results:
+                        m.dual = max(m.dual, abs(got[i][j] - row[j]) / (unit * scale))
+                    h, fp, fm, cds = cols[j]
+                    m.cd_cr = max(m.cd_cr, abs(cds[0][i] - row[j]) / scale)
+                    for cd in cds:
+                        m.cd = max(m.cd, abs(cd[i] - row[j]) / scale)
+                    y = max(abs(fp[i]), abs(fm[i]))
+                    m.floor = max(m.floor, cd_floor(backend, ops.calls, y, h, scale))
     return m
