@@ -121,10 +121,10 @@ def test_clean_graph_passes() -> None: ...
 |---|---:|
 | ORG | 11 |
 | STD | 6 |
-| DEP | 13 |
+| DEP | 16 |
 | TST | 6 |
-| API | 7 |
-| NUM | 36 |
-| **Total** | **79** |
+| API | 10 |
+| NUM | 41 |
+| **Total** | **90** |
 
-All 79 are `draft`. NUM-030 to NUM-033 (generic ODE solvers, ADR-0012) were added on 2026-12-13, and NUM-034 to NUM-036, API-007 and DEP-013 (dual-number `Real` backend, ADR-0013) the same day.
+All 90 are `draft`. NUM-030 to NUM-033 (generic ODE solvers, ADR-0012) were added on 2026-12-13, and NUM-034 to NUM-036, API-007 and DEP-013 (dual-number `Real` backend, ADR-0013) the same day; NUM-037 to NUM-039, API-008 and DEP-014 (the high-precision oracle, ADR-0014) on 2026-12-14; API-009 and DEP-015 (ODE, ROADMAP 10.2) on 2026-12-18; NUM-040, NUM-041, API-010 and DEP-016 (FFT, ADR-0015) on 2026-12-21.

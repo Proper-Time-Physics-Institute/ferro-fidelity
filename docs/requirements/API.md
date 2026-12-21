@@ -513,3 +513,37 @@ notes: >-
   never tested for underflow (ADR-0012 as amended 2026-12-19, review of
   PR #75).
 ```
+
+### API-010 — FFT API: generic, plan in a caller slice, in place, never panics or allocates
+
+```yaml
+id: API-010
+title: "The FFT is generic over Real, builds its plan into a caller twiddle slice, transforms split real and imaginary caller slices in place, returns a Result for invalid lengths before any write, and never panics or allocates"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-fft SHALL provide, for T: Real, a public twiddles_len(n)
+  (n for n = 2^k, else 0), a plan constructor taking n and a caller twiddle
+  slice, and forward and inverse transforms in place on split real and
+  imaginary caller slices, forward unnormalised and inverse scaled by 1/n
+  (ADR-0015 E1, pending its open question Q4). Invalid input (n not a
+  power of two or 0, n above 2^30, slices of unequal or wrong length, a
+  twiddle slice too short) SHALL return a #[non_exhaustive] FftError
+  before any write. n = 1 SHALL be the identity. NaN and infinities SHALL
+  propagate by IEEE arithmetic without a panic. No public function SHALL
+  panic or allocate.
+acceptance: >-
+  Behaviour rows FFT-BEHAV-* (exact) for every error case, with a check
+  that no slice is written on error; a test calls every function with NaN,
+  infinite, zero and subnormal data without a panic; a doc test shows a
+  forward and inverse round trip; a source scan finds no extern crate
+  alloc and no unwrap, expect or panic! in library code.
+source: >-
+  ADR-0015 (API; F1); AGENTS.md rule 5.
+parent: null
+related: [API-001, NUM-040, DEP-016]
+notes: >-
+  New 2026-12-21. Names are a sketch in ADR-0015 and may change in review;
+  behaviour may not.
+```
