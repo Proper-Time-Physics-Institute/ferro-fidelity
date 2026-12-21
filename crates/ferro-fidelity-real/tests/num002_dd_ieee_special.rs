@@ -383,12 +383,38 @@ fn range_cases() -> (Tally, usize) {
 #[test]
 fn powf_follows_the_pow_special_cases() {
     let (t, n) = powf_cases();
-    check_count("REAL-DD-POWF-SWEEP-PIN", n, "the pinned sweep changed");
+    println!(
+        "negative-base sweep: {} cases, {} odd exponents, {} bases below 1",
+        n.cases, n.odd, n.small
+    );
+    check_count(
+        "REAL-DD-POWF-SWEEP-PIN",
+        n.cases,
+        "the pinned sweep changed",
+    );
+    check_count(
+        "REAL-DD-POWF-SWEEP-ODD-EXPONENTS",
+        n.odd,
+        "the pinned sweep changed",
+    );
+    check_count(
+        "REAL-DD-POWF-SWEEP-SMALL-BASES",
+        n.small,
+        "the pinned sweep changed",
+    );
     t.check("REAL-DD-POWF-SPECIAL-MISMATCHES");
 }
 
-/// The cases of REAL-DD-POWF-SPECIAL-MISMATCHES, and the number of negative-base sweep cases.
-fn powf_cases() -> (Tally, usize) {
+/// What the negative-base sweep drew: its cases, those with an odd exponent and those with
+/// `|x| < 1` (REAL-DD-POWF-SWEEP-PIN, -ODD-EXPONENTS, -SMALL-BASES).
+struct SweepContent {
+    cases: usize,
+    odd: usize,
+    small: usize,
+}
+
+/// The cases of REAL-DD-POWF-SPECIAL-MISMATCHES, and what its negative-base sweep drew.
+fn powf_cases() -> (Tally, SweepContent) {
     let mut s = specials();
     s.extend([0.5, -0.5, 3.0, -3.0]); // lint: allow-literal(the extra values of S')
     let dd = DoubleDouble::from_f64;
@@ -406,12 +432,18 @@ fn powf_cases() -> (Tally, usize) {
     let mut cc = Consts::new().unwrap();
     let mut rng = SplitMix64(0x2600_0F0F); // lint: allow-literal(fixed seed of the sweep)
     let (lo, hi) = (-3.0_f64, 3.0_f64); // lint: allow-literal(log10 of the base range [1e-3, 1e3])
-    let mut cases = 0;
+    let mut n_drawn = SweepContent {
+        cases: 0,
+        odd: 0,
+        small: 0,
+    };
     for _ in 0..SWEEP {
-        cases += 1;
+        n_drawn.cases += 1;
         let mag = 10.0_f64.powf(lo + (hi - lo) * rng.unit()); // lint: allow-literal(decimal base of the log-uniform draw)
         let x = -DoubleDouble::from_parts(mag, mag * f64::EPSILON * 0.5 * (2.0 * rng.unit() - 1.0));
         let n = rng.int(-20, 20); // lint: allow-literal(the exponent range of REAL-DD-POWF-REL-ERR)
+        n_drawn.odd += usize::from(n % 2 != 0);
+        n_drawn.small += usize::from(mag < 1.0);
         let got = x.powf(DoubleDouble::from_i32(n));
         let mut exact = big_dd(-x).pow(&big(f64::from(n)), P, RM, &mut cc);
         if n % 2 != 0 {
@@ -429,7 +461,7 @@ fn powf_cases() -> (Tally, usize) {
             t.fail(&format!("{what}: error {err} u^2"));
         }
     }
-    (t, cases)
+    (t, n_drawn)
 }
 
 /// Every non-finite result over the cases of the three rows has a zero trailing word.
@@ -439,4 +471,165 @@ fn powf_cases() -> (Tally, usize) {
 fn non_finite_results_have_zero_trailing_words() {
     let trailing = arith_cases().trailing + range_cases().0.trailing + powf_cases().0.trailing;
     check_count("REAL-DD-NONFINITE-TRAILING-MISMATCHES", trailing, "");
+}
+
+/// Quotients by divisors outside `[2^-900, 2^900]`, which are scaled with the dividend, stay
+/// finite and within the division bound, also near `MAX` (row REAL-DD-DIV-SCALED-RANGE-MISMATCHES).
+///
+/// Verifies: NUM-002, NUM-003
+#[test]
+fn quotients_by_extreme_divisors_stay_finite() {
+    let bound = Bound::load("REAL-DD-DIV-REL-ERR").allowed();
+    let min = f64::MIN_POSITIVE;
+    let pairs = [
+        (4.0, 1.9 * min),                    // lint: allow-literal(the operands of the row)
+        (-4.0, 1.9 * min),                   // lint: allow-literal(the operands of the row)
+        (1.0, 1.2 * pow2(-1024)),            // lint: allow-literal(the operands of the row)
+        (1.75, min),                         // lint: allow-literal(the operands of the row)
+        (0.75 * f64::MAX, 1.9 * pow2(1000)), // lint: allow-literal(the operands of the row)
+        (1.5 * pow2(100), 1.9 * pow2(1000)), // lint: allow-literal(the operands of the row)
+    ];
+    let mut t = Tally::new();
+    for (x, y) in pairs {
+        let got = DoubleDouble::from_f64(x) / DoubleDouble::from_f64(y);
+        let exact = big(x).div(&big(y), P, RM);
+        let err = rel_u2(got, &exact);
+        if err.is_nan() || err > bound {
+            t.fail(&format!(
+                "{x:e} / {y:e} = {:?}: error {err} u^2",
+                got.to_parts()
+            ));
+        }
+    }
+    t.check("REAL-DD-DIV-SCALED-RANGE-MISMATCHES");
+}
+
+/// The integrality and parity of a double-double exponent use its trailing word (row
+/// REAL-DD-POWF-WIDE-EXPONENT-MISMATCHES): `y = (2^53, 1)` is odd, `(2^53, 2)` even and
+/// `(2^53, 0.5)` not an integer.
+///
+/// Verifies: NUM-002, NUM-003
+#[test]
+fn powf_exponent_parity_uses_the_trailing_word() {
+    let two53 = pow2(53);
+    let y = |lo: f64| DoubleDouble::from_parts(two53, lo);
+    let dd = DoubleDouble::from_f64;
+    let base = -(1.0 + f64::EPSILON); // lint: allow-literal(-(1 + 2^-52), the base of the row)
+    // The expected class and sign (a stand-in of that class where the value is finite).
+    let cases = [
+        ("(-1)^(2^53+1)", dd(-1.0).powf(y(1.0)), -1.0),
+        ("(-1)^(2^53+2)", dd(-1.0).powf(y(2.0)), 1.0),
+        ("(-1)^(2^53+1/2)", dd(-1.0).powf(y(0.5)), f64::NAN), // lint: allow-literal(a non-integral trailing word)
+        ("(-(1+2^-52))^(2^53+1)", dd(base).powf(y(1.0)), -1.0),
+        ("(-(1+2^-52))^(2^53+2)", dd(base).powf(y(2.0)), 1.0),
+        ("(-0)^(2^53+1)", dd(-0.0).powf(y(1.0)), -0.0),
+        (
+            "(-inf)^(2^53+1)",
+            dd(f64::NEG_INFINITY).powf(y(1.0)),
+            f64::NEG_INFINITY,
+        ),
+    ];
+    let mut t = Tally::new();
+    for (what, got, expected) in cases {
+        t.class(what, expected, got);
+    }
+    t.check("REAL-DD-POWF-WIDE-EXPONENT-MISMATCHES");
+}
+
+/// The 46 base operations that ADR-0013's D1 conventions rely on give the IEEE 754 class and
+/// sign of the binary64 result of the same expression (row REAL-DD-DUAL-BASE-OPS-MISMATCHES).
+///
+/// Verifies: NUM-002, NUM-003
+#[test]
+fn dual_convention_base_operations_match_binary64() {
+    let d = DoubleDouble::from_f64;
+    let (one, two) = (d(1.0), d(2.0));
+    let mut ops: Vec<(String, DoubleDouble, f64)> = vec![
+        ("sqrt(+0)".into(), d(0.0).sqrt(), 0.0_f64.sqrt()),
+        (
+            "1/(2 sqrt(+0))".into(),
+            one / (two * d(0.0).sqrt()),
+            1.0 / (2.0 * 0.0_f64.sqrt()),
+        ),
+        ("sqrt(-0)".into(), d(-0.0).sqrt(), (-0.0_f64).sqrt()),
+        (
+            "1/(2 sqrt(-0))".into(),
+            one / (two * d(-0.0).sqrt()),
+            1.0 / (2.0 * (-0.0_f64).sqrt()),
+        ),
+    ];
+    for x in [1.0, -1.0] {
+        let q = (one - d(x) * d(x)).sqrt();
+        let qf = (1.0 - x * x).sqrt();
+        ops.push((format!("1/sqrt(1-x^2) at {x}"), one / q, 1.0 / qf));
+        ops.push((format!("-1/sqrt(1-x^2) at {x}"), -(one / q), -(1.0 / qf)));
+        ops.push((format!("asin({x})"), d(x).asin(), x.asin()));
+        ops.push((format!("acos({x})"), d(x).acos(), x.acos()));
+        ops.push((
+            format!("1/(1-x^2) at {x}"),
+            one / (one - d(x) * d(x)),
+            1.0 / (1.0 - x * x),
+        ));
+        ops.push((format!("atanh({x})"), d(x).atanh(), x.atanh()));
+    }
+    ops.push((
+        "1/sqrt(x^2-1) at 1".into(),
+        one / (one * one - one).sqrt(),
+        1.0 / (1.0_f64 * 1.0 - 1.0).sqrt(),
+    ));
+    ops.push(("acosh(1)".into(), one.acosh(), 1.0_f64.acosh()));
+    ops.push(("ln(0)".into(), d(0.0).ln(), 0.0_f64.ln()));
+    ops.push(("log2(0)".into(), d(0.0).log2(), 0.0_f64.log2()));
+    ops.push(("log10(0)".into(), d(0.0).log10(), 0.0_f64.log10()));
+    ops.push(("1/0".into(), one / d(0.0), 1.0 / 0.0));
+    ops.push(("ln_1p(-1)".into(), d(-1.0).ln_1p(), (-1.0_f64).ln_1p()));
+    ops.push((
+        "1/(1+x) at -1".into(),
+        one / (one + d(-1.0)),
+        1.0 / (1.0 + -1.0),
+    ));
+    for y in [0.0, 1.0, 2.0, 0.5, -1.0] {
+        let (p, pf) = (d(0.0).powf(d(y)), 0.0_f64.powf(y));
+        ops.push((format!("powf(0, {y})"), p, pf));
+        ops.push((
+            format!("powf(0, {y}) ln 0"),
+            p * d(0.0).ln(),
+            pf * 0.0_f64.ln(),
+        ));
+        ops.push((
+            format!("{y} powf(0, {y}) / 0"),
+            d(y) * p / d(0.0),
+            y * pf / 0.0,
+        ));
+    }
+    let (m2, three) = (d(-2.0), d(3.0)); // lint: allow-literal(the powf(-2, 3) convention of ADR-0013)
+    ops.push(("powf(-2, 3)".into(), m2.powf(three), (-2.0_f64).powf(3.0)));
+    ops.push((
+        "3 powf(-2, 3) / (-2)".into(),
+        three * m2.powf(three) / m2,
+        3.0 * (-2.0_f64).powf(3.0) / -2.0,
+    ));
+    ops.push(("ln(-2)".into(), m2.ln(), (-2.0_f64).ln()));
+    ops.push((
+        "inf x 2".into(),
+        d(f64::INFINITY) * two,
+        f64::INFINITY * 2.0,
+    ));
+    ops.push((
+        "inf + 1".into(),
+        d(f64::INFINITY) + one,
+        f64::INFINITY + 1.0,
+    ));
+    ops.push((
+        "0 x inf".into(),
+        d(0.0) * d(f64::INFINITY),
+        0.0 * f64::INFINITY,
+    ));
+    ops.push(("exp(1000)".into(), d(1000.0).exp(), 1000.0_f64.exp())); // lint: allow-literal(an overflowing exponent of ADR-0013's conventions)
+    assert_eq!(ops.len(), 46, "the row lists 46 operations"); // lint: allow-literal(the operation count stated in the row)
+    let mut t = Tally::new();
+    for (what, got, expected) in &ops {
+        t.class(what, *expected, *got);
+    }
+    t.check("REAL-DD-DUAL-BASE-OPS-MISMATCHES");
 }

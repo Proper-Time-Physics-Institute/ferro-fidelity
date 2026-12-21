@@ -25,10 +25,11 @@
 //! [`Real::abs`] give the IEEE 754 class and sign of the binary64 operation: a division by a
 //! signed zero gives a correctly signed infinity, an overflow gives a correctly signed infinity
 //! (never NaN), an infinite operand propagates as in IEEE 754, and signed zeros follow IEEE 754.
-//! A non-finite result has a zero trailing word. When the exact result is finite and away from the
-//! overflow and underflow thresholds, no intermediate overflows, so the result is finite and meets
-//! the bound above in either operand order. A result within about one ulp of the overflow
-//! threshold may round to either side of it. [`Real::powf`] follows the special cases of IEEE 754
+//! A non-finite result has a zero trailing word. When the exact result is finite, with magnitude
+//! at most `MAX` less about one ulp and in the normal range, no intermediate overflows (for a
+//! quotient: also by a divisor near the ends of the range, which is scaled into `[1/2, 1)`), so the
+//! result is finite and meets the bound above in either operand order. A result within about one
+//! ulp of the overflow threshold may round to either side of it. [`Real::powf`] follows the special cases of IEEE 754
 //! `pow` and ISO C Annex F.10.4.4 (a negative base with an integral exponent included).
 
 use crate::eft::{fast_two_sum, two_prod, two_sum};
@@ -250,10 +251,16 @@ impl Div for DoubleDouble {
     type Output = Self;
     /// `DWDivDW3` (JMP 2017 Alg. 18): the reciprocal of lines 1–6 times the dividend (line 7),
     /// with IEEE 754 division by a signed zero, infinities, NaN and overflow (module
-    /// documentation). A divisor outside `[2^-900, 2^900]` in magnitude is first scaled to near
-    /// 1 together with the dividend (`x/y = (x·2^-k)/(y·2^-k)`, exact barring overflow and
-    /// underflow of the dividend, which then mirror the quotient's), so that its reciprocal
-    /// neither overflows nor loses bits.
+    /// documentation). A divisor outside `[2^-900, 2^900]` in magnitude is first scaled together
+    /// with the dividend by `2^-(k+1)`, `k` the divisor's binary exponent, so that its
+    /// reciprocal neither overflows nor loses bits: `x/y = (x·2^-(k+1))/(y·2^-(k+1))`. The
+    /// scaled divisor lies in `[1/2, 1)`, so the scaled dividend is the quotient times a factor
+    /// below 1 in magnitude: it is finite whenever the quotient is (with the shift `2^-k` the
+    /// factor lay in `[1, 2)` and quotients above `MAX/2` overflowed, review of PR #87), and it
+    /// is at least half the quotient, so it underflows only for a quotient below the normal
+    /// range, where the division bound does not apply anyway. Scaling by a power of two leaves
+    /// every intermediate of the algorithm exact (barring underflow), so the quotient's bits do
+    /// not depend on the shift.
     #[inline]
     fn div(self, y: Self) -> Self {
         let q = self.hi / y.hi;
@@ -266,7 +273,7 @@ impl Div for DoubleDouble {
         if (RECIP_SMALL..=RECIP_LARGE).contains(&ay) {
             self * y.recip_core()
         } else {
-            let k = exponent_of(y.hi);
+            let k = exponent_of(y.hi) + 1;
             self.ldexp(-k) * y.ldexp(-k).recip_core()
         }
     }
