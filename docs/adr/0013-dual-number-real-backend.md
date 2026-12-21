@@ -98,7 +98,7 @@ For a unary f, the rule is d(f(x)) = f′(x)·dx. f′ is evaluated with R's own
 * d(sin x) = cos(x)·dx;
 * d(atan2(y, x)) = ((x/h)·dy − (y/h)·dx)/h with h = hypot(x, y), so that x² + y² is never formed: it would overflow for |x|, |y| above about 1e154 and underflow below about 1e−154 in f64;
 * d(hypot(x, y)) = (x·dx + y·dy)/hypot(x, y);
-* d(powf(x, y)) = y·x^(y−1)·dx + ln(x)·x^y·dy;
+* d(powf(x, y)) = y·(x^y/x)·dx + ln(x)·x^y·dy, with x^y the computed value reused in both terms; at x = 0 the dx-term follows D1 (the formula's limits) (amended 2026-12-20: was y·x^(y−1)·dx, which rounds y − 1; see the amendment below);
 * d(powi(x, n)) = n·x^(n−1)·dx, with n converted exactly by `from_i32`. For n = 0 the derivative is 0 (x⁰ ≡ 1). For n = i32::MIN, n − 1 does not fit in i32; the factor x^(n−1) is computed as powi(x, n)/x from the computed value instead, with no integer overflow and no panic (behaviour row DUAL-CONV-POWI-MIN, bound registered with the powi rows);
 * d(mul_add(x, a, b)) = a·dx + x·da + db;
 * `scale` by an exact factor.
@@ -119,7 +119,7 @@ Zero-direction terms are skipped first (above), so the conventions below apply o
 * **`max` and `min`:** the value is R's own `max`/`min`, unchanged. If the values compare unequal, the derivatives are those of the selected argument. If they compare equal (a tie, including +0 against −0 and equal nonzero values), the derivatives are those of the first argument (`self`), whichever bit pattern R returns. If one value is NaN, the derivatives are those of the argument R returns.
 * **`floor`, `round`:** derivative 0.
 * **`rem_euclid(x, y)`:** dx − n·dy, with n the integer quotient used for the value.
-* **`sqrt` at +0, dx ≠ 0:** ±∞ with the sign of dx.
+* **`sqrt` at ±0, dx ≠ 0:** ±∞ with the sign of dx; −0 is treated as +0 by the derivative rule, the value √(−0) = −0 is unchanged (amended 2026-12-20).
 * **`hypot(0, 0)`, nonzero directions:** derivative 0.
 * **`atan2(0, 0)`, nonzero directions:** derivative 0.
 * **`acos`, `asin` at ±1; `acosh` at 1; `atanh` at ±1, nonzero direction:** ±∞ by the formula's sign.
@@ -144,7 +144,7 @@ These follow the usual forward-mode conventions; none is claimed as mathematical
 * **Composition rows.** Closed-form test functions are evaluated on duals and compared with their mpmath derivatives at high precision. Their targets are calibrated on an mpmath model at 53 and 106 bits, as in ADR-0010. The functions are:
   * a rational function;
   * a product of transcendentals;
-  * the inverse-square law r̂/r² with its Jacobian 3r rᵀ/r⁵ − I/r³;
+  * the inverse-square law −r̂/r² (attraction) with its Jacobian 3r rᵀ/r⁵ − I/r³ (amended 2026-12-20: the function was written r̂/r², whose Jacobian has the opposite sign);
   * an Arenstorf-type right-hand side.
 * **Smoke check.** Central differences of the same functions with a step h = ε^(1/3)·max(1, |x|) per component (the textbook balance of truncation and rounding for central differences), where ε is the backend's `EPSILON`: 2⁻⁵² for f64 and 2⁻¹⁰⁴ (f64::EPSILON², the double-double backend's `EPSILON`) for double-double. The step and the agreement band are **to be registered** with the rows in sub-step 11.2; neither is registered yet. This catches a dropped derivative on paths that leave `Real`. It is not an accuracy oracle.
 * **Determinism.** Digest set DUAL (f64 and double-double) in the `digest (aarch64)` job. It covers value and derivative bits on the grids.
@@ -189,6 +189,29 @@ Today, review: this ADR, the ADR-0001 and ADR-0002 amendments, and NUM-034…NUM
 ### E. Crate
 * E1 (chosen). Good: as for fixed point (ADR-0007), the real crate stays small; the dual crate has its own requirements and evidence. Bad: a same-layer edge.
 * E2. Bad: mixes a backend with a consumer of the backend.
+
+## Amendment 2026-12-20: findings of the 11.1 generator
+
+The generator of ROADMAP 11.1 (PR #83) measured every rule on the calibration model and listed 13 findings for 11.2 (ROADMAP 11.1). The founder decided findings 1, 2, 4, 5, 9 and 10 in the maintainer session's questionnaires on 2026-12-20, recorded in [PR #86 comment 7901649458](https://github.com/Proper-Time-Physics-Institute/ferro-fidelity/pull/86#issuecomment-7901649458) and in the maintainer's sign-off comment on PR #83; the others are recorded here as the basis 11.2 registers on.
+
+**Founder decisions (questionnaire, 2026-12-20).**
+* **Finding 9, inverse-square sign.** The composition function is the attracting law −r̂/r² = −r/|r|³. Its Jacobian 3r rᵀ/r⁵ − I/r³ is unchanged; it was already the Jacobian of −r/|r|³ (checked by hand and by the generator).
+* **Finding 4, powf's dx-coefficient.** The rule is y·(powf(x, y)/x)·dx, reusing the computed value, as `powi` at i32::MIN does. The literal form y·powf(x, y − 1) rounds y − 1 and loses up to 43 u² correctly rounded in double-double, against about 2 u² for the reuse form; the generator keeps the literal form only as a reported comparison. At x = 0 the dx-term follows D1 (0 for y > 1, dx for y = 1, ±∞ for y < 1, nothing for y = 0), never powf(0, y)/0. The dx bound applies where powf(x, y) and its quotient by x are both finite and normal: for x near the underflow or overflow threshold the reuse form can give 0 or ±∞ where y·x^(y−1) is finite (for example x = 10⁻³⁰⁰, y = 1.5 gives 0 against 1.5·10⁻¹⁵⁰); the stated powf domains (REAL-F64-POWF-ULP, REAL-DD-POWF-REL-ERR) stay far from both thresholds. For x < 0 the value powf(x, y) is NaN unless y is an integer, and so is the dx-term; zero-direction skipping still applies (powf(−2, 3) with dy = 0 gives 12).
+* **Finding 5, tan near its poles.** In double-double the derivative's bound is stated only for |tan x| ≤ 1. At the registered tan bound (REAL-DD-TAN-NORM-ERR, an absolute error up to B·(1 + t²) in t, B = 256 u²) the coefficient 1 + t² is off by about 2B·|t|·(1 + t²), so the normalised error grows like 2B·|t| and has no finite constant near the poles. On |tan x| ≤ 1 the model's largest normalised error at the bounds is 484 u² on the generator's grid (printed by `python -m vectors_gen dual-verify` as `DUAL-MODEL tan DD … at bound`), comparable to tanh (530 u²). No bound is stated outside, as for the narrower derivative domains below. The f64 rule needs no restriction (its tan bound is relative; at most 4.5 at the bounds on the grid).
+* **Finding 10, sqrt at −0.** For a nonzero direction component, the derivative of `sqrt` at −0 treats −0 as +0: ±∞ with the sign of dx, as at +0 (behaviour row DUAL-CONV-SQRT-MINUS-ZERO). The formula dx/(2√x) with the computed √(−0) = −0 would give −∞ for dx = 1; the rule instead uses +0 in the denominator, as `abs` treats both zeros as +0 (D1), since the only derivative that exists at 0 is the one from the right. Only the derivative rule treats −0 as +0: the value part is R's own `sqrt`, and `ferro-fidelity-real`'s sqrt(−0) = −0 (IEEE 754, unchanged by the issue #26 fix) stays bit-identical.
+* **Findings 1 and 2, double-double NaN.** Issue #26 (double-double 1/(±0) gives NaN and addition can overflow spuriously) is fixed in `ferro-fidelity-real` before 11.2, with its own pre-registered rows, so that the double-double convention rows (22 cases pass a division by zero or an infinite operand) are registered for both backends. The same fix covers the double-double `powf` cases that are NaN today because it is exp(y·ln x): the example powf(−2, 3) with dx = 1 (expected 12, by the reuse form) and powf(0, 0) along dy (expected −∞).
+
+**Recorded for 11.2 (no decision needed).**
+* **Finding 3, formulas ADR-0013 left open.** The adopted formulas are the generator's (`tools/vectors_gen/dual_model.py`, `RULES`), each written so that no new cancellation appears: recip −((1/x)·dx)/x; cbrt dx/(3c²) with c = cbrt(x) reused; exp2 exp2(x)·ln 2·dx (value reused); log2 dx/(x·ln 2); log10 dx/(x·ln 10); ln_1p dx/(1 + x); cos −sin(x)·dx; `sin_cos` each part from the other part of the pair; tan (1 + t²)·dx with t = tan(x) reused; asin dx/√((1 − x)(1 + x)); acos its negative; atan dx/(1 + x²); sinh cosh(x)·dx; cosh sinh(x)·dx; tanh dx/cosh²(x); asinh dx/hypot(1, x); acosh dx/(√(x − 1)·√(x + 1)); atanh dx/((1 − x)(1 + x)). Each k is measured with these formulas; another formula is a new rule and needs new rows.
+* **Finding 6, ln 10.** ln 10 (and ln 2) are constants of the dual crate, correctly rounded to the backend: f64's `LN_10`, and in double-double the pair (hi, lo) with hi = ln 10 rounded to binary64 and lo = (ln 10 − hi) rounded, registered with their provenance in 11.2. They are not computed by `ln` at run time.
+* **Finding 7, `rem_euclid`'s n.** `Real::rem_euclid` does not return its quotient, so the crate recomputes n = ⌊x/y⌋ (y > 0) exactly. The derivative is stated for |x/y| ≤ 2⁴⁰, where the generator's grid lies and n is an exact integer of the backend; no bound is stated outside.
+* **Finding 8, `powi`.** ADR-0008 has no `powi` row, so its derivative's k is measured with the arithmetic bounds of the repeated squaring that `powi` performs (`dd::powi_by_squaring`, which f64 also uses), as the generator does.
+* **Finding 11.** powf's two terms cannot cancel exactly with representable directions (ln x is irrational for representable x ≠ 1), so its grid has near cancellation only.
+* **Finding 12, derivative domains narrower than the function's.** atan |x| ≤ 2⁵⁰¹ in f64 and 2⁴³¹ in double-double (the derivative's low word stays normal); tanh |x| ≤ 300 (cosh² finite); double-double asinh |x| ≤ 2²⁰¹; tan in double-double as above. Each row states its domain; no bound is stated outside.
+* **Finding 13.** The composition error is measured row-normalised (for each output i, max_j |J_model,ij − J_ij| divided by u times max_j |J_ij|; u² in double-double), and the central-difference deviation at the step above is measured relative to the same row maximum (at most 1.1·10⁻⁹ in f64 and 1.1·10⁻¹⁹ in double-double on the model); 11.2 registers the band from it. Both are as the generator (`dual_compose.py`) defines them.
+* **Sampled worst cases (review of PR #83).** Above 8 moving base operations the generator samples the sign patterns instead of enumerating them (double-double `powf`'s literal comparison form and `powi`). A row whose at-bound figure comes from sampled patterns says that the figure is a lower bound of the worst case.
+
+Clean room (rule 7): this amendment and the generator changes use no reference beyond this repository and mpmath (BSD-3-Clause).
 
 ## Decided points
 * **Placement in the ROADMAP (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.

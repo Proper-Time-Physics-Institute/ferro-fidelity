@@ -424,7 +424,8 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   points per backend, seeded by SHA-256 of `dual:<op>:<backend>`, inside stated limits (`limits`
   of each `Domain`, checked by pytest) within the domains of its base functions (the rows of
   `tests/vectors/real-backends.toml` and `elementary-functions.toml`; powf's literal coefficient
-  argument y - 1 too), each point with unit, random and, for every multi-term rule,
+  argument y - 1 too; the double-double tan derivative only where |tan x| <= 1, ADR-0013 as
+  amended 2026-12-20), each point with unit, random and, for every multi-term rule,
   exact- and near-cancellation directions. Per component: the exact derivative sum_i f'_i d_i
   from the closed-form partials at 256 bits (checked at 384 bits) and the weight W of ADR-0013's
   normalised bound (|f'_i d_i|; |d_i| where a double-double coefficient comes from sin or cos
@@ -433,7 +434,9 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   words as `hi:lo`.
 * **Calibration model** ([`dual_model.py`](dual_model.py)). One set of rules for every operation:
   ADR-0013's formulas where it states them, this model's proposals elsewhere (each listed with
-  its formula in `RULES`); zero-direction terms skipped; the D1 conventions. It runs on mpmath at
+  its formula in `RULES`); zero-direction terms skipped; the D1 conventions. powf's dx-coefficient is the
+  reuse form y (powf(x, y)/x) (ADR-0013 as amended 2026-12-20); the literal form y powf(x, y - 1)
+  is reported beside it as a comparison only. It runs on mpmath at
   53 and 106 bits, correctly rounded and with every base operation moved by its registered bound
   in every sign pattern (sampled above 8 moving operations), and on IEEE binary64 floats for the
   convention cases. Errors are normalised by u W (u = 2^-53, or u^2 = 2^-106).

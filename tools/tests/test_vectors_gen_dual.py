@@ -60,7 +60,7 @@ def test_partials_match_a_numerical_derivative(name: str) -> None:
 # Verifies: TST-006, NUM-035
 @pytest.mark.parametrize("name", OPS)
 def test_model_rules_round_correctly(name: str) -> None:
-    forms = dm.POWF_FORMS if name == "powf" else ("literal",)
+    forms = dm.POWF_FORMS if name == "powf" else (dm.POWF_RULE,)
     for backend in dm.BACKENDS:
         for form in forms:
             m = do.measure(name, backend, do.SMALL_POINTS, form)
@@ -111,6 +111,43 @@ def test_grids_stay_in_their_domains() -> None:
                     assert v[1] - 1 >= -dom.limits[1][1]
                 if name in ("asin", "acos", "atanh"):
                     assert abs(v[0]) < 1
+                if name == "tan" and backend == "DD":  # ADR-0013 amended 2026-12-20
+                    assert abs(math.tan(v[0])) <= do.TAN_DD_LIMIT
+
+
+# Verifies: TST-006, NUM-035
+def test_adopted_powf_rule_is_the_reuse_form() -> None:
+    # ADR-0013 as amended 2026-12-20 (founder decision): y (powf(x, y)/x), x = 0 by D1. The default
+    # grid and measurement use it; the literal form is only a reported comparison.
+    assert dm.POWF_RULE == "reuse"
+    assert dm.POWF_FORMS[0] == dm.POWF_RULE
+    assert {c.param for c in do.grid("powf", "F64", do.SMALL_POINTS)} == {dm.POWF_RULE}
+    # At x = 0 the reuse form must not divide by zero: the D1 limits hold (checked against the
+    # ADR's values for every powf convention case by f64_failures, empty).
+    powf_cases = [c for c in dc.CASES if c.op == "powf"]
+    assert powf_cases
+    assert all(c.param == dm.POWF_RULE for c in powf_cases)
+    assert not [f for f in dc.f64_failures() if "POWF" in f]
+
+
+# Verifies: TST-006, NUM-035
+def test_dd_tan_limit_is_the_adr_s() -> None:
+    # The limit is read from ADR-0013's amendment (not a literal here, TST-001): a silent change of
+    # TAN_DD_LIMIT (wider or narrower) fails.
+    adr = (REPO / "docs" / "adr" / "0013-dual-number-real-backend.md").read_text(encoding="utf-8")
+    m = re.search(r"derivative's bound is stated only for \|tan x\| ≤ (\d+(?:\.\d+)?)\.", adr)
+    assert m is not None
+    assert float(m.group(1)) == do.TAN_DD_LIMIT
+
+
+# Verifies: TST-006, NUM-035
+def test_dd_tan_grid_is_inside_the_stated_derivative_domain() -> None:
+    # The double-double tan derivative is stated for |tan x| <= TAN_DD_LIMIT only; the grid
+    # still reaches both ends of that range (not vacuous).
+    tans = [abs(math.tan(do.value(c.args[0]))) for c in do.grid("tan", "DD", do.POINTS)]
+    assert max(tans) <= do.TAN_DD_LIMIT
+    assert max(tans) > do.TAN_DD_LIMIT / 2
+    assert min(tans) < do.TAN_DD_LIMIT / 2
 
 
 # Verifies: TST-006, NUM-035
@@ -238,7 +275,8 @@ def test_double_double_differences_are_the_reported_findings() -> None:
                  if c.expected is not None and not dc.evaluate(c, "DD").ok}  # fmt: skip
     assert different == set(DD_DIFFERENT.split())
     assert any("issue #26" in f for f in dc.dd_findings())
-    assert [c.cid for c in dc.CASES if c.expected is None] == ["SQRT-MINUS-ZERO"]
+    # Every case is decided since ADR-0013's amendment of 2026-12-20 (sqrt at -0 as at +0).
+    assert [c.cid for c in dc.CASES if c.expected is None] == []
 
 
 # Verifies: TST-006, NUM-035

@@ -1967,7 +1967,10 @@ notes: >-
   a numerical derivative at three times the precision), the weights W and the calibration model's errors on which
   the k_FN of ROADMAP 11.2 are to be calibrated; its findings (formulas the
   ADR leaves open, double-double powf and issue #26 at the conventions, tan
-  near its poles) are listed in the ROADMAP 11.1 row. Until 11.3, the tests
+  near its poles) are listed in the ROADMAP 11.1 row and settled or
+  recorded by the ADR-0013 amendment of 2026-12-20 (powf by the reuse
+  form; the double-double tan derivative on |tan x| <= 1; issue #26 fixed
+  before 11.2). Until 11.3, the tests
   citing NUM-035 in TRACE.md test the generator, not a crate.
 ```
 
