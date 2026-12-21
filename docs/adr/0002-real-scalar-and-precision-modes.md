@@ -69,11 +69,23 @@ the exact sum is finite (issue #26). From this amendment:
   operand order (row REAL-DD-RANGE-MISMATCHES).
 - **powf.** `powf` follows the special cases of IEEE 754 `pow` and ISO C Annex F.10.4.4,
   including a negative base with an integral exponent, `(−1)^y |x|^y`, and `pow(x, ±0) = 1`
-  (row REAL-DD-POWF-SPECIAL-MISMATCHES).
+  (row REAL-DD-POWF-SPECIAL-MISMATCHES). `pow(x, 1) = x` exactly: `exp(ln x)` overflows early
+  near `MAX` and rounds elsewhere (an error of at most a few hundredths of `u²`, now zero).
 - **Trailing word.** A non-finite result has a zero trailing word.
+
+- **Quotients by extreme divisors.** A divisor outside `[2^-900, 2^900]` in magnitude is scaled
+  to near 1 together with the dividend, so that its reciprocal neither overflows nor has a
+  correction term below the normal range; such quotients become accurate to the division bound
+  where they were not.
+- **No new infinities outside stated domains.** Where the IEEE 754 arithmetic would otherwise turn
+  an out-of-domain NaN into a wrong infinity or angle, the function keeps NaN (`sin`, `cos` and
+  `sin_cos` past the three-word reduction, `rem_euclid` with a quotient beyond the binary64 range,
+  and R_D, R_J of ferro-fidelity-special when scaled arguments underflow), and `atan2` scales
+  arguments outside `[2^-500, 2^500]` by a power of two (results inside are unchanged) and gives
+  IEEE 754's angles for infinite arguments.
 
 The error bounds of the finite operations are unchanged. Results on non-finite and signed-zero
 inputs change, so the frozen digest sets that feed such inputs change with the fix (a golden
-change). The elementary functions' own special values (for example `sin` at `±MAX`, `atan2` at
-zeros and infinities) are outside this amendment.
+change). The elementary functions' other special values (for example `sin` at `±MAX`, which stays
+NaN) are outside this amendment.
 
