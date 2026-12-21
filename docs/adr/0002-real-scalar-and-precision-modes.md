@@ -51,3 +51,29 @@ and no existing backend changes. The precision backends stay f64, double-double 
 `Dual<R, N>` is a derived wrapper over one of them, with no precision mode of its own. Nesting
 (`Dual<Dual<R, N>, M>`) is permitted by the types and carries mixed second-order terms by the
 same rules, but no bound is stated for it and no vector covers it.
+
+## Amendment 2026-12-20 (proposed; founder decision 2026-12-20, issue #26)
+The double-double backend's contract for non-finite values and signed zeros is tightened. Until
+now `dd.rs` promised only that an overflow or a NaN makes the leading word non-finite, and in
+practice gave NaN where IEEE 754 gives an infinity: `1/(+0)`, `∞ + 1`, `MAX + MAX`, and an
+intermediate overflow of Knuth's 2Sum when an operand is near the overflow threshold, also when
+the exact sum is finite (issue #26). From this amendment:
+
+- **Single-word operands.** On operands with a zero trailing word, `+`, `−`, `×`, `÷`, `recip`,
+  `sqrt`, negation and `abs` give the IEEE 754 class and sign of the binary64 operation: division
+  by a signed zero gives a correctly signed infinity, overflow gives a correctly signed infinity,
+  an infinite operand propagates as in IEEE 754, NaN propagates, and signed zeros follow IEEE 754
+  (row REAL-DD-ARITH-SPECIAL-MISMATCHES).
+- **No spurious overflow.** When the exact result is finite and away from the overflow and
+  underflow thresholds, the result is finite and meets the operation's proved bound in either
+  operand order (row REAL-DD-RANGE-MISMATCHES).
+- **powf.** `powf` follows the special cases of IEEE 754 `pow` and ISO C Annex F.10.4.4,
+  including a negative base with an integral exponent, `(−1)^y |x|^y`, and `pow(x, ±0) = 1`
+  (row REAL-DD-POWF-SPECIAL-MISMATCHES).
+- **Trailing word.** A non-finite result has a zero trailing word.
+
+The error bounds of the finite operations are unchanged. Results on non-finite and signed-zero
+inputs change, so the frozen digest sets that feed such inputs change with the fix (a golden
+change). The elementary functions' own special values (for example `sin` at `±MAX`, `atan2` at
+zeros and infinities) are outside this amendment.
+
