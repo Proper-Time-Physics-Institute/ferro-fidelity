@@ -514,31 +514,35 @@ notes: >-
   PR #75).
 ```
 
-### API-010 — FFT API: generic, plan in a caller slice, in place, never panics or allocates
+### API-010 — FFT API: generic, plan and work in caller slices, in place, never panics or allocates
 
 ```yaml
 id: API-010
-title: "The FFT is generic over Real, builds its plan into a caller twiddle slice, transforms split real and imaginary caller slices in place, returns a Result for invalid lengths before any write, and never panics or allocates"
+title: "The FFT is generic over Real, builds its plan into a caller plan slice, transforms split real and imaginary caller slices in place with a caller work slice, returns a Result for invalid input before any write, and never panics or allocates"
 status: draft
 criticality: high
 verification: test
 statement: >-
-  ferro-fidelity-fft SHALL provide, for T: Real, a public twiddles_len(n)
-  (n for n = 2^k, else 0), a plan constructor taking n and a caller twiddle
-  slice, and forward and inverse transforms in place on split real and
-  imaginary caller slices, forward unnormalised and inverse scaled by 1/n
-  (ADR-0015 E1, pending its open question Q4). Invalid input (n not a
-  power of two or 0, n above 2^30, slices of unequal or wrong length, a
-  twiddle slice too short) SHALL return a #[non_exhaustive] FftError
-  before any write. n = 1 SHALL be the identity. NaN and infinities SHALL
-  propagate by IEEE arithmetic without a panic. No public function SHALL
-  panic or allocate.
+  ferro-fidelity-fft SHALL provide, for T: Real, public functions giving
+  the plan length and the work length for n (n and 0 for n = 2^k; 3m + 2n
+  and 2m otherwise, m the Bluestein convolution length; none for n = 0 or
+  n above the limit), a plan constructor taking n and a caller plan slice,
+  and forward (unscaled) and inverse (scaled by 1/n) transforms in place on
+  split real and imaginary caller slices with a caller work slice
+  (ADR-0015; founder decision Q4). Invalid input (n = 0, n above 2^30 for
+  n = 2^k or above 2^29 otherwise, slices of unequal or wrong length, a
+  plan or work slice too short) SHALL return a #[non_exhaustive] FftError
+  before any write. n = 1 SHALL be the identity; a power-of-two plan SHALL
+  accept an empty work slice. NaN and infinities SHALL propagate by IEEE
+  arithmetic without a panic. No public function SHALL panic or allocate.
 acceptance: >-
   Behaviour rows FFT-BEHAV-* (exact) for every error case, with a check
-  that no slice is written on error; a test calls every function with NaN,
-  infinite, zero and subnormal data without a panic; a doc test shows a
-  forward and inverse round trip; a source scan finds no extern crate
-  alloc and no unwrap, expect or panic! in library code.
+  that no slice is written on error, and for the length functions at the
+  limits; a test calls every function with NaN, infinite, zero and
+  subnormal data without a panic, for both algorithms; a doc test shows a
+  forward and inverse round trip for a length that is not a power of two;
+  a source scan finds no extern crate alloc and no unwrap, expect or
+  panic! in library code.
 source: >-
   ADR-0015 (API; F1); AGENTS.md rule 5.
 parent: null
