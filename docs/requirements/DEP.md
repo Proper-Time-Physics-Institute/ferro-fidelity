@@ -385,7 +385,8 @@ source: >-
 parent: DEP-005
 related: [DEP-003, DEP-012, API-007]
 notes: >-
-  New 2026-12-13.
+  New 2026-12-13. ROADMAP 11.3 (2026-12-21): the crate exists; checked by
+  tools/tests/test_repo_meta.py and listed in both wasm32 commands.
 ```
 ### DEP-014 — ferro-fidelity-oracle is an L3 crate that nothing below L3 depends on
 

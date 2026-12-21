@@ -73,6 +73,13 @@ pub const F128_AVAILABLE: bool = cfg!(all(feature = "f128", ff_nightly));
 /// `u² = 2⁻¹⁰⁶` (see the type's documentation); for `f64` the basic operations, `sqrt` and
 /// `mul_add` are correctly rounded and the elementary functions are those of the pinned `libm`
 /// crate, with the ulp bounds stated in [`f64_math`].
+///
+/// An implementation may carry more than a value: the dual-number backend `Dual<R, N>` of
+/// `ferro-fidelity-dual` (ADR-0013) carries derivative components besides a value of a base
+/// backend `R`. Operations that leave `Real` (`to_f64`, `to_parts`, the comparisons, `total_cmp`
+/// and the `is_*` predicates) see the value only, and the stated bounds of a backend apply to its
+/// value (ADR-0002, amendment of 2026-12-13). No method is added for it and no existing backend
+/// changes.
 pub trait Real:
     Copy
     + Debug
