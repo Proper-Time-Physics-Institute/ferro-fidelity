@@ -257,8 +257,8 @@ impl Div for DoubleDouble {
     /// scaled divisor lies in `[1/2, 1)`, so the scaled dividend is the quotient times a factor
     /// below 1 in magnitude: it is finite whenever the quotient is (with the shift `2^-k` the
     /// factor lay in `[1, 2)` and quotients above `MAX/2` overflowed, review of PR #87), and it
-    /// is at least half the quotient, so it underflows only for a quotient below the normal
-    /// range, where the division bound does not apply anyway. Scaling by a power of two leaves
+    /// is at least half the quotient, so it underflows only for a quotient below `2^-960`,
+    /// where the division bound does not apply anyway. Scaling by a power of two leaves
     /// every intermediate of the algorithm exact (barring underflow), so the quotient's bits do
     /// not depend on the shift.
     #[inline]
