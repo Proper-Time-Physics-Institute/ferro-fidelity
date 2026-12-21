@@ -221,6 +221,10 @@ Clean room (rule 7): this amendment and the generator changes use no reference b
 * **Compositions at the bounds.** The composition targets (-JAC-ERR) are calibrated with every base operation of the whole evaluation moved by its registered bound, over sampled sign patterns (all +, all −, alternating and 32 fixed pseudo-random patterns per point), so each figure is a lower bound of the worst case.
 * **Central-difference band.** -CD-DEV = 4 times the model's largest deviation with the function values at the bounds (a pattern at x + h, its opposite at x − h), plus the rounding floor 2·√N·EPSILON·Y/h relative to the row's largest Jacobian entry (N the operations of one evaluation of f, Y the larger of |f_i(x ± h e_j)|), rounded up to two significant digits: ADR-0012's forward-difference floor of 2026-12-19 applied to the central difference, so that one ulp of f cannot dominate the band.
 
+## Amendment 2026-12-21: the Jacobian helper's signature (ROADMAP 11.3)
+
+The helper is `jacobian_chunked(f, x, xd, yd, jac)` rather than `jacobian_chunked(f, x, out)`: `f(xd, yd)` evaluates on the caller's dual work slices `xd` (length n) and `yd` (length m), each output reset to 0 before every evaluation, and `jac` (length m·n) is row-major, `jac[i·n + j] = ∂f_i/∂x_j`. The work slices are forced by the no-allocation rule (maintainer, engineering; no decision changes).
+
 ## Decided points
 * **Placement in the ROADMAP (founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716)).** Step 11 comes right after step 10. The order is: finish step 7, then step 10 (ODE), then step 11 (dual-number backend), then step 8 (FFT), then step 9 (RNG). This was the recommendation of the first version of this ADR. Taking it before or alongside step 10 was the alternative and was not chosen.
 

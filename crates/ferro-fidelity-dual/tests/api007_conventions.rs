@@ -599,3 +599,155 @@ fn library_source_scan() {
     }
     assert!(files > 1, "no sources scanned");
 }
+
+/// One case of a multi-term rule on `Dual<R, 1>`: arguments and their one direction each.
+fn skip_case<R: Real>(op: &str, args: &[(f64, f64)]) -> R {
+    let duals: Vec<Dual<R, 1>> = args
+        .iter()
+        .map(|&(v, d)| Dual::new(R::from_f64(v), [R::from_f64(d)]))
+        .collect();
+    apply(op, &duals, Param::None).derivative()[0]
+}
+
+/// Zero-direction skipping in the multi-term rules (ADR-0013, "Zero-direction terms are
+/// skipped"): a term whose direction component is zero is not formed even where its coefficient
+/// is infinite or NaN, so the component is the other terms' value. Each case gives the skipped
+/// term an infinite or NaN coefficient (powf's and mul's are pinned by convention rows).
+///
+/// Verifies: NUM-035, API-007
+#[test]
+fn multi_term_rules_skip_zero_direction_terms() {
+    let inf = f64::INFINITY;
+    // (operation, (value, direction) per argument, expected component)
+    let cases: &[(&str, &[(f64, f64)], f64)] = &[
+        // (dx − (x/y)·dy)/y with y = 0: x/y = ∞, dy = 0 → dx/y = 1/0 = ∞.
+        ("div", &[(1.0, 1.0), (0.0, 0.0)], inf),
+        // (x·dx + y·dy)/h with x = ∞, dx = 0: y·dy/h = 1/∞ = 0.
+        ("hypot", &[(inf, 0.0), (1.0, 1.0)], 0.0),
+        // atan2(y, x) with y = ∞, dx = 0: (y/h)·dx skipped, ((x/h)·dy)/h = 0.
+        ("atan2", &[(inf, 1.0), (1.0, 0.0)], 0.0),
+        // mul_add(x, a, b) with x = ∞, dx = da = 0: the component is db.
+        ("mul_add", &[(inf, 0.0), (2.0, 0.0), (1.0, 1.0)], 1.0),
+        // mul_add with x = ∞, da = 0, dx = 1: x·da skipped, the component is a·dx = 2.
+        ("mul_add", &[(inf, 1.0), (2.0, 0.0), (1.0, 0.0)], 2.0),
+        // rem_euclid(x, 0) with dy = 0: n is not formed, the component is dx.
+        ("rem_euclid", &[(1.0, 1.0), (0.0, 0.0)], 1.0),
+    ];
+    let mut fails = Vec::new();
+    for &(op, args, want) in cases {
+        let f = skip_case::<f64>(op, args);
+        let d = skip_case::<Dd>(op, args);
+        if !matches(f, want) {
+            fails.push(format!("{op} f64: {f:?}, expected {want}"));
+        }
+        if !matches(d, want) {
+            fails.push(format!("{op} DD: {d:?}, expected {want}"));
+        }
+    }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// The number of registered convention rows as API-007's notes state it (`the N DUAL-CONV-*
+/// rows`), read from the requirement text, not from the vector file.
+fn registered_convention_rows() -> usize {
+    let api = std::fs::read_to_string(common::root().join("docs/requirements/API.md")).unwrap();
+    let text = api.split_whitespace().collect::<Vec<_>>().join(" ");
+    let at = text.find(" DUAL-CONV-* rows are registered").unwrap();
+    text[..at].rsplit(' ').next().unwrap().parse().unwrap()
+}
+
+/// The convention test fails closed: exactly the rows API-007's notes count are present.
+///
+/// Verifies: API-007
+#[test]
+fn every_registered_convention_row_is_present() {
+    let n = vectors()
+        .iter()
+        .filter_map(|v| v["id"].as_str())
+        .filter(|id| id.starts_with("DUAL-CONV-"))
+        .count();
+    assert_eq!(
+        n,
+        registered_convention_rows(),
+        "DUAL-CONV-* rows in tests/vectors/dual.toml"
+    );
+}
+
+/// A component all of whose terms are skipped is +0, bit for bit (ADR-0013; the registered
+/// rows match either zero, this test checks the documented sign): every operation of the golden
+/// table at its first point, with component 0 carrying the point's directions and component 1
+/// +0, then −0, along every argument. `max` and `min` copy the selected argument's derivatives (D1) and
+/// are excluded.
+///
+/// Verifies: NUM-035, API-007
+#[test]
+fn fully_skipped_components_are_plus_zero() {
+    fn check<R: Real>(backend: &str, z: R) -> Vec<String> {
+        let mut fails = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for row in common::deriv_rows() {
+            if row.backend != backend || ["max", "min"].contains(&row.op.as_str()) {
+                continue;
+            }
+            if !seen.insert(row.op.clone()) {
+                continue;
+            }
+            let args: Vec<Dual<R, 2>> = row
+                .args
+                .iter()
+                .zip(&row.dirs)
+                .map(|(a, d)| Dual::new(common::parse_r::<R>(a), [common::parse_r::<R>(d), z]))
+                .collect();
+            let r = apply(&row.op, &args, row.param);
+            let (h, l) = r.derivative()[1].to_parts();
+            if h.to_bits() != 0 || l.to_bits() != 0 {
+                fails.push(format!(
+                    "{} {backend} (zero direction {z:?}): {h:?} {l:?}",
+                    row.op
+                ));
+            }
+        }
+        assert!(!seen.is_empty(), "no {backend} operations");
+        fails
+    }
+    let mut fails = Vec::new();
+    for sign in [1, -1] {
+        let z = f64::from(sign) * 0.0;
+        fails.extend(check::<f64>("F64", z));
+        fails.extend(check::<Dd>("DD", Dd::from_f64(z)));
+    }
+    assert!(fails.is_empty(), "{}", fails.join("\n"));
+}
+
+/// `jacobian_chunked` resets every output before each evaluation: an `f` that leaves an output
+/// unwritten gives a zero row, whatever the caller's `yd` held.
+///
+/// Verifies: API-007
+#[test]
+fn chunked_jacobian_resets_unwritten_outputs() {
+    const N: usize = 2;
+    fn h<R: Real>(x: &[R], out: &mut [R]) {
+        out[0] = x.iter().fold(R::ZERO, |a, &b| a + b * b);
+        // out[1] is left as the helper gives it.
+    }
+    let x: Vec<Dd> = (1..=5).map(Dd::from_i32).collect();
+    let n = x.len();
+    let mut xd = vec![Dual::<Dd, N>::default(); n];
+    let mut yd = [Dual::<Dd, N>::new(Dd::TWO, [Dd::ONE; N]); 2];
+    let mut jac = vec![Dd::ONE; 2 * n];
+    jacobian_chunked(
+        |a: &[Dual<Dd, N>], b: &mut [Dual<Dd, N>]| h(a, b),
+        &x,
+        &mut xd,
+        &mut yd,
+        &mut jac,
+    )
+    .unwrap();
+    for (j, v) in jac[n..].iter().enumerate() {
+        assert_eq!(v.to_parts(), (0.0, 0.0), "unwritten output, column {j}");
+    }
+    assert_eq!(yd[1].value().to_parts(), (0.0, 0.0));
+    for (j, (v, &xj)) in jac[..n].iter().zip(&x).enumerate() {
+        assert_eq!(v.to_parts(), (xj + xj).to_parts(), "d(sum x^2)/dx_{j}");
+    }
+}

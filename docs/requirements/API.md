@@ -410,7 +410,11 @@ notes: >-
   11.3 (2026-12-21): every DUAL-CONV-* row holds on the crate in both
   backends; the other acceptance clauses are tests in
   crates/ferro-fidelity-dual/tests/api007_conventions.rs and the crate's
-  doc test.
+  doc test. The helper is jacobian_chunked(f, x, xd, yd, jac): f(xd, yd)
+  evaluates on the caller's dual work slices xd (length n) and yd (length
+  m), every output reset to 0 before each evaluation, and jac (length
+  m·n) is row-major, jac[i·n + j] = ∂f_i/∂x_j (the work slices keep it
+  free of allocation; ADR-0013 amendment of 2026-12-21).
 ```
 ### API-008 — Oracle API: named measures, report-only sweeps, no panics
 
