@@ -265,7 +265,8 @@ def test_double_double_differences_are_the_reported_findings() -> None:
                  if c.expected is not None and not dc.evaluate(c, "DD").ok}  # fmt: skip
     assert different == set(DD_DIFFERENT.split())
     assert any("issue #26" in f for f in dc.dd_findings())
-    assert [c.cid for c in dc.CASES if c.expected is None] == ["SQRT-MINUS-ZERO"]
+    # Every case is decided since ADR-0013's amendment of 2026-12-20 (sqrt at -0 as at +0).
+    assert [c.cid for c in dc.CASES if c.expected is None] == []
 
 
 # Verifies: TST-006, NUM-035

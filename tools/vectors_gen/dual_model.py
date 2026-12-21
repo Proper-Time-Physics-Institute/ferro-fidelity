@@ -782,9 +782,11 @@ RULES: dict[str, Rule] = {
                   "k dx (scale by the same binary64 k)", adr_given=True),
     "mul_add": Rule(3, lambda A, v, _p: A.mul_add(v[0], v[1], v[2]), _mul_add_d,
                     "(a dx + x da) + db", adr_given=True),
+    # D1 (ADR-0013 as amended 2026-12-20): at x = -0 the derivative treats -0 as +0, so dx != 0
+    # gives +-inf with the sign of dx, as at +0; the value sqrt(-0) = -0 is unchanged.
     "sqrt": Rule(1, lambda A, v, _p: A.sqrt(v[0]),
-                 _over(lambda A, _x, s: A.add(s, s)), "dx/(2 sqrt(x)), sqrt(x) reused",
-                 adr_given=True),
+                 _over(lambda A, _x, s: A.num(0.0) if zero(s) else A.add(s, s)),
+                 "dx/(2 sqrt(x)), sqrt(x) reused; at -0 as at +0", adr_given=True),
     "cbrt": Rule(1, _fn1("cbrt"),
                  _over(lambda A, _x, c: A.mul(A.num(3.0), A.mul(c, c))),
                  "dx/(3 (c c)), c = cbrt(x) reused"),

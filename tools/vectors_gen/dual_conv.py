@@ -74,9 +74,9 @@ CASES: tuple[Case, ...] = (
     _c("SQRT-ZERO", "sqrt", (0.0,), ((0.0,), (1.0,), (-1.0,)), ("0", "inf", "-inf"),
        "zero-direction skipping (sqrt at +0 with dx = 0 gives 0); sqrt at +0, dx != 0: +-inf "
        "with the sign of dx"),
-    _c("SQRT-MINUS-ZERO", "sqrt", (-0.0,), U1, None,
-       "not decided: ADR-0013 states sqrt at +0 only; the rule dx/(2 sqrt(-0)) gives -inf for "
-       "dx = 1 (finding)"),
+    _c("SQRT-MINUS-ZERO", "sqrt", (-0.0,), U1, ("inf", "-inf"),
+       "sqrt at -0, dx != 0: -0 is treated as +0, +-inf with the sign of dx (ADR-0013 as amended "
+       "2026-12-20); the value sqrt(-0) = -0 is unchanged"),
     _c("HYPOT-ORIGIN", "hypot", (0.0, 0.0), (*XY, (1.0, 1.0)), ("0", "0", "0"),
        "hypot(0, 0), nonzero directions: derivative 0"),
     _c("ATAN2-ORIGIN", "atan2", (0.0, 0.0), (*XY, (1.0, 1.0)), ("0", "0", "0"),
