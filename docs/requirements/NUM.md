@@ -2017,6 +2017,14 @@ parent: null
 related: [NUM-006, NUM-034, NUM-035]
 notes: >-
   New 2026-12-13. The pins are regression pins set when the set lands.
+  ROADMAP 11.4 (2026-12-21): digest set DUAL
+  (crates/ferro-fidelity-dual/tests/reproducibility_digest.rs) with the
+  pins DUAL-F64-REPRO-DIGEST and DUAL-DD-REPRO-DIGEST and their run counts
+  (125 runs each) in tests/vectors/reproducibility-digest.toml: every
+  operation's grid rows (value and derivative bits on Dual<R, 1> and
+  Dual<R, 4>), the DUAL-CONV-* cases and the composition points with
+  jacobian_chunked; identical in debug, release, with -C target-cpu=native
+  and in the libm build; run in the digest (aarch64) job.
 ```
 ### NUM-037 — Oracle error measures defined exactly
 

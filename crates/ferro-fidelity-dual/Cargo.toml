@@ -35,6 +35,9 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 astro-float.workspace = true
 # proptest (MIT OR Apache-2.0): the randomised bit-identity property test (NUM-034).
 proptest.workspace = true
+# sha2 (RustCrypto, MIT OR Apache-2.0): the SHA-256 of the reproducibility digest set DUAL
+# (tests/reproducibility_digest.rs, NUM-036) and of the golden tables it freezes. Dev-dependency only.
+sha2.workspace = true
 # The tests read tests/vectors/dual.toml themselves (tests/common/mod.rs).
 toml.workspace = true
 

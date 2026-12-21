@@ -21,6 +21,9 @@ and the conventions at non-differentiable points (D1); the constants `LN_2_PARTS
   stated domain; outside those domains no bound is stated.
 * **Comparisons, `is_*`, `total_cmp`, `to_f64` and `to_parts`** see the value only; code that
   leaves `Real` drops derivatives (ADR-0013 C1).
+* **Reproducibility:** value and derivative bits are pinned by the digest set DUAL
+  (`tests/reproducibility_digest.rs`, ROADMAP 11.4, NUM-036), identical on every supported
+  target and in both feature sets.
 
 ```rust
 use ferro_fidelity_dual::{Dual, Real};
