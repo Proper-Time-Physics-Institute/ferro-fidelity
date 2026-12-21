@@ -20,10 +20,73 @@
 //! underflow. Elementary functions (`exp`, `ln`, `sin`, …) are this crate's own and carry the
 //! engineering bounds documented in `dd_math` and pre-registered in `tests/vectors`.
 //!
-//! Non-finite values: an overflow or NaN anywhere makes the leading word non-finite, which is
-//! what [`Real::is_finite`] tests; the trailing word is then meaningless.
+//! Non-finite values and signed zeros (ADR-0002, amendment 2026-12-20; issue #26): on operands
+//! with a zero trailing word, `+`, `−`, `×`, `÷`, [`Real::recip`], [`Real::sqrt`], negation and
+//! [`Real::abs`] give the IEEE 754 class and sign of the binary64 operation: a division by a
+//! signed zero gives a correctly signed infinity, an overflow gives a correctly signed infinity
+//! (never NaN), an infinite operand propagates as in IEEE 754, and signed zeros follow IEEE 754.
+//! A non-finite result has a zero trailing word. When the exact result is finite and away from the
+//! overflow and underflow thresholds, no intermediate overflows, so the result is finite and meets
+//! the bound above in either operand order. A result within about one ulp of the overflow
+//! threshold may round to either side of it. [`Real::powf`] follows the special cases of IEEE 754
+//! `pow` and ISO C Annex F.10.4.4 (a negative base with an integral exponent included).
 
 use crate::eft::{fast_two_sum, two_prod, two_sum};
+
+/// `2^1022`: at or above it Knuth's 2Sum may overflow in an intermediate (see [`two_sum_safe`]).
+const TWO_SUM_LIMIT: f64 = f64::from_bits(0x7fd0_0000_0000_0000);
+/// `2^-1021`: from it up, halving a binary64 is exact.
+const HALVE_EXACT: f64 = f64::from_bits(0x0020_0000_0000_0000);
+/// `2^-900` and `2^900`: outside them a reciprocal is formed on a divisor scaled to near 1, so
+/// that the reciprocal neither overflows nor has a correction term (about `2^-106` of it) below
+/// the normal range.
+const RECIP_SMALL: f64 = f64::from_bits(0x07b0_0000_0000_0000);
+const RECIP_LARGE: f64 = f64::from_bits(0x7830_0000_0000_0000);
+/// `2^54`: lifts a subnormal into the normal range exactly.
+const SUBNORMAL_LIFT: f64 = f64::from_bits(0x4350_0000_0000_0000);
+
+/// Knuth's 2Sum without spurious overflow, still error-free. For finite `a`, `b` whose sum does
+/// not overflow, 2Sum can still overflow in the intermediate `s − b` when an operand is near the
+/// overflow threshold (Boldo, Graillat & Muller 2017, "On the robustness of the 2Sum and
+/// `Fast2Sum` algorithms", ACM TOMS 44(1), article 4). That needs the smaller operand to be at
+/// least half an ulp of the larger, so at least `2^969` when the larger is at least `2^1022`.
+/// When the larger operand is at least `2^1022` and the smaller at least `2^-1021` (so both are
+/// normal and their halves exact), both are halved, 2Sum runs on the halves, whose sum and
+/// intermediates are below `2^1023` in magnitude (each intermediate is a half plus at most half an
+/// ulp of the rounded sum), and both results are doubled (exact): the pair equals 2Sum's. When the
+/// smaller operand is below `2^-1021`, it is below half an ulp of the larger, so `s` is the larger
+/// operand, `s − b` rounds back to it, and plain 2Sum neither overflows nor loses a bit.
+#[inline]
+fn two_sum_safe(a: f64, b: f64) -> (f64, f64) {
+    let (big, small) = if a.abs() >= b.abs() {
+        (a.abs(), b.abs())
+    } else {
+        (b.abs(), a.abs())
+    };
+    if big < TWO_SUM_LIMIT || small < HALVE_EXACT {
+        two_sum(a, b)
+    } else {
+        let (s, e) = two_sum(a * 0.5, b * 0.5);
+        (s * 2.0, e * 2.0)
+    }
+}
+
+/// The unbiased binary exponent of a finite non-zero `x`, subnormals included.
+fn exponent_of(x: f64) -> i32 {
+    if x.abs() < f64::MIN_POSITIVE {
+        binary_exponent(x * SUBNORMAL_LIFT) - 54
+    } else {
+        binary_exponent(x)
+    }
+}
+
+/// Whether the integral binary64 `f` is odd (`f·½` is exact for every integral `f ≠ 0`).
+#[expect(clippy::float_cmp, reason = "exact integrality test of a binary64")]
+fn is_odd_integral(f: f64) -> bool {
+    let half = f * 0.5;
+    m::floor(half) != half
+}
+
 use crate::{Real, dd_math, f64_math as m};
 use core::cmp::Ordering;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -65,34 +128,80 @@ impl DoubleDouble {
     /// `DWPlusFP` (JMP 2017 Alg. 4, bound `2u²`).
     #[must_use]
     pub(crate) fn add_f64(self, y: f64) -> Self {
-        let (sh, sl) = two_sum(self.hi, y);
+        let s = self.hi + y;
+        if !s.is_finite() {
+            return Self::word(s);
+        }
+        let (sh, sl) = two_sum_safe(self.hi, y);
         let v = self.lo + sl;
         let (hi, lo) = fast_two_sum(sh, v);
-        Self { hi, lo }
+        Self::sum_result(hi, lo, s)
     }
 
     /// `DWTimesFP3` (JMP 2017 Alg. 9, bound `2u²`).
     #[must_use]
     pub(crate) fn mul_f64(self, y: f64) -> Self {
+        let p = self.hi * y;
+        if !p.is_finite() || p == 0.0 {
+            return Self::word(p);
+        }
         let (ch, cl1) = two_prod(self.hi, y);
         let cl3 = m::fma(self.lo, y, cl1);
         let (hi, lo) = fast_two_sum(ch, cl3);
-        Self { hi, lo }
+        Self::finished(hi, lo)
+    }
+
+    /// The single word `x` with a zero trailing word (a non-finite or zero result).
+    #[inline]
+    const fn word(x: f64) -> Self {
+        Self { hi: x, lo: 0.0 }
+    }
+
+    /// A result whose leading word may have overflowed in the last renormalisation: a
+    /// non-finite leading word gets a zero trailing word.
+    #[inline]
+    fn finished(hi: f64, lo: f64) -> Self {
+        if hi.is_finite() {
+            Self { hi, lo }
+        } else {
+            Self::word(hi)
+        }
+    }
+
+    /// A sum's result, with `s` the binary64 sum of the leading words: a zero result takes the
+    /// sign IEEE 754 gives `s` when `s` is zero (`−0` only for `−0 + −0`) and `+0` otherwise.
+    #[inline]
+    fn sum_result(hi: f64, lo: f64, s: f64) -> Self {
+        if hi == 0.0 {
+            Self::word(if s == 0.0 { s } else { 0.0 })
+        } else {
+            Self::finished(hi, lo)
+        }
     }
 }
 
 impl Add for DoubleDouble {
     type Output = Self;
-    /// `AccurateDWPlusDW` (JMP 2017 Alg. 6).
+    /// `AccurateDWPlusDW` (JMP 2017 Alg. 6), with IEEE 754 infinities, NaN, overflow and signed
+    /// zeros (module documentation).
     #[inline]
     fn add(self, y: Self) -> Self {
-        let (sh, sl) = two_sum(self.hi, y.hi);
+        let s = self.hi + y.hi;
+        if !s.is_finite() {
+            // An infinite or NaN operand, or a sum beyond the binary64 range.
+            return Self::word(s);
+        }
+        let (sh, sl) = two_sum_safe(self.hi, y.hi);
         let (th, tl) = two_sum(self.lo, y.lo);
         let c = sl + th;
         let (vh, vl) = fast_two_sum(sh, c);
+        if !vh.is_finite() {
+            // The trailing words carried the sum beyond the binary64 range.
+            return Self::word(vh);
+        }
         let w = tl + vl;
         let (hi, lo) = fast_two_sum(vh, w);
-        Self { hi, lo }
+        Self::sum_result(hi, lo, s)
     }
 }
 
@@ -117,37 +226,70 @@ impl Sub for DoubleDouble {
 
 impl Mul for DoubleDouble {
     type Output = Self;
-    /// `DWTimesDW3` (JMP 2017 Alg. 12).
+    /// `DWTimesDW3` (JMP 2017 Alg. 12), with IEEE 754 infinities, NaN, overflow and signed
+    /// zeros (module documentation).
     #[inline]
     fn mul(self, y: Self) -> Self {
+        let p = self.hi * y.hi;
+        if !p.is_finite() || p == 0.0 {
+            // An infinite, NaN or zero operand, an overflow, or a product below the binary64
+            // range: the binary64 product of the leading words has the IEEE 754 class and sign.
+            return Self::word(p);
+        }
         let (ch, cl1) = two_prod(self.hi, y.hi);
         let tl0 = self.lo * y.lo;
         let tl1 = m::fma(self.hi, y.lo, tl0);
         let cl2 = m::fma(self.lo, y.hi, tl1);
         let cl3 = cl1 + cl2;
         let (hi, lo) = fast_two_sum(ch, cl3);
-        Self { hi, lo }
+        Self::finished(hi, lo)
     }
 }
 
 impl Div for DoubleDouble {
     type Output = Self;
-    /// `DWDivDW3` (JMP 2017 Alg. 18): the reciprocal of lines 1–6 times the dividend (line 7).
+    /// `DWDivDW3` (JMP 2017 Alg. 18): the reciprocal of lines 1–6 times the dividend (line 7),
+    /// with IEEE 754 division by a signed zero, infinities, NaN and overflow (module
+    /// documentation). A divisor outside `[2^-900, 2^900]` in magnitude is first scaled to near
+    /// 1 together with the dividend (`x/y = (x·2^-k)/(y·2^-k)`, exact barring overflow and
+    /// underflow of the dividend, which then mirror the quotient's), so that its reciprocal
+    /// neither overflows nor loses bits.
     #[inline]
-    #[expect(
-        clippy::suspicious_arithmetic_impl,
-        reason = "Alg. 18 is a product with a Newton-refined reciprocal"
-    )]
     fn div(self, y: Self) -> Self {
-        self * y.recip_dd()
+        let q = self.hi / y.hi;
+        if !q.is_finite() || q == 0.0 {
+            // A zero, infinite or NaN operand, an overflow or a quotient below the binary64
+            // range: the binary64 quotient of the leading words has the IEEE 754 class and sign.
+            return Self::word(q);
+        }
+        let ay = y.hi.abs();
+        if (RECIP_SMALL..=RECIP_LARGE).contains(&ay) {
+            self * y.recip_core()
+        } else {
+            let k = exponent_of(y.hi);
+            self.ldexp(-k) * y.ldexp(-k).recip_core()
+        }
     }
 }
 
 impl DoubleDouble {
-    /// Lines 1–6 of `DWDivDW3` (JMP 2017 Alg. 18): a double-word approximation to `1/y`; the
-    /// division multiplies it by the dividend (line 7).
+    /// `1/y` with IEEE 754 special values: `1/(±0) = ±∞`, `1/(±∞) = ±0`, NaN propagates.
     #[inline]
     fn recip_dd(self) -> Self {
+        let th = 1.0 / self.hi;
+        if !th.is_finite() || th == 0.0 {
+            // ±0, a divisor whose reciprocal overflows, ±∞ and NaN: the binary64 reciprocal of
+            // the leading word has the IEEE 754 class and sign.
+            return Self::word(th);
+        }
+        self.recip_core()
+    }
+
+    /// Lines 1–6 of `DWDivDW3` (JMP 2017 Alg. 18): a double-word approximation to `1/y` for a
+    /// finite non-zero `y` whose reciprocal is normal; the division multiplies it by the
+    /// dividend (line 7).
+    #[inline]
+    fn recip_core(self) -> Self {
         let th = 1.0 / self.hi;
         let rh = m::fma(-self.hi, th, 1.0); // exact (line 2)
         let rl = -(self.lo * th);
@@ -229,6 +371,56 @@ pub(crate) const LN_2_3: [f64; 3] = [
     5.707_708_438_416_212e-34,
 ];
 
+/// The `pow` of [`Real::powf`] for double-double (its documentation lists the cases).
+#[expect(
+    clippy::float_cmp,
+    reason = "exact special-value tests on binary64 words"
+)]
+fn dd_powf(x: DoubleDouble, y: DoubleDouble) -> DoubleDouble {
+    let one = DoubleDouble::ONE;
+    if y.hi == 0.0 || (x.hi == 1.0 && x.lo == 0.0) {
+        return one;
+    }
+    if y == one {
+        // pow(x, 1) = x exactly (exp(ln x) would overflow early near the top of the range).
+        return x;
+    }
+    if x.is_nan() || y.is_nan() {
+        return DoubleDouble::word(f64::NAN);
+    }
+    let y_integral = y.hi.is_finite() && m::floor(y.hi) == y.hi && m::floor(y.lo) == y.lo;
+    let y_odd = y_integral && (is_odd_integral(y.hi) != (y.lo != 0.0 && is_odd_integral(y.lo)));
+    let y_neg = y.hi < 0.0;
+    if !y.hi.is_finite() {
+        // y = ±∞: pow(−1, ±∞) = 1; otherwise by |x| against 1.
+        if x.hi == -1.0 && x.lo == 0.0 {
+            return one;
+        }
+        let big = x.abs() > one;
+        return DoubleDouble::word(if big == y_neg { 0.0 } else { f64::INFINITY });
+    }
+    if x.hi == 0.0 {
+        // pow(±0, y): odd integral y keeps the sign of the zero.
+        let sign = if y_odd { x.hi } else { 0.0 };
+        let mag = if y_neg { f64::INFINITY } else { 0.0 };
+        return DoubleDouble::word(if sign.is_sign_negative() { -mag } else { mag });
+    }
+    if !x.hi.is_finite() {
+        // pow(±∞, y): +∞ for y > 0, +0 for y < 0, negative for −∞ and odd integral y.
+        let mag = if y_neg { 0.0 } else { f64::INFINITY };
+        let neg = x.hi < 0.0 && y_odd;
+        return DoubleDouble::word(if neg { -mag } else { mag });
+    }
+    if x.hi < 0.0 {
+        if !y_integral {
+            return DoubleDouble::word(f64::NAN);
+        }
+        let mag = (y * (-x).ln()).exp();
+        return if y_odd { -mag } else { mag };
+    }
+    (y * x.ln()).exp()
+}
+
 impl Real for DoubleDouble {
     const NAME: &'static str = "double-double";
     const ZERO: Self = Self::from_normalized(0.0, 0.0);
@@ -274,8 +466,9 @@ impl Real for DoubleDouble {
     /// `SQRTDWtoDW` (Lefèvre et al. 2023 Alg. 8).
     #[inline]
     fn sqrt(self) -> Self {
-        if self.hi == 0.0 {
-            return Self::ZERO;
+        if self.hi <= 0.0 || !self.hi.is_finite() {
+            // ±0, negative, ±∞ and NaN as IEEE 754: √(±0) = ±0, √(+∞) = +∞, otherwise NaN.
+            return Self::word(m::sqrt(self.hi));
         }
         let sh = m::sqrt(self.hi);
         let rho1 = m::fma(-sh, sh, self.hi);
@@ -301,7 +494,10 @@ impl Real for DoubleDouble {
     }
     #[inline]
     fn abs(self) -> Self {
-        if self.hi < 0.0 || (self.hi == 0.0 && self.lo < 0.0) {
+        if self.hi == 0.0 {
+            // |±0| = +0 (IEEE 754).
+            Self::ZERO
+        } else if self.hi < 0.0 {
             -self
         } else {
             self
@@ -383,7 +579,13 @@ impl Real for DoubleDouble {
         }
     }
     fn rem_euclid(self, rhs: Self) -> Self {
-        let mut r = self - rhs * (self / rhs).floor();
+        let q = self / rhs;
+        if !q.is_finite() {
+            // A zero divisor, an infinite or NaN dividend, or a quotient beyond the binary64 range (outside
+            // the stated domain): NaN, as IEEE 754 remainder gives for x/0 and ∞/y.
+            return Self::word(f64::NAN);
+        }
+        let mut r = self - rhs * q.floor();
         if r < Self::ZERO {
             r += rhs.abs();
         }
@@ -425,8 +627,13 @@ impl Real for DoubleDouble {
     fn ln_1p(self) -> Self {
         dd_math::ln_1p(self)
     }
+    /// `exp(y·ln x)` for a finite `x > 0`, with the special cases of IEEE 754 `pow` and ISO C
+    /// Annex F.10.4.4 (ADR-0002, amendment 2026-12-20): `pow(x, ±0) = 1` and `pow(+1, y) = 1`
+    /// for any `x`, `y` (NaN included); a negative base with an integral exponent is
+    /// `(−1)^y·|x|^y` and with a finite non-integral one NaN; zeros, infinities and infinite
+    /// exponents by sign and parity.
     fn powf(self, y: Self) -> Self {
-        (y * self.ln()).exp()
+        dd_powf(self, y)
     }
     fn tan(self) -> Self {
         dd_math::tan(self)

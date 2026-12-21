@@ -145,14 +145,16 @@ pub(crate) fn rd<R: Real>(x: R, y: R, z: R) -> R {
     let diverges = is_zero(z) || (is_zero(x) && is_zero(y));
     match classify(&[x, y, z], diverges) {
         Class::Done(v) => v,
-        Class::Scale(s) => rd_kernel(
-            x.scale(s).scale(s),
-            y.scale(s).scale(s),
-            z.scale(s).scale(s),
-        )
-        .scale(s)
-        .scale(s)
-        .scale(s),
+        Class::Scale(s) => outside_domain_nan(
+            rd_kernel(
+                x.scale(s).scale(s),
+                y.scale(s).scale(s),
+                z.scale(s).scale(s),
+            )
+            .scale(s)
+            .scale(s)
+            .scale(s),
+        ),
     }
 }
 
@@ -162,15 +164,29 @@ pub(crate) fn rj<R: Real>(x: R, y: R, z: R, p: R) -> R {
     let zeros = [x, y, z].into_iter().filter(|&a| is_zero(a)).count();
     match classify(&[x, y, z, p], zeros >= 2 || is_zero(p)) {
         Class::Done(v) => v,
-        Class::Scale(s) => rj_kernel(
-            x.scale(s).scale(s),
-            y.scale(s).scale(s),
-            z.scale(s).scale(s),
-            p.scale(s).scale(s),
-        )
-        .scale(s)
-        .scale(s)
-        .scale(s),
+        Class::Scale(s) => outside_domain_nan(
+            rj_kernel(
+                x.scale(s).scale(s),
+                y.scale(s).scale(s),
+                z.scale(s).scale(s),
+                p.scale(s).scale(s),
+            )
+            .scale(s)
+            .scale(s)
+            .scale(s),
+        ),
+    }
+}
+
+/// The result of R_D or R_J for arguments where the integral converges: it is finite, so an
+/// infinite value can only come from scaled arguments that underflowed outside the stated domain
+/// (issue #26: with IEEE 754 division a zero divisor gives `+∞` rather than NaN); such a result
+/// is NaN, as before.
+fn outside_domain_nan<R: Real>(v: R) -> R {
+    if v.is_finite() {
+        v
+    } else {
+        R::from_f64(f64::NAN)
     }
 }
 

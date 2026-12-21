@@ -241,6 +241,12 @@ pub(crate) fn sin_cos(x: Dd) -> (Dd, Dd) {
     let k = reduction_index(x, FRAC_PI_2_3[0]);
     let r = reduce(x, k, FRAC_PI_2_3);
     let (s, c) = sin_cos_small(r);
+    if !s.is_finite() || !c.is_finite() {
+        // An argument too large for the three-word reduction (outside the stated domain): NaN,
+        // as before the IEEE 754 arithmetic of issue #26, rather than an infinite sine.
+        let nan = Dd::from_f64(f64::NAN);
+        return (nan, nan);
+    }
     // Quadrant of k (mod 4).
     let q = k - 4.0 * m::floor(k / 4.0);
     if q < 0.5 {
@@ -262,6 +268,21 @@ pub(crate) fn atan2(y: Dd, x: Dd) -> Dd {
     if y.hi() == 0.0 && x.hi() == 0.0 {
         return Dd::from_f64(m::atan2(y.hi(), x.hi()));
     }
+    if !x.is_finite() || !y.is_finite() {
+        return atan2_infinite(y.hi(), x.hi());
+    }
+    let big = if x.hi().abs() > y.hi().abs() {
+        x.hi().abs()
+    } else {
+        y.hi().abs()
+    };
+    if !(ATAN2_SMALL..=ATAN2_LARGE).contains(&big) {
+        // Scale both arguments by the same power of two (exact barring underflow of the smaller,
+        // which then lies more than 2^450 below the larger and does not change the angle at this
+        // precision), so that x² + y² neither overflows nor underflows; the angle is unchanged.
+        let k = -exponent_any(big);
+        return atan2(y.ldexp(k), x.ldexp(k));
+    }
     let z0 = Dd::from_f64(m::atan2(y.hi(), x.hi()));
     let r = (x * x + y * y).sqrt();
     let (xx, yy) = (x / r, y / r);
@@ -271,6 +292,38 @@ pub(crate) fn atan2(y: Dd, x: Dd) -> Dd {
     } else {
         z0 - (xx - c) / s
     }
+}
+
+/// The range of the larger argument of [`atan2`] in which `x² + y²` is formed unscaled
+/// (`2^-500` and `2^500`): outside it both arguments are scaled by a power of two (issue #26:
+/// with IEEE 754 overflow and division by zero, an unscaled `x² + y²` of extreme arguments gives
+/// a wrong angle rather than NaN).
+const ATAN2_SMALL: f64 = f64::from_bits(0x20b0_0000_0000_0000);
+const ATAN2_LARGE: f64 = f64::from_bits(0x5f30_0000_0000_0000);
+
+/// `atan2` with an infinite argument (neither NaN), as IEEE 754 and ISO C F.10.1.4 give it:
+/// `±0` or `±π` for a finite `y` and `x = ±∞`, `±π/2` for `y = ±∞` and a finite `x`, `±π/4` or
+/// `±3π/4` for two infinities; the sign is that of `y`.
+fn atan2_infinite(y: f64, x: f64) -> Dd {
+    let quarter = Dd::FRAC_PI_2.ldexp(-1);
+    let a = if y.is_finite() {
+        if x > 0.0 { Dd::ZERO } else { Dd::PI }
+    } else if x.is_finite() {
+        Dd::FRAC_PI_2
+    } else if x > 0.0 {
+        quarter
+    } else {
+        Dd::FRAC_PI_2 + quarter
+    };
+    if y.is_sign_negative() { -a } else { a }
+}
+
+/// The unbiased binary exponent of a finite non-zero `x`, subnormals included.
+fn exponent_any(x: f64) -> i32 {
+    let lift = if x.abs() < f64::MIN_POSITIVE { 54 } else { 0 };
+    let bits = (x * m::ldexp(1.0, lift)).to_bits();
+    let biased = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(1023);
+    biased - 1023 - lift
 }
 
 /// Above `2^ATAN_SCALE_EXP` in magnitude, [`atan`] scales both arguments of [`atan2`] by
