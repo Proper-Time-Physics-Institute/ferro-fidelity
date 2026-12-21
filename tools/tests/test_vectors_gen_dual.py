@@ -131,6 +131,16 @@ def test_adopted_powf_rule_is_the_reuse_form() -> None:
 
 
 # Verifies: TST-006, NUM-035
+def test_dd_tan_limit_is_the_adr_s() -> None:
+    # The limit is read from ADR-0013's amendment (not a literal here, TST-001): a silent change of
+    # TAN_DD_LIMIT (wider or narrower) fails.
+    adr = (REPO / "docs" / "adr" / "0013-dual-number-real-backend.md").read_text(encoding="utf-8")
+    m = re.search(r"derivative's bound is stated only for \|tan x\| ≤ (\d+(?:\.\d+)?)\.", adr)
+    assert m is not None
+    assert float(m.group(1)) == do.TAN_DD_LIMIT
+
+
+# Verifies: TST-006, NUM-035
 def test_dd_tan_grid_is_inside_the_stated_derivative_domain() -> None:
     # The double-double tan derivative is stated for |tan x| <= TAN_DD_LIMIT only; the grid
     # still reaches both ends of that range (not vacuous).
