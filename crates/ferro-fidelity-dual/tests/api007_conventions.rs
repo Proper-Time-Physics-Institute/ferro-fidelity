@@ -609,6 +609,10 @@ fn skip_case<R: Real>(op: &str, args: &[(f64, f64)]) -> R {
     apply(op, &duals, Param::None).derivative()[0]
 }
 
+/// One zero-direction skip case: the operation, `(value, direction)` per argument, and the
+/// expected derivative component.
+type SkipCase<'a> = (&'a str, &'a [(f64, f64)], f64);
+
 /// Zero-direction skipping in the multi-term rules (ADR-0013, "Zero-direction terms are
 /// skipped"): a term whose direction component is zero is not formed even where its coefficient
 /// is infinite or NaN, so the component is the other terms' value. Each case gives the skipped
@@ -619,7 +623,7 @@ fn skip_case<R: Real>(op: &str, args: &[(f64, f64)]) -> R {
 fn multi_term_rules_skip_zero_direction_terms() {
     let inf = f64::INFINITY;
     // (operation, (value, direction) per argument, expected component)
-    let cases: &[(&str, &[(f64, f64)], f64)] = &[
+    let cases: &[SkipCase<'_>] = &[
         // (dx − (x/y)·dy)/y with y = 0: x/y = ∞, dy = 0 → dx/y = 1/0 = ∞.
         ("div", &[(1.0, 1.0), (0.0, 0.0)], inf),
         // (x·dx + y·dy)/h with x = ∞, dx = 0: y·dy/h = 1/∞ = 0.
