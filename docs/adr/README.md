@@ -25,3 +25,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0012](0012-generic-ode-solvers.md) | Generic ODE solvers | proposed |
 | [0013](0013-dual-number-real-backend.md) | Dual-number `Real` backend | proposed |
 | [0014](0014-high-precision-oracle.md) | The high-precision oracle | proposed |
+| [0015](0015-fft.md) | Fast Fourier transform | proposed |

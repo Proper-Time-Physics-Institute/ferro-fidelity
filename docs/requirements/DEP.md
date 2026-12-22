@@ -456,3 +456,34 @@ notes: >-
   Done in ROADMAP 10.4 (2026-12-19): both dependencies, the check an
   equality, the std and libm features forwarded to both.
 ```
+
+### DEP-016 — ferro-fidelity-fft is an L2 crate depending only on ferro-fidelity-real
+
+```yaml
+id: DEP-016
+title: "ferro-fidelity-fft sits in L2, depends at run time only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-fft SHALL be placed in layer L2, SHALL have
+  ferro-fidelity-real as its only run-time dependency and no build
+  dependency, SHALL be no_std without the alloc crate, with the same `std`
+  (default) and `libm` features as ferro-fidelity-real, forwarded and
+  changing no result, SHALL contain no unsafe code, and SHALL build for
+  wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is already placed in LAYERS at layer 2); a
+  tools/tests/test_repo_meta.py check reads the crate's Cargo.toml and
+  finds exactly ferro-fidelity-real under [dependencies], no
+  build-dependencies and no `extern crate alloc` in its sources; the
+  wasm32 job lists the crate in both build commands (DEP-003).
+source: >-
+  ADR-0015 (Crate); ADR-0001 (layers); DEP-005.
+parent: DEP-005
+related: [DEP-003, DEP-013, API-010]
+notes: >-
+  New 2026-12-21. ferro-fidelity-dual may be a dev-dependency of the tests
+  (the dual property of ADR-0015), never a run-time dependency.
+```

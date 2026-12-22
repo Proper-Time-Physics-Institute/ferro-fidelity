@@ -513,3 +513,44 @@ notes: >-
   never tested for underflow (ADR-0012 as amended 2026-12-19, review of
   PR #75).
 ```
+
+### API-010 — FFT API: generic, plan and work in caller slices, in place, never panics or allocates
+
+```yaml
+id: API-010
+title: "The FFT is generic over Real, builds its plan into a caller plan slice, transforms split real and imaginary caller slices in place with a caller work slice, returns a Result for invalid input before any write, and never panics or allocates"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-fft SHALL provide, for T: Real, public functions giving
+  the plan length and the work length for n (n and 0 for n = 2^k; 3m + 2n
+  and 2m otherwise, m the Bluestein convolution length; none for n = 0 or
+  n above the limit), a plan constructor taking n and a caller plan slice,
+  and forward (unscaled) and inverse (scaled by 1/n) transforms in place on
+  split real and imaginary caller slices with a caller work slice
+  (ADR-0015; founder decision Q4). Invalid input (n = 0, n above 2^30 for
+  n = 2^k or above 2^29 otherwise, slices of unequal or wrong length, a
+  plan or work slice too short) SHALL return a #[non_exhaustive] FftError
+  before any write. n = 1 SHALL be the identity; a power-of-two plan SHALL
+  accept an empty work slice. The plan SHALL expose input_limit, the
+  no-overflow limit on max |x_j| of ADR-0015 (MAX/(2n) for radix-2;
+  MAX/(2·sqrt(2)·G_n·(1 + beta)·m·n) for Bluestein from the plan's own
+  B, every rounding toward zero). NaN and infinities SHALL propagate by IEEE
+  arithmetic without a panic. No public function SHALL panic or allocate.
+acceptance: >-
+  Behaviour rows FFT-BEHAV-* (exact) for every error case, with a check
+  that no slice is written on error, and for the length functions at the
+  limits; a test calls every function with NaN, infinite, zero and
+  subnormal data without a panic, for both algorithms; a doc test shows a
+  forward and inverse round trip for a length that is not a power of two;
+  a source scan finds no extern crate alloc and no unwrap, expect or
+  panic! in library code.
+source: >-
+  ADR-0015 (API; F1); AGENTS.md rule 5.
+parent: null
+related: [API-001, NUM-040, DEP-016]
+notes: >-
+  New 2026-12-21. Names are a sketch in ADR-0015 and may change in review;
+  behaviour may not.
+```
