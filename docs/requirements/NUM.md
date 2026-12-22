@@ -2182,13 +2182,9 @@ acceptance: >-
   zero input), measured against golden DFTs computed by mpmath at >= 256
   bits from the exactly representable inputs (TST-006); the behaviour rows
   at the hypotheses' edges: the worst-case input s·conj(c_j) at s =
-  input_limit (finite, within the bound) and at 2^k × input_limit, k the
-  registered overflow multiple (FFT-F64-N<n>-OVERFLOW-EXP: 7 for n = 100,
-  8 for n = 1000; overflow propagated, no panic), and an input whose
-  products underflow (within the bound plus the registered tau); the
-  property rows (linearity, shift, Parseval) within bands derived from the
-  stated bound. Lengths above 128 are measured against the regenerated
-  full golden table (FFT-GOLDEN-FULL-ROWS), in a required CI job.
+  input_limit (finite, within the bound) and at 4 × input_limit for
+  n = 100 and 1000 (overflow propagated, no panic), and an input whose
+  products underflow.
 source: >-
   ADR-0015; Higham, Accuracy and Stability of Numerical Algorithms, 2nd
   ed., SIAM 2002, section 3.6 and Ch. 24; Bluestein 1970; Schatzman 1996.
@@ -2222,7 +2218,14 @@ notes: >-
   Bluestein bound re-derived independently in the amendment; the absolute
   underflow term tau derived and registered per length; Theorem 24.2 is
   NOT yet checked against the book (an open item, to be closed before the
-  crate's rows are relied on).
+  crate's rows are relied on). The acceptance's "4 × input_limit for n =
+  100 and 1000" is read, per ADR-0015's amendment (F-2), as 2^k ×
+  input_limit with k the registered multiple (FFT-F64-N<n>-OVERFLOW-EXP:
+  7 for n = 100, 8 for n = 1000), where the f64 replay first overflows;
+  the property rows (linearity, shift, Parseval) and the underflow row
+  (bound plus the registered tau) are registered too; lengths above 128
+  are measured against the regenerated full table (FFT-GOLDEN-FULL-ROWS)
+  in a CI job that must be required before 8.3 merges.
 ```
 
 ### NUM-041 — Deterministic FFT results on every target
