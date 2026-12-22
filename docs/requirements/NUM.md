@@ -2155,8 +2155,13 @@ statement: >-
   length 1 <= n <= 2^30 for n = 2^k and n <= 2^29 otherwise: by iterative
   radix-2 decimation in time for n = 2^k, and by Bluestein's chirp-z
   algorithm through a radix-2 convolution of the smallest power-of-two
-  length m >= 2n - 1 otherwise. For finite inputs with max |x_j| <=
-  MAX/(2m) (m = n for radix-2), the relative 2-norm error against the
+  length m >= 2n - 1 otherwise. For finite inputs with max |x_j| at most
+  the no-overflow limit of ADR-0015 (MAX/(2n) for radix-2;
+  MAX/(2·sqrt(2)·G_n·m·n) for Bluestein, G_n = max|B_k|/sqrt(n), which the
+  plan computes and exposes as input_limit) and with no product
+  underflowing (the hypothesis of the standard model; outside it an
+  absolute term derived at registration is added), the relative 2-norm
+  error against the
   exact transform of the given inputs SHALL be at most the stated bound of
   ADR-0015: log2(n)·eta/(1 - log2(n)·eta), eta = mu + gamma_4·(sqrt(2) +
   mu), for radix-2 (Higham 2002, Thm 24.2); the derived Bluestein bound
@@ -2175,7 +2180,11 @@ acceptance: >-
   inverse(forward)); the plan rows (twiddle and chirp errors against
   correctly rounded values, beta, G_n); and the exact rows (impulse, n = 1,
   zero input), measured against golden DFTs computed by mpmath at >= 256
-  bits from the exactly representable inputs (TST-006).
+  bits from the exactly representable inputs (TST-006); the behaviour rows
+  at the hypotheses' edges: the worst-case input s·conj(c_j) at s =
+  input_limit (finite, within the bound) and at 4 × input_limit for
+  n = 100 and 1000 (overflow propagated, no panic), and an input whose
+  products underflow.
 source: >-
   ADR-0015; Higham, Accuracy and Stability of Numerical Algorithms, 2nd
   ed., SIAM 2002, section 3.6 and Ch. 24; Bluestein 1970; Schatzman 1996.
@@ -2187,7 +2196,11 @@ notes: >-
   double-double (Q2), forward unscaled and inverse 1/n (Q4). Theorem 24.2
   is recalled and checked against the book at registration (ROADMAP 8.2);
   the Bluestein bound is derived in ADR-0015, not published, and is
-  re-derived independently at 8.2 before registration.
+  re-derived independently at 8.2 before registration. Review of PR #91
+  (2026-12-21): the first stated overflow hypothesis, max |x_j| <=
+  MAX/(2m), did not exclude overflow for Bluestein (the pointwise product
+  overflows at half that limit for n = 100 and 1000); replaced by the
+  per-algorithm limits above.
 ```
 
 ### NUM-041 — Deterministic FFT results on every target

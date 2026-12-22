@@ -533,7 +533,10 @@ statement: >-
   n = 2^k or above 2^29 otherwise, slices of unequal or wrong length, a
   plan or work slice too short) SHALL return a #[non_exhaustive] FftError
   before any write. n = 1 SHALL be the identity; a power-of-two plan SHALL
-  accept an empty work slice. NaN and infinities SHALL propagate by IEEE
+  accept an empty work slice. The plan SHALL expose input_limit, the
+  no-overflow limit on max |x_j| of ADR-0015 (MAX/(2n) for radix-2;
+  MAX/(2·sqrt(2)·G_n·(1 + beta)·m·n) for Bluestein from the plan's own
+  B, every rounding toward zero). NaN and infinities SHALL propagate by IEEE
   arithmetic without a panic. No public function SHALL panic or allocate.
 acceptance: >-
   Behaviour rows FFT-BEHAV-* (exact) for every error case, with a check
