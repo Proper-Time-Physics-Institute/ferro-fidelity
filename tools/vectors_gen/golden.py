@@ -67,6 +67,7 @@ from mpmath import mp
 from vectors_gen import (
     dual_cli,
     dual_vectors,
+    fft_cli,
     fixed_point,
     kronrod_rust,
     lsq_appendix,
@@ -939,6 +940,7 @@ def build_parser() -> argparse.ArgumentParser:
     vec.add_argument("--out", type=Path, help="output file (default: standard output)")
     ode_cli.add_parsers(sub)
     dual_cli.add_parsers(sub)
+    fft_cli.add_parsers(sub)
     rust = sub.add_parser(
         "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
     )
@@ -1150,13 +1152,16 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
 
 
 def _prefixed_command(args: argparse.Namespace) -> list[str]:
-    """Run an ``lsq-*``, ``ode-*`` or ``dual-*`` mode; return the findings."""
+    """Run an ``lsq-*``, ``ode-*``, ``dual-*`` or ``fft-*`` mode; return the findings."""
     if args.cmd.startswith("ode-"):
         check_mpmath()
         return ode_cli.run(args, source_sha256())
     if args.cmd.startswith("dual-"):
         check_mpmath()
         return dual_cli.run(args, source_sha256())
+    if args.cmd.startswith("fft-"):
+        check_mpmath()
+        return fft_cli.run(args, source_sha256())
     return _lsq_command(args)
 
 
@@ -1187,6 +1192,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "dual-verify); tests/vectors/dual.toml, dual_derivatives.csv and "
                 "dual_compositions.csv by mode dual-vectors (ROADMAP 11.2)"
             )
+            print(
+                "fft golden DFTs, plans and calibration model (ADR-0015, ROADMAP 8.1; modes "
+                "fft-tables, fft-plans, fft-model, fft-bounds, fft-verify); nothing committed "
+                "until ROADMAP 8.2"
+            )
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -1199,7 +1209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             findings = closed_form_findings(verbose=True)
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
-        elif args.cmd.startswith(("lsq-", "ode-", "dual-")):
+        elif args.cmd.startswith(("lsq-", "ode-", "dual-", "fft-")):
             findings = _prefixed_command(args)
         else:
             findings = [f for p in args.paths for f in check_table(p)]
