@@ -17,8 +17,10 @@ value (TST-001): expected values come from independent computations.
 
 from __future__ import annotations
 
+import math
 import random
 from fractions import Fraction
+from pathlib import Path
 
 import mpmath
 import pytest
@@ -134,7 +136,9 @@ def test_planted_twiddle_error_is_caught(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 # Verifies: TST-006, NUM-040
-def test_planted_butterfly_order_error_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_planted_conjugated_twiddle_in_the_butterfly_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     def wrong(re: list[float], im: list[float], twr: list[float], twi: list[float]) -> None:
         n = len(re)
         fm.bitrev(re, im)  # type: ignore[arg-type]
@@ -146,13 +150,15 @@ def test_planted_butterfly_order_error_is_caught(monkeypatch: pytest.MonkeyPatch
                 for k in range(half):
                     a, b = st + k, st + k + half
                     wr, wi = twr[k * stride], twi[k * stride]
-                    tr = wr * re[b] + wi * im[b]  # conjugated twiddle
+                    tr = wr * re[b] + wi * im[b]  # the conjugated twiddle
                     ti = wr * im[b] - wi * re[b]
                     re[a], re[b] = re[a] + tr, re[a] - tr
                     im[a], im[b] = im[a] + ti, im[a] - ti
             length <<= 1
 
-    monkeypatch.setattr(fm, "radix2_f64", wrong)
+    monkeypatch.setattr(
+        fm, "radix2_f64", lambda re, im, twr, twi, _cmul=None: wrong(re, im, twr, twi)
+    )
     run = fm.model_run(16, "F64", "cr", ("data",))
     assert run.forward > fm.bounds(16, "F64").forward
 
@@ -236,3 +242,121 @@ def test_verify_small_has_no_finding(capsys: pytest.CaptureFixture[str]) -> None
     args = golden.build_parser().parse_args(["fft-verify", "--small"])
     assert fft_cli.run(args, golden.source_sha256()) == []
     assert "no finding" in capsys.readouterr().out
+
+
+BIT_LENGTHS = (8, 64, 1024, 3, 7, 12, 100, 1009)  # lint: allow-literal(registered lengths)
+
+
+# Verifies: TST-006, NUM-040, NUM-041
+@pytest.mark.parametrize("n", BIT_LENGTHS)
+def test_f64_replay_bit_identical_to_a_53_bit_model(n: int) -> None:
+    # The float replay against the same order on 53-bit integer arithmetic (one rounding per
+    # operation, exact power-of-two scale): any FMA, reordering or inexact scale shows up here.
+    plan = fm.make_plan(n, "F64")
+    for name in fm.SIGNALS:
+        x = fm.cached_signal(name, n, "F64")
+        got = fm.forward_f64(fm.bf_to_f64(list(x)), plan)
+        want = fm.bf_to_f64(fm.forward_bin(x, plan, fm.BinArith(53)))
+        assert got == want, name
+
+
+# Verifies: TST-006, NUM-040, NUM-041
+@pytest.mark.parametrize("n", [8, 3, 12, 100])
+def test_operation_count_of_the_fixed_order(n: int) -> None:
+    # Every rounded operation of ADR-0015's order is counted once; the exact scales are not.
+    plan = fm.make_plan(n, "DD")
+    A = fm.BinArith(fm.DD_BITS)
+    fm.forward_bin(fm.cached_signal("data", n, "DD"), plan, A)
+    if fm.is_pow2(n):
+        lg = n.bit_length() - 1
+        assert A.ops == 5 * n * lg
+    else:
+        m = plan.m
+        lg = m.bit_length() - 1
+        assert A.ops == 12 * n + 6 * m + 10 * m * lg
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [3, 5, 7, 12])
+def test_g_n_against_a_direct_sum(n: int) -> None:
+    # B_k = sum over |j| < n of exp(+i pi j^2/n) exp(-2 pi i jk/m), summed directly.
+    m = fm.conv_len(n)
+    with mp.workprec(160):
+        best = mpf(0)
+        for k in range(m):
+            acc = mpmath.mpc(0)
+            for j in range(-(n - 1), n):
+                acc += mpmath.expjpi(mpf(j * j) / n - mpf(2 * j * k) / m)
+            best = max(best, abs(acc))
+        direct = best / mpmath.sqrt(n)
+        assert abs(fm.g_n(n) - direct) <= direct * mpf(10) ** -30
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [5, 12, 100])
+def test_input_limit_is_the_adr_expression(n: int) -> None:
+    plan = fm.make_plan(n, "F64")
+    beta = fm.beta_measured(plan)
+    lim, down = fm.input_limit(plan, beta)
+    with mp.workprec(200):
+        gh = max(abs(mpmath.mpc(fm.to_mpf(r), fm.to_mpf(i))) for r, i in plan.big_b)
+        gh /= mpmath.sqrt(n)
+        want = mpf(fm.MAX_F64) / (2 * mpmath.sqrt(2) * gh * (1 + beta) * plan.m * n)
+        assert abs(lim - want) <= want * mpf(2) ** -150
+        assert mpf(down) <= want
+        assert mpf(math.nextafter(down, math.inf)) > want
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("pattern", ["plus", "minus"])
+def test_theta_zero_gives_exactly_one_even_at_the_bounds(pattern: str) -> None:
+    # Finding F-1: the angle 0 is exact (1, 0) whatever the sin_cos error.
+    for den in (8, 12):
+        got = fm.unit_dd(0, den, fm.Signs(pattern, "theta0"))
+        assert got == ((1, 0), (0, 0))
+
+
+# Verifies: TST-006, NUM-040
+def test_sin_cos_at_the_bounds_moves_both_parts() -> None:
+    bounds = dual_model.base_bounds()["DD"]
+    s, den = 3, 8  # an angle inside (0, pi/4) after reduction
+    cr = fm.unit_dd(s, den, None)
+    w = fm.unit_dd(s, den, fm.Signs("plus", "sincos"))
+    with mp.workprec(400):
+        dc = abs(fm.to_mpf(w[0]) - fm.to_mpf(cr[0]))
+        ds = abs(fm.to_mpf(w[1]) - fm.to_mpf(cr[1]))
+        u = fm.UNIT["DD"]
+        assert dc + ds >= min(bounds["sin_small"], bounds["cos"]) * u / 2
+
+
+# Verifies: TST-006, NUM-040
+def test_eta_kappa_sigma_from_their_definitions() -> None:
+    c = fm.constants("F64")
+    with mp.workprec(200):
+        g4 = 4 * c.u / (1 - 4 * c.u)
+        g2 = 2 * c.u / (1 - 2 * c.u)
+        assert c.eta == c.mu + g4 * (mpmath.sqrt(2) + c.mu)
+        assert c.kappa == c.mu * (1 + mpmath.sqrt(2) * g2) + mpmath.sqrt(2) * g2
+        assert c.sigma > 2 * c.u
+
+
+# Verifies: TST-006
+def test_six_sign_patterns_as_documented() -> None:
+    roadmap = (Path(__file__).resolve().parents[2] / "docs/governance/ROADMAP.md").read_text()
+    assert "six sampled sign patterns" in roadmap
+    assert len(set(fm.PATTERNS)) == len(("plus", "minus", "alt", "r0", "r1", "r2"))
+
+
+# Verifies: TST-006, NUM-040
+def test_reference_against_direct_sum_for_a_bluestein_length_above_16() -> None:
+    n = 100
+    for name in ("data", "chirp"):
+        x = fm.cached_signal(name, n, "F64")
+        ref = fm.cached_reference(name, n, "F64")
+        with mp.workprec(fm.DIRECT_BITS):
+            big = max(max(abs(fm.to_mpf(r)), abs(fm.to_mpf(i))) for r, i in ref)
+            for k in fft_cli.direct_indices(n):
+                dr, di = fm.direct_dft(x, k)
+                assert abs(fm.to_mpf(ref[k][0]) - dr) <= big * mpf(2) ** -fft_cli.DIRECT_TOL_BITS
+                assert abs(fm.to_mpf(ref[k][1]) - di) <= big * mpf(2) ** -fft_cli.DIRECT_TOL_BITS
+        assert fft_cli.parseval_error(x, ref) <= mpf(2) ** -fft_cli.DIRECT_TOL_BITS

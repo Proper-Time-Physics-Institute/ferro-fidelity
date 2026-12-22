@@ -18,15 +18,19 @@ and the golden tables from them.
   against the stated bounds; the engineering target 4 x the model rounded up to two digits.
 * ``fft-bounds``: the stated bounds per backend and length (Theorem 24.2; the Bluestein bound in
   full and to first order; the reference's own bound).
-* ``fft-verify [--small] [--jobs N]``: every check: the reference against direct summation, G_n
+* ``fft-verify [--small] [--jobs N]``: every check: the reference against direct summation
+  (every index up to n = 64, else 0, 1, n - 1 and 16 seeded indices) and Parseval's identity, G_n
   against its lower bound and the review table, mu and beta within their bounds, every model run
-  within the stated bounds, the f64 replay finite at the no-overflow limit, no product below
-  the normal range for the registered signals, and the table byte-identical when generated twice.
+  within the stated bounds, the f64 replay finite at the no-overflow limit, no value below the
+  normal range (f64: every product and the 2^-log2 m scale; double-double: every model result
+  below 2^-969) for the registered signals and lengths, and the table byte-identical when generated
+  twice.
 """
 
 from __future__ import annotations
 
 import argparse
+import random
 import sys
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
@@ -43,8 +47,14 @@ GRID_BITS = 256
 DIGITS = 40
 #: Agreement required between the reference and direct summation, relative to max|X|.
 DIRECT_TOL_BITS = 280
-#: Largest length summed directly at every index (larger: indices 0, 1 and a seeded one).
+#: Largest length summed directly at every index (larger: 0, 1, n - 1 and seeded indices).
 DIRECT_ALL = 64
+#: Note of the f64 model lines: its at-bound runs move only the plan's double-double values.
+F64_NOTE = "; f64 moves only the plan's double-double theta and sin_cos)"
+#: Seeded indices summed directly above DIRECT_ALL.
+DIRECT_SAMPLES = 16
+#: Signals checked by direct summation (every signal is checked by Parseval's identity).
+DIRECT_SIGNALS = ("data", "tone_off", "chirp")
 
 
 def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -122,19 +132,43 @@ def table_text(source_sha: str, backends: Sequence[str], small: bool, only_n: in
     return "\n".join(lines) + "\n"
 
 
+def direct_indices(n: int) -> list[int]:
+    """Return the indices summed directly (all up to DIRECT_ALL, else 0, 1, n - 1 and seeded)."""
+    if n <= DIRECT_ALL:
+        return list(range(n))
+    rng = random.Random(fm.seed_of(f"k:{n}"))  # noqa: S311 - not security
+    return sorted({0, 1, n - 1, *(rng.randrange(n) for _ in range(DIRECT_SAMPLES))})
+
+
+def parseval_error(x: Sequence[tuple[fm.BF, fm.BF]], ref: Sequence[tuple[fm.BF, fm.BF]]) -> mpf:
+    """Return |sum|X|^2 - n sum|x|^2| / (n sum|x|^2) of the reference (0 for a zero input)."""
+    n = len(x)
+    with mp.workprec(fm.DIRECT_BITS):
+        ex = sum((fm.to_mpf(a) ** 2 + fm.to_mpf(b) ** 2 for a, b in x), mpf(0))
+        eX = sum((fm.to_mpf(a) ** 2 + fm.to_mpf(b) ** 2 for a, b in ref), mpf(0))
+        if ex == 0:
+            return eX
+        return abs(eX - n * ex) / (n * ex)
+
+
 def direct_findings(small: bool) -> list[str]:
-    """Check the reference against direct summation at DIRECT_BITS (two signals per length)."""
+    """Check the reference against direct summation and Parseval's identity at DIRECT_BITS."""
     found: list[str] = []
     for b in fm.BACKENDS:
         for n in fm.lengths(b, small):
-            for name in ("data", "tone_off"):
+            for name in fm.SIGNALS:
                 x = fm.cached_signal(name, n, b)
                 ref = fm.cached_reference(name, n, b)
-                ks = list(range(n)) if n <= DIRECT_ALL else [0, 1, fm.seed_of(f"k:{n}") % n]
+                pe = parseval_error(x, ref)
+                with mp.workprec(fm.DIRECT_BITS):
+                    if pe > mpf(2) ** -DIRECT_TOL_BITS:
+                        found.append(f"reference {b} n={n} {name}: Parseval off by {nstr(pe, 3)}")
+                if name not in DIRECT_SIGNALS:
+                    continue
                 with mp.workprec(fm.DIRECT_BITS):
                     big = max(max(abs(fm.to_mpf(r)), abs(fm.to_mpf(i))) for r, i in ref)
                     tol = big * mpf(2) ** -DIRECT_TOL_BITS
-                    for k in ks:
+                    for k in direct_indices(n):
                         dr, di = fm.direct_dft(x, k)
                         err = max(abs(fm.to_mpf(ref[k][0]) - dr), abs(fm.to_mpf(ref[k][1]) - di))
                         if err > tol:
@@ -219,7 +253,8 @@ def model_lines(runs: Sequence[fm.Run]) -> tuple[list[str], list[str]]:
             f" ({worst.mode}, {worst.worst_signal}) target={nstr(fm.target(worst.forward), 2)}"
             f" bound={nstr(bd.forward, 4)} | roundtrip cr={nstr(cr.roundtrip, 4)}"
             f" at-bound={nstr(wrt, 4)} target={nstr(fm.target(wrt), 2)}"
-            f" bound={nstr(bd.roundtrip, 4)} | {sampled} sign patterns sampled (lower bound)"
+            f" bound={nstr(bd.roundtrip, 4)} | {sampled} sign patterns sampled (lower bound"
+            + (F64_NOTE if b == "F64" else ")")
         )
         for r in rs:
             if r.forward > bd.forward:
@@ -259,15 +294,18 @@ def bound_lines() -> list[str]:
 
 
 def tiny_findings(small: bool) -> list[str]:
-    """No product below the normal range in the f64 replay of the registered signals."""
+    """Check no value falls below the normal range for the registered signals and lengths.
+
+    f64: every product of the replay and the exact 2^-log2(m) scale, below 2^-1022. Double-double:
+    every result of the correctly rounded model (forward), below 2^-969 (ADR-0015, no underflow).
+    """
     found = []
-    for n in fm.lengths("F64", small):
-        if n > 4096 and not small:
-            continue
-        for name in fm.SIGNALS:
-            k = fm.tiny_products_f64(n, name)
-            if k:
-                found.append(f"F64 n={n} {name}: {k} products below the normal range")
+    for b in fm.BACKENDS:
+        for n in fm.lengths(b, small):
+            for name in fm.SIGNALS:
+                k = fm.tiny_products_f64(n, name) if b == "F64" else fm.tiny_results_dd(n, name)
+                if k:
+                    found.append(f"{b} n={n} {name}: {k} values below the normal range")
     return found
 
 

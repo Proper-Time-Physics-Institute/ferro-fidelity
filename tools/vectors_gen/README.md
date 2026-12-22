@@ -496,7 +496,8 @@ uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
   integers, so exact zeros and ones are exact.
 * **Reference.** The DFT of the given input by the same two algorithms at 320 bits with correctly
   rounded twiddles and chirps (Theorem 24.2 at u = 2^-320 bounds it near 2^-300), cross-checked by
-  direct summation at 400 bits (every index up to n = 64, three indices above). The table prints it
+  direct summation at 400 bits (every index up to n = 64, else 0, 1, n - 1 and 16 seeded indices)
+  and by Parseval's identity. The table prints it
   on the grid 2^-256 max|X| to 40 digits, with the input as hex words.
 * **Plans** as ADR-0015 builds them: the angle reduced exactly to an octant and theta = (pi/4)
   p'/den, formed as pi_DD x (p'/(4 den)) in double-double, `sin_cos` modelled correctly rounded
@@ -504,11 +505,13 @@ uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
   `from_parts`; B the double-double radix-2 transform of the conjugate chirp. Measured: mu
   (twiddles, chirps), beta, G_n = max|B_k|/sqrt(n) of the exact B (checked against its lower bound
   sqrt(2 - 1/n) and the review of PR #91), the no-overflow limit, and the f64 replay at the limit.
-* **Calibration model.** f64 is an exact replay in Python's binary64 (round to nearest even, no
-  FMA, overflow and subnormals included), so it is "every operation at its bound" for correctly
+* **Calibration model.** f64 is an exact replay in Python's binary64 (round to nearest even, one
+  product site, no FMA, overflow and subnormals included; pytest compares it bit for bit with the
+  same order on 53-bit integer arithmetic), so it is "every operation at its bound" for correctly
   rounded f64 arithmetic. Double-double is binary floating point at 106 bits on Python integers,
   each addition, subtraction, multiplication and division moved by its whole registered bound in a
   sampled sign pattern (all +, all -, alternating, three seeded: lower bounds), plans included.
+  The f64 at-bound runs move only the plan's double-double theta and sin_cos before rounding.
   Forward and round-trip errors in the relative 2-norm; target = 4 x the model rounded up to two
   digits (ADR-0012 and ADR-0013 convention).
 * **Bounds.** Theorem 24.2 (Higham 2002) as ADR-0015 recalls it; the Bluestein bound in full,
@@ -518,8 +521,9 @@ uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
   constants are provisional (the largest registered arithmetic bound as the unit); ROADMAP 8.2
   derives them from the rows.
 * **`fft-verify`** runs every check above and requires every model run within the stated bounds,
-  the f64 replay finite at the no-overflow limit, no product below the normal range for the
-  registered signals, and the table identical when generated twice.
+  the f64 replay finite at the no-overflow limit, no value below the normal range for the
+  registered signals and lengths (f64: every product of every step and the 2^-log2 m scale;
+  double-double: every model result below 2^-969), and the table identical when generated twice.
 
 ## The fixed-point table `fixed_point` (ADR-0007)
 

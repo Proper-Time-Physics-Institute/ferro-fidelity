@@ -59,6 +59,7 @@ from vectors_gen import dual_model as dm
 
 BF = tuple[int, int]
 CF = tuple[BF, BF]
+CMul = Callable[[float, float, float, float], tuple[float, float]]
 Num = mpf
 
 #: Bits of the reference arithmetic (Theorem 24.2 with u = 2^-REF_BITS: error far below 2^-256).
@@ -77,6 +78,7 @@ MAX_F64 = float.fromhex("0x1.fffffffffffffp+1023")
 #: Smallest positive normal binary64 value, and the double-double threshold below which a double
 #: word loses its stated relative accuracy (trailing word subnormal; ADR-0015, "no underflow").
 MIN_NORMAL = {"F64": 2.0**-1022, "DD": 2.0**-969}
+DD_FLOOR_EXP = -969
 
 #: Registered lengths (ADR-0015 "Evidence"; ROADMAP 8.1).
 RADIX2_K = {"F64": tuple(range(17)), "DD": tuple(range(13))}
@@ -216,18 +218,27 @@ def move_units(op: str) -> int:
 class BinArith:
     """Binary floating point at p bits on integer pairs (``"cr"`` or double-double ``"worst"``)."""
 
-    def __init__(self, p: int, signs: Signs | None = None) -> None:
+    def __init__(self, p: int, signs: Signs | None = None, floor_exp: int | None = None) -> None:
         self.p = p
         self.signs = signs
         self.ops = 0
+        #: Results whose magnitude is nonzero and below 2^floor_exp (counted if set).
+        self.floor_exp = floor_exp
+        self.tiny = 0
+
+    def check(self, v: BF) -> BF:
+        """Count v if it is nonzero and below 2^floor_exp; return it."""
+        if self.floor_exp is not None and v[0] and abs(v[0]).bit_length() + v[1] <= self.floor_exp:
+            self.tiny += 1
+        return v
 
     def _out(self, op: str, ex: BF) -> BF:
         self.ops += 1
         if self.signs is None or ex[0] == 0:
-            return rnd(ex[0], ex[1], self.p)
+            return self.check(rnd(ex[0], ex[1], self.p))
         g = 106 + MOVE_BITS
         moved = ex[0] * ((1 << g) + self.signs.next() * move_units(op))
-        return rnd(moved, ex[1] - g, self.p)
+        return self.check(rnd(moved, ex[1] - g, self.p))
 
     def add(self, a: BF, b: BF) -> BF:  # noqa: D102
         return self._out("add", exact_add(a, b))
@@ -517,8 +528,19 @@ def radix2_bin(re: list[BF], im: list[BF], tw: Sequence[tuple[BF, BF]], A: BinAr
         length <<= 1
 
 
-def radix2_f64(re: list[float], im: list[float], twr: list[float], twi: list[float]) -> None:
-    """In-place radix-2 DIT on binary64: the exact replay of ADR-0015's order (no FMA)."""
+def radix2_f64(
+    re: list[float],
+    im: list[float],
+    twr: list[float],
+    twi: list[float],
+    cmul: CMul | None = None,
+) -> None:
+    """In-place radix-2 DIT on binary64: the exact replay of ADR-0015's order (no FMA).
+
+    Every complex product goes through ``cmul`` (default :func:`_cmul_f64`), the single product
+    site of the f64 replay.
+    """
+    mul = _cmul_f64 if cmul is None else cmul
     n = len(re)
     bitrev(re, im)  # type: ignore[arg-type]
     ntab = 2 * len(twr)
@@ -532,10 +554,7 @@ def radix2_f64(re: list[float], im: list[float], twr: list[float], twi: list[flo
                 wi = twi[k * stride]
                 a = st + k
                 b = a + half
-                br = re[b]
-                bi = im[b]
-                tr = wr * br - wi * bi
-                ti = wr * bi + wi * br
+                tr, ti = mul(wr, wi, re[b], im[b])
                 ar = re[a]
                 ai = im[a]
                 re[a] = ar + tr
@@ -546,6 +565,7 @@ def radix2_f64(re: list[float], im: list[float], twr: list[float], twi: list[flo
 
 
 def _cmul_f64(wr: float, wi: float, br: float, bi: float) -> tuple[float, float]:
+    """Return w b as ADR-0015 fixes it: (wr br - wi bi, wr bi + wi br), each product rounded."""
     return wr * br - wi * bi, wr * bi + wi * br
 
 
@@ -560,15 +580,25 @@ def scale2(a: BF, k: int) -> BF:
     return (a[0], a[1] - k)
 
 
-def forward_f64(x: Sequence[tuple[float, float]], plan: Plan) -> list[tuple[float, float]]:
-    """Return the f64 forward transform (both algorithms) in ADR-0015's order."""
+def forward_f64(
+    x: Sequence[tuple[float, float]],
+    plan: Plan,
+    cmul: CMul | None = None,
+    tiny: list[int] | None = None,
+) -> list[tuple[float, float]]:
+    """Return the f64 forward transform (both algorithms) in ADR-0015's order.
+
+    ``cmul`` replaces the product site (default :func:`_cmul_f64`); ``tiny`` (one counter)
+    counts nonzero results of the exact 2^-log2(m) scale below the normal range.
+    """
+    mul = _cmul_f64 if cmul is None else cmul
     n = plan.n
     twr = [to_float(w[0]) for w in plan.tw]
     twi = [to_float(w[1]) for w in plan.tw]
     if is_pow2(n):
         re = [v[0] for v in x]
         im = [v[1] for v in x]
-        radix2_f64(re, im, twr, twi)
+        radix2_f64(re, im, twr, twi, mul)
         return list(zip(re, im, strict=True))
     m = plan.m
     ch = [(to_float(c[0]), to_float(c[1])) for c in plan.chirp]
@@ -576,18 +606,22 @@ def forward_f64(x: Sequence[tuple[float, float]], plan: Plan) -> list[tuple[floa
     re = [0.0] * m
     im = [0.0] * m
     for j in range(n):
-        re[j], im[j] = _cmul_f64(ch[j][0], ch[j][1], x[j][0], x[j][1])
-    radix2_f64(re, im, twr, twi)
+        re[j], im[j] = mul(ch[j][0], ch[j][1], x[j][0], x[j][1])
+    radix2_f64(re, im, twr, twi, mul)
     for k in range(m):
-        re[k], im[k] = _cmul_f64(bb[k][0], bb[k][1], re[k], im[k])
+        re[k], im[k] = mul(bb[k][0], bb[k][1], re[k], im[k])
     im = [-v for v in im]
-    radix2_f64(re, im, twr, twi)
+    radix2_f64(re, im, twr, twi, mul)
     lg = m.bit_length() - 1
     sc = 2.0**-lg
     out = []
     for k in range(n):
         yr, yi = re[k] * sc, -im[k] * sc
-        out.append(_cmul_f64(ch[k][0], ch[k][1], yr, yi))
+        if tiny is not None:
+            for v in (yr, yi):
+                if v != 0 and abs(v) < MIN_NORMAL["F64"]:
+                    tiny[0] += 1
+        out.append(mul(ch[k][0], ch[k][1], yr, yi))
     return out
 
 
@@ -623,7 +657,8 @@ def forward_bin(x: Sequence[tuple[BF, BF]], plan: Plan, A: BinArith) -> list[tup
     radix2_bin(re, im, plan.tw, A)
     lg = m.bit_length() - 1
     return [
-        _cmul_bin(A, plan.chirp[k], (scale2(re[k], lg), scale2(neg(im[k]), lg))) for k in range(n)
+        _cmul_bin(A, plan.chirp[k], (A.check(scale2(re[k], lg)), A.check(scale2(neg(im[k]), lg))))
+        for k in range(n)
     ]
 
 
@@ -809,9 +844,11 @@ def constants(backend: str) -> Constants:
     """u, mu and sigma of a backend (double-double: provisional, ROADMAP 8.2 derives them).
 
     f64: u = 2^-53; mu = u (1 + mu_DD) + mu_DD (each component the double-double value rounded
-    once); sigma = 2u + u^2. Double-double: u = the largest of REAL-DD-ADD/SUB/MUL-REL-ERR times
-    2^-106 (each real operation of the standard model within it); mu = :func:`mu_dd_bound`;
-    sigma = (1 + d U)(1 + m U) - 1 (1/n by the division row, the product by the multiplication row).
+    once); sigma = (1 + u)(1 + r) - 1 with r = u (1 + d U) + d U the error of r = from_parts(1/n)
+    (the double-double quotient within REAL-DD-DIV-REL-ERR, rounded once) and one product. Double-
+    double: u = the largest of REAL-DD-ADD/SUB/MUL-REL-ERR times 2^-106 (each real operation of the
+    standard model within it); mu = :func:`mu_dd_bound`; sigma = (1 + d U)(1 + m U) - 1 (1/n by
+    the division row, the product by the multiplication row).
     """
     b = dm.base_bounds()["DD"]
     U = UNIT["DD"]
@@ -819,9 +856,10 @@ def constants(backend: str) -> Constants:
         mdd = mu_dd_bound()
         if backend == "F64":
             u = UNIT["F64"]
-            return Constants(u, u * (1 + mdd) + mdd, 2 * u + u * u)
+            r = u * (1 + b["div"] * U) + b["div"] * U
+            return Constants(u, u * (1 + mdd) + mdd, (1 + u) * (1 + r) - 1)
         u = max(b["add"], b["sub"], b["mul"]) * U
-        sig = (1 + b["recip"] * U) * (1 + b["mul"] * U) - 1
+        sig = (1 + b["div"] * U) * (1 + b["mul"] * U) - 1
         return Constants(u, mdd, sig)
 
 
@@ -1016,61 +1054,28 @@ def overflow_edge(n: int) -> tuple[bool, int]:
 
 
 def tiny_products_f64(n: int, name: str) -> int:
-    """Count the nonzero products below the normal range in the f64 replay of a signal."""
+    """Count the products and scaled values below the normal range in the f64 replay of a signal.
+
+    Every complex product of every step (chirp products, both length-m transforms, the pointwise
+    product and the final chirp product) and the exact 2^-log2(m) scale are watched.
+    """
     plan = make_plan(n, "F64")
-    x = bf_to_f64(signal(name, n, "F64"))
-    count = 0
-    orig: Callable[[float, float, float, float], tuple[float, float]] = _cmul_f64
+    x = bf_to_f64(list(cached_signal(name, n, "F64")))
+    count = [0]
 
     def watch(wr: float, wi: float, br: float, bi: float) -> tuple[float, float]:
-        nonlocal count
         for p in (wr * br, wi * bi, wr * bi, wi * br):
             if p != 0 and abs(p) < MIN_NORMAL["F64"]:
-                count += 1
-        return orig(wr, wi, br, bi)
+                count[0] += 1
+        return _cmul_f64(wr, wi, br, bi)
 
-    re = [a for a, _ in x]
-    im = [b for _, b in x]
-    twr = [to_float(w[0]) for w in plan.tw]
-    twi = [to_float(w[1]) for w in plan.tw]
-    if is_pow2(n):
-        _radix2_watch(re, im, twr, twi, watch)
-    else:
-        m = plan.m
-        ch = [(to_float(c[0]), to_float(c[1])) for c in plan.chirp]
-        bb = [(to_float(c[0]), to_float(c[1])) for c in plan.big_b]
-        r2 = [0.0] * m
-        i2 = [0.0] * m
-        for j in range(n):
-            r2[j], i2[j] = watch(ch[j][0], ch[j][1], re[j], im[j])
-        _radix2_watch(r2, i2, twr, twi, watch)
-        for k in range(m):
-            r2[k], i2[k] = watch(bb[k][0], bb[k][1], r2[k], i2[k])
-        i2 = [-v for v in i2]
-        _radix2_watch(r2, i2, twr, twi, watch)
-    return count
+    forward_f64(x, plan, watch, count)
+    return count[0]
 
 
-def _radix2_watch(
-    re: list[float],
-    im: list[float],
-    twr: list[float],
-    twi: list[float],
-    cmul: Callable[[float, float, float, float], tuple[float, float]],
-) -> None:
-    n = len(re)
-    bitrev(re, im)  # type: ignore[arg-type]
-    ntab = 2 * len(twr)
-    length = 2
-    while length <= n:
-        half = length >> 1
-        stride = ntab // length
-        for st in range(0, n, length):
-            for k in range(half):
-                a = st + k
-                b = a + half
-                tr, ti = cmul(twr[k * stride], twi[k * stride], re[b], im[b])
-                ar, ai = re[a], im[a]
-                re[a], im[a] = ar + tr, ai + ti
-                re[b], im[b] = ar - tr, ai - ti
-        length <<= 1
+def tiny_results_dd(n: int, name: str) -> int:
+    """Count double-double model results below 2^-969 (nonzero) for one signal, forward."""
+    plan = make_plan(n, "DD")
+    A = BinArith(DD_BITS, floor_exp=DD_FLOOR_EXP)
+    forward_bin(cached_signal(name, n, "DD"), plan, A)
+    return A.tiny

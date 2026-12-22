@@ -2240,7 +2240,8 @@ related: [NUM-006, NUM-040]
 notes: >-
   New 2026-12-21. The pins are regression pins set when the set lands.
   ROADMAP 8.1 (2026-12-21): the generator's f64 model is an exact
-  binary64 replay of ADR-0015's operation order without FMA, and its
-  pytest checks catch a planted FMA, twiddle-sign or butterfly-order
-  change.
+  binary64 replay of ADR-0015's operation order without FMA (one product
+  site), checked bit for bit against the same order on 53-bit integer
+  arithmetic, so a planted FMA, reordering or inexact scale fails pytest;
+  a test counts every rounded operation of the fixed order.
 ```
