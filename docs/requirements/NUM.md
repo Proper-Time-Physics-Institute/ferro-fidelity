@@ -2205,7 +2205,29 @@ notes: >-
   at 320 bits, G_n, mu, beta, the no-overflow limits, the stated bounds
   (the Bluestein bound in full) and the calibration model; every model
   run at the registered lengths is within its stated bound. Findings
-  F-1 to F-8 for 8.2 are listed in ROADMAP 8.1.
+  F-1 to F-8 for 8.2 are listed in ROADMAP 8.1. ROADMAP 8.2 (2026-12-22):
+  tests/vectors/fft.toml and the committed golden table (every length
+  n <= 128; the full table regenerated and pinned) registered by the
+  fft-vectors mode, with ADR-0015's engineering amendment of 2026-12-22
+  settling F-1 to F-8 (exact units at theta = 0; overflow rows at the
+  measured multiples; exact power-of-two scales; input_limit in round to
+  nearest times (1 - 2^-48); the complete Bluestein expression; the
+  double-double constants derived from the rows, with the no-underflow
+  threshold 2^-960 of REAL-DD-RANGE-MISMATCHES; the bound binding where
+  4 × the model exceeds it; beta up to 0.95 u). Entry checks: the
+  Bluestein bound re-derived independently in the amendment; the absolute
+  underflow term tau derived and registered per length; Theorem 24.2 is
+  NOT yet checked against the book: founder decision of 2026-12-22
+  (maintainer session questionnaire, answer "Merge, keep it open"): 8.2
+  merges with that check open, and it must be closed before 8.3 merges
+  (recorded on PR #93). The acceptance's "4 × input_limit for n =
+  100 and 1000" is read, per ADR-0015's amendment (F-2), as 2^k ×
+  input_limit with k the registered multiple (FFT-F64-N<n>-OVERFLOW-EXP:
+  7 for n = 100, 8 for n = 1000), where the f64 replay first overflows;
+  the property rows (linearity, shift, Parseval) and the underflow row
+  (bound plus the registered tau) are registered too; lengths above 128
+  are measured against the regenerated full table (FFT-GOLDEN-FULL-ROWS)
+  in a CI job that must be required before 8.3 merges.
 ```
 
 ### NUM-041 — Deterministic FFT results on every target
@@ -2245,5 +2267,8 @@ notes: >-
   arithmetic, so a planted FMA or inexact scale fails pytest (no
   rounding-changing reordering of a single operation was found to test:
   the commutative swaps give the same bits);
-  a test counts every rounded operation of the fixed order.
+  a test counts every rounded operation of the fixed order. ROADMAP 8.2
+  (2026-12-22): FFT-FMA-SITES-MISMATCHES and FFT-PLAN-REUSE-MISMATCHES
+  (plans and transforms repeated give the same bits) are registered in
+  tests/vectors/fft.toml; the digest rows come with the set (8.4).
 ```

@@ -33,11 +33,12 @@ pi_DD x (p'/(4 den)); ``DoubleDouble::sin_cos`` is modelled as the exact value r
 (``"worst"``); the result is converted with ``from_parts`` (rounded once to 53 bits in f64). B is
 the double-double radix-2 transform of the conjugate chirp, converted the same way.
 
-**Bounds.** :func:`eps2` is Higham 2002, Theorem 24.2 as ADR-0015 recalls it (to be checked against
-the book at ROADMAP 8.2); :func:`eps_bluestein` is the complete form of ADR-0015's Bluestein bound
-written out in this module (first order equal to the ADR's; second-order products kept). The
-double-double constants are provisional (largest registered arithmetic bound as the unit; see
-:func:`constants`): ROADMAP 8.2 derives them from the rows.
+**Bounds.** :func:`eps2` is Higham 2002, Theorem 24.2 as ADR-0015 recalls it (the check against
+the book itself is an open item of ROADMAP 8.2: it is recalled, and checked here only against
+measured errors); :func:`eps_bluestein` is the complete form of ADR-0015's Bluestein bound written
+out in this module (first order equal to the ADR's; second-order products kept). The double-double
+constants are derived from the registered rows (ADR-0015 amendment of 2026-12-22, F-6; see
+:func:`constants`), and :func:`tau` is the absolute term of the no-underflow hypothesis.
 
 mpmath (BSD-3-Clause) is used through its public API only. No FFT implementation was read; the
 algorithms are those of ADR-0015 (Cooley and Tukey 1965, Bluestein 1970, Higham 2002 ch. 24).
@@ -75,10 +76,18 @@ UNIT = {"F64": mpf(2) ** -53, "DD": mpf(2) ** -106}
 BACKENDS = ("F64", "DD")
 #: Largest finite binary64 value.
 MAX_F64 = float.fromhex("0x1.fffffffffffffp+1023")
-#: Smallest positive normal binary64 value, and the double-double threshold below which a double
-#: word loses its stated relative accuracy (trailing word subnormal; ADR-0015, "no underflow").
-MIN_NORMAL = {"F64": 2.0**-1022, "DD": 2.0**-969}
-DD_FLOOR_EXP = -969
+#: Smallest positive normal binary64 value, and the double-double threshold below which the
+#: registered double-word bounds are not stated: 2^-960, the lower end of REAL-DD-RANGE-MISMATCHES's
+#: sweep and specification sentence (its cases near 2^-960 are quotients only); ADR-0015, "no
+#: underflow", as amended 2026-12-22, stricter than the ADR's earlier "roughly 2^-969".
+MIN_NORMAL = {"F64": 2.0**-1022, "DD": 2.0**-960}
+DD_FLOOR_EXP = -960
+#: Absolute error of one rounding that underflows: half the smallest subnormal binary64 (f64). For
+#: double-double, an ASSUMPTION (not a registered row): four subnormal units 2^-1072 per double-word
+#: operation. The crate's double-word product has five binary64 roundings that can underflow (the
+#: product p, the FMA of two_prod, tl0, tl1 and cl2), each round to nearest, so within 2^-1075:
+#: 2.5 units in all; four units is an upper bound with that margin.
+UNDERFLOW_ABS = {"F64": mpf(2) ** -1075, "DD": mpf(2) ** -1072}
 
 #: Registered lengths (ADR-0015 "Evidence"; ROADMAP 8.1).
 RADIX2_K = {"F64": tuple(range(17)), "DD": tuple(range(13))}
@@ -353,10 +362,42 @@ def _from_octant(q: int, sin_t: BF, cos_t: BF) -> tuple[BF, BF]:
     return table[q]
 
 
+#: The crate's ``DoubleDouble::PI`` (crates/ferro-fidelity-real/src/dd.rs): hi = binary64 pi, lo as
+#: written there; its value is pi + 2.99e-33 (above pi), not pi rounded to 106 bits.
+PI_DD_WORDS = (math.pi, float("1.2246467991473532e-16"))
+#: The first word of the crate's three-word pi/2 (``FRAC_PI_2_3[0]``), the Cody-Waite divisor of
+#: ``sin_cos``'s reduction index k = round(x.hi / FRAC_PI_2_3[0]) (round half away from zero).
+FRAC_PI_2_HI = math.pi / 2
+
+
+def sqrt_half_words() -> tuple[float, float]:
+    """Return sqrt(1/2) as double words (hi = RN53, lo = RN53 of the rest), at 400 bits.
+
+    The plan's sine and cosine at theta = pi/4 (p' = den), special-cased because
+    ``sin_cos(pi_DD/4)`` reduces with k = 1, outside REAL-DD-SIN-SMALL-REL-ERR's domain (ADR-0015
+    amendment 2026-12-22, F-3).
+    """
+    with mp.workprec(400):
+        exact = mpmath.sqrt(mpf(1) / 2)
+        hi = float(exact)
+        lo = float(exact - mpf(hi))
+    return hi, lo
+
+
 @cache
 def _pi_dd() -> BF:
-    with mp.workprec(TRIG_BITS):
-        return from_mpf(+mpmath.pi, DD_BITS)
+    return exact_add(from_float(PI_DD_WORDS[0]), from_float(PI_DD_WORDS[1]))
+
+
+@cache
+def _sqrt_half_dd() -> BF:
+    hi, lo = sqrt_half_words()
+    return exact_add(from_float(hi), from_float(lo))
+
+
+def round_half_away(x: float) -> float:
+    """Rust's ``f64::round``: to the nearest integer, ties away from zero."""
+    return math.copysign(math.floor(abs(x) + 0.5), x)
 
 
 def _sincos_bits(theta: BF, bits: int) -> tuple[mpf, mpf]:
@@ -370,12 +411,16 @@ def unit_dd(s: int, den: int, signs: Signs | None) -> tuple[BF, BF]:
 
     theta = pi_DD x (p'/(4 den)) (a double-double division of exact integers and a product), then
     ``sin_cos(theta)``, ``"cr"`` (signs None: each rounded to 106 bits) or moved by its bound.
-    p' = 0 gives (0, 1) exactly (finding F-1 of ROADMAP 8.1: the crate must make it exact).
+    p' = 0 gives (0, 1) exactly (finding F-1 of ROADMAP 8.1: the crate must make it exact), and
+    p' = den (theta = pi/4) gives sin = cos = the correctly rounded sqrt(1/2) (F-3, amendment of
+    2026-12-22), never sin_cos(pi_DD/4).
     """
     q, pp = octant(s, den)
     if pp == 0:
         st: BF = (0, 0)
         ct: BF = (1, 0)
+    elif pp == den:
+        st = ct = _sqrt_half_dd()
     else:
         A = BinArith(DD_BITS, signs)
         quo = A.div_int(pp, 4 * den)
@@ -802,7 +847,7 @@ def input_limit(plan: Plan, beta: mpf) -> tuple[mpf, float]:
 
 @dataclass(frozen=True)
 class Constants:
-    """The constants of the bounds for a backend (double-double ones provisional)."""
+    """The constants of the bounds for a backend (double-double ones derived from the rows)."""
 
     u: mpf
     mu: mpf
@@ -825,7 +870,7 @@ class Constants:
 
 
 def mu_dd_bound() -> mpf:
-    """Provisional double-double twiddle and chirp error (complex, relative; |w| = 1).
+    """Double-double twiddle and chirp error (complex, relative; |w| = 1), from the rows.
 
     theta's error: pi_DD within 2^-106 relative, the division and the product within their rows
     (REAL-DD-DIV-REL-ERR, REAL-DD-MUL-REL-ERR), so |dtheta| <= ((1 + U)(1 + d U)(1 + m U) - 1) pi/4;
@@ -841,14 +886,18 @@ def mu_dd_bound() -> mpf:
 
 
 def constants(backend: str) -> Constants:
-    """u, mu and sigma of a backend (double-double: provisional, ROADMAP 8.2 derives them).
+    """u, mu and sigma of a backend (double-double: derived from the rows, ADR-0015 F-6).
 
     f64: u = 2^-53; mu = u (1 + mu_DD) + mu_DD (each component the double-double value rounded
     once); sigma = (1 + u)(1 + r) - 1 with r = u (1 + d U) + d U the error of r = from_parts(1/n)
     (the double-double quotient within REAL-DD-DIV-REL-ERR, rounded once) and one product. Double-
     double: u = the largest of REAL-DD-ADD/SUB/MUL-REL-ERR times 2^-106 (each real operation of the
-    standard model within it); mu = :func:`mu_dd_bound`; sigma = (1 + d U)(1 + m U) - 1 (1/n by
-    the division row, the product by the multiplication row).
+    standard model within it, so Higham's gamma_k and the sqrt2 gamma_2 of a complex product hold
+    with this u; the rows hold for normalised double words with |exponent| <= 60 and, by
+    REAL-DD-RANGE-MISMATCHES's sweep and specification sentence, for exact results in [2^-960,
+    (1 - 2^-50) MAX], whose cases near 2^-960 are quotients only); mu =
+    :func:`mu_dd_bound`; sigma = (1 + d U)(1 + m U) - 1 (1/n by the division row, the product by
+    the multiplication row).
     """
     b = dm.base_bounds()["DD"]
     U = UNIT["DD"]
@@ -1074,8 +1123,126 @@ def tiny_products_f64(n: int, name: str) -> int:
 
 
 def tiny_results_dd(n: int, name: str) -> int:
-    """Count double-double model results below 2^-969 (nonzero) for one signal, forward."""
+    """Count double-double model results below 2^-960 (nonzero) for one signal, forward."""
     plan = make_plan(n, "DD")
     A = BinArith(DD_BITS, floor_exp=DD_FLOOR_EXP)
     forward_bin(cached_signal(name, n, "DD"), plan, A)
     return A.tiny
+
+
+def tau(n: int, backend: str, g: mpf | None = None) -> mpf:
+    """Absolute 2-norm error term of the no-underflow hypothesis (ADR-0015 amendment 2026-12-22).
+
+    Each rounding that underflows adds an absolute error of at most e0 = :data:`UNDERFLOW_ABS`
+    (additions and subtractions with a subnormal result are exact). A complex product forms two
+    products per real part, so it adds at most 2 sqrt2 e0 in modulus.
+
+    * Radix-2: stage s has n/2 products, an error vector of 2-norm <= 2 sqrt2 e0 sqrt(n/2); the
+      remaining stages are butterflies of 2-norm sqrt2 each, so it grows by at most sqrt(n) to the
+      output: tau_2(n) = log2 n * sqrt(n) * 2 sqrt2 e0 sqrt(n/2) = 2 log2(n) n e0.
+    * Bluestein (G = G_n, m): step 1 (n chirp products) 2 sqrt2 e0 sqrt(n), carried by DFT_m
+      (sqrt m), B (<= G sqrt n), the inverse DFT_m (sqrt m) and 1/m: 2 sqrt2 G n e0; step 2
+      tau_2(m) carried by B, the inverse and 1/m: tau_2(m) G sqrt(n/m); step 3 (m products)
+      2 sqrt2 e0 sqrt(m), carried by the inverse and 1/m: 2 sqrt2 e0; step 4 tau_2(m)/m, and the
+      scale 2^-log2 m (n outputs): sqrt(2n) e0; step 5 (n chirp products): 2 sqrt2 e0 sqrt(n).
+
+    First order: products of tau with the relative bounds are neglected (they are below u tau).
+    """
+    e0 = UNDERFLOW_ABS[backend]
+    with mp.workprec(200):
+        if n == 1:
+            return mpf(0)
+        if is_pow2(n):
+            return 2 * (n.bit_length() - 1) * n * e0
+        m = conv_len(n)
+        gg = g_n_upper(n) if g is None else g
+        t2 = 2 * (m.bit_length() - 1) * m * e0
+        r2 = mpmath.sqrt(2)
+        return (
+            2 * r2 * gg * n * e0
+            + t2 * gg * mpmath.sqrt(mpf(n) / m)
+            + 2 * r2 * e0
+            + t2 / m
+            + mpmath.sqrt(2 * n) * e0
+            + 2 * r2 * e0 * mpmath.sqrt(n)
+        )
+
+
+def component_ulps_f64(v: BF, exact: BF) -> mpf:
+    """|v - exact| in ulps of the exact value's binade (binary64); 0 for exact 0 if v is 0."""
+    if exact[0] == 0:
+        return mpf(0) if v[0] == 0 else mpf("inf")
+    with mp.workprec(TRIG_BITS):
+        x = to_mpf(exact)
+        e = int(mpmath.floor(mpmath.log(abs(x), 2)))
+        return abs(to_mpf(exact_add(v, neg(exact)))) / mpmath.ldexp(1, e - 52)
+
+
+def plan_errors(n: int, backend: str) -> tuple[mpf, mpf]:
+    """Largest twiddle and chirp error of the backend's plan (correctly rounded sin_cos model).
+
+    f64: the largest componentwise error in ulps against the correctly rounded value's exact value;
+    double-double: the largest complex relative error in u^2 (|w| = 1).
+    """
+    plan = make_plan(n, backend)
+    length = plan.m
+    pairs = [(plan.tw[k], unit_exact(*twiddle_s(k, length), REF_BITS)) for k in range(length // 2)]
+    cps = [(plan.chirp[j], unit_exact(*chirp_s(j, n), REF_BITS)) for j in range(len(plan.chirp))]
+    with mp.workprec(TRIG_BITS):
+        if backend == "F64":
+
+            def worst(ps: list[tuple[tuple[BF, BF], tuple[BF, BF]]]) -> mpf:
+                return max(
+                    (max(component_ulps_f64(a[0], b[0]), component_ulps_f64(a[1], b[1]))
+                     for a, b in ps),
+                    default=mpf(0),
+                )  # fmt: skip
+
+            return worst(pairs), worst(cps)
+        u2 = UNIT["DD"]
+        return (
+            max((_cerr(a, b) for a, b in pairs), default=mpf(0)) / u2,
+            max((_cerr(a, b) for a, b in cps), default=mpf(0)) / u2,
+        )
+
+
+def theta_dd(s: int, den: int) -> BF | None:
+    """Return theta = pi_DD x (p'/(4 den)), correctly rounded double-double (None if exact)."""
+    _q, pp = octant(s, den)
+    if pp in (0, den):
+        return None
+    A = BinArith(DD_BITS)
+    return A.mul(_pi_dd(), A.div_int(pp, 4 * den))
+
+
+def reduction_indices(backend: str) -> tuple[int, float]:
+    """Count the plan points of every registered length whose sin_cos reduces with k != 0.
+
+    k = round(theta.hi / FRAC_PI_2_HI) as the crate's ``sin_cos`` computes it, theta.hi the
+    leading binary64 word of the double-double theta. Returns (count of k != 0, the largest
+    theta.hi / FRAC_PI_2_HI seen); every point with p' in (0, den) must give k = 0, so that
+    REAL-DD-SIN-SMALL-REL-ERR's domain (no quadrant reduction) applies.
+    """
+    bad = 0
+    worst = 0.0
+    seen: set[tuple[int, int]] = set()
+    for n in lengths(backend):
+        length = n if is_pow2(n) else conv_len(n)
+        pts = [twiddle_s(k, length) for k in range(length // 2)]
+        if not is_pow2(n):
+            pts += [chirp_s(j, n) for j in range(n)]
+        for s, den in pts:
+            q, pp = octant(s, den)
+            del q
+            key = (pp * (1 << 40) // den, den)
+            if key in seen:
+                continue
+            seen.add(key)
+            th = theta_dd(s, den)
+            if th is None:
+                continue
+            ratio = to_float(th) / FRAC_PI_2_HI
+            worst = max(worst, ratio)
+            if round_half_away(ratio) != 0:
+                bad += 1
+    return bad, worst

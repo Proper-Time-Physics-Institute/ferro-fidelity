@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import tomllib
 from fractions import Fraction
 from pathlib import Path
@@ -29,6 +30,7 @@ from mpmath import mp, mpf
 
 from vectors_gen import dual_model, fft_cli, golden
 from vectors_gen import fft_model as fm
+from vectors_gen import fft_vectors as fv
 
 SMALL_F64 = fm.lengths("F64", small=True)
 SMALL_DD = fm.lengths("DD", small=True)
@@ -543,3 +545,337 @@ def test_signal_definitions_recomputed(n: int) -> None:
     want["data"] = data
     for name, w in want.items():
         assert fm.bf_to_f64(list(fm.cached_signal(name, n, "F64"))) == w, name
+
+
+# ---------------------------------------------------------------------------------- ROADMAP 8.2
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _fft_rows() -> dict[str, dict[str, object]]:
+    data = tomllib.loads(fv.VECTOR_FILE.read_text(encoding="utf-8"))
+    return {str(r["id"]): r for r in data["vector"]}
+
+
+def _tol(row: dict[str, object], key: str = "abs") -> float:
+    return float(row["tolerance"][key])  # type: ignore[index]
+
+
+# Verifies: TST-002, NUM-040, NUM-041, API-010
+def test_fft_toml_specification_rows_regenerate() -> None:
+    """The rows that need no model run are regenerated exactly (the rest by fft-vectors-verify)."""
+    rows = _fft_rows()
+    for row in fv.spec_rows():
+        assert rows[row["id"]] == row, row["id"]
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_toml_records_the_current_model() -> None:
+    sha = fv.model_sha256()
+    computed = [r for r in _fft_rows().values() if "Computed with" in str(r["source"])]
+    assert computed
+    for r in computed:
+        assert sha in str(r["source"]), r["id"]
+
+
+# Verifies: TST-002, NUM-040, NUM-041, API-010
+def test_fft_toml_has_every_row() -> None:
+    ids = set(_fft_rows())
+    for b in fm.BACKENDS:
+        for n in fm.lengths(b):
+            for kind in ("FWD", "RT"):
+                assert f"FFT-{b}-N{n}-{kind}-BOUND" in ids
+                assert f"FFT-{b}-N{n}-{kind}-TARGET" in ids
+            assert f"FFT-{b}-N{n}-INPUT-LIMIT" in ids
+            assert f"FFT-{b}-N{n}-TAU" in ids
+            if not fm.is_pow2(n):
+                assert f"FFT-{b}-N{n}-BETA" in ids
+                assert f"FFT-N{n}-G" in ids
+        for name in ("LINEARITY", "SHIFT", "PARSEVAL"):
+            assert f"FFT-{b}-{name}-RATIO" in ids
+        for name in ("OVERFLOW-EDGE", "UNDERFLOW"):
+            assert f"FFT-{b}-{name}-MISMATCHES" in ids
+    # The names ADR-0015 gives its rows are among them.
+    for named in ("FFT-F64-TWIDDLE-ULP", "FFT-DD-TWIDDLE-ERR", "FFT-F64-CHIRP-ULP",
+                  "FFT-DD-CHIRP-ERR", "FFT-DUAL-LINEARITY-MISMATCHES",
+                  "FFT-FMA-SITES-MISMATCHES"):  # fmt: skip
+        assert named in ids
+
+
+# Verifies: TST-006, NUM-040
+def test_fft_full_table_row_count_is_every_index() -> None:
+    """FFT-GOLDEN-FULL-ROWS counts every index of every signal and registered length."""
+    rows = _fft_rows()
+    expected = sum(
+        n * len(fm.SIGNALS) for b in fm.BACKENDS for n in fm.lengths(b)
+    )  # recounted here, not by fft_vectors
+    assert rows["FFT-GOLDEN-FULL-ROWS"]["value"] == expected
+    committed = sum(
+        n * len(fm.SIGNALS) for b in fm.BACKENDS for n in fm.lengths(b) if n <= fv.COMMIT_MAX
+    )
+    assert rows["FFT-GOLDEN-ROWS"]["value"] == committed
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_margin_is_the_adr_s() -> None:
+    """MARGIN is read from ADR-0015's text, not from the generator."""
+    text = " ".join((REPO / "docs/adr/0015-fft.md").read_text(encoding="utf-8").split())
+    m = re.search(
+        r"They are (\d+) \N{MULTIPLICATION SIGN} the model's value rounded up to two",
+        text,
+    )
+    assert m
+    assert int(m.group(1)) == fv.MARGIN
+
+
+def _interval(text: str) -> tuple[float, float]:
+    """The interval a value printed with its significant digits stands for."""
+    digits = len(text.replace("-", "").replace(".", "").split("e")[0].lstrip("0"))
+    v = float(text)
+    if v == 0:
+        return 0.0, 0.0
+    half = float(mpf(10) ** (math.floor(math.log10(v)) - digits + 1) / 2)
+    return v - half, v + half
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_targets_follow_the_calibration_convention() -> None:
+    """Each target is min(up2(MARGIN x the printed at-bound figure), the bound row's value).
+
+    The figure is allowed anywhere in its printed interval: a target or a bound row raised or
+    lowered by hand, a changed MARGIN or rounding rule is caught without rerunning the model.
+    """
+    rows = _fft_rows()
+    pat = re.compile(r"at the bounds ([0-9][0-9.e+-]*) ")
+    checked = 0
+    for vid, r in rows.items():
+        if not vid.endswith("-TARGET"):
+            continue
+        m = pat.search(str(r["notes"]))
+        assert m, vid
+        lo, hi = _interval(m.group(1))
+        bound = _tol(rows[vid.replace("-TARGET", "-BOUND")])
+        k = _tol(r)
+        t_lo = min(fv.up(fv.MARGIN * lo, 2), bound) if lo > 0 else 0.0
+        t_hi = min(fv.up(fv.MARGIN * hi, 2), bound) if hi > 0 else 0.0
+        assert t_lo <= k <= t_hi, (vid, k, t_lo, t_hi)
+        assert k <= bound, vid
+        assert ("F-7" in str(r["tolerance_rationale"])) == (k == bound and k > 0), vid
+        checked += 1
+    assert checked == 2 * sum(len(fm.lengths(b)) for b in fm.BACKENDS)
+
+
+# Verifies: TST-002, NUM-040
+@pytest.mark.parametrize(
+    ("n", "backend"),
+    [
+        (2, "F64"),
+        (3, "F64"),
+        (100, "F64"),
+        (1 << max(fm.RADIX2_K["F64"]), "F64"),
+        (5, "DD"),
+        (16, "DD"),
+        (1 << 10, "DD"),
+    ],
+)
+def test_fft_bound_rows_are_the_stated_bounds(n: int, backend: str) -> None:
+    """Each -BOUND row is the stated bound (pinned independently above) rounded up to 6 digits."""
+    rows = _fft_rows()
+    bd = fm.bounds(n, backend)
+    for kind, val in (("FWD", bd.forward), ("RT", bd.roundtrip)):
+        k = _tol(rows[f"FFT-{backend}-N{n}-{kind}-BOUND"])
+        assert k >= float(val)
+        assert k <= float(val) * (1 + 1e-5)  # lint: allow-literal(six significant digits)
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_n1_rows_are_exact() -> None:
+    rows = _fft_rows()
+    for b in fm.BACKENDS:
+        for kind in ("FWD", "RT"):
+            assert _tol(rows[f"FFT-{b}-N1-{kind}-BOUND"]) == 0
+            assert _tol(rows[f"FFT-{b}-N1-{kind}-TARGET"]) == 0
+
+
+# Verifies: TST-002, NUM-040, API-010
+@pytest.mark.parametrize("n", [3, 5, 12, 100])  # lint: allow-literal(lengths)
+def test_fft_input_limit_rows_recomputed(n: int) -> None:
+    """The Bluestein limit from an independent G_n (direct sum) and the ADR expression."""
+    rows = _fft_rows()
+    m = 1
+    while m < 2 * n - 1:
+        m *= 2
+    with mp.workprec(200):
+        # B_k = sum over the conjugate chirp's support, directly (not fft_model's transform).
+        big = mpf(0)
+        for k in range(m):
+            s = mpmath.mpc(0)
+            for j in range(-(n - 1), n):
+                s += mpmath.expjpi(mpf(j * j) / n) * mpmath.expjpi(-2 * mpf(k * (j % m)) / m)
+            big = max(big, abs(s))
+        lim = mpf(fm.MAX_F64) / (2 * mpmath.sqrt(2) * (big / mpmath.sqrt(n)) * m * n)
+        for b in fm.BACKENDS:
+            row = rows[f"FFT-{b}-N{n}-INPUT-LIMIT"]
+            v = mpf(str(row["value"]))
+            assert v >= lim
+            assert v <= lim * (1 + mpf(10) ** -16)  # lint: allow-literal(17 digits, rounded up)
+            assert _tol(row, "rel") == float(mpf(2) ** -fv.LIMIT_TOL_EXP)
+    for b in fm.BACKENDS:
+        row = (
+            rows[f"FFT-{b}-N1024-INPUT-LIMIT"] if b == "F64" else rows[f"FFT-{b}-N4096-INPUT-LIMIT"]
+        )
+        nn = 1024 if b == "F64" else 4096  # lint: allow-literal(lengths)
+        assert float(str(row["value"])) == fm.MAX_F64 / (2 * nn)
+
+
+# Verifies: TST-002, NUM-040
+@pytest.mark.parametrize(
+    ("n", "backend"), [(8, "F64"), (100, "F64"), (5, "DD"), (1 << max(fm.RADIX2_K["DD"]), "DD")]
+)
+def test_fft_tau_rows_recomputed(n: int, backend: str) -> None:
+    """tau from the amendment's formula, written out here (not fft_model.tau)."""
+    e0 = mpf(2) ** (-1075 if backend == "F64" else -1072)  # lint: allow-literal(the ADR's e0)
+    with mp.workprec(200):
+
+        def t2(k: int) -> mpf:
+            return 2 * int(math.log2(k)) * k * e0
+
+        if fm.is_pow2(n):
+            t = t2(n)
+        else:
+            m = 1
+            while m < 2 * n - 1:
+                m *= 2
+            g = fm.g_n_upper(n)
+            r2 = mpmath.sqrt(2)
+            t = (2 * r2 * g * n * e0 + t2(m) * g * mpmath.sqrt(mpf(n) / m) + 2 * r2 * e0
+                 + t2(m) / m + mpmath.sqrt(2 * n) * e0 + 2 * r2 * e0 * mpmath.sqrt(n))  # fmt: skip
+        row = _fft_rows()[f"FFT-{backend}-N{n}-TAU"]
+        assert (
+            abs(mpf(str(row["value"])) - t) <= t * mpf(10) ** -16
+        )  # lint: allow-literal(17 digits)
+
+
+# Verifies: TST-002, NUM-040
+@pytest.mark.parametrize("n", [3, 5, 1009])  # lint: allow-literal(lengths)
+def test_fft_g_rows_are_the_exact_g(n: int) -> None:
+    row = _fft_rows()[f"FFT-N{n}-G"]
+    with mp.workprec(200):
+        assert abs(mpf(str(row["value"])) - fm.g_n(n)) <= mpf(10) ** -14  # lint: allow-literal
+
+
+# Verifies: TST-002, API-010
+def test_fft_len_function_row_states_the_formulas() -> None:
+    """The plan_len/work_len values in FFT-LEN-FUNCTIONS-MISMATCHES follow ADR-0015's formulas."""
+    text = str(_fft_rows()["FFT-LEN-FUNCTIONS-MISMATCHES"]["quantity"])
+    pat = re.compile(r"n = ([0-9^+ -]+?) -> (None|Some\((\d+)\)), (None|Some\((\d+)\))")
+    seen = 0
+    for m in pat.finditer(text):
+        n = int(eval(m.group(1).replace("^", "**")))  # noqa: S307 - our own row text
+        lim2, limb = 1 << 30, 1 << 29  # lint: allow-literal(ADR-0015 N_max)
+        expect: tuple[int | None, int | None]
+        if n == 0 or (fm.is_pow2(n) and n > lim2) or (not fm.is_pow2(n) and n > limb):
+            expect = (None, None)
+        elif fm.is_pow2(n):
+            expect = (n, 0)
+        else:
+            mm = 1
+            while mm < 2 * n - 1:
+                mm *= 2
+            expect = (3 * mm + 2 * n, 2 * mm)
+        got = tuple(None if g is None else int(g) for g in (m.group(3), m.group(5)))
+        assert got == expect, m.group(0)
+        seen += 1
+    assert seen == 7  # lint: allow-literal(the row's cases)
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_sampled_rows_say_lower_bound() -> None:
+    for vid, r in _fft_rows().items():
+        if vid.endswith("-TARGET") and _tol(r) > 0:
+            assert "lower bound" in str(r["tolerance_rationale"]), vid
+
+
+# Verifies: TST-002, NUM-040
+def test_fft_overflow_exponents_are_the_replay_s() -> None:
+    rows = _fft_rows()
+    for n in fv.OVERFLOW_N:
+        fin, k = fm.overflow_edge(n)
+        assert fin
+        assert rows[f"FFT-F64-N{n}-OVERFLOW-EXP"]["value"] == k
+
+
+# Verifies: TST-002, NUM-040, API-010
+def test_fft_every_derived_row_matches_the_generator() -> None:
+    """Every bound, tau, input-limit, beta, twiddle and chirp row against the generator (S7).
+
+    About 30 CPU-seconds (the exact B of n = 65521 dominates): a tightened, widened or changed
+    value of any of these rows fails pytest, not only the fft generator job.
+    """
+    rows = _fft_rows()
+    for b in fm.BACKENDS:
+        for n in fm.lengths(b):
+            bd = fm.bounds(n, b)
+            for kind, val in (("FWD", bd.forward), ("RT", bd.roundtrip)):
+                assert _tol(rows[f"FFT-{b}-N{n}-{kind}-BOUND"]) == fv.up(val, 6), (b, n, kind)
+            for fresh in (fv._limit_row(b, n), fv._tau_row(b, n)):
+                assert rows[fresh["id"]] == fresh, fresh["id"]
+            if not fm.is_pow2(n):
+                beta_row = rows[f"FFT-{b}-N{n}-BETA"]
+                assert _tol(beta_row) == fv.up(fm.beta_bound(n, b), 6), (b, n)
+    rho = fv._component_rho("F64")
+    with mp.workprec(200):
+        f64_tol = fv.up(mpf(1) / 2 + rho * mpf(2) ** 53, 15)
+    dd_tol = fv.up(fm.mu_dd_bound() / fm.UNIT["DD"], 6)
+    for name in ("TWIDDLE", "CHIRP"):
+        assert _tol(rows[f"FFT-F64-{name}-ULP"]) == f64_tol
+        assert _tol(rows[f"FFT-DD-{name}-ERR"]) == dd_tol
+
+
+# Verifies: TST-002, NUM-040
+@pytest.mark.parametrize("backend", fm.BACKENDS)
+def test_plan_sin_cos_arguments_stay_in_the_small_domain(backend: str) -> None:
+    """Every plan point given to sin_cos reduces with k = 0 (ADR-0015 amendment, F-3).
+
+    The crate's sin_cos reduces with k = round(theta.hi / FRAC_PI_2_3[0]); REAL-DD-SIN-SMALL-
+    REL-ERR holds only for k = 0. theta = pi/4 (p' = den) is special-cased to sqrt(1/2).
+    """
+    bad, worst = fm.reduction_indices(backend)
+    assert bad == 0
+    assert fm.round_half_away(worst) == 0
+    # The special case is needed: theta = pi_DD/4 itself would reduce with k = 1.
+    th = fm.BinArith(fm.DD_BITS).mul(fm._pi_dd(), fm.BinArith(fm.DD_BITS).div_int(1, 4))
+    assert fm.round_half_away(fm.to_float(th) / fm.FRAC_PI_2_HI) != 0
+
+
+# Verifies: TST-002, NUM-040
+def test_plan_uses_sqrt_half_at_pi_over_4() -> None:
+    hi, lo = fm.sqrt_half_words()
+    with mp.workprec(400):
+        exact = mpmath.sqrt(mpf(1) / 2)
+        assert hi == float(exact)
+        assert lo == float(exact - mpf(hi))
+    rows = _fft_rows()
+    assert float(str(rows["FFT-SQRT-HALF-HI"]["value"])) == hi
+    assert float(str(rows["FFT-SQRT-HALF-LO"]["value"])) == lo
+    # An odd multiple of pi/4: twiddle k = L/8 of a length L >= 8 (angle pi/4).
+    c, s = fm.unit_dd(*fm.twiddle_s(1, 8), None)
+    want = fm.exact_add(fm.from_float(hi), fm.from_float(lo))
+    assert c == want
+    assert s == fm.neg(want)
+
+
+# Verifies: TST-002, NUM-040
+def test_model_pi_is_the_crate_s() -> None:
+    """The model's pi_DD is the crate's DoubleDouble::PI words, read from dd.rs."""
+    text = (REPO / "crates/ferro-fidelity-real/src/dd.rs").read_text(encoding="utf-8")
+    m = re.search(
+        r"const PI: Self = Self::from_normalized\(core::f64::consts::PI, ([0-9_.e-]+)\);", text
+    )
+    assert m
+    assert (math.pi, float(m.group(1).replace("_", ""))) == fm.PI_DD_WORDS
+
+
+# Verifies: TST-006
+def test_check_mode_regenerates_the_fft_table() -> None:
+    """`vectors_gen check` on the committed FFT table regenerates it (review of #93)."""
+    assert golden.main(["check", str(fv.GOLDEN_DIR / fv.TABLE)]) == 0

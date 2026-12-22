@@ -475,8 +475,9 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
 ## The FFT generator and calibration model (ADR-0015, ROADMAP 8.1)
 
 [ADR-0015](../../docs/adr/0015-fft.md) (the FFT) registers its vectors in ROADMAP 8.2
-(`tests/vectors/fft.toml` and golden DFT tables); this generator lands first (8.1, TST-006) and
-nothing it writes is committed in 8.1. Modes (from `tools/`):
+(`tests/vectors/fft.toml` and the golden DFT table); this generator landed first (8.1, TST-006),
+and [`fft_vectors.py`](fft_vectors.py) assembles the registered files from it (8.2). Modes (from
+`tools/`):
 
 ```sh
 uv run python -m vectors_gen fft-tables [--backend F64] [--n 12] [--small] [--out fft.csv]
@@ -484,6 +485,8 @@ uv run python -m vectors_gen fft-plans [--small]
 uv run python -m vectors_gen fft-model [--small] [--jobs 24]
 uv run python -m vectors_gen fft-bounds
 uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
+uv run python -m vectors_gen fft-vectors [--jobs 24] [--full-out full.csv]
+uv run python -m vectors_gen fft-vectors-verify [--jobs 24] [--full DIR]
 ```
 
 * **Lengths** ([`fft_model.py`](fft_model.py)): radix-2 n = 2^k, k = 0..16 (f64) and 0..12
@@ -518,12 +521,25 @@ uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
   e3 = kappa + e2 (1 + kappa) + (beta + sqrt2 g2 (1 + beta))(1 + kappa)(1 + e2),
   e4 = e3 + e2 (1 + e3), eps_B = G_n (1 + kappa) e4 + kappa (first order equal to ADR-0015's);
   inverse (1 + eps)(1 + sigma) - 1; round trip eps_f + eps_i (1 + eps_f). The double-double
-  constants are provisional (the largest registered arithmetic bound as the unit); ROADMAP 8.2
-  derives them from the rows.
+  constants are derived from the registered rows (u_DD the largest of REAL-DD-ADD/SUB/MUL-REL-ERR;
+  ADR-0015 amendment of 2026-12-22, F-6), and `fft_model.tau` is the absolute term of the
+  no-underflow hypothesis.
 * **`fft-verify`** runs every check above and requires every model run within the stated bounds,
   the f64 replay finite at the no-overflow limit, no value below the normal range for the
   registered signals and lengths (f64: every product of every step and the 2^-log2 m scale;
-  double-double: every model result below 2^-969), and the table identical when generated twice.
+  double-double: every model result below 2^-960, the lower end of REAL-DD-RANGE-MISMATCHES's
+  sweep and specification sentence, whose cases near 2^-960 are quotients only),
+  and the table identical when generated twice.
+* **Registration (ROADMAP 8.2).** `fft-vectors` writes `tests/vectors/fft.toml` (pins, stated
+  bounds and calibrated targets per backend and length, plan rows, exact, property and behaviour
+  rows) and `tests/vectors/golden/fft_transforms.csv`, the committed subset of the golden table
+  (every length n <= 128). The full table of every registered length (about 1.79 million rows,
+  243 MB) is not committed: it is generated to pin it (FFT-GOLDEN-FULL-ROWS, row count and
+  SHA-256) and written with `--full-out`. `fft-vectors-verify` regenerates both files byte for
+  byte (so the full table too, through its pin), checks that the committed table is the full
+  table's rows with n <= 128, and writes the full table into `--full DIR` (CI job
+  `fft generator`; ROADMAP 8.3's Rust test reads it there). The full model takes about 6.5
+  minutes with 24 jobs (74 CPU-minutes).
 
 ## The fixed-point table `fixed_point` (ADR-0007)
 
