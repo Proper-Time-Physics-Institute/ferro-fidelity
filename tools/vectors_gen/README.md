@@ -495,7 +495,7 @@ uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
   for growth) and a cancellation signal (1 + 2^-20 times a tone). Angles are reduced exactly in
   integers, so exact zeros and ones are exact.
 * **Reference.** The DFT of the given input by the same two algorithms at 320 bits with correctly
-  rounded twiddles and chirps (Theorem 24.2 at u = 2^-320 bounds it near 2^-300), cross-checked by
+  rounded twiddles and chirps (Theorem 24.2 at u = 2^-320 bounds its relative error by 3e-96 to 2.3e-94, about 2^-311, over the registered lengths; the direct-sum check enforces 2^-280), cross-checked by
   direct summation at 400 bits (every index up to n = 64, else 0, 1, n - 1 and 16 seeded indices)
   and by Parseval's identity. The table prints it
   on the grid 2^-256 max|X| to 40 digits, with the input as hex words.

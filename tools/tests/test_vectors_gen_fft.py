@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import random
+import tomllib
 from fractions import Fraction
 from pathlib import Path
 
@@ -251,7 +252,7 @@ BIT_LENGTHS = (8, 64, 1024, 3, 7, 12, 100, 1009)  # lint: allow-literal(register
 @pytest.mark.parametrize("n", BIT_LENGTHS)
 def test_f64_replay_bit_identical_to_a_53_bit_model(n: int) -> None:
     # The float replay against the same order on 53-bit integer arithmetic (one rounding per
-    # operation, exact power-of-two scale): any FMA, reordering or inexact scale shows up here.
+    # operation, exact power-of-two scale): any FMA or inexact scale shows up here.
     plan = fm.make_plan(n, "F64")
     for name in fm.SIGNALS:
         x = fm.cached_signal(name, n, "F64")
@@ -340,11 +341,21 @@ def test_eta_kappa_sigma_from_their_definitions() -> None:
         assert c.sigma > 2 * c.u
 
 
-# Verifies: TST-006
-def test_six_sign_patterns_as_documented() -> None:
+# Verifies: TST-006, NUM-040
+def test_six_sign_patterns_differ_and_each_moves_the_result() -> None:
     roadmap = (Path(__file__).resolve().parents[2] / "docs/governance/ROADMAP.md").read_text()
     assert "six sampled sign patterns" in roadmap
-    assert len(set(fm.PATTERNS)) == len(("plus", "minus", "alt", "r0", "r1", "r2"))
+    streams = set()
+    for p in fm.PATTERNS:
+        sg = fm.Signs(p, "patterns")
+        streams.add(tuple(sg.next() for _ in range(64)))
+    documented = 6  # lint: allow-literal("six sampled sign patterns" in ROADMAP 8.1)
+    assert len(streams) == len(fm.PATTERNS) == documented
+    n = 12  # lint: allow-literal(a registered Bluestein length)
+    cr = fm.model_run(n, "DD", "cr", ("data",)).forward
+    errs = [fm.model_run(n, "DD", p, ("data",)).forward for p in fm.PATTERNS]
+    assert all(e > cr for e in errs)
+    assert len(set(errs)) > 1
 
 
 # Verifies: TST-006, NUM-040
@@ -360,3 +371,175 @@ def test_reference_against_direct_sum_for_a_bluestein_length_above_16() -> None:
                 assert abs(fm.to_mpf(ref[k][0]) - dr) <= big * mpf(2) ** -fft_cli.DIRECT_TOL_BITS
                 assert abs(fm.to_mpf(ref[k][1]) - di) <= big * mpf(2) ** -fft_cli.DIRECT_TOL_BITS
         assert fft_cli.parseval_error(x, ref) <= mpf(2) ** -fft_cli.DIRECT_TOL_BITS
+
+
+# --- the stated bounds, recomputed here from their definitions (not from the module) ------------
+
+_VEC = Path(__file__).resolve().parents[2] / "tests/vectors"
+
+
+def _dd_rows() -> dict[str, mpf]:
+    rows = {}
+    for name in ("real-backends.toml", "elementary-functions.toml"):
+        with (_VEC / name).open("rb") as fh:
+            for r in tomllib.load(fh)["vector"]:
+                rows[r["id"]] = mpf(r["tolerance"]["abs"])
+    return {
+        "add": rows["REAL-DD-ADD-REL-ERR"],
+        "sub": rows["REAL-DD-SUB-REL-ERR"],
+        "mul": rows["REAL-DD-MUL-REL-ERR"],
+        "div": rows["REAL-DD-DIV-REL-ERR"],
+        "sin": rows["REAL-DD-SIN-SMALL-REL-ERR"],
+        "cos": rows["REAL-DD-COS-ABS-ERR"],
+    }
+
+
+def _indep(backend: str) -> tuple[mpf, mpf, mpf, mpf]:
+    """u, mu, sigma and mu_DD from ADR-0015's definitions and the registered rows."""
+    r = _dd_rows()
+    U = mpf(2) ** -106
+    dth = ((1 + U) * (1 + r["div"] * U) * (1 + r["mul"] * U) - 1) * mpmath.pi / 4
+    mdd = mpmath.sqrt((r["sin"] * U + dth) ** 2 + (r["cos"] * U + dth) ** 2)
+    if backend == "F64":
+        u = mpf(2) ** -53
+        rr = u * (1 + r["div"] * U) + r["div"] * U
+        return u, u * (1 + mdd) + mdd, (1 + u) * (1 + rr) - 1, mdd
+    u = max(r["add"], r["sub"], r["mul"]) * U
+    return u, mdd, (1 + r["div"] * U) * (1 + r["mul"] * U) - 1, mdd
+
+
+def _eps2(n: int, u: mpf, mu: mpf) -> mpf:
+    lg = int(mpmath.log(n, 2) + mpf("0.5"))
+    g4 = 4 * u / (1 - 4 * u)
+    eta = mu + g4 * (mpmath.sqrt(2) + mu)
+    return lg * eta / (1 - lg * eta)
+
+
+def _g_direct(n: int) -> mpf:
+    m = fm.conv_len(n)
+    best = mpf(0)
+    for k in range(m):
+        acc = mpmath.mpc(0)
+        for j in range(-(n - 1), n):
+            acc += mpmath.expjpi(mpf(j * j) / n - mpf(2 * j * k) / m)
+        best = max(best, abs(acc))
+    g = best / mpmath.sqrt(n)
+    return mpmath.ceil(g * mpf(10) ** 11) / mpf(10) ** 11
+
+
+def _bounds(n: int, backend: str) -> tuple[mpf, mpf, mpf, mpf]:
+    """Forward, inverse, round trip and beta_bound, from the definitions."""
+    u, mu, sigma, _ = _indep(backend)
+    if fm.is_pow2(n):
+        f = _eps2(n, u, mu)
+        return f, f, f + f * (1 + f), mpf(0)
+    m = fm.conv_len(n)
+    ud, mud, _, _ = _indep("DD")
+    bdd = _eps2(m, ud, mud) * mpmath.sqrt(m) * (1 + mud) + mpmath.sqrt(2 * n - 1) * mud
+    beta = (mpf(2) ** -53) * (1 + bdd) + bdd if backend == "F64" else bdd
+    e2 = _eps2(m, u, mu)
+    g2 = mpmath.sqrt(2) * 2 * u / (1 - 2 * u)
+    kap = mu * (1 + g2) + g2
+    e3 = kap + e2 * (1 + kap) + (beta + g2 * (1 + beta)) * (1 + kap) * (1 + e2)
+    e4 = e3 + e2 * (1 + e3)
+    f = _g_direct(n) * (1 + kap) * e4 + kap
+    i = (1 + f) * (1 + sigma) - 1
+    return f, i, f + i * (1 + f), beta
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize(
+    ("n", "backend"),
+    [
+        (2, "F64"),
+        (65536, "F64"),  # lint: allow-literal(registered radix-2 length 2^16)
+        (16, "DD"),
+        (3, "F64"),
+        (12, "F64"),
+        (5, "DD"),
+        (12, "DD"),
+    ],  # lint: allow-literal(lengths)
+)
+def test_stated_bounds_equal_their_definitions(n: int, backend: str) -> None:
+    with mp.workprec(200):
+        f, i, rt, beta = _bounds(n, backend)
+        got = fm.bounds(n, backend)
+        tol = mpf(2) ** -150
+        assert abs(got.forward - f) <= f * tol
+        assert abs(got.inverse - i) <= i * tol
+        assert abs(got.roundtrip - rt) <= rt * tol
+        if not fm.is_pow2(n):
+            assert abs(fm.beta_bound(n, backend) - beta) <= beta * tol
+
+
+# Verifies: TST-006, NUM-040
+def test_constants_equal_their_definitions() -> None:
+    with mp.workprec(200):
+        for b in fm.BACKENDS:
+            u, mu, sigma, mdd = _indep(b)
+            c = fm.constants(b)
+            assert abs(c.u - u) <= u * mpf(2) ** -150
+            assert abs(c.mu - mu) <= mu * mpf(2) ** -150
+            assert abs(c.sigma - sigma) <= sigma * mpf(2) ** -150
+            assert abs(fm.mu_dd_bound() - mdd) <= mdd * mpf(2) ** -150
+
+
+# Verifies: TST-006, NUM-040
+def test_radix2_f64_bounds_by_hand() -> None:
+    # The reviewer's hand calculation (review of PR #92): eta = mu + gamma_4 (sqrt2 + mu) with
+    # mu ~ u gives about u (1 + 4 sqrt2) = 6.657 u; eps2 = lg eta/(1 - lg eta).
+    hand = {2: "7.39059e-16", 65536: "1.18249e-14"}  # lint: allow-literal(reviewer's hand values)
+    for n, v in hand.items():
+        assert mpmath.nstr(fm.bounds(n, "F64").forward, 6) == v
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [1, 2, 64, 4096])  # lint: allow-literal(lengths)
+def test_radix2_input_limit_is_max_over_2n(n: int) -> None:
+    plan = fm.make_plan(n, "F64")
+    lim, down = fm.input_limit(plan, mpf(0))
+    assert down == fm.MAX_F64 / (2 * n)
+    with mp.workprec(200):
+        assert lim == mpf(fm.MAX_F64) / (2 * n)
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [5, 12])
+def test_signal_definitions_recomputed(n: int) -> None:
+    # ADR-0015's signals, recomputed here from their definitions and rounded to binary64.
+    def rn(v: mpf) -> float:
+        return float(v)
+
+    def unit(num: int, den: int) -> tuple[mpf, mpf]:
+        with mp.workprec(400):
+            t = 2 * mpmath.pi * mpf(num) / den
+            c, s = mpmath.cos(t), mpmath.sin(t)
+            # exact zeros where the angle is a multiple of pi/2
+            if (4 * num) % den == 0:
+                c, s = mpmath.nint(c), mpmath.nint(s)
+            return c, s
+
+    k0 = max(1, n // 5)
+    want: dict[str, list[tuple[float, float]]] = {
+        "impulse0": [(1.0 if j == 0 else 0.0, 0.0) for j in range(n)],
+        "impulse": [(1.0 if j == n // 3 else 0.0, 0.0) for j in range(n)],
+        "constant": [(0.75, -0.5)] * n,  # lint: allow-literal(ADR-0015's constant 3/4 - i/2)
+        "tone": [tuple(rn(v) for v in unit(k0 * j, n)) for j in range(n)],  # type: ignore[misc]
+        "tone_off": [tuple(rn(v) for v in unit((8 * k0 + 3) * j, 8 * n)) for j in range(n)],  # type: ignore[misc]
+        "chirp": [tuple(rn(v) for v in unit(j * j, 2 * n)) for j in range(n)],  # type: ignore[misc]
+    }
+    cancel = []
+    for j in range(n):
+        c, s = unit(k0 * j, n)
+        with mp.workprec(400):
+            cancel.append((rn(1 + c / 2**20), rn(s / 2**20)))
+    want["cancel"] = cancel
+    rng = random.Random(fm.seed_of(f"data:{n}:F64"))  # noqa: S311
+    data = []
+    for _ in range(n):
+        a = (rng.getrandbits(54) - 2**53) / 2**53
+        b = (rng.getrandbits(54) - 2**53) / 2**53
+        data.append((a, b))
+    want["data"] = data
+    for name, w in want.items():
+        assert fm.bf_to_f64(list(fm.cached_signal(name, n, "F64"))) == w, name

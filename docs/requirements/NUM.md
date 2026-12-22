@@ -2242,6 +2242,8 @@ notes: >-
   ROADMAP 8.1 (2026-12-21): the generator's f64 model is an exact
   binary64 replay of ADR-0015's operation order without FMA (one product
   site), checked bit for bit against the same order on 53-bit integer
-  arithmetic, so a planted FMA, reordering or inexact scale fails pytest;
+  arithmetic, so a planted FMA or inexact scale fails pytest (no
+  rounding-changing reordering of a single operation was found to test:
+  the commutative swaps give the same bits);
   a test counts every rounded operation of the fixed order.
 ```
