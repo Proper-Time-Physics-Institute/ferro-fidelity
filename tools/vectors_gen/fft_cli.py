@@ -325,7 +325,7 @@ def tiny_findings(small: bool) -> list[str]:
     return found
 
 
-def run(args: argparse.Namespace, source_sha: str) -> list[str]:  # noqa: PLR0911 - one per mode
+def run(args: argparse.Namespace, source_sha: str) -> list[str]:  # noqa: PLR0911, PLR0912 - one per mode
     """Execute one ``fft-*`` mode; return the findings."""
     if args.cmd == "fft-tables":
         backends = [args.backend] if args.backend else list(fm.BACKENDS)
@@ -370,6 +370,12 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:  # noqa: PLR091
     print("\n".join(mlines))
     found += f3
     found += tiny_findings(args.small)
+    for b in fm.BACKENDS:
+        bad, worst = fm.reduction_indices(b)
+        print(f"FFT-REDUCTION {b}: {bad} plan points with sin_cos index k != 0; "
+              f"largest theta.hi/(pi/2) = {worst!r}")  # fmt: skip
+        if bad:
+            found.append(f"{b}: {bad} plan points reduce with k != 0 (outside SIN-SMALL's domain)")
     t1 = table_text(source_sha, ["F64"], True, 12)
     t2 = table_text(source_sha, ["F64"], True, 12)
     if t1 != t2:

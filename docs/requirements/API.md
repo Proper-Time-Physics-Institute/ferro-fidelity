@@ -535,7 +535,7 @@ statement: >-
   before any write. n = 1 SHALL be the identity; a power-of-two plan SHALL
   accept an empty work slice. The plan SHALL expose input_limit, the
   no-overflow limit on max |x_j| of ADR-0015 (MAX/(2n) for radix-2;
-  MAX/(2·sqrt(2)·Ĝ_n·m·n) for Bluestein with Ĝ_n from the plan's own B̂,
+  MAX/(2·sqrt(2)·Ĝ_n·m·n) for Bluestein, Ĝ_n from the plan's own B̂,
   computed in round to nearest and multiplied by (1 - 2^-48), so that it
   never exceeds the exact limit and is within 2^-46 of it; ADR-0015
   amendment of 2026-12-22, F-4). NaN and infinities SHALL propagate by IEEE
@@ -544,7 +544,8 @@ acceptance: >-
   Behaviour rows (exact) for every error case, with a check that no slice
   is written on error (FFT-ERRORS-NO-WRITE-MISMATCHES), and for the length
   functions at the limits (FFT-LEN-FUNCTIONS-MISMATCHES); the input-limit
-  rows FFT-<B>-N<n>-INPUT-LIMIT; FFT-NONFINITE-NO-PANIC-MISMATCHES; a test calls every function with NaN, infinite, zero and
+  rows FFT-<B>-N<n>-INPUT-LIMIT; FFT-NONFINITE-NO-PANIC-MISMATCHES; a
+  test calls every function with NaN, infinite, zero and
   subnormal data without a panic, for both algorithms; a doc test shows a
   forward and inverse round trip for a length that is not a power of two;
   a source scan finds no extern crate alloc and no unwrap, expect or

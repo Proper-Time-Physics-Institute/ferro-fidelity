@@ -802,3 +802,74 @@ def test_fft_overflow_exponents_are_the_replay_s() -> None:
         fin, k = fm.overflow_edge(n)
         assert fin
         assert rows[f"FFT-F64-N{n}-OVERFLOW-EXP"]["value"] == k
+
+
+# Verifies: TST-002, NUM-040, API-010
+def test_fft_every_derived_row_matches_the_generator() -> None:
+    """Every bound, tau, input-limit, beta, twiddle and chirp row against the generator (S7).
+
+    About 30 CPU-seconds (the exact B of n = 65521 dominates): a tightened, widened or changed
+    value of any of these rows fails pytest, not only the fft generator job.
+    """
+    rows = _fft_rows()
+    for b in fm.BACKENDS:
+        for n in fm.lengths(b):
+            bd = fm.bounds(n, b)
+            for kind, val in (("FWD", bd.forward), ("RT", bd.roundtrip)):
+                assert _tol(rows[f"FFT-{b}-N{n}-{kind}-BOUND"]) == fv.up(val, 6), (b, n, kind)
+            for fresh in (fv._limit_row(b, n), fv._tau_row(b, n)):
+                assert rows[fresh["id"]] == fresh, fresh["id"]
+            if not fm.is_pow2(n):
+                beta_row = rows[f"FFT-{b}-N{n}-BETA"]
+                assert _tol(beta_row) == fv.up(fm.beta_bound(n, b), 6), (b, n)
+    rho = fv._component_rho("F64")
+    with mp.workprec(200):
+        f64_tol = fv.up(mpf(1) / 2 + rho * mpf(2) ** 53, 15)
+    dd_tol = fv.up(fm.mu_dd_bound() / fm.UNIT["DD"], 6)
+    for name in ("TWIDDLE", "CHIRP"):
+        assert _tol(rows[f"FFT-F64-{name}-ULP"]) == f64_tol
+        assert _tol(rows[f"FFT-DD-{name}-ERR"]) == dd_tol
+
+
+# Verifies: TST-002, NUM-040
+@pytest.mark.parametrize("backend", fm.BACKENDS)
+def test_plan_sin_cos_arguments_stay_in_the_small_domain(backend: str) -> None:
+    """Every plan point given to sin_cos reduces with k = 0 (ADR-0015 amendment, F-3).
+
+    The crate's sin_cos reduces with k = round(theta.hi / FRAC_PI_2_3[0]); REAL-DD-SIN-SMALL-
+    REL-ERR holds only for k = 0. theta = pi/4 (p' = den) is special-cased to sqrt(1/2).
+    """
+    bad, worst = fm.reduction_indices(backend)
+    assert bad == 0
+    assert fm.round_half_away(worst) == 0
+    # The special case is needed: theta = pi_DD/4 itself would reduce with k = 1.
+    th = fm.BinArith(fm.DD_BITS).mul(fm._pi_dd(), fm.BinArith(fm.DD_BITS).div_int(1, 4))
+    assert fm.round_half_away(fm.to_float(th) / fm.FRAC_PI_2_HI) != 0
+
+
+# Verifies: TST-002, NUM-040
+def test_plan_uses_sqrt_half_at_pi_over_4() -> None:
+    hi, lo = fm.sqrt_half_words()
+    with mp.workprec(400):
+        exact = mpmath.sqrt(mpf(1) / 2)
+        assert hi == float(exact)
+        assert lo == float(exact - mpf(hi))
+    rows = _fft_rows()
+    assert float(str(rows["FFT-SQRT-HALF-HI"]["value"])) == hi
+    assert float(str(rows["FFT-SQRT-HALF-LO"]["value"])) == lo
+    # An odd multiple of pi/4: twiddle k = L/8 of a length L >= 8 (angle pi/4).
+    c, s = fm.unit_dd(*fm.twiddle_s(1, 8), None)
+    want = fm.exact_add(fm.from_float(hi), fm.from_float(lo))
+    assert c == want
+    assert s == fm.neg(want)
+
+
+# Verifies: TST-002, NUM-040
+def test_model_pi_is_the_crate_s() -> None:
+    """The model's pi_DD is the crate's DoubleDouble::PI words, read from dd.rs."""
+    text = (REPO / "crates/ferro-fidelity-real/src/dd.rs").read_text(encoding="utf-8")
+    m = re.search(
+        r"const PI: Self = Self::from_normalized\(core::f64::consts::PI, ([0-9_.e-]+)\);", text
+    )
+    assert m
+    assert (math.pi, float(m.group(1).replace("_", ""))) == fm.PI_DD_WORDS

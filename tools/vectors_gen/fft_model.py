@@ -77,14 +77,16 @@ BACKENDS = ("F64", "DD")
 #: Largest finite binary64 value.
 MAX_F64 = float.fromhex("0x1.fffffffffffffp+1023")
 #: Smallest positive normal binary64 value, and the double-double threshold below which the
-#: registered double-word bounds are not stated: REAL-DD-RANGE-MISMATCHES covers exact results in
-#: [2^-960, (1 - 2^-50) MAX] (ADR-0015, "no underflow", as amended 2026-12-22; stricter than the
-#: ADR's earlier "roughly 2^-969").
+#: registered double-word bounds are not stated: 2^-960, the lower end of REAL-DD-RANGE-MISMATCHES's
+#: sweep and specification sentence (its cases near 2^-960 are quotients only); ADR-0015, "no
+#: underflow", as amended 2026-12-22, stricter than the ADR's earlier "roughly 2^-969".
 MIN_NORMAL = {"F64": 2.0**-1022, "DD": 2.0**-960}
 DD_FLOOR_EXP = -960
-#: Absolute error of one rounding that underflows: half the smallest subnormal binary64 (f64), and
-#: (conservatively) four subnormal units for a double-word operation whose trailing word is formed
-#: below the normal range (at most four binary64 roundings, each within one unit 2^-1074).
+#: Absolute error of one rounding that underflows: half the smallest subnormal binary64 (f64). For
+#: double-double, an ASSUMPTION (not a registered row): four subnormal units 2^-1072 per double-word
+#: operation. The crate's double-word product has five binary64 roundings that can underflow (the
+#: product p, the FMA of two_prod, tl0, tl1 and cl2), each round to nearest, so within 2^-1075:
+#: 2.5 units in all; four units is an upper bound with that margin.
 UNDERFLOW_ABS = {"F64": mpf(2) ** -1075, "DD": mpf(2) ** -1072}
 
 #: Registered lengths (ADR-0015 "Evidence"; ROADMAP 8.1).
@@ -360,10 +362,42 @@ def _from_octant(q: int, sin_t: BF, cos_t: BF) -> tuple[BF, BF]:
     return table[q]
 
 
+#: The crate's ``DoubleDouble::PI`` (crates/ferro-fidelity-real/src/dd.rs): hi = binary64 pi, lo as
+#: written there; its value is pi + 2.99e-33 (above pi), not pi rounded to 106 bits.
+PI_DD_WORDS = (math.pi, float("1.2246467991473532e-16"))
+#: The first word of the crate's three-word pi/2 (``FRAC_PI_2_3[0]``), the Cody-Waite divisor of
+#: ``sin_cos``'s reduction index k = round(x.hi / FRAC_PI_2_3[0]) (round half away from zero).
+FRAC_PI_2_HI = math.pi / 2
+
+
+def sqrt_half_words() -> tuple[float, float]:
+    """Return sqrt(1/2) as double words (hi = RN53, lo = RN53 of the rest), at 400 bits.
+
+    The plan's sine and cosine at theta = pi/4 (p' = den), special-cased because
+    ``sin_cos(pi_DD/4)`` reduces with k = 1, outside REAL-DD-SIN-SMALL-REL-ERR's domain (ADR-0015
+    amendment 2026-12-22, F-3).
+    """
+    with mp.workprec(400):
+        exact = mpmath.sqrt(mpf(1) / 2)
+        hi = float(exact)
+        lo = float(exact - mpf(hi))
+    return hi, lo
+
+
 @cache
 def _pi_dd() -> BF:
-    with mp.workprec(TRIG_BITS):
-        return from_mpf(+mpmath.pi, DD_BITS)
+    return exact_add(from_float(PI_DD_WORDS[0]), from_float(PI_DD_WORDS[1]))
+
+
+@cache
+def _sqrt_half_dd() -> BF:
+    hi, lo = sqrt_half_words()
+    return exact_add(from_float(hi), from_float(lo))
+
+
+def round_half_away(x: float) -> float:
+    """Rust's ``f64::round``: to the nearest integer, ties away from zero."""
+    return math.copysign(math.floor(abs(x) + 0.5), x)
 
 
 def _sincos_bits(theta: BF, bits: int) -> tuple[mpf, mpf]:
@@ -377,12 +411,16 @@ def unit_dd(s: int, den: int, signs: Signs | None) -> tuple[BF, BF]:
 
     theta = pi_DD x (p'/(4 den)) (a double-double division of exact integers and a product), then
     ``sin_cos(theta)``, ``"cr"`` (signs None: each rounded to 106 bits) or moved by its bound.
-    p' = 0 gives (0, 1) exactly (finding F-1 of ROADMAP 8.1: the crate must make it exact).
+    p' = 0 gives (0, 1) exactly (finding F-1 of ROADMAP 8.1: the crate must make it exact), and
+    p' = den (theta = pi/4) gives sin = cos = the correctly rounded sqrt(1/2) (F-3, amendment of
+    2026-12-22), never sin_cos(pi_DD/4).
     """
     q, pp = octant(s, den)
     if pp == 0:
         st: BF = (0, 0)
         ct: BF = (1, 0)
+    elif pp == den:
+        st = ct = _sqrt_half_dd()
     else:
         A = BinArith(DD_BITS, signs)
         quo = A.div_int(pp, 4 * den)
@@ -856,7 +894,8 @@ def constants(backend: str) -> Constants:
     double: u = the largest of REAL-DD-ADD/SUB/MUL-REL-ERR times 2^-106 (each real operation of the
     standard model within it, so Higham's gamma_k and the sqrt2 gamma_2 of a complex product hold
     with this u; the rows hold for normalised double words with |exponent| <= 60 and, by
-    REAL-DD-RANGE-MISMATCHES, for exact results in [2^-960, (1 - 2^-50) MAX]); mu =
+    REAL-DD-RANGE-MISMATCHES's sweep and specification sentence, for exact results in [2^-960,
+    (1 - 2^-50) MAX], whose cases near 2^-960 are quotients only); mu =
     :func:`mu_dd_bound`; sigma = (1 + d U)(1 + m U) - 1 (1/n by the division row, the product by
     the multiplication row).
     """
@@ -1165,3 +1204,45 @@ def plan_errors(n: int, backend: str) -> tuple[mpf, mpf]:
             max((_cerr(a, b) for a, b in pairs), default=mpf(0)) / u2,
             max((_cerr(a, b) for a, b in cps), default=mpf(0)) / u2,
         )
+
+
+def theta_dd(s: int, den: int) -> BF | None:
+    """Return theta = pi_DD x (p'/(4 den)), correctly rounded double-double (None if exact)."""
+    _q, pp = octant(s, den)
+    if pp in (0, den):
+        return None
+    A = BinArith(DD_BITS)
+    return A.mul(_pi_dd(), A.div_int(pp, 4 * den))
+
+
+def reduction_indices(backend: str) -> tuple[int, float]:
+    """Count the plan points of every registered length whose sin_cos reduces with k != 0.
+
+    k = round(theta.hi / FRAC_PI_2_HI) as the crate's ``sin_cos`` computes it, theta.hi the
+    leading binary64 word of the double-double theta. Returns (count of k != 0, the largest
+    theta.hi / FRAC_PI_2_HI seen); every point with p' in (0, den) must give k = 0, so that
+    REAL-DD-SIN-SMALL-REL-ERR's domain (no quadrant reduction) applies.
+    """
+    bad = 0
+    worst = 0.0
+    seen: set[tuple[int, int]] = set()
+    for n in lengths(backend):
+        length = n if is_pow2(n) else conv_len(n)
+        pts = [twiddle_s(k, length) for k in range(length // 2)]
+        if not is_pow2(n):
+            pts += [chirp_s(j, n) for j in range(n)]
+        for s, den in pts:
+            q, pp = octant(s, den)
+            del q
+            key = (pp * (1 << 40) // den, den)
+            if key in seen:
+                continue
+            seen.add(key)
+            th = theta_dd(s, den)
+            if th is None:
+                continue
+            ratio = to_float(th) / FRAC_PI_2_HI
+            worst = max(worst, ratio)
+            if round_half_away(ratio) != 0:
+                bad += 1
+    return bad, worst

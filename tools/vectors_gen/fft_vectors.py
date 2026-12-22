@@ -63,8 +63,9 @@ MODEL_FILES = ("fft_model.py", "fft_cli.py", "fft_vectors.py", "dual_model.py")
 BOUND_OPS = ("add", "sub", "mul", "div", "sin_small", "cos")
 RETRIEVED = "2026-12-22"
 #: The merged generator whose values these rows and tables hold (ROADMAP 8.1, PR #92, merged as
-#: 1d1ae01). This PR changes it only in wording, the double-double floor (2^-960, F-6), tau and
-#: the plan-error measure, none of which moves a golden value.
+#: 1d1ae01). This PR changes it in wording, the double-double floor (2^-960, F-6), tau, the
+#: plan-error measure, the model's pi_DD (now the crate's constant) and the plan at theta = pi/4
+#: (sqrt(1/2), F-3); the last two move model figures, none moves a golden value.
 GENERATED_BY = "tools/vectors_gen@1d1ae011e8b3108c4d7cd8715a1a09fcc6d751a4"
 GENERATED_BY_NOTE = (
     " generated_by pins the generator that computes the values; the row's id and text and the "
@@ -636,16 +637,44 @@ def _tau_row(b: str, n: int) -> Row:
         source="ADR-0015 amendment 2026-12-22, no-underflow hypothesis (fft_model.tau).",
         tolerance={"rel": 1e-15},
         rationale=(
-            "Derived (8.2 entry check): each underflowing rounding adds at most e0 = 2^-1075 "
-            "(f64; half the smallest subnormal) or 2^-1072 (double-double, four subnormal units, "
-            "conservative) in absolute value, propagated through the remaining stages by their "
-            "2-norms; first order in u. Decimal to 17 significant digits."
+            "Derived (8.2 entry check): each underflowing rounding adds at most e0 in absolute "
+            "value, propagated through the remaining stages by their 2-norms; first order in u. "
+            "f64: e0 = 2^-1075 (half the smallest subnormal; derived). Double-double: e0 = "
+            "2^-1072 is an ASSUMPTION, not a registered row: the double-word product's five "
+            "binary64 roundings that can underflow (p, the FMA of two_prod, tl0, tl1, cl2) are "
+            "each within 2^-1075, 2.5 subnormal units in all, and four units is an upper bound. "
+            "Decimal to 17 significant digits."
         ),
-        notes="class: derived (a stated term).",
+        notes=(
+            "class: derived (a stated term)"
+            + ("; double-double e0 assumed, see the rationale." if b == "DD" else ".")
+        ),
     )
 
 
 # ---------------------------------------------------------------------------------- exact
+def constant_rows() -> list[Row]:
+    """Return the correctly rounded sqrt(1/2) the plan uses at theta = pi/4 (F-3), as words."""
+    hi, lo = fm.sqrt_half_words()
+    out = []
+    for vid, val, text in (
+        ("FFT-SQRT-HALF-HI", hi, "sqrt(1/2) rounded to nearest binary64: the f64 plan's sine and "
+         "cosine at theta = pi/4, and the high word of the double-double one"),
+        ("FFT-SQRT-HALF-LO", lo, "(sqrt(1/2) - FFT-SQRT-HALF-HI) rounded to nearest binary64: the "
+         "low word of the double-double plan's sine and cosine at theta = pi/4"),
+    ):  # fmt: skip
+        out.append(_row(
+            vid, ["NUM-040"], text + "; a constant of the crate, not computed by sin_cos",
+            repr(val), "dimensionless", kind="analytic",
+            source=("sqrt(1/2) by mpmath at 400 bits, rounded to nearest binary64 (hi), then the "
+                    "rest rounded (lo); ADR-0015 amendment 2026-12-22, F-3."),
+            tolerance={"abs": 0},
+            rationale="Exact: the binary64 value is given by its shortest round-trip decimal.",
+            notes=f"class: exact (a constant). Hex {val.hex()}.",
+        ))  # fmt: skip
+    return out
+
+
 def exact_rows() -> list[Row]:
     """Return the exact specification rows (ADR-0015 Evidence: exact, behaviour, FMA, NUM-041)."""
     spec = "ADR-0015, Evidence (as amended 2026-12-22)."
@@ -668,22 +697,27 @@ def exact_rows() -> list[Row]:
             ["NUM-040"],
             "f64 and double-double, every registered power-of-two length: the number of forward "
             "output components of the impulse at 0 that differ from exactly 1 (real) and 0 "
-            "(imaginary); Bluestein lengths are checked against their bound by the accuracy rows",
+            "(imaginary; either sign of zero counts as 0); Bluestein lengths are checked against "
+            "their bound by the accuracy rows",
         ),
         (
             "FFT-PLAN-EXACT-UNITS-MISMATCHES",
             ["NUM-040"],
             "f64 and double-double, the plans of every registered length: the number of twiddles "
             "and chirps whose exact value is 1, -1, i or -i (an angle that is a multiple of pi/2) "
-            "and whose computed value is not exactly that value (ADR-0015 amendment 2026-12-22, "
-            "F-1: theta = 0 gives (1, 0) exactly)",
+            "or (+-sqrt(1/2), +-sqrt(1/2)) (an odd multiple of pi/4) and whose computed value is "
+            "not exactly that value, the latter with each component the registered "
+            "FFT-SQRT-HALF-HI (+ FFT-SQRT-HALF-LO in double-double) of the right sign (ADR-0015 "
+            "amendment 2026-12-22, F-1: theta = 0 gives (1, 0) exactly; F-3: theta = pi/4 gives "
+            "the constant, never sin_cos(pi_DD/4))",
         ),
         (
             "FFT-DUAL-LINEARITY-MISMATCHES",
             ["NUM-040", "DEP-016"],
-            "Dual<f64, 2> and Dual<DoubleDouble, 2> with the registered signals of every length "
-            "n <= 1025 (both algorithms) as values and two other registered signals as the "
-            "derivative parts: the number of output derivative components whose bits differ "
+            "Dual<f64, 2> and Dual<DoubleDouble, 2> with each registered signal of every "
+            "registered length n <= 1025 (both algorithms) as the values, the tone_off signal of "
+            "the same backend and length as derivative part 1 and the chirp signal as derivative "
+            "part 2: the number of output derivative components whose bits differ "
             "from the same transform applied to the derivative parts as plain data (forward "
             "and inverse)",
         ),
@@ -792,19 +826,24 @@ def property_rows() -> list[Row]:
     """Linearity, shift and Parseval within bands derived from the stated bounds (ratios)."""
     out: list[Row] = []
     for b in BACKENDS:
+        kappa = up(fm.constants(b).kappa, 6)
         ub = "2^-53" if b == "F64" else "REAL-DD-ADD-REL-ERR x 2^-106"
         for name, req, quantity in (
             ("LINEARITY", "NUM-040",
              f"every registered length: with x = data, y = tone_off and z = x + y formed in the "
-             f"backend, L = ||F^(z) - F^(x) - F^(y)||_2 / (||X||_2 + ||Y||_2) divided by "
+             f"backend, L = ||F^(z) - F^(x) - F^(y)||_2 / (||X||_2 + ||Y||_2), the difference and "
+             f"the norms computed in high precision (the oracle crate) from the crate's outputs, "
+             f"divided by "
              f"(u_b + eps (3 + u_b)), eps = FFT-{b}-N<n>-FWD-BOUND, u_b = {ub} (the addition's "
              "rounding); the largest ratio"),
             ("SHIFT", "NUM-040",
-             f"every registered power-of-two length: with (Sx)_j = x_(j-1 mod n) for x = data, "
+             f"every registered power-of-two length n >= 2: with (Sx)_j = x_(j-1 mod n) for x = "
+             f"data, "
              "R = ||F^(Sx) - w^ . F^(x)||_2 / ||X||_2, w^_k the plan's twiddle for k < n/2 and "
              "minus it for k >= n/2 (the exact omega^k = -omega^(k - n/2)), the product formed in "
-             "the backend, divided by (2 eps + kappa (1 + eps)), eps the forward bound, kappa the "
-             f"constant of FFT-{b}-N<n>-FWD-BOUND's notes; the largest ratio"),
+             "the backend, R computed in high precision, divided by (2 eps + kappa (1 + eps)), eps "
+             f"= FFT-{b}-N<n>-FWD-BOUND, kappa = {kappa!r} (mu (1 + sqrt2 gamma_2) + sqrt2 "
+             "gamma_2 of the backend, rounded up); the largest ratio"),
             ("PARSEVAL", "NUM-040",
              "every registered length and signal: |sum_k |X^_k|^2 - n sum_j |x_j|^2| / (n sum_j "
              "|x_j|^2) computed in high precision (the oracle crate) from the crate's output, "
@@ -894,7 +933,7 @@ def render(rows: Sequence[Row]) -> str:
 
 def spec_rows() -> list[Row]:
     """Return the rows that need no model run (pytest regenerates them)."""
-    return [*exact_rows(), *property_rows()]
+    return [*constant_rows(), *exact_rows(), *property_rows()]
 
 
 #: Lengths whose overflow multiple is registered (ADR-0015 Evidence; F-2), f64 replay.
@@ -938,6 +977,7 @@ def all_rows(table: str, full_sha: str, full_rows: int, workers: int) -> list[Ro
         *pin_rows(table, full_sha, full_rows),
         *accuracy_rows(figs),
         *plan_rows({(b, n): (tw, ch) for b, n, tw, ch in perr}),
+        *constant_rows(),
         *exact_rows(),
         *property_rows(),
         *edge_rows(dict(over)),

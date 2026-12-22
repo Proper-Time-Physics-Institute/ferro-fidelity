@@ -527,7 +527,8 @@ uv run python -m vectors_gen fft-vectors-verify [--jobs 24] [--full DIR]
 * **`fft-verify`** runs every check above and requires every model run within the stated bounds,
   the f64 replay finite at the no-overflow limit, no value below the normal range for the
   registered signals and lengths (f64: every product of every step and the 2^-log2 m scale;
-  double-double: every model result below 2^-960, the lower end of REAL-DD-RANGE-MISMATCHES),
+  double-double: every model result below 2^-960, the lower end of REAL-DD-RANGE-MISMATCHES's
+  sweep and specification sentence, whose cases near 2^-960 are quotients only),
   and the table identical when generated twice.
 * **Registration (ROADMAP 8.2).** `fft-vectors` writes `tests/vectors/fft.toml` (pins, stated
   bounds and calibrated targets per backend and length, plan rows, exact, property and behaviour
