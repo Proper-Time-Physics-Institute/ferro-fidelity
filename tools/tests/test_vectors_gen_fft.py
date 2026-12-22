@@ -873,3 +873,9 @@ def test_model_pi_is_the_crate_s() -> None:
     )
     assert m
     assert (math.pi, float(m.group(1).replace("_", ""))) == fm.PI_DD_WORDS
+
+
+# Verifies: TST-006
+def test_check_mode_regenerates_the_fft_table() -> None:
+    """`vectors_gen check` on the committed FFT table regenerates it (review of #93)."""
+    assert golden.main(["check", str(fv.GOLDEN_DIR / fv.TABLE)]) == 0

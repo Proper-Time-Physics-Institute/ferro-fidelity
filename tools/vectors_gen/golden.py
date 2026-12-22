@@ -647,6 +647,20 @@ def params_from_table(text: str) -> Params:
     raise GoldenError(msg)
 
 
+def check_any(path: Path) -> list[str]:
+    """Check one golden table: the tables of the ``*-vectors`` modes by their own regeneration.
+
+    The dual tables (ROADMAP 11.2) and the committed FFT table (ROADMAP 8.2) are written by the
+    dual-vectors and fft-vectors modes, whose header ``command:`` line is not a ``generate``
+    command; they are regenerated and compared byte for byte, as the pin check does.
+    """
+    if path.name in (dual_vectors.DERIV_TABLE, dual_vectors.COMPOSE_TABLE):
+        return dual_vectors.table_findings(path)
+    if path.name == fft_vectors.TABLE:
+        return fft_vectors.table_findings(path)
+    return check_table(path)
+
+
 def check_table(path: Path) -> list[str]:
     """Regenerate ``path`` from its recorded command (dry mode); return the differences.
 
@@ -1216,7 +1230,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.cmd.startswith(("lsq-", "ode-", "dual-", "fft-")):
             findings = _prefixed_command(args)
         else:
-            findings = [f for p in args.paths for f in check_table(p)]
+            findings = [f for p in args.paths for f in check_any(p)]
     except (
         GoldenError,
         kronrod_rust.RustTableError,

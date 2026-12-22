@@ -537,7 +537,7 @@ statement: >-
   no-overflow limit on max |x_j| of ADR-0015 (MAX/(2n) for radix-2;
   MAX/(2·sqrt(2)·Ĝ_n·m·n) for Bluestein, Ĝ_n from the plan's own B̂,
   computed in round to nearest and multiplied by (1 - 2^-48), so that it
-  never exceeds the exact limit and is within 2^-46 of it; ADR-0015
+  never exceeds the exact limit and is within 2^-45 of it; ADR-0015
   amendment of 2026-12-22, F-4). NaN and infinities SHALL propagate by IEEE
   arithmetic without a panic. No public function SHALL panic or allocate.
 acceptance: >-

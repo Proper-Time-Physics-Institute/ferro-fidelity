@@ -2217,8 +2217,10 @@ notes: >-
   4 × the model exceeds it; beta up to 0.95 u). Entry checks: the
   Bluestein bound re-derived independently in the amendment; the absolute
   underflow term tau derived and registered per length; Theorem 24.2 is
-  NOT yet checked against the book (an open item, to be closed before the
-  crate's rows are relied on). The acceptance's "4 × input_limit for n =
+  NOT yet checked against the book: founder decision of 2026-12-22
+  (maintainer session questionnaire, answer "Merge, keep it open"): 8.2
+  merges with that check open, and it must be closed before 8.3 merges
+  (recorded on PR #93). The acceptance's "4 × input_limit for n =
   100 and 1000" is read, per ADR-0015's amendment (F-2), as 2^k ×
   input_limit with k the registered multiple (FFT-F64-N<n>-OVERFLOW-EXP:
   7 for n = 100, 8 for n = 1000), where the f64 replay first overflows;
