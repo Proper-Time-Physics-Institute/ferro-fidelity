@@ -1,0 +1,238 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+"""Tests for the FFT part of ``vectors_gen`` (ROADMAP 8.1; TST-006, ADR-0015).
+
+Independent checks of the generator: the reference DFT against direct summation at higher
+precision; the octant reduction against the plain angle; the plans' twiddles and chirps against
+correctly rounded values (within the stated mu) and exact at the octant points; G_n from the exact
+B at least sqrt(2 - 1/n) and equal to the review's table to its two decimals; beta within its
+bound; the f64 transform an exact binary64 replay (a planted twiddle sign or butterfly order
+error is caught against the reference); the round trip; the at-bound model moving each
+double-word operation by exactly its registered bound and never below the correctly rounded
+error on the registered signals; every model run within the stated bounds; the complete Bluestein
+bound at least its first-order form and close to it; the f64 replay finite at the no-overflow
+limit; the engineering target rule; and the table deterministic. No numeric literal is an expected
+value (TST-001): expected values come from independent computations.
+"""
+
+from __future__ import annotations
+
+import random
+from fractions import Fraction
+
+import mpmath
+import pytest
+from mpmath import mp, mpf
+
+from vectors_gen import dual_model, fft_cli, golden
+from vectors_gen import fft_model as fm
+
+SMALL_F64 = fm.lengths("F64", small=True)
+SMALL_DD = fm.lengths("DD", small=True)
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [n for n in SMALL_F64 if n <= 16])
+def test_reference_equals_direct_summation(n: int) -> None:
+    for name in ("data", "tone_off", "chirp"):
+        x = fm.cached_signal(name, n, "F64")
+        ref = fm.cached_reference(name, n, "F64")
+        with mp.workprec(fm.DIRECT_BITS):
+            big = max(max(abs(fm.to_mpf(r)), abs(fm.to_mpf(i))) for r, i in ref)
+            for k in range(n):
+                dr, di = fm.direct_dft(x, k)
+                assert abs(fm.to_mpf(ref[k][0]) - dr) <= big * fm.reference_bound(n) * 4
+                assert abs(fm.to_mpf(ref[k][1]) - di) <= big * fm.reference_bound(n) * 4
+
+
+# Verifies: TST-006, NUM-040
+def test_octant_reduction_matches_the_plain_angle() -> None:
+    for den in (3, 7, 8, 100, 1009):  # lint: allow-literal(test denominators)
+        for s in range(0, 8 * den, max(1, den // 5)):
+            got = fm.unit_exact(s, den, 120)
+            with mp.workprec(200):
+                phi = mpmath.pi / 4 * mpf(s) / den
+                assert abs(fm.to_mpf(got[0]) - mpmath.cos(phi)) < mpf(2) ** -110
+                assert abs(fm.to_mpf(got[1]) + mpmath.sin(phi)) < mpf(2) ** -110
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("backend", fm.BACKENDS)
+def test_twiddles_and_chirps_within_mu_and_exact_at_octants(backend: str) -> None:
+    c = fm.constants(backend)
+    for n in (8, 12, 100):
+        tw, ch = fm.mu_measured(n, backend)
+        assert tw <= c.mu
+        assert ch <= c.mu
+        plan = fm.make_plan(n, backend)
+        length = plan.m
+        for k in range(length // 2):
+            if (4 * k) % length == 0:  # a multiple of pi/2: exactly 1 or -i
+                want = fm.unit_exact(*fm.twiddle_s(k, length), fm.REF_BITS)
+                with mp.workprec(400):
+                    assert fm.to_mpf(plan.tw[k][0]) == fm.to_mpf(want[0])
+                    assert fm.to_mpf(plan.tw[k][1]) == fm.to_mpf(want[1])
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", sorted(fm.SMALL_BLUESTEIN_N["F64"]))
+def test_g_n_lower_bound_and_review_table(n: int) -> None:
+    g = fm.g_n(n)
+    with mp.workprec(80):
+        assert g >= mpmath.sqrt(2 - mpf(1) / n)
+        assert abs(g - mpf(fm.REVIEW_G[n])) <= mpf("0.005") + mpf(10) ** -12
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("backend", fm.BACKENDS)
+def test_beta_within_its_bound(backend: str) -> None:
+    for n in fm.SMALL_BLUESTEIN_N[backend]:
+        plan = fm.make_plan(n, backend)
+        assert fm.beta_measured(plan) <= fm.beta_bound(n, backend)
+
+
+# Verifies: TST-006, NUM-040, NUM-041
+def test_f64_replay_is_binary64_without_fma() -> None:
+    # A butterfly product (wr br - wi bi): two rounded products, then a rounded difference.
+    # An input where a fused wr*br - (wi*bi) would differ: the replay must give the unfused one.
+    rng = random.Random(fm.seed_of("fma-test"))  # noqa: S311
+    for _ in range(1000):
+        wr, wi, br, bi = (rng.uniform(-1, 1) for _ in range(4))
+        p1, p2 = wr * br, wi * bi
+        fused = float(Fraction(wr) * Fraction(br) - Fraction(p2))
+        if fused != p1 - p2:
+            break
+    else:
+        pytest.fail("no input separates fused from unfused")
+    tr, ti = fm._cmul_f64(wr, wi, br, bi)
+    assert tr == p1 - p2
+    assert tr != fused
+    assert ti == wr * bi + wi * br
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", SMALL_F64)
+def test_f64_model_within_bound_and_round_trip(n: int) -> None:
+    run = fm.model_run(n, "F64", "cr")
+    bd = fm.bounds(n, "F64")
+    assert run.forward <= bd.forward
+    assert run.roundtrip <= bd.roundtrip
+
+
+# Verifies: TST-006, NUM-040
+def test_planted_twiddle_error_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    n = 16
+    real = fm.unit_dd
+
+    def wrong(s: int, den: int, signs: fm.Signs | None) -> tuple[fm.BF, fm.BF]:
+        c, ms = real(s, den, signs)
+        return c, fm.neg(ms)  # +sin instead of -sin
+
+    monkeypatch.setattr(fm, "unit_dd", wrong)
+    run = fm.model_run(n, "F64", "cr", ("data",))
+    assert run.forward > fm.bounds(n, "F64").forward
+
+
+# Verifies: TST-006, NUM-040
+def test_planted_butterfly_order_error_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    def wrong(re: list[float], im: list[float], twr: list[float], twi: list[float]) -> None:
+        n = len(re)
+        fm.bitrev(re, im)  # type: ignore[arg-type]
+        length = 2
+        while length <= n:
+            half = length >> 1
+            stride = 2 * len(twr) // length
+            for st in range(0, n, length):
+                for k in range(half):
+                    a, b = st + k, st + k + half
+                    wr, wi = twr[k * stride], twi[k * stride]
+                    tr = wr * re[b] + wi * im[b]  # conjugated twiddle
+                    ti = wr * im[b] - wi * re[b]
+                    re[a], re[b] = re[a] + tr, re[a] - tr
+                    im[a], im[b] = im[a] + ti, im[a] - ti
+            length <<= 1
+
+    monkeypatch.setattr(fm, "radix2_f64", wrong)
+    run = fm.model_run(16, "F64", "cr", ("data",))
+    assert run.forward > fm.bounds(16, "F64").forward
+
+
+# Verifies: TST-006, NUM-040
+def test_at_bound_moves_each_operation_by_its_registered_bound() -> None:
+    bounds = dual_model.base_bounds()["DD"]
+    for op in ("add", "sub", "mul"):
+        for sign, pattern in ((1, "plus"), (-1, "minus")):
+            A = fm.BinArith(fm.DD_BITS, fm.Signs(pattern, "test"))
+            a = fm.rnd(3 << 200, -200, fm.DD_BITS)
+            b = fm.rnd((5 << 199) + 1, -200, fm.DD_BITS)
+            got = getattr(A, op)(a, b)
+            with mp.workprec(400):
+                ea, eb = fm.to_mpf(a), fm.to_mpf(b)
+                exact = {"add": ea + eb, "sub": ea - eb, "mul": ea * eb}[op]
+                rel = (fm.to_mpf(got) - exact) / exact
+                want = sign * mpf(bounds[op]) * fm.UNIT["DD"]
+                # Moved by the bound (to 2^-20 of it), then rounded once (at most 2^-106).
+                assert abs(rel - want) <= mpf(2) ** -106 + abs(want) * mpf(2) ** -18
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", SMALL_DD)
+def test_dd_model_within_bound_and_at_least_cr(n: int) -> None:
+    cr = fm.model_run(n, "DD", "cr")
+    worst = max((fm.model_run(n, "DD", p) for p in fm.PATTERNS[:2]), key=lambda r: r.forward)
+    bd = fm.bounds(n, "DD")
+    assert worst.forward <= bd.forward
+    assert worst.roundtrip <= bd.roundtrip
+    assert worst.forward >= cr.forward
+    if n > 1:  # the at-bound model must actually move the operations
+        assert worst.forward > cr.forward
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", sorted(fm.SMALL_BLUESTEIN_N["F64"]))
+def test_complete_bluestein_bound_close_to_first_order(n: int) -> None:
+    c = fm.constants("F64")
+    g = fm.g_n_upper(n)
+    beta = fm.beta_bound(n, "F64")
+    full = fm.eps_bluestein(n, c, g, beta)
+    first = fm.first_order_bluestein(n, c, g, beta)
+    assert full >= first
+    assert full - first <= first * mpf(2) ** -40
+
+
+# Verifies: TST-006, NUM-040
+@pytest.mark.parametrize("n", [4, 12, 100])
+def test_f64_replay_finite_at_the_no_overflow_limit(n: int) -> None:
+    finite, k = fm.overflow_edge(n)
+    assert finite
+    assert 1 <= k <= 64
+
+
+# Verifies: TST-006
+def test_target_rule_rounds_four_times_up_to_two_digits() -> None:
+    with mp.workprec(80):
+        for v in (mpf("1.234e-16"), mpf("2.5e-30"), mpf(7)):
+            t = fm.target(v)
+            assert t >= 4 * v
+            e = int(mpmath.floor(mpmath.log10(4 * v))) - 1
+            assert t - 4 * v < mpf(10) ** e
+            assert mpmath.nint(t / mpf(10) ** e) == t / mpf(10) ** e
+
+
+# Verifies: TST-006, NUM-041
+def test_signals_and_table_deterministic() -> None:
+    a = fm.signal("data", 12, "DD")
+    b = fm.signal("data", 12, "DD")
+    assert a == b
+    sha = golden.source_sha256()
+    t1 = fft_cli.table_text(sha, ["F64"], True, 7)
+    t2 = fft_cli.table_text(sha, ["F64"], True, 7)
+    assert t1 == t2
+    assert t1.count("\n") == len(fft_cli.table_text(sha, ["F64"], True, 7).splitlines())
+
+
+# Verifies: TST-006
+def test_verify_small_has_no_finding(capsys: pytest.CaptureFixture[str]) -> None:
+    args = golden.build_parser().parse_args(["fft-verify", "--small"])
+    assert fft_cli.run(args, golden.source_sha256()) == []
+    assert "no finding" in capsys.readouterr().out

@@ -2200,7 +2200,12 @@ notes: >-
   (2026-12-21): the first stated overflow hypothesis, max |x_j| <=
   MAX/(2m), did not exclude overflow for Bluestein (the pointwise product
   overflows at half that limit for n = 100 and 1000); replaced by the
-  per-algorithm limits above.
+  per-algorithm limits above. ROADMAP 8.1 (2026-12-21): the generator
+  (tools/vectors_gen/fft_model.py, fft_cli.py) computes the references
+  at 320 bits, G_n, mu, beta, the no-overflow limits, the stated bounds
+  (the Bluestein bound in full) and the calibration model; every model
+  run at the registered lengths is within its stated bound. Findings
+  F-1 to F-8 for 8.2 are listed in ROADMAP 8.1.
 ```
 
 ### NUM-041 — Deterministic FFT results on every target
@@ -2234,4 +2239,8 @@ parent: null
 related: [NUM-006, NUM-040]
 notes: >-
   New 2026-12-21. The pins are regression pins set when the set lands.
+  ROADMAP 8.1 (2026-12-21): the generator's f64 model is an exact
+  binary64 replay of ADR-0015's operation order without FMA, and its
+  pytest checks catch a planted FMA, twiddle-sign or butterfly-order
+  change.
 ```

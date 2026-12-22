@@ -472,6 +472,55 @@ uv run python -m vectors_gen dual-verify [--small]        # every check below, a
   backends; the examples of NUM-035's acceptance read from `docs/requirements/NUM.md`; and, without
   `--small`, the regeneration of the three 11.2 files byte for byte (the python CI job).
 
+## The FFT generator and calibration model (ADR-0015, ROADMAP 8.1)
+
+[ADR-0015](../../docs/adr/0015-fft.md) (the FFT) registers its vectors in ROADMAP 8.2
+(`tests/vectors/fft.toml` and golden DFT tables); this generator lands first (8.1, TST-006) and
+nothing it writes is committed in 8.1. Modes (from `tools/`):
+
+```sh
+uv run python -m vectors_gen fft-tables [--backend F64] [--n 12] [--small] [--out fft.csv]
+uv run python -m vectors_gen fft-plans [--small]
+uv run python -m vectors_gen fft-model [--small] [--jobs 24]
+uv run python -m vectors_gen fft-bounds
+uv run python -m vectors_gen fft-verify [--small] [--jobs 24]
+```
+
+* **Lengths** ([`fft_model.py`](fft_model.py)): radix-2 n = 2^k, k = 0..16 (f64) and 0..12
+  (double-double); Bluestein n = 3, 5, 6, 7, 12, 100, 1000, 1009, 1025, 4095, plus 65521 (f64)
+  and 4093 (double-double).
+* **Signals**, exactly representable in the backend (rounded to 53 or 106 bits): seeded uniform
+  complex data (seed SHA-256 of `fft:data:<n>:<backend>`), impulses at 0 and at n // 3, the
+  constant 3/4 - i/2, an on-grid and an off-grid tone, the conjugate chirp (Bluestein's worst case
+  for growth) and a cancellation signal (1 + 2^-20 times a tone). Angles are reduced exactly in
+  integers, so exact zeros and ones are exact.
+* **Reference.** The DFT of the given input by the same two algorithms at 320 bits with correctly
+  rounded twiddles and chirps (Theorem 24.2 at u = 2^-320 bounds it near 2^-300), cross-checked by
+  direct summation at 400 bits (every index up to n = 64, three indices above). The table prints it
+  on the grid 2^-256 max|X| to 40 digits, with the input as hex words.
+* **Plans** as ADR-0015 builds them: the angle reduced exactly to an octant and theta = (pi/4)
+  p'/den, formed as pi_DD x (p'/(4 den)) in double-double, `sin_cos` modelled correctly rounded
+  to 106 bits or moved by REAL-DD-SIN-SMALL-REL-ERR and REAL-DD-COS-ABS-ERR, converted by
+  `from_parts`; B the double-double radix-2 transform of the conjugate chirp. Measured: mu
+  (twiddles, chirps), beta, G_n = max|B_k|/sqrt(n) of the exact B (checked against its lower bound
+  sqrt(2 - 1/n) and the review of PR #91), the no-overflow limit, and the f64 replay at the limit.
+* **Calibration model.** f64 is an exact replay in Python's binary64 (round to nearest even, no
+  FMA, overflow and subnormals included), so it is "every operation at its bound" for correctly
+  rounded f64 arithmetic. Double-double is binary floating point at 106 bits on Python integers,
+  each addition, subtraction, multiplication and division moved by its whole registered bound in a
+  sampled sign pattern (all +, all -, alternating, three seeded: lower bounds), plans included.
+  Forward and round-trip errors in the relative 2-norm; target = 4 x the model rounded up to two
+  digits (ADR-0012 and ADR-0013 convention).
+* **Bounds.** Theorem 24.2 (Higham 2002) as ADR-0015 recalls it; the Bluestein bound in full,
+  e3 = kappa + e2 (1 + kappa) + (beta + sqrt2 g2 (1 + beta))(1 + kappa)(1 + e2),
+  e4 = e3 + e2 (1 + e3), eps_B = G_n (1 + kappa) e4 + kappa (first order equal to ADR-0015's);
+  inverse (1 + eps)(1 + sigma) - 1; round trip eps_f + eps_i (1 + eps_f). The double-double
+  constants are provisional (the largest registered arithmetic bound as the unit); ROADMAP 8.2
+  derives them from the rows.
+* **`fft-verify`** runs every check above and requires every model run within the stated bounds,
+  the f64 replay finite at the no-overflow limit, no product below the normal range for the
+  registered signals, and the table identical when generated twice.
+
 ## The fixed-point table `fixed_point` (ADR-0007)
 
 Exact references for `ferro-fidelity-fixed` (NUM-027 to NUM-029) on sixteen Q formats of 8, 16,
