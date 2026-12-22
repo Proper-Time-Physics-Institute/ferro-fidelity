@@ -23,8 +23,16 @@ and the golden tables from them.
   against its lower bound and the review table, mu and beta within their bounds, every model run
   within the stated bounds, the f64 replay finite at the no-overflow limit, no value below the
   normal range (f64: every product and the 2^-log2 m scale; double-double: every model result
-  below 2^-969) for the registered signals and lengths, and the table byte-identical when generated
+  below 2^-960) for the registered signals and lengths, and the table byte-identical when generated
   twice.
+* ``fft-vectors [--jobs N] [--full-out F]``: write ``tests/vectors/fft.toml`` and the committed
+  golden table ``tests/vectors/golden/fft_transforms.csv`` (ROADMAP 8.2,
+  :mod:`vectors_gen.fft_vectors`); the full table, pinned by FFT-GOLDEN-FULL-ROWS, is generated
+  to pin it and written to ``--full-out`` if given.
+* ``fft-vectors-verify [--jobs N] [--full DIR]``: regenerate both files and compare them byte for
+  byte (the full table's pin included, so the full table is regenerated too), check the committed
+  table is the full table's rows with n <= 128, and write the full table to ``DIR`` if given
+  (ROADMAP 8.3's Rust test reads it there).
 """
 
 from __future__ import annotations
@@ -73,6 +81,14 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ver = sub.add_parser("fft-verify", help="every FFT generator check (ROADMAP 8.1)")
     ver.add_argument("--small", action="store_true", help="the pytest subset")
     ver.add_argument("--jobs", type=int, default=1, help="worker processes")
+    vec = sub.add_parser("fft-vectors", help="write tests/vectors/fft.toml and its table (8.2)")
+    vec.add_argument("--jobs", type=int, default=1, help="worker processes")
+    vec.add_argument("--full-out", type=Path, help="also write the full table to this file")
+    vv = sub.add_parser("fft-vectors-verify", help="regenerate fft.toml and its tables (8.2)")
+    vv.add_argument("--jobs", type=int, default=1, help="worker processes")
+    vv.add_argument(
+        "--full", type=Path, help="write the regenerated full table into this directory"
+    )
 
 
 def _hex(a: fm.BF) -> tuple[str, str]:
@@ -273,7 +289,7 @@ def bound_lines() -> list[str]:
             f"FFT-CONST {b} u={nstr(c.u, 6)} mu={nstr(c.mu, 6)} eta={nstr(c.eta, 6)}"
             f" kappa={nstr(c.kappa, 6)} sigma={nstr(c.sigma, 6)}"
             + (
-                " (double-double constants provisional: ROADMAP 8.2 derives them)"
+                " (double-double constants derived from the registered rows, ADR-0015 F-6)"
                 if b == "DD"
                 else ""
             )
@@ -297,7 +313,7 @@ def tiny_findings(small: bool) -> list[str]:
     """Check no value falls below the normal range for the registered signals and lengths.
 
     f64: every product of the replay and the exact 2^-log2(m) scale, below 2^-1022. Double-double:
-    every result of the correctly rounded model (forward), below 2^-969 (ADR-0015, no underflow).
+    every result of the correctly rounded model (forward), below 2^-960 (ADR-0015, no underflow).
     """
     found = []
     for b in fm.BACKENDS:
@@ -309,7 +325,7 @@ def tiny_findings(small: bool) -> list[str]:
     return found
 
 
-def run(args: argparse.Namespace, source_sha: str) -> list[str]:
+def run(args: argparse.Namespace, source_sha: str) -> list[str]:  # noqa: PLR0911 - one per mode
     """Execute one ``fft-*`` mode; return the findings."""
     if args.cmd == "fft-tables":
         backends = [args.backend] if args.backend else list(fm.BACKENDS)
@@ -326,6 +342,22 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
     if args.cmd == "fft-model":
         lines, found = model_lines(model_runs(args.small, args.jobs))
         print("\n".join(lines))
+        return found
+    if args.cmd in ("fft-vectors", "fft-vectors-verify"):
+        from vectors_gen import fft_vectors as fv  # noqa: PLC0415 - fft_vectors imports this module
+
+        files, full = fv.generate(args.jobs)
+        if args.cmd == "fft-vectors":
+            fv.write(files)
+            if args.full_out is not None:
+                args.full_out.write_bytes(full.encode("utf-8"))
+            print(f"fft-vectors: wrote {fv.VECTOR_FILE} and {fv.GOLDEN_DIR / fv.TABLE}")
+            return []
+        found = fv.file_findings(files) + fv.subset_findings(full, files.table)
+        if args.full is not None:
+            args.full.mkdir(parents=True, exist_ok=True)
+            (args.full / fv.FULL_TABLE).write_bytes(full.encode("utf-8"))
+        print(f"fft-vectors-verify: {'identical' if not found else f'{len(found)} findings'}")
         return found
     if args.cmd == "fft-bounds":
         print("\n".join(bound_lines()))

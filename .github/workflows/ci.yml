@@ -272,6 +272,29 @@ jobs:
       - name: vectors_gen ode-verify (TST-006; regenerates tests/vectors/ode.toml)
         run: (cd tools && uv run python -m vectors_gen ode-verify)
 
+  # TST-006, ROADMAP 8.2: the full check of the ADR-0015 FFT registration. pytest regenerates the
+  # committed golden table (every length n <= 128) and the specification rows; this job
+  # regenerates tests/vectors/fft.toml byte for byte (every calibration run of the model on every
+  # registered length and sign pattern, about 74 CPU-minutes) and the full golden table of every
+  # registered length (not committed, about 243 MB, pinned by FFT-GOLDEN-FULL-ROWS), checks that
+  # the committed table is its rows with n <= 128, and writes it to $RUNNER_TEMP/fft-full.
+  # ROADMAP 8.3 adds the Rust test of the lengths above 128 against that table here; this job
+  # must be a required check before 8.3 merges (the ROADMAP 7.4 precedent). Not a required check
+  # yet (the maintainer decides that).
+  fft-generator:
+    name: fft generator (full check, TST-006)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: uv sync --locked
+        run: cd tools && uv sync --locked
+      - name: vectors_gen fft-vectors-verify (TST-006; regenerates tests/vectors/fft.toml and the full table)
+        run: (cd tools && uv run python -m vectors_gen fft-vectors-verify --jobs "$(nproc)" --full "$RUNNER_TEMP/fft-full")
+
   reuse:
     name: reuse lint
     runs-on: ubuntu-24.04

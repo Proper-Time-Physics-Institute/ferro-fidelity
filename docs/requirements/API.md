@@ -535,13 +535,16 @@ statement: >-
   before any write. n = 1 SHALL be the identity; a power-of-two plan SHALL
   accept an empty work slice. The plan SHALL expose input_limit, the
   no-overflow limit on max |x_j| of ADR-0015 (MAX/(2n) for radix-2;
-  MAX/(2·sqrt(2)·G_n·(1 + beta)·m·n) for Bluestein from the plan's own
-  B, every rounding toward zero). NaN and infinities SHALL propagate by IEEE
+  MAX/(2·sqrt(2)·Ĝ_n·m·n) for Bluestein with Ĝ_n from the plan's own B̂,
+  computed in round to nearest and multiplied by (1 - 2^-48), so that it
+  never exceeds the exact limit and is within 2^-46 of it; ADR-0015
+  amendment of 2026-12-22, F-4). NaN and infinities SHALL propagate by IEEE
   arithmetic without a panic. No public function SHALL panic or allocate.
 acceptance: >-
-  Behaviour rows FFT-BEHAV-* (exact) for every error case, with a check
-  that no slice is written on error, and for the length functions at the
-  limits; a test calls every function with NaN, infinite, zero and
+  Behaviour rows (exact) for every error case, with a check that no slice
+  is written on error (FFT-ERRORS-NO-WRITE-MISMATCHES), and for the length
+  functions at the limits (FFT-LEN-FUNCTIONS-MISMATCHES); the input-limit
+  rows FFT-<B>-N<n>-INPUT-LIMIT; FFT-NONFINITE-NO-PANIC-MISMATCHES; a test calls every function with NaN, infinite, zero and
   subnormal data without a panic, for both algorithms; a doc test shows a
   forward and inverse round trip for a length that is not a power of two;
   a source scan finds no extern crate alloc and no unwrap, expect or
@@ -552,5 +555,7 @@ parent: null
 related: [API-001, NUM-040, DEP-016]
 notes: >-
   New 2026-12-21. Names are a sketch in ADR-0015 and may change in review;
-  behaviour may not.
+  behaviour may not. ROADMAP 8.2 (2026-12-22): rows registered in
+  tests/vectors/fft.toml; input_limit's rounding settled by ADR-0015's
+  amendment (F-4, review of PR #91: NUM-006 allows round to nearest only).
 ```

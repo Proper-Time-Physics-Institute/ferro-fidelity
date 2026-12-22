@@ -2182,9 +2182,13 @@ acceptance: >-
   zero input), measured against golden DFTs computed by mpmath at >= 256
   bits from the exactly representable inputs (TST-006); the behaviour rows
   at the hypotheses' edges: the worst-case input s·conj(c_j) at s =
-  input_limit (finite, within the bound) and at 4 × input_limit for
-  n = 100 and 1000 (overflow propagated, no panic), and an input whose
-  products underflow.
+  input_limit (finite, within the bound) and at 2^k × input_limit, k the
+  registered overflow multiple (FFT-F64-N<n>-OVERFLOW-EXP: 7 for n = 100,
+  8 for n = 1000; overflow propagated, no panic), and an input whose
+  products underflow (within the bound plus the registered tau); the
+  property rows (linearity, shift, Parseval) within bands derived from the
+  stated bound. Lengths above 128 are measured against the regenerated
+  full golden table (FFT-GOLDEN-FULL-ROWS), in a required CI job.
 source: >-
   ADR-0015; Higham, Accuracy and Stability of Numerical Algorithms, 2nd
   ed., SIAM 2002, section 3.6 and Ch. 24; Bluestein 1970; Schatzman 1996.
@@ -2205,7 +2209,20 @@ notes: >-
   at 320 bits, G_n, mu, beta, the no-overflow limits, the stated bounds
   (the Bluestein bound in full) and the calibration model; every model
   run at the registered lengths is within its stated bound. Findings
-  F-1 to F-8 for 8.2 are listed in ROADMAP 8.1.
+  F-1 to F-8 for 8.2 are listed in ROADMAP 8.1. ROADMAP 8.2 (2026-12-22):
+  tests/vectors/fft.toml and the committed golden table (every length
+  n <= 128; the full table regenerated and pinned) registered by the
+  fft-vectors mode, with ADR-0015's engineering amendment of 2026-12-22
+  settling F-1 to F-8 (exact units at theta = 0; overflow rows at the
+  measured multiples; exact power-of-two scales; input_limit in round to
+  nearest times (1 - 2^-48); the complete Bluestein expression; the
+  double-double constants derived from the rows, with the no-underflow
+  threshold 2^-960 of REAL-DD-RANGE-MISMATCHES; the bound binding where
+  4 × the model exceeds it; beta up to 0.95 u). Entry checks: the
+  Bluestein bound re-derived independently in the amendment; the absolute
+  underflow term tau derived and registered per length; Theorem 24.2 is
+  NOT yet checked against the book (an open item, to be closed before the
+  crate's rows are relied on).
 ```
 
 ### NUM-041 — Deterministic FFT results on every target
@@ -2245,5 +2262,8 @@ notes: >-
   arithmetic, so a planted FMA or inexact scale fails pytest (no
   rounding-changing reordering of a single operation was found to test:
   the commutative swaps give the same bits);
-  a test counts every rounded operation of the fixed order.
+  a test counts every rounded operation of the fixed order. ROADMAP 8.2
+  (2026-12-22): FFT-FMA-SITES-MISMATCHES and FFT-PLAN-REUSE-MISMATCHES
+  (plans and transforms repeated give the same bits) are registered in
+  tests/vectors/fft.toml; the digest rows come with the set (8.4).
 ```
