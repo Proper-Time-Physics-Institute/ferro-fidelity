@@ -583,3 +583,48 @@ edit that changes the output of an existing table makes the check fail for that 
 a change so that the tables it would change are regenerated in a later PR through the
 golden-change route (TST-006: the generator lands before the values it produces), for example by
 adding the new behaviour under a new table name or option rather than changing an existing one.
+
+## The random-number generator model and known answers (ADR-0016, ROADMAP 9.1)
+
+[ADR-0016](../../docs/adr/0016-random-numbers.md) (random numbers) registers its vectors in
+ROADMAP 9.2 (`tests/vectors/rng.toml`); this generator lands first (9.1, TST-006) and commits no
+vector value. Modes (from `tools/`):
+
+```sh
+uv run python -m vectors_gen rng-kat
+uv run python -m vectors_gen rng-streams [--small] [--numpy]
+uv run python -m vectors_gen rng-keys
+uv run python -m vectors_gen rng-conversions
+uv run python -m vectors_gen rng-integers
+uv run python -m vectors_gen rng-normal [--small]
+uv run python -m vectors_gen rng-verify [--small] [--numpy]   # about 1.3 min without --small
+uv run --with numpy==2.2.6 python -m vectors_gen rng-streams --numpy   # the NumPy cross-check
+```
+
+* **Philox4x64-R** ([`rng_model.py`](rng_model.py)) in Python integers from Salmon et al. 2011
+  (multipliers from its section 5, the Weyl constants of its ARS key schedule), checked against
+  the six `philox4x64` records (rounds 7 and 10) of Random123's `tests/kat_vectors`
+  (D. E. Shaw Research, BSD-3-Clause; commit 9545ff64, SHA-256 aab5ebab…, retrieved 2026-12-23;
+  the records are transcribed with their line numbers, the file is not committed).
+* **Cross-check:** three streams of 2^20 blocks (keys zero, the KAT's pi digits, a seeded key)
+  and four of 4096 blocks crossing a carry into counter words 1, 2 and 3 and the 2^256 wrap; each
+  stream's SHA-256 (little-endian words) is recorded and was found equal to NumPy 2.2.6's
+  `numpy.random.Philox` (BSD-3-Clause), whose counter is set to the case's counter − 1 because
+  NumPy increments before each block. pytest checks the short streams against the record;
+  `--numpy` repeats the NumPy comparison.
+* **SplitMix64** key derivation S(x) = Mix13(x + γ): known answers from running the public-domain
+  reference `splitmix64.c` (S. Vigna, SHA-256 920282fc…, gcc 13.3.0, 2026-12-23), the inverse
+  S⁻¹ (every step inverted), and `Key::from_seed` for chosen pairs. γ is the paper's
+  GOLDEN_GAMMA; Mix13 is the paper's `mix64variant13`, not its `nextLong` mix (finding F-7).
+* **Conversions:** per backend (f64 53 bits, double-double 106, f128 113) and interval ([0, 1),
+  (0, 1], (0, 1) with one bit fewer) the number of values, the smallest and largest, the
+  preimage count, exactness and interval membership on boundary and seeded words; double-double
+  on the full Fast2Sum pair, since a value just below 1 is (1.0, −2^-106).
+* **Integers:** Lemire 2019, Algorithm 5: every 8-bit size and chosen 16-bit sizes counted
+  exhaustively (each value has ⌊2^L/s⌋ accepted preimages, 2^L mod s words are rejected), and the
+  64-bit thresholds of chosen s.
+* **Normal variates:** Box–Muller with the exact octant reduction of 2πu₂ into [0, π/4], the
+  model at 53 and 106 bits correctly rounded and with every operation at its registered bound
+  (every sign pattern), against an mpmath reference at 320 bits and the stated per-output bound
+  composed from REAL-F64-LN-ULP, REAL-F64-SQRT-ULP, REAL-DD-LN/SQRT/MUL-REL-ERR,
+  REAL-DD-SIN-SMALL-REL-ERR and REAL-DD-COS-ABS-ERR; the tail bound √(−2 ln 2^-p).

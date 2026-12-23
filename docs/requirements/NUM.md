@@ -2346,7 +2346,16 @@ notes: >-
   2026-12-23 (maintainer session questionnaire, recorded in ADR-0016):
   Philox4x64-10; both key forms; uniforms, integers and Box–Muller;
   statistical batteries once at 9.3, informational; consumer use in new
-  code only.
+  code only. ROADMAP 9.1 (2026-12-23): the generator under
+  tools/vectors_gen (modes rng-*) reproduces the six Random123 Philox4x64
+  known answers, agrees with NumPy 2.2.6's Philox over 3 x 2^20 blocks and
+  the carry and wrap cases, reproduces the public-domain SplitMix64
+  reference, shows every conversion exact and every value inside its
+  interval (double-double on the full pair: 1 - 2^-106 is (1.0, -2^-106)),
+  Lemire's Algorithm 5 exhaustively unbiased, and the Box-Muller model within
+  its stated per-output bound (f64 4.0000000000000212 u, double-double
+  257.13207 u^2; model at the bounds 3.39 u and 257.132 u^2, which attains
+  the double-double bound); findings for 9.2 in ROADMAP 9.1.
 ```
 
 ### NUM-043 — Deterministic random streams on every target
@@ -2378,5 +2387,8 @@ parent: null
 related: [NUM-006, NUM-042]
 notes: >-
   New 2026-12-23. The pins are regression pins set when the set lands
-  (ROADMAP 9.4).
+  (ROADMAP 9.4). ROADMAP 9.1: the word stream is checked as a pure function
+  of (key, counter): the cross-check streams' SHA-256 are recorded and
+  reproduced, including the carry across all four counter words and the
+  wrap at 2^256.
 ```
