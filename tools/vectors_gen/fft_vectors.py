@@ -107,8 +107,8 @@ DUAL_ZERO_SIGN_CHANGE = {
         "Exact: a specification of the behaviour decided in ADR-0015. A zero of either sign counts "
         "as equal (ADR-0015 amendment 2026-12-23): ADR-0013's zero-direction rule skips a term "
         "whose direction component is zero, so the dual derivative is the other term exactly, or "
-        "+0, where the plain transform forms x - (+-0) or w*(+-0); the sign of such a zero (a whole "
-        "value or a trailing word) may differ, its value never."
+        "+0, where the plain transform forms x - (+-0) or w*(+-0); the sign of such a zero (a "
+        "whole value or a trailing word) may differ, its value never."
     ),
     "verified_by": (
         "Changed on 2026-12-23 (golden change; the bit-for-bit form registered on 2026-12-22 is "
