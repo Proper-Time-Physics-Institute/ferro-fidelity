@@ -38,8 +38,11 @@ ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", defa
 # tests/vectors/golden/fft_transforms.csv and the high-precision plan references. Dev-dependency only.
 astro-float.workspace = true
 # The dual property of ADR-0015 (FFT-DUAL-LINEARITY-MISMATCHES): a dev-dependency of the tests only,
-# never a run-time dependency (DEP-016 notes).
-ferro-fidelity-dual = { path = "../ferro-fidelity-dual", version = "0.0.0" }
+# never a run-time dependency (DEP-016 notes). Without its default features: its `std` and `libm`
+# only forward to ferro-fidelity-real, whose features this crate's own `std` and `libm` already set,
+# so `--no-default-features --features libm` (the rust job's digest step without std, NUM-006)
+# builds the dual tests without std too (review of #96).
+ferro-fidelity-dual = { path = "../ferro-fidelity-dual", version = "0.0.0", default-features = false }
 # sha2 (RustCrypto, MIT OR Apache-2.0): the content SHA-256 of the golden tables (FFT-GOLDEN-ROWS,
 # FFT-GOLDEN-FULL-ROWS).
 sha2.workspace = true
