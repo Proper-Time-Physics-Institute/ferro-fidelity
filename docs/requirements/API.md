@@ -610,4 +610,8 @@ notes: >-
   stream, word-count, table, empty-range and behaviour rows); normal_pair
   takes u1 on (0, 1] from the first word (two in double-double) and u2 on
   [0, 1) from the next (ADR-0016 amendment of 2026-12-23, ROADMAP 9.2).
+  The same amendment adds the word-level forms uniform_from_words and
+  normal_from_words (the stream functions are them applied to the stream's
+  next words) and the #[doc(hidden)] pub functions philox4x64_rounds and
+  splitmix64_s that the registered rows test.
 ```

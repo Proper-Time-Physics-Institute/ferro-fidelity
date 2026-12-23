@@ -52,7 +52,7 @@ INTEGER_TABLE = "rng_integers.csv"
 NORMAL_TABLE = "rng_normals.csv"
 TABLES = (UNIFORM_TABLE, INTEGER_TABLE, NORMAL_TABLE)
 #: The model's sources, hashed into every calibrated and derived row with the bounds they read.
-MODEL_FILES = ("rng_model.py", "rng_cli.py", "rng_vectors.py")
+MODEL_FILES = ("rng_model.py", "rng_cli.py", "rng_vectors.py", "fft_model.py", "fft_vectors.py")
 RETRIEVED = "2026-12-23"
 #: The merged generator whose values these rows and tables hold (ROADMAP 9.1, PR #101, merged as
 #: eb56247).
@@ -107,8 +107,28 @@ INTEGER_COUNTER = rm.KAT[2].counter
 #: crate's ln is -(v + v^2/2) for m < 2^46 (v < 2^-60), the ln row from 2^46 on.
 NEAR_ONE_J = {"F64": (0, 1, 10, 30), "DD": (0, 1, 10, 30, 45, 46, 47, 60)}
 NEAR_ONE_J2 = (0, 1, 3 << 50)
-#: The double-double ln near 1 (ADR-0016 amendment 2026-12-23, F-1): v = 1 - u1 below 2^-60.
+#: The double-double ln near 1 (ADR-0016 amendment 2026-12-23, F-1): v = 1 - u1 below 2^-60,
+#: i.e. m = 2^106 - k1 below 2^46, where the crate computes ln u1 = -(v + v^2/2).
 DD_LN_SERIES_EXP = 60
+#: REAL-DD-ADD-REL-ERR (u^2), the one double-word addition of the near-one ln.
+DD_ADD = 3.0
+
+
+def dd_ln_near_one() -> tuple[mpf, mpf]:
+    """Return (largest truncation error, total bound) of the near-one ln, in u^2 relative (F-1).
+
+    The truncation |ln(1 - v) + v + v^2/2| / |ln(1 - v)| is largest at the largest v, m = 2^46 - 1
+    (it grows like v^2/3); it is measured there and at the other end, m = 1, at 320 bits. The
+    total adds REAL-DD-ADD-REL-ERR (v and v^2/2 are exact, the addition is the one rounding).
+    """
+    with mp.workprec(rm.REF_BITS):
+        worst = mpf(0)
+        for m in (1, (1 << (106 - DD_LN_SERIES_EXP)) - 1):
+            v = mpf(m) / mpf(2) ** 106
+            exact = mp.log(1 - v)
+            trunc = abs(exact + v + v * v / 2) / abs(exact) / mpf(2) ** -106
+            worst = max(worst, trunc)
+        return worst, DD_ADD + worst
 
 
 def bounds_text() -> str:
@@ -137,8 +157,9 @@ def model_sha256() -> str:
 def model_ref() -> str:
     """Return the model as the calibrated and derived rows cite it."""
     return (
-        "Computed with tools/vectors_gen/rng_model.py, rng_cli.py and rng_vectors.py and the "
-        "registered bounds they read (sha256 of the three and the bounds: "
+        "Computed with tools/vectors_gen/rng_model.py, rng_cli.py and rng_vectors.py (with "
+        "fft_model.py and fft_vectors.py, whose sqrt(1/2) words and writers they use) and the "
+        "registered bounds they read (sha256 of the five and the bounds: "
         f"{model_sha256()}; command: cd tools && uv run python -m vectors_gen rng-vectors), the "
         "Box-Muller order at 53 bits and at 106 bits with every operation moved by its registered "
         "bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust "
@@ -392,10 +413,11 @@ def kat_rows() -> list[Row]:
                    "committed).",
             citation=KAT_CITATION, tolerance={"abs": 0}, rationale=REFERENCE_RATIONALE,
             notes=f"class: exact (a published known answer). Output words {words}. "
-                  + ("Rounds 7: the crate's block function is Philox4x64-10; the 7-round records "
-                     "pin the round function and key schedule through a round-count parameter of "
-                     "the crate's internal block function." if k.rounds != 10 else
-                     "The crate's philox4x64_10 must reproduce it."),
+                  + ("Rounds 7: tested through philox4x64_rounds(counter, key, 7), the crate's "
+                     "#[doc(hidden)] pub block function with a round count (ADR-0016 amendment "
+                     "2026-12-23, ROADMAP 9.2); philox4x64_10 is it with 10 rounds."
+                     if k.rounds != 10 else
+                     "philox4x64_10 and philox4x64_rounds(counter, key, 10) must reproduce it."),
         ))  # fmt: skip
     return out
 
@@ -465,7 +487,8 @@ def key_rows() -> list[Row]:
                 f"RNG-SPLITMIX-{i}-{nth}", ["NUM-042", "API-011"],
                 f"the {'first' if nth == 'NEXT1' else 'second'} output of the SplitMix64 "
                 f"reference started from state {x:#018x}, which is S({arg:#018x}) (S(x) = "
-                "Mix13(x + gamma mod 2^64), the function of Key::from_seed)",
+                "Mix13(x + gamma mod 2^64), the function of Key::from_seed, exposed by the crate "
+                "as the #[doc(hidden)] pub fn splitmix64_s for these rows)",
                 str(val), "64-bit word",
                 source=SPLITMIX_SOURCE + f"; hex {val:#018x}.", citation=SPLITMIX_CITATION,
                 tolerance={"abs": 0}, rationale=REFERENCE_RATIONALE,
@@ -488,7 +511,8 @@ def key_rows() -> list[Row]:
             "RNG-KEY-FORMS-SHARED-SPACE-MISMATCHES",
             ["API-011"],
             "for every pair of RNG-KEY-FROM-SEED-* and 4096 pairs from the seeded stream "
-            "rng:vectors:keys: the number of pairs (s, t) with Key::new(S(s), S(t)) != "
+            "rng:vectors:keys: the number of pairs (s, t) with Key::new(splitmix64_s(s), "
+            "splitmix64_s(t)) != "
             "Key::from_seed(s, t) (the two key forms share one key space, accepted; ADR-0016: use "
             "one "
             "key form per application)",
@@ -572,8 +596,9 @@ def conversion_rows() -> list[Row]:
         out.append(_exact(
             f"RNG-{b}-UNIFORM-TABLE-MISMATCHES", ["NUM-042", "API-011"],
             f"{PREC_TEXT[b]}, every row of tests/vectors/golden/{UNIFORM_TABLE} for the backend "
-            "and every interval: the number of rows whose uniform from the row's words differs "
-            "from numerator 2^-exponent"
+            "and every interval: the number of rows whose uniform_from_words(interval, words) "
+            "(the crate's word-level conversion, ADR-0016 amendment 2026-12-23, ROADMAP 9.2) "
+            "differs from numerator 2^-exponent"
             + (", or whose binary64 words differ from the row's hi and lo bit for bit" if
                b != "F128" else ""), "rows"))  # fmt: skip
         out.append(_exact(
@@ -589,6 +614,13 @@ def conversion_rows() -> list[Row]:
             WORDS[b], "words", source="ADR-0016, Uniform conversions.", tolerance={"abs": 0},
             rationale=EXACT_RATIONALE, notes="class: exact (a specification).",
         ))  # fmt: skip
+        out.append(_exact(
+            f"RNG-{b}-UNIFORM-STREAM-ORDER-MISMATCHES", ["API-011", "NUM-043"],
+            f"{PREC_TEXT[b]}, each interval: 4096 calls of the stream conversion (uniform and its "
+            "variants) on the stream of RNG-PHILOX-STREAM-SEEDED against "
+            f"uniform_from_words(interval, the next {WORDS[b]} word{'s' if WORDS[b] > 1 else ''} "
+            "of the same stream): the number of values that differ, bit for bit (the public API "
+            "takes the words in stream order)", "values"))  # fmt: skip
     return out
 
 
@@ -644,7 +676,8 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
         bound = float(rm.registered_bound(b))
         out.append(_row(
             f"RNG-{b}-NORMAL-REL-BOUND", ["NUM-042"],
-            f"{PREC_TEXT[b]} normal_pair: the largest per-output relative error |z - z*|/|z*| over "
+            f"{PREC_TEXT[b]} normal_from_words (normal_pair's word-level form): the largest "
+            "per-output relative error |z - z*|/|z*| over "
             f"the backend's rows of tests/vectors/golden/{NORMAL_TABLE} (z* the exact transform; a "
             "z* that is exactly 0, at a quarter turn, must be computed as 0 of either sign)",
             0.0, unit,
@@ -672,8 +705,10 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
                    " Double-double: calibrated on the 106-bit model, not on double-word "
                    "arithmetic; verified against the crate when it lands (9.3), and a difference "
                    "takes the golden-change route (TST-003). For u1 = 1 - v with 0 < v < 2^-60 "
-                   "the crate's ln is -(v + v^2/2) (ADR-0016 amendment 2026-12-23, F-1), at most "
-                   "3.0001 u^2, inside the ln row's 128 u^2 the bound uses.")
+                   "the crate's ln is -(v + v^2/2) (ADR-0016 amendment 2026-12-23, F-1): "
+                   f"truncation at most {nstr(dd_ln_near_one()[0], 3)} u^2 (at m = 2^46 - 1), "
+                   f"total at most {nstr(dd_ln_near_one()[1], 7)} u^2 with REAL-DD-ADD-REL-ERR, "
+                   "inside the ln row's 128 u^2 the bound uses.")
             ),
         ))  # fmt: skip
         tail = fv.up(rm.computed_tail_bound(b), 17)
@@ -718,6 +753,12 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
             tolerance={"abs": 0}, rationale=EXACT_RATIONALE,
             notes="class: exact (a specification).",
         ))  # fmt: skip
+        out.append(_exact(
+            f"RNG-{b}-NORMAL-STREAM-ORDER-MISMATCHES", ["API-011", "NUM-043"],
+            f"{PREC_TEXT[b]}: 4096 calls of normal_pair on the stream of "
+            "RNG-PHILOX-STREAM-SEEDED against normal_from_words(the next "
+            f"{2 * WORDS[b]} words of the same stream): the number of outputs that differ, bit "
+            "for bit (u1 from the first word or words, u2 from the next)", "outputs"))  # fmt: skip
     hi, lo = fm.sqrt_half_words()
     for vid, val, text in (
         ("RNG-SQRT-HALF-HI", hi, "sqrt(1/2) rounded to nearest binary64: |sin| and |cos| at an "
@@ -739,11 +780,11 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
         _exact(
             "RNG-NORMAL-SQRT-HALF-MISMATCHES",
             ["NUM-042"],
-            "f64 and double-double normal_pair with u2 an odd multiple of 1/8 (the angle an odd "
-            "multiple of pi/4) and every u1 of the normal table: the number of pairs whose (cos, "
-            "sin) "
-            "factors are not +-RNG-SQRT-HALF-HI (+ RNG-SQRT-HALF-LO in double-double) of the right "
-            "signs, i.e. the outputs are not r times that constant (F-2)",
+            "f64 and double-double normal_from_words with u2 an odd multiple of 1/8 (the angle an "
+            "odd multiple of pi/4) and every u1 of the normal table: the number of pairs whose "
+            "(cos, sin) factors are not +-RNG-SQRT-HALF-HI (+ RNG-SQRT-HALF-LO in "
+            "double-double) of the right signs, i.e. the outputs are not r times that constant "
+            "(F-2)",
             "pairs",
         )
     )
@@ -751,9 +792,10 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
         _exact(
             "RNG-NORMAL-LN-ONE-MISMATCHES",
             ["NUM-042"],
-            "f64 and double-double normal_pair with u1 = 1 (k1 = 2^p) and every u2 of the normal "
-            "table: the number of pairs whose r is not +0 exactly (ln 1 = +0, so z1 and z2 are "
-            "zeros; "
+            "f64 and double-double normal_from_words with u1 = 1 (k1 = 2^p) and every u2 of the "
+            "normal table: the number of outputs z1, z2 that are not zero (either sign: the crate "
+            "takes ln u1 = +0 for m = 2^p - k1 = 0 without calling ln, so r = sqrt(-2 (+0)) is a "
+            "zero, -0 in IEEE arithmetic, and z1 = r cos, z2 = r sin are zeros of either sign; "
             "finding F-3)",
             "pairs",
         )

@@ -643,10 +643,11 @@ uv run python -m vectors_gen rng-vectors          # writes tests/vectors/rng.tom
 uv run python -m vectors_gen rng-vectors-verify   # regenerates all four byte for byte (~30 s)
 ```
 
-[`rng_vectors.py`](rng_vectors.py) assembles `tests/vectors/rng.toml` (111 rows) and the golden
+[`rng_vectors.py`](rng_vectors.py) assembles `tests/vectors/rng.toml` (116 rows) and the golden
 tables `rng_uniforms.csv` (input words, exact numerator and exponent, binary64 words),
 `rng_integers.csv` (Lemire draws on a Philox stream: value and position) and `rng_normals.csv`
 (Box-Muller inputs as stream words, exact transform at 320 bits, 40 digits) from the 9.1 model;
 it adds no reference. `rng-vectors-verify` runs in the python CI job; `vectors_gen check` and the
 pytest pin check regenerate the tables. Calibrated and derived rows carry the SHA-256 of
-`rng_model.py`, `rng_cli.py`, `rng_vectors.py` and the bounds they read, which pytest checks.
+`rng_model.py`, `rng_cli.py`, `rng_vectors.py`, `fft_model.py`, `fft_vectors.py` and the bounds they read, which pytest
+checks.

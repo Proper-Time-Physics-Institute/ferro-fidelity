@@ -518,3 +518,27 @@ def test_rng_tables_regenerate_and_check_mode_passes() -> None:
     for name in (rv.UNIFORM_TABLE, rv.INTEGER_TABLE):
         assert rv.table_findings(rv.GOLDEN_DIR / name) == []
         assert golden.main(["check", str(rv.GOLDEN_DIR / name)]) == 0
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_dd_ln_near_one_bound_recomputed() -> None:
+    """F-1: truncation of -(v + v^2/2) at the largest v below 2^-60, and the stated total."""
+    trunc, total = rv.dd_ln_near_one()
+    with mp.workprec(320):
+        v = mpf((1 << 46) - 1) / mpf(2) ** 106
+        exact = mpmath.log(1 - v)
+        mine = abs(exact + v + v * v / 2) / abs(exact) * mpf(2) ** 106
+        assert abs(trunc - mine) < mpf(10) ** -20
+        assert mine < (v / mpf(2) ** -106) * v / 3 * 2  # about v^2/3 relative, in u^2
+    assert abs(total - (_tol("REAL-DD-ADD-REL-ERR") + trunc)) < mpf(10) ** -12
+    assert total < rm.DD_LN  # inside the ln row the stated bound uses
+
+
+# Verifies: TST-002, API-011, NUM-043
+def test_rng_stream_order_rows_cover_every_backend_and_interval() -> None:
+    rows = _rng_rows()
+    for b in ("F64", "DD", "F128"):
+        assert f"RNG-{b}-UNIFORM-STREAM-ORDER-MISMATCHES" in rows
+    for b in ("F64", "DD"):
+        assert f"RNG-{b}-NORMAL-STREAM-ORDER-MISMATCHES" in rows
+        assert "normal_from_words" in str(rows[f"RNG-{b}-NORMAL-REL-BOUND"]["quantity"])
