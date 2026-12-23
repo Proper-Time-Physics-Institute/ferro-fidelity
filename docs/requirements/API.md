@@ -581,7 +581,7 @@ statement: >-
   O(1); two key constructors, the direct key (seed, stream index) and a
   key derived from a seed and a stream index by SplitMix64 as ADR-0016
   specifies (a pure, injective function with no shared state); f64 and double-double uniform conversions generic over T: Real;
-  an integer draw in [0, s) that returns a #[non_exhaustive] RngError for
+  an integer draw in [0, s), 1 <= s < 2^64, that returns a #[non_exhaustive] RngError for
   s = 0 before any change of the stream's state; and normal variates as
   ADR-0016 decides (Box–Muller). The 256-bit counter SHALL
   wrap after 2^256 blocks without a panic. No public function SHALL panic
@@ -600,4 +600,7 @@ related: [API-001, NUM-042, DEP-017]
 notes: >-
   New 2026-12-23. Names are a sketch in ADR-0016 and may change in review;
   behaviour may not. Both key forms by founder decision Q2 (2026-12-23).
+  The two forms share one key space (Key::new(S(s), S(t)) equals
+  Key::from_seed(s, t)); the crate documents "use one key form per
+  application" (ADR-0016). The integer draw covers 1 <= s < 2^64.
 ```

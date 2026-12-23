@@ -2321,8 +2321,10 @@ statement: >-
   et al. 2011 define it, so that its words equal the reference known-answer
   vectors and an independent implementation's streams; SHALL convert words
   to f64 and double-double uniforms on [0, 1), (0, 1) and (0, 1] as exact
-  dyadic rationals, each of the 2^53 (f64) or 2^106 (double-double) values
-  equally likely; SHALL return integers in [0, s) with exactly equal
+  dyadic rationals, every value of an interval equally likely: 2^53 (f64)
+  and 2^106 (double-double) values on [0, 1) and (0, 1], and 2^52 and
+  2^105 on the open interval (0, 1), whose values lie strictly inside
+  (0, 1); SHALL return integers in [0, s) with exactly equal
   probability (Lemire 2019 with rejection); and SHALL state, per output,
   the error of each normal variate against the exact transform of its input
   uniforms (ADR-0016, Box–Muller).
