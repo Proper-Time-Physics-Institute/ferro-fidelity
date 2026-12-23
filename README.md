@@ -23,10 +23,10 @@ kept from getting worse.
 
 | Layer | Contents | Crates (present in bold; others planned) |
 |---|---|---|
-| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation. Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, `ferro-fidelity-fixed` |
+| **L0 arithmetic** | `Real` trait with f64, double-double and nightly f128; error-free transformations; compensated summation; the dual-number `Real` backend `Dual<R, N>` (ADR-0013). Separately, fixed-point `Fixed<I, F>` types with explicit rounding modes, saturating, wrapping and checked operations and exact widening multiply, behind their own trait (fixed point does not implement `Real`). | **`ferro-fidelity-real`**, **`-fixed`**, **`-dual`** |
 | **L1 functions** | Special functions with stated, tested error bounds (erf, Φ, Γ, elliptic integrals); elementary functions that are `Real` methods stay in L0 ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md)). | **`ferro-fidelity-special`** |
-| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, **`-quad`**, **`-lsq`**, `-fft`, `-rng` |
-| **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | `ferro-fidelity-oracle`, `-vectors`, `tools/` |
+| **L2 algorithms** | Generic root finding, quadrature, least squares and small dense linear algebra, ODE solvers, FFT, counter-based RNG. | **`ferro-fidelity-roots`**, **`-quad`**, **`-lsq`**, **`-ode`**, **`-fft`**, `-rng` |
+| **Tooling** | Test vectors with provenance, the ratchet, a high-precision oracle. | **`ferro-fidelity-oracle`**, `-vectors`, `tools/` |
 
 A crate depends only on crates in its own or lower layers, never upward, and the graph has no
 cycle; `tools/check_layers.py` enforces it. Out of scope: astrodynamics, Taylor jets and integrators, Kepler solvers, the

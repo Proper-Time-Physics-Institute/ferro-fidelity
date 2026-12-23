@@ -203,8 +203,12 @@ impl<'a, T: Real> Plan<'a, T> {
     /// The twiddle table `ω_L^k`, `k < L/2` (`L` = [`Plan::conv_len`]), as (real, imaginary) parts.
     #[must_use]
     pub fn twiddles(&self) -> (&[T], &[T]) {
-        let (tw, _) = self.data.split_at(self.m.min(self.data.len()));
-        tw.split_at(tw.len() / 2)
+        // Two halves of m/2 reals each (for n = 1, two empty slices: the plan's one real is
+        // unused).
+        let half = self.m / 2;
+        let (re, rest) = self.data.split_at(half.min(self.data.len()));
+        let (im, _) = rest.split_at(half.min(rest.len()));
+        (re, im)
     }
 
     /// The chirp `cⱼ = e^(−πi j²/n)`, `j < n`, as (real, imaginary) parts; empty for radix-2.

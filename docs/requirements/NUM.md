@@ -2289,5 +2289,9 @@ notes: >-
   product (w·b, s·x): a double-word product need not commute bit for bit,
   so the order is part of the contract (ADR-0015 amendment of 2026-12-22,
   the crate); plans and transforms repeat bit for bit
-  (FFT-PLAN-REUSE-MISMATCHES).
+  (FFT-PLAN-REUSE-MISMATCHES). tests/num041_order.rs replays ADR-0015's
+  order from its text in double-double and compares the crate's B and its
+  forward and inverse transforms (n = 3, 100, 64) bit for bit, so a
+  swapped operand order fails before the digest set FFT (8.4) pins the
+  results.
 ```

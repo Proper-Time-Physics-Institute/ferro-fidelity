@@ -849,7 +849,10 @@ pub fn plan_rows<T: Real>(ns: &[usize]) -> PlanMeasures {
                 g_row.id, g_row.value
             ));
         }
-        // input_limit: in [value (1 - rel), value], one-sided (F-4).
+        // input_limit: in [value (1 - rel), value], one-sided (F-4). The row's value is the exact
+        // limit rounded up to 17 significant digits, so an excess over the exact limit smaller
+        // than about 1e-17 relative would not show here; the crate's factor (1 - 2^-48) keeps the
+        // result about 3.6e-15 relative below the exact limit, far beyond that resolution.
         let v = lim_row.value;
         let tol = lim_row.rel;
         let limb = big(lim_hi);
