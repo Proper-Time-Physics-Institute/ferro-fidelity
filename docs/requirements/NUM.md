@@ -2317,8 +2317,7 @@ status: draft
 criticality: high
 verification: test
 statement: >-
-  ferro-fidelity-rng SHALL compute the block function of ADR-0016 (Philox4x64-10
-  as proposed, pending the founder's choice of generator) exactly as Salmon
+  ferro-fidelity-rng SHALL compute the block function of ADR-0016 (Philox4x64-10) exactly as Salmon
   et al. 2011 define it, so that its words equal the reference known-answer
   vectors and an independent implementation's streams; SHALL convert words
   to f64 and double-double uniforms on [0, 1), (0, 1) and (0, 1] as exact
@@ -2326,8 +2325,7 @@ statement: >-
   equally likely; SHALL return integers in [0, s) with exactly equal
   probability (Lemire 2019 with rejection); and SHALL state, per output,
   the error of each normal variate against the exact transform of its input
-  uniforms (ADR-0016, Box–Muller, pending the founder's choice of
-  distributions).
+  uniforms (ADR-0016, Box–Muller).
 acceptance: >-
   Known-answer rows from the reference publication's vector file and
   long-stream cross-check rows against an independent permissively licensed
@@ -2342,9 +2340,11 @@ source: >-
 parent: null
 related: [NUM-006, NUM-043, API-011]
 notes: >-
-  New 2026-12-23 (design, ROADMAP step 9). The open questions of ADR-0016
-  (generator, seeding, distributions, statistical batteries, consumer use)
-  are the founder's; this requirement follows their answers.
+  New 2026-12-23 (design, ROADMAP step 9). Founder decisions of
+  2026-12-23 (maintainer session questionnaire, recorded in ADR-0016):
+  Philox4x64-10; both key forms; uniforms, integers and Box–Muller;
+  statistical batteries once at 9.3, informational; consumer use in new
+  code only.
 ```
 
 ### NUM-043 — Deterministic random streams on every target
