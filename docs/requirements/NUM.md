@@ -2295,5 +2295,16 @@ notes: >-
   order from its text in double-double and compares the crate's B and its
   forward and inverse transforms (n = 3, 100, 64) bit for bit, so a
   swapped operand order fails before the digest set FFT (8.4) pins the
-  results.
+  results. ROADMAP 8.4 (2026-12-23): the digest set FFT
+  (crates/ferro-fidelity-fft/tests/reproducibility_digest.rs) hashes, per
+  backend, every registered length's plan (sizes, input_limit, every word
+  of the twiddles, the chirp and B) and forward and inverse transforms
+  (the committed golden signals up to n = 128, a frozen seeded signal
+  above), the error cases and dual runs (n = 8, 12, 100), and is pinned in
+  FFT-F64-REPRO-DIGEST and FFT-DD-REPRO-DIGEST (60 and 52 runs). The plan
+  tables keep the signs of their zeros, so the digest pins them bit for
+  bit, signed zeros included; it runs in the digest (aarch64) job and the
+  libm digest step. Mutants of a twiddle bit, a chirp bit, a swapped
+  operand in a double-word product, a dropped trailing word and a skipped
+  run each fail it.
 ```

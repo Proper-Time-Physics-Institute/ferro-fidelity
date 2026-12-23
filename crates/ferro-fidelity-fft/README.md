@@ -23,6 +23,10 @@ NUM-040, NUM-041, API-010, DEP-016).
   dual numbers transform their derivative parts as plain data, word for word apart from the
   sign of a zero (FFT-DUAL-LINEARITY-MISMATCHES; ADR-0015's amendments of 2026-12-22 and
   2026-12-23).
+* **Reproducibility.** The digest set FFT (NUM-041, ROADMAP 8.4,
+  `tests/reproducibility_digest.rs`) pins every plan word and transform bit of both algorithms at
+  every registered length in f64 and double-double (regression pins in
+  `tests/vectors/reproducibility-digest.toml`), on x86_64, aarch64 and the libm build.
 * `no_std` without `alloc`, the `std` and `libm` features of `ferro-fidelity-real`, no `unsafe`,
   builds for wasm32.
 

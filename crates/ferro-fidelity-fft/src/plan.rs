@@ -36,6 +36,8 @@ pub(crate) fn unit_dd(s: u64, den: u64) -> (DoubleDouble, DoubleDouble) {
     let q = s / den;
     let p = s % den;
     let pp = if q % 2 == 0 { p } else { den - p };
+    // The p′ = 0 branch is defensive: `sin_cos(π_DD·0)` already gives exactly (+0, 1), so removing
+    // it changes no result (an equivalent mutant, review of #95); it states F-1 in the code.
     let (st, ct) = if pp == 0 {
         (DoubleDouble::ZERO, DoubleDouble::ONE)
     } else if pp == den {
