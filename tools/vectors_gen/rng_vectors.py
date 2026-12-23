@@ -52,7 +52,11 @@ INTEGER_TABLE = "rng_integers.csv"
 NORMAL_TABLE = "rng_normals.csv"
 TABLES = (UNIFORM_TABLE, INTEGER_TABLE, NORMAL_TABLE)
 #: The model's sources, hashed into every calibrated and derived row with the bounds they read.
-MODEL_FILES = ("rng_model.py", "rng_cli.py", "rng_vectors.py", "fft_model.py", "fft_vectors.py")
+#: Every vectors_gen module rng_vectors imports, directly or not (pytest checks the closure).
+MODEL_FILES = (
+    "rng_model.py", "rng_cli.py", "rng_vectors.py",
+    "fft_model.py", "fft_vectors.py", "fft_cli.py", "dual_model.py",
+)  # fmt: skip
 RETRIEVED = "2026-12-23"
 #: The merged generator whose values these rows and tables hold (ROADMAP 9.1, PR #101, merged as
 #: eb56247).
@@ -107,11 +111,17 @@ INTEGER_COUNTER = rm.KAT[2].counter
 #: crate's ln is -(v + v^2/2) for m < 2^46 (v < 2^-60), the ln row from 2^46 on.
 NEAR_ONE_J = {"F64": (0, 1, 10, 30), "DD": (0, 1, 10, 30, 45, 46, 47, 60)}
 NEAR_ONE_J2 = (0, 1, 3 << 50)
+#: Further double-double inputs near u1 = 1: m = 2^46 - 1, the largest m of the series ln and
+#: its largest truncation (F-1), and m = 2^46 + 1, just past 2^46, the first m on the ln row.
+NEAR_ONE_M_EXTRA = {"F64": (), "DD": ((1 << 46) - 1, (1 << 46) + 1)}
 #: The double-double ln near 1 (ADR-0016 amendment 2026-12-23, F-1): v = 1 - u1 below 2^-60,
 #: i.e. m = 2^106 - k1 below 2^46, where the crate computes ln u1 = -(v + v^2/2).
 DD_LN_SERIES_EXP = 60
 #: REAL-DD-ADD-REL-ERR (u^2), the one double-word addition of the near-one ln.
 DD_ADD = 3.0
+#: Significant digits of the F-1 figures the notes state as upper bounds (rounded up):
+#: the truncation and the total, in u^2.
+F1_DIGITS = (3, 8)
 
 
 def dd_ln_near_one() -> tuple[mpf, mpf]:
@@ -129,6 +139,12 @@ def dd_ln_near_one() -> tuple[mpf, mpf]:
             trunc = abs(exact + v + v * v / 2) / abs(exact) / mpf(2) ** -106
             worst = max(worst, trunc)
         return worst, DD_ADD + worst
+
+
+def f1_text(i: int) -> str:
+    """Return F-1 figure ``i`` (0 truncation, 1 total) as stated: rounded up, F1_DIGITS digits."""
+    d = F1_DIGITS[i]
+    return f"{fv.up(dd_ln_near_one()[i], d):.{d}g}"
 
 
 def bounds_text() -> str:
@@ -158,8 +174,9 @@ def model_ref() -> str:
     """Return the model as the calibrated and derived rows cite it."""
     return (
         "Computed with tools/vectors_gen/rng_model.py, rng_cli.py and rng_vectors.py (with "
-        "fft_model.py and fft_vectors.py, whose sqrt(1/2) words and writers they use) and the "
-        "registered bounds they read (sha256 of the five and the bounds: "
+        "fft_model.py and fft_vectors.py, whose sqrt(1/2) words and writers they use, and "
+        "fft_cli.py and dual_model.py, which those import) and the registered bounds they read "
+        "(sha256 of the seven and the bounds: "
         f"{model_sha256()}; command: cd tools && uv run python -m vectors_gen rng-vectors), the "
         "Box-Muller order at 53 bits and at 106 bits with every operation moved by its registered "
         "bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust "
@@ -282,8 +299,8 @@ def normal_inputs(backend: str) -> list[tuple[int, int]]:
     """(k1, j2) of the normal table: 9.1's inputs (full run) and the inputs near u1 = 1."""
     top = 1 << rm.BITS[backend]
     pairs = rm.bm_inputs(backend, rc.BM_SEEDED[backend][0])
-    pairs += [(top - (1 << j), j2) for j in NEAR_ONE_J[backend] for j2 in NEAR_ONE_J2
-              if j2 < top]  # fmt: skip
+    near = [1 << j for j in NEAR_ONE_J[backend]] + list(NEAR_ONE_M_EXTRA[backend])
+    pairs += [(top - m, j2) for m in near for j2 in NEAR_ONE_J2 if j2 < top]
     seen: set[tuple[int, int]] = set()
     out = []
     for p in pairs:
@@ -706,8 +723,9 @@ def normal_rows(figs: Mapping[str, NormalFigures]) -> list[Row]:
                    "arithmetic; verified against the crate when it lands (9.3), and a difference "
                    "takes the golden-change route (TST-003). For u1 = 1 - v with 0 < v < 2^-60 "
                    "the crate's ln is -(v + v^2/2) (ADR-0016 amendment 2026-12-23, F-1): "
-                   f"truncation at most {nstr(dd_ln_near_one()[0], 3)} u^2 (at m = 2^46 - 1), "
-                   f"total at most {nstr(dd_ln_near_one()[1], 7)} u^2 with REAL-DD-ADD-REL-ERR, "
+                   f"truncation at most {f1_text(0)} u^2 (at m = 2^46 - 1), total at most "
+                   f"{f1_text(1)} u^2 "
+                   "with REAL-DD-ADD-REL-ERR (both rounded up), "
                    "inside the ln row's 128 u^2 the bound uses.")
             ),
         ))  # fmt: skip

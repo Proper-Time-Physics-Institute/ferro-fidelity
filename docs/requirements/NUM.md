@@ -2364,8 +2364,8 @@ notes: >-
   byte for byte by rng-vectors-verify; the normal bounds registered as
   4.0000001 u and 257.13207 u^2 (both binding), the tail of computed outputs
   as the exact tail times (1 + bound u); the double-double ln for
-  1 - u1 < 2^-60 is -(v + v^2/2), within 3.0000203 u^2 (ADR-0016 amendment of
-  2026-12-23, ROADMAP 9.2, finding F-1).
+  1 - u1 < 2^-60 is -(v + v^2/2), within 3.0000204 u^2, rounded up
+  (ADR-0016 amendment of 2026-12-23, ROADMAP 9.2, finding F-1).
 ```
 
 ### NUM-043 — Deterministic random streams on every target
