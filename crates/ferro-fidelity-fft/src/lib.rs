@@ -31,7 +31,8 @@
 //! range (no underflow),
 //!
 //! * radix-2: `ε₂(n) = log₂ n · η / (1 − log₂ n · η)`, `η = μ + γ₄(√2 + μ)` (Higham 2002,
-//!   Theorem 24.2, recalled; its check against the book is an open item of ADR-0015), `μ` the
+//!   Theorem 24.2, 2nd ed.; checked against the restatement in Brisebarre et al., ACM TOMS
+//!   46(2), 2020, Theorem 3, ADR-0015 amendment of 2026-12-22), `μ` the
 //!   twiddle error;
 //! * Bluestein: `ε_B = G_n(1 + κ)e₄ + κ`, the complete expression of ADR-0015's amendment (F-5),
 //!   about `G_n · (2 log₂ m + 4) · η` with `G_n = ‖B‖∞/√n` between 2.03 and 2.45 for the

@@ -2227,7 +2227,13 @@ notes: >-
   the property rows (linearity, shift, Parseval) and the underflow row
   (bound plus the registered tau) are registered too; lengths above 128
   are measured against the regenerated full table (FFT-GOLDEN-FULL-ROWS)
-  in a CI job that must be required before 8.3 merges. ROADMAP 8.3 (2026-12-22): the
+  in a CI job that must be required before 8.3 merges. Theorem 24.2
+  check closed 2026-12-22 by a paper source (founder decision, answer
+  "Accept a paper source"): Brisebarre, Joldeş, Muller, Naneş and Picot,
+  ACM TOMS 46(2), 2020, DOI 10.1145/3368619 (HAL hal-01949458v2), whose
+  Theorem 3 restates Higham 2002 (2nd ed.) Theorem 24.2 with the
+  registered constants; the book itself was not read (ADR-0015
+  amendment of 2026-12-22, the crate). ROADMAP 8.3 (2026-12-22): the
   crate meets every accuracy, plan, property and behaviour row of both
   backends (largest forward error f64 2.96e-16 radix-2 and 4.45e-16
   Bluestein, double-double 2.01e-32 and 3.78e-32, at most 25 % of any
