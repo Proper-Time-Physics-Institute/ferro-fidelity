@@ -135,8 +135,22 @@ pub(crate) fn exp(x: Dd) -> Dd {
     (expm1_small(r) + Dd::ONE).ldexp(ki)
 }
 
+/// Below this magnitude (`2^-900`, the lower end of the stated domains of the odd functions),
+/// `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh`, `asinh`, `atanh`, `exp_m1` and `ln_1p` return the
+/// argument: each equals `x(1 + d)` with `|d| <= x² < 2^-1800`, and forming it through products
+/// would underflow to a signed zero (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+const TINY: f64 = f64::from_bits(0x07b0_0000_0000_0000);
+
+/// Whether `x` is a non-zero argument below [`TINY`] in magnitude.
+fn is_tiny(x: Dd) -> bool {
+    x.hi() != 0.0 && x.hi().abs() < TINY
+}
+
 /// `exp(x) − 1`.
 pub(crate) fn exp_m1(x: Dd) -> Dd {
+    if is_tiny(x) {
+        return x;
+    }
     if x.abs().hi() <= 0.5 * LN_2_3[0] {
         expm1_small(x)
     } else {
@@ -212,12 +226,20 @@ pub(crate) fn ln(x: Dd) -> Dd {
 /// `|ln(1 + x)| > 0.34` there. (A first version used the series up to `|x| < ½`, where
 /// `|z|` reaches ⅓ and the truncated series erred by 274 u²; the NUM-002 test caught it.)
 pub(crate) fn ln_1p(x: Dd) -> Dd {
+    if is_tiny(x) || x.hi() == 0.0 {
+        // ±0 keeps its sign; a tiny argument is its own image.
+        return x;
+    }
     if x.hi() > -0.29 && x.hi() < 0.41 {
         two_atanh_small(x / (Dd::TWO + x))
     } else {
         ln(Dd::ONE + x)
     }
 }
+
+/// A reduced argument above this magnitude means the three-word reduction has failed (a correct
+/// reduction gives `|r| ≤ π/4 ≈ 0.785` plus rounding).
+const REDUCED_LIMIT: f64 = 0.8;
 
 /// `(sin r, cos r)` for `|r| ≤ π/4` by Taylor series (degrees 33 and 32).
 fn sin_cos_small(r: Dd) -> (Dd, Dd) {
@@ -238,15 +260,19 @@ pub(crate) fn sin_cos(x: Dd) -> (Dd, Dd) {
         let nan = Dd::from_f64(f64::NAN);
         return (nan, nan);
     }
+    if is_tiny(x) {
+        return (x, Dd::ONE);
+    }
     let k = reduction_index(x, FRAC_PI_2_3[0]);
     let r = reduce(x, k, FRAC_PI_2_3);
-    let (s, c) = sin_cos_small(r);
-    if !s.is_finite() || !c.is_finite() {
-        // An argument too large for the three-word reduction (outside the stated domain): NaN,
-        // as before the IEEE 754 arithmetic of issue #26, rather than an infinite sine.
-        let nan = Dd::from_f64(f64::NAN);
-        return (nan, nan);
+    if r.hi().is_nan() || r.hi().abs() > REDUCED_LIMIT {
+        // An argument too large for the three-word reduction (outside the stated domain, no
+        // accuracy claimed): the f64 backend's sine and cosine of the leading word, finite and
+        // bounded, rather than NaN or the unbounded series values of a failed reduction
+        // (issue #85, row REAL-DD-ELEM-GUARD-MISMATCHES).
+        return (Dd::from_f64(m::sin(x.hi())), Dd::from_f64(m::cos(x.hi())));
     }
+    let (s, c) = sin_cos_small(r);
     // Quadrant of k (mod 4).
     let q = k - 4.0 * m::floor(k / 4.0);
     if q < 0.5 {
@@ -271,6 +297,17 @@ pub(crate) fn atan2(y: Dd, x: Dd) -> Dd {
     if !x.is_finite() || !y.is_finite() {
         return atan2_infinite(y.hi(), x.hi());
     }
+    let a = atan2_finite(y, x);
+    if a.hi() == 0.0 {
+        // A zero angle (y = ±0 with x > 0, or an underflowing y/x) has the sign of y (ISO C
+        // F.10.1.4; issue #85).
+        return Dd::from_f64(if y.hi().is_sign_negative() { -0.0 } else { 0.0 });
+    }
+    a
+}
+
+/// [`atan2`] of finite arguments, not both zero.
+fn atan2_finite(y: Dd, x: Dd) -> Dd {
     let big = if x.hi().abs() > y.hi().abs() {
         x.hi().abs()
     } else {
@@ -281,7 +318,7 @@ pub(crate) fn atan2(y: Dd, x: Dd) -> Dd {
         // which then lies more than 2^450 below the larger and does not change the angle at this
         // precision), so that x² + y² neither overflows nor underflows; the angle is unchanged.
         let k = -exponent_any(big);
-        return atan2(y.ldexp(k), x.ldexp(k));
+        return atan2_finite(y.ldexp(k), x.ldexp(k));
     }
     let z0 = Dd::from_f64(m::atan2(y.hi(), x.hi()));
     let r = (x * x + y * y).sqrt();
@@ -337,7 +374,7 @@ const ATAN_SHIFT: i32 = 600;
 /// small-argument series (`REAL-DD-SIN-SMALL-REL-ERR`) and `y/r = x`, so the error stays relative
 /// (budget of `REAL-DD-ATAN-REL-ERR`).
 pub(crate) fn atan(x: Dd) -> Dd {
-    if x.is_nan() || x.hi() == 0.0 {
+    if x.is_nan() || x.hi() == 0.0 || is_tiny(x) {
         // NaN in, NaN out; ±0 keeps its sign.
         return x;
     }
@@ -360,7 +397,7 @@ pub(crate) fn atan(x: Dd) -> Dd {
 /// `1 + tan²`, so the absolute error of the reduced argument makes the error proportional to
 /// `1 + tan² x` near the poles; `REAL-DD-TAN-NORM-ERR` bounds the error normalised by it.
 pub(crate) fn tan(x: Dd) -> Dd {
-    if x.hi() == 0.0 {
+    if x.hi() == 0.0 || is_tiny(x) {
         // ±0 keeps its sign.
         return x;
     }
@@ -393,7 +430,7 @@ fn half_exp_large(a: Dd) -> Dd {
 /// terms positive, so nothing cancels, and `expm1` keeps the error relative near 0 (budget of
 /// `REAL-DD-SINH-REL-ERR`). `e^|x|/2` above [`HYPERBOLIC_LARGE`].
 pub(crate) fn sinh(x: Dd) -> Dd {
-    if x.is_nan() || x.hi() == 0.0 {
+    if x.is_nan() || x.hi() == 0.0 || is_tiny(x) {
         // NaN in, NaN out; ±0 keeps its sign.
         return x;
     }
@@ -429,7 +466,7 @@ const TANH_SATURATION: f64 = 40.0;
 /// is exact), saturating to `±1` above [`TANH_SATURATION`]. No subtraction; `expm1` keeps the
 /// error relative near 0 (budget of `REAL-DD-TANH-REL-ERR`).
 pub(crate) fn tanh(x: Dd) -> Dd {
-    if x.is_nan() || x.hi() == 0.0 {
+    if x.is_nan() || x.hi() == 0.0 || is_tiny(x) {
         return x;
     }
     let a = x.abs();
@@ -456,8 +493,8 @@ fn ln_twice(a: Dd) -> Dd {
 /// of `ln_1p` is formed from positive terms only, and `ln_1p` keeps the error relative near 0
 /// (budget of `REAL-DD-ASINH-REL-ERR`); `ln 2 + ln|x|` for very large `|x|`.
 pub(crate) fn asinh(x: Dd) -> Dd {
-    if x.is_nan() || x.hi() == 0.0 || !x.is_finite() {
-        // NaN in, NaN out; ±0 and ±∞ are their own images.
+    if x.is_nan() || x.hi() == 0.0 || !x.is_finite() || is_tiny(x) {
+        // NaN in, NaN out; ±0 and ±∞ are their own images, and so is a tiny argument.
         return x;
     }
     let a = x.abs();
@@ -491,7 +528,7 @@ pub(crate) fn acosh(x: Dd) -> Dd {
 /// exact input is the only subtraction, the doubling and halving are exact, and `ln_1p` keeps the
 /// error relative near 0 (budget of `REAL-DD-ATANH-REL-ERR`).
 pub(crate) fn atanh(x: Dd) -> Dd {
-    if x.is_nan() || x.hi() == 0.0 {
+    if x.is_nan() || x.hi() == 0.0 || is_tiny(x) {
         return x;
     }
     let a = x.abs();
@@ -584,6 +621,10 @@ fn cofunction(x: Dd) -> Dd {
 
 /// `asin(x)` for `|x| ≤ 1`.
 pub(crate) fn asin(x: Dd) -> Dd {
+    if x.hi() == 0.0 || is_tiny(x) {
+        // ±0 keeps its sign; a tiny argument is its own image (issue #85).
+        return x;
+    }
     if x.abs() > Dd::ONE {
         return Dd::from_f64(f64::NAN);
     }
