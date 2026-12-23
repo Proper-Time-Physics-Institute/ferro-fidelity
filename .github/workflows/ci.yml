@@ -200,6 +200,8 @@ jobs:
       # dual_compositions.csv byte for byte (about two minutes).
       - name: vectors_gen dual-verify (TST-006; regenerates tests/vectors/dual.toml)
         run: (cd tools && uv run python -m vectors_gen dual-verify)
+      - name: vectors_gen rng-vectors-verify (TST-006; regenerates tests/vectors/rng.toml and its tables)
+        run: (cd tools && uv run python -m vectors_gen rng-vectors-verify)
       - name: check_layers.py (DEP-005)
         run: (cd tools && uv run python check_layers.py)
       - name: trace.py --check (AGENTS.md)

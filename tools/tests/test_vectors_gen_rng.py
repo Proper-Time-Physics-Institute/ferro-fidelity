@@ -21,6 +21,7 @@ independent computations.
 from __future__ import annotations
 
 import argparse
+import ast
 import math
 import re
 import tomllib
@@ -31,8 +32,10 @@ import mpmath
 import pytest
 from mpmath import mp, mpf
 
+from vectors_gen import fft_vectors as fv
 from vectors_gen import golden, rng_cli
 from vectors_gen import rng_model as rm
+from vectors_gen import rng_vectors as rv
 
 VECTORS = Path(__file__).resolve().parents[2] / "tests" / "vectors"
 
@@ -384,3 +387,281 @@ def test_sqrt_half_structural_check_passes_and_catches_its_removal(
 
     monkeypatch.setattr(rm, "_trig_dd_at", no_case)
     assert rm.sqrt_half_failures()
+
+
+# ---------------------------------------------------------------------------------- ROADMAP 9.2
+def _rng_rows() -> dict[str, dict[str, object]]:
+    data = tomllib.loads((VECTORS / "rng.toml").read_text(encoding="utf-8"))
+    return {str(r["id"]): r for r in data["vector"]}
+
+
+def _row_tol(row: dict[str, object], key: str = "abs") -> float:
+    tol = row["tolerance"]
+    assert isinstance(tol, dict)
+    return float(tol[key])
+
+
+# Verifies: TST-002, NUM-042, NUM-043, API-011
+def test_rng_toml_specification_rows_regenerate() -> None:
+    """The rows that need no model run are regenerated exactly (the rest by rng-vectors-verify)."""
+    rows = _rng_rows()
+    for row in rv.spec_rows():
+        assert rows[row["id"]] == row, row["id"]
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_toml_records_the_current_model() -> None:
+    sha = rv.model_sha256()
+    computed = [r for r in _rng_rows().values() if "Computed with" in str(r["source"])]
+    assert computed
+    for r in computed:
+        assert sha in str(r["source"]), r["id"]
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_kat_rows_are_the_transcribed_records() -> None:
+    """Each known-answer row's value is its record's four words, word 0 most significant."""
+    rows = _rng_rows()
+    for k in rm.KAT:
+        row = rows[f"RNG-PHILOX4X64-R{k.rounds}-KAT-L{k.line}"]
+        v = int(str(row["value"]))
+        words = tuple((v >> (64 * (3 - i))) & rm.MASK64 for i in range(4))
+        assert words == k.expected
+        assert tuple(rm.philox4x64(k.counter, k.key, k.rounds)) == words
+        assert rm.KAT_SHA256 in str(row["source"])
+
+
+# Verifies: TST-002, NUM-042, NUM-043
+def test_rng_stream_rows_are_the_numpy_checked_digests() -> None:
+    rows = _rng_rows()
+    for case in rm.STREAM_CASES:
+        row = rows[f"RNG-PHILOX-STREAM-{case.name.upper()}-SHA256"]
+        assert int(str(row["value"])) == int(case.sha256, 16)
+        assert "counter - 1" in str(row["source"])  # NumPy's convention stated (F-6)
+
+
+# Verifies: TST-002, NUM-042, API-011
+def test_rng_splitmix_rows_are_the_reference_outputs() -> None:
+    rows = _rng_rows()
+    for i, (x, first, second) in enumerate(rm.SPLITMIX_REF):
+        assert int(str(rows[f"RNG-SPLITMIX-{i}-NEXT1"]["value"])) == first, x
+        assert int(str(rows[f"RNG-SPLITMIX-{i}-NEXT2"]["value"])) == second, x
+        assert "mix64variant13" in str(rows[f"RNG-SPLITMIX-{i}-NEXT1"]["citation"])  # F-7
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_conversion_counts_and_extremes_recomputed() -> None:
+    """Counts and extremes from the bit counts alone, not from the model's interval_facts."""
+    rows = _rng_rows()
+    for b, p in (("F64", 53), ("DD", 106), ("F128", 113)):
+        want = {
+            "CO": (1 << p, 0, (1 << p) - 1),
+            "OC": (1 << p, 1, 1 << p),
+            "OO": (1 << (p - 1), 1, (1 << p) - 1),
+        }
+        for tag, (count, lo, hi) in want.items():
+            got = [int(str(rows[f"RNG-{b}-UNIFORM-{tag}-{s}"]["value"]))
+                   for s in ("COUNT", "SMALLEST", "LARGEST")]  # fmt: skip
+            assert got == [count, lo, hi], (b, tag)
+    hi_row, lo_row = rows["RNG-DD-UNIFORM-NEAR-ONE-HI"], rows["RNG-DD-UNIFORM-NEAR-ONE-LO"]
+    s, t = float(str(hi_row["value"])), float(str(lo_row["value"]))
+    assert s == 1.0
+    assert Fraction(s) + Fraction(t) == 1 - Fraction(1, 1 << 106)
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_lemire_thresholds_recomputed() -> None:
+    rows = _rng_rows()
+    for s in rm.LEMIRE_SIZES_64:
+        assert int(str(rows[f"RNG-LEMIRE-THRESHOLD-{s:X}"]["value"])) == (1 << 64) % s
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_normal_rows_are_the_registered_bounds() -> None:
+    """Bound rows equal rng_model's registered bound; the tail rows its computed tail (F-8)."""
+    rows = _rng_rows()
+    for b in ("F64", "DD"):
+        assert _row_tol(rows[f"RNG-{b}-NORMAL-REL-BOUND"]) == float(rm.registered_bound(b))
+        tail = _row_tol(rows[f"RNG-{b}-NORMAL-TAIL-BOUND"])
+        assert tail == fv.up(rm.computed_tail_bound(b), 17)
+        with mp.workprec(320):  # never below the computed outputs' bound (F-8)
+            assert mpf(tail) >= rm.computed_tail_bound(b) > rm.tail_bound(b)
+        with mp.workprec(256):
+            exact = mpmath.sqrt(2 * rm.BITS[b] * mpmath.log(2))
+            assert (
+                abs(mpf(str(rows[f"RNG-{b}-NORMAL-EXACT-TAIL"]["value"])) - exact) < mpf(10) ** -35
+            )
+
+
+# Verifies: TST-006, NUM-042
+def test_rng_normal_table_words_give_the_inputs() -> None:
+    """The table's words convert, by the real conversion code, to its (k1, j2) uniforms."""
+    for b in ("F64", "DD"):
+        n = 1 if b == "F64" else 2
+        for k1, j2 in rv.normal_inputs(b)[:200]:
+            w = rv.normal_words(b, k1, j2)
+            assert rm.uniform_numerator(b, "oc", w[:n])[0] == k1
+            assert rm.uniform_numerator(b, "co", w[n:])[0] == j2
+
+
+# Verifies: TST-006, NUM-042
+def test_rng_normal_table_has_inputs_near_one() -> None:
+    """Inputs with v = 1 - u1 below and above 2^-60 (finding F-1) and u1 = 1 (F-3)."""
+    top = 1 << 106
+    k1s = {k1 for k1, _ in rv.normal_inputs("DD")}
+    assert top in k1s
+    assert top - (1 << 45) in k1s
+    assert top - (1 << 47) in k1s
+    assert top - ((1 << 46) - 1) in k1s  # the largest truncation of F-1 (review of #103)
+    assert top - ((1 << 46) + 1) in k1s
+
+
+# Verifies: TST-006, NUM-042, API-011
+def test_rng_tables_regenerate_and_check_mode_passes() -> None:
+    for name in (rv.UNIFORM_TABLE, rv.INTEGER_TABLE):
+        assert rv.table_findings(rv.GOLDEN_DIR / name) == []
+        assert golden.main(["check", str(rv.GOLDEN_DIR / name)]) == 0
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_dd_ln_near_one_bound_recomputed() -> None:
+    """F-1: truncation of -(v + v^2/2) at the largest v below 2^-60, and the stated total."""
+    trunc, total = rv.dd_ln_near_one()
+    with mp.workprec(320):
+        v = mpf((1 << 46) - 1) / mpf(2) ** 106
+        exact = mpmath.log(1 - v)
+        mine = abs(exact + v + v * v / 2) / abs(exact) * mpf(2) ** 106
+        assert abs(trunc - mine) < mpf(10) ** -20
+        assert mine < (v / mpf(2) ** -106) * v / 3 * 2  # about v^2/3 relative, in u^2
+    assert abs(total - (_tol("REAL-DD-ADD-REL-ERR") + trunc)) < mpf(10) ** -12
+    assert total < rm.DD_LN  # inside the ln row the stated bound uses
+
+
+# Verifies: TST-002, API-011, NUM-043
+def test_rng_stream_order_rows_cover_every_backend_and_interval() -> None:
+    rows = _rng_rows()
+    for b in ("F64", "DD", "F128"):
+        assert f"RNG-{b}-UNIFORM-STREAM-ORDER-MISMATCHES" in rows
+    for b in ("F64", "DD"):
+        assert f"RNG-{b}-NORMAL-STREAM-ORDER-MISMATCHES" in rows
+        assert "normal_from_words" in str(rows[f"RNG-{b}-NORMAL-REL-BOUND"]["quantity"])
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_f1_figures_stated_as_upper_bounds_are_not_below_the_values() -> None:
+    """The F-1 "at most" figures in rng.toml, ADR-0016 and NUM.md are at or above the values."""
+    trunc, total = rv.dd_ln_near_one()
+    note = str(_rng_rows()["RNG-DD-NORMAL-REL-BOUND"]["notes"])
+    got = re.search(r"truncation at most (\S+) u\^2 .*total at most (\S+) u\^2", note)
+    assert got is not None
+    root = VECTORS.parents[1]
+    adr = (root / "docs" / "adr" / "0016-random-numbers.md").read_text(encoding="utf-8")
+    num = (root / "docs" / "requirements" / "NUM.md").read_text(encoding="utf-8")
+    adr_total = re.search(r"relative error is therefore at most (\S+) u²", adr)
+    num_total = re.search(r"-\(v \+ v\^2/2\), within (\S+) u\^2", num)
+    assert adr_total is not None
+    assert num_total is not None
+    with mp.workprec(320):
+        assert mpf(got.group(1)) >= trunc
+        for text in (got.group(2), adr_total.group(1), num_total.group(1)):
+            assert mpf(text) >= total, text
+
+
+# Verifies: TST-002, API-011, NUM-043
+def test_rng_words_rows_follow_from_the_bit_counts() -> None:
+    """Words per uniform: the backend's bits over 64-bit words, rounded up; a pair takes two."""
+    rows = _rng_rows()
+    for b, p in (("F64", 53), ("DD", 106), ("F128", 113)):
+        words = -(-p // 64)
+        assert int(str(rows[f"RNG-{b}-UNIFORM-WORDS"]["value"])) == words, b
+        if b != "F128":
+            assert int(str(rows[f"RNG-{b}-NORMAL-WORDS"]["value"])) == 2 * words, b
+            assert len(rv.normal_words(b, 1 << p, 0)) == 2 * words, b
+
+
+# Verifies: TST-002, API-011, NUM-043
+def test_rng_stream_order_rows_state_the_forward_order() -> None:
+    """The word-order contract: no mismatch allowed, the stream's next words, in stream order."""
+    rows = _rng_rows()
+    for b in ("F64", "DD", "F128"):
+        row = rows[f"RNG-{b}-UNIFORM-STREAM-ORDER-MISMATCHES"]
+        text = str(row["quantity"])
+        assert int(str(row["value"])) == 0
+        assert _row_tol(row) == 0
+        assert "uniform_from_words(interval, the next" in text
+        assert "of the same stream" in text
+        assert "takes the words in stream order" in text
+        assert "revers" not in text
+    for b in ("F64", "DD"):
+        row = rows[f"RNG-{b}-NORMAL-STREAM-ORDER-MISMATCHES"]
+        text = str(row["quantity"])
+        assert int(str(row["value"])) == 0
+        assert _row_tol(row) == 0
+        assert "normal_from_words(the next" in text
+        assert "u1 from the first word or words, u2 from the next" in text
+        assert "revers" not in text
+
+
+# Verifies: TST-002, NUM-042
+def test_rng_exact_tail_tolerance_is_its_decimal_rounding() -> None:
+    """The exact-tail rows: relative tolerance no wider than the last printed digit, met."""
+    rows = _rng_rows()
+    for b in ("F64", "DD"):
+        row = rows[f"RNG-{b}-NORMAL-EXACT-TAIL"]
+        text = str(row["value"])
+        digits = len(text.replace(".", "").lstrip("0"))
+        rel = _row_tol(row, "rel")
+        with mp.workprec(320):
+            assert mpf(rel) <= mpf(10) ** (1 - digits), b
+            exact = mpmath.sqrt(2 * rm.BITS[b] * mpmath.log(2))
+            assert abs(mpf(text) - exact) <= mpf(rel) * exact, b
+
+
+# Verifies: TST-006
+def test_rng_model_files_are_the_import_closure() -> None:
+    """MODEL_FILES is every vectors_gen module rng_vectors imports, directly or not."""
+    pkg = golden.PACKAGE_DIR
+
+    def deps(name: str) -> set[str]:
+        tree = ast.parse((pkg / name).read_text(encoding="utf-8"))
+        out: set[str] = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            mod = node.module or ""
+            if mod == "vectors_gen":
+                out |= {f"{a.name}.py" for a in node.names}
+            elif mod.startswith("vectors_gen."):
+                out.add(f"{mod.split('.')[1]}.py")
+        return out
+
+    seen: set[str] = set()
+    todo = ["rng_vectors.py"]
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.add(name)
+            todo += sorted(deps(name))
+    assert seen == set(rv.MODEL_FILES)
+
+
+# Verifies: TST-006, NUM-042
+def test_rng_table_shapes_are_the_adr_s() -> None:
+    """Draws and seeded tuples as ADR-0016 states them, and the committed tables of that size."""
+    root = VECTORS.parents[1]
+    adr = (root / "docs" / "adr" / "0016-random-numbers.md").read_text(encoding="utf-8")
+    draws = re.search(r"(\d+) draws for each of ten sizes", adr)
+    seeded = re.search(r"the boundary words and (\d+) seeded word tuples per backend", adr)
+    assert draws is not None
+    assert seeded is not None
+    assert int(draws.group(1)) == rv.INTEGER_DRAWS
+    assert int(seeded.group(1)) == rv.UNIFORM_SEEDED
+
+    def data_lines(name: str) -> int:
+        lines = (rv.GOLDEN_DIR / name).read_text(encoding="utf-8").splitlines()
+        return sum(1 for ln in lines if ln and not ln.startswith("#")) - 1  # less the header
+
+    assert data_lines(rv.INTEGER_TABLE) == len(rm.LEMIRE_SIZES_64) * int(draws.group(1))
+    want = sum(len(rm.INTERVALS) * (len(rm.boundary_words(b)) + int(seeded.group(1)))
+               for b in rm.BITS)  # fmt: skip
+    assert data_lines(rv.UNIFORM_TABLE) == want

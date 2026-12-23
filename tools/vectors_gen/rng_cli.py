@@ -23,6 +23,10 @@ from them (:mod:`vectors_gen.rng_model` holds the model).
   the exact tail; the sqrt(1/2) case at odd multiples of pi/4 checked structurally.
 * ``rng-verify [--small] [--numpy]``: every check above; a finding is any mismatch, any value
   outside its interval, any biased count, or a model error above the stated bound.
+* ``rng-vectors``: write ``tests/vectors/rng.toml`` and its three golden tables (ROADMAP 9.2,
+  :mod:`vectors_gen.rng_vectors`).
+* ``rng-vectors-verify``: regenerate the four files and compare them byte for byte (python CI
+  job).
 """
 
 from __future__ import annotations
@@ -57,6 +61,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     ver = sub.add_parser("rng-verify", help="every random-number generator check (9.1)")
     ver.add_argument("--small", action="store_true", help="the pytest subset")
     ver.add_argument("--numpy", action="store_true", help="also run NumPy's Philox")
+    sub.add_parser("rng-vectors", help="write tests/vectors/rng.toml and its tables (9.2)")
+    sub.add_parser("rng-vectors-verify", help="regenerate rng.toml and its tables (9.2)")
 
 
 def kat_lines() -> tuple[list[str], list[str]]:
@@ -206,6 +212,19 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
     """Execute one ``rng-*`` mode; return the findings."""
     small = getattr(args, "small", False)
     numpy = getattr(args, "numpy", False)
+    if args.cmd in ("rng-vectors", "rng-vectors-verify"):
+        from vectors_gen import rng_vectors as rv  # noqa: PLC0415 - rng_vectors imports this module
+
+        files = rv.generate()
+        if args.cmd == "rng-vectors":
+            rv.write(files)
+            print(f"rng-vectors: wrote {rv.VECTOR_FILE} and {len(files.tables)} tables")
+            return []
+        found = rv.file_findings(files)
+        for f in found:
+            print(f)
+        print(f"rng-vectors-verify: {'identical' if not found else f'{len(found)} findings'}")
+        return found
     parts = {
         "rng-kat": kat_lines,
         "rng-keys": key_lines,
