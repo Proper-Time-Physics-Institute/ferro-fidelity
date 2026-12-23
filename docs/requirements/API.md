@@ -511,7 +511,10 @@ notes: >-
   state and the StepSizeUnderflow threshold are registered in 10.2
   (ADR-0012 as amended 2026-12-18); the last step, landing on t_end, is
   never tested for underflow (ADR-0012 as amended 2026-12-19, review of
-  PR #75).
+  PR #75). In frozen-step mode the last step is the N-th or, earlier, the
+  first whose size would reach or pass t_end; the remaining sizes are not
+  used (ADR-0012 as amended 2026-12-23, issue #82; rows
+  ODE-*-BEHAV-FROZEN-*).
 ```
 
 ### API-010 — FFT API: generic, plan and work in caller slices, in place, never panics or allocates

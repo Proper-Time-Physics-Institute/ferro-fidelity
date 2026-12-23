@@ -208,7 +208,8 @@ class Options:
     max_steps: int = 100_000
     max_consecutive_rejections: int = 64
     fixed_steps: int | None = None  # fixed-step mode: N equal steps, no control
-    # frozen-step mode: exactly these steps, no control (the last one lands on t_end)
+    # frozen-step mode: these steps, no control; the last is the N-th or the first that would
+    # reach or pass t_end, and lands on t_end (ADR-0012 as amended 2026-12-23)
     step_sizes: tuple[float, ...] | None = None
     sensitivities: bool = False
     include_sensitivities: bool = False
@@ -376,6 +377,11 @@ def integrate(p: op.Problem, opts: Options, backend: str) -> Run:  # noqa: PLR09
                 last = run.steps_accepted + 1 == n_frozen
                 if opts.step_sizes is not None:
                     h = opts.step_sizes[run.steps_accepted]
+                    # A frozen size that would reach or pass t_end makes its step the last, as
+                    # in adaptive mode; the remaining sizes are not used (ADR-0012 as amended
+                    # 2026-12-23, issue #82: otherwise the N-th step t_end - t has the wrong
+                    # sign once the sizes add up past t_end).
+                    last = last or (t + h - t_end) * direction >= 0
             else:
                 last = (t + h - t_end) * direction >= 0
             if last:
