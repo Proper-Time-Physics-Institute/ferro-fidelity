@@ -298,7 +298,61 @@ fn backend_rows<R: Real>(backend: &str) -> Vec<String> {
         check_counts(&i, &r, &mut counted);
         check_mismatches(&i, &miss);
     }
+
+    // Frozen step sizes whose running sum reaches or passes t_end before the last size: the step
+    // that would reach or pass t_end is the last and lands on t_end; the remaining sizes are not
+    // used, and every step has the sign of t_end − t0 (issue #82, ADR-0012 as amended
+    // 2026-12-23).
+    for name in [
+        "FROZEN-OVERSHOOT",
+        "FROZEN-REACH",
+        "FROZEN-OVERSHOOT-BACKWARD",
+    ] {
+        let i = id(&format!("{name}-MISMATCHES"));
+        let q = quantity(&i);
+        let sizes = sizes_after(&q, "frozen step sizes (");
+        let accepted: u32 = format!("{}", number_after(&q, "exactly after "))
+            .parse()
+            .unwrap();
+        let mut o = base_options::<R>(&q);
+        o.stepping = Stepping::Frozen(&sizes);
+        let backward = name.ends_with("BACKWARD");
+        let (t0, t_end) = if backward {
+            assert!(q.contains("from t = 1 back to 0"));
+            (R::ONE, R::ZERO)
+        } else {
+            assert!(q.contains("HO on [0, 1] without events"));
+            (R::ZERO, R::ONE)
+        };
+        let p = problem("HO");
+        let mut sys = Sys { p, evals: 0 };
+        let (r, _, steps) = run_system(&mut sys, t0, &p.y0(), t_end, &o);
+        println!("{i}: {r:?}");
+        let mut miss = Vec::new();
+        let signed = steps
+            .iter()
+            .all(|s| if backward { s.h < 0.0 } else { s.h > 0.0 });
+        if !(r.termination == Termination::Reached
+            && r.t == t_end
+            && r.steps_accepted == accepted
+            && usize::try_from(accepted).is_ok_and(|a| a < sizes.len())
+            && signed)
+        {
+            miss.push(format!("{r:?} {steps:?}"));
+        }
+        check_counts(&i, &r, &mut counted);
+        check_mismatches(&i, &miss);
+    }
     counted
+}
+
+/// The comma-separated numbers after `key` up to the next `)` of a row's quantity.
+fn sizes_after(q: &str, key: &str) -> Vec<f64> {
+    let rest = &q[q.find(key).unwrap() + key.len()..];
+    rest[..rest.find(')').unwrap()]
+        .split(',')
+        .map(|v| v.trim().parse::<f64>().unwrap())
+        .collect()
 }
 
 /// The rows whose model counts the behaviour runs of `backend` check: every
