@@ -2227,7 +2227,22 @@ notes: >-
   the property rows (linearity, shift, Parseval) and the underflow row
   (bound plus the registered tau) are registered too; lengths above 128
   are measured against the regenerated full table (FFT-GOLDEN-FULL-ROWS)
-  in a CI job that must be required before 8.3 merges.
+  in a CI job that must be required before 8.3 merges. Theorem 24.2
+  check closed 2026-12-22 by a paper source (founder decision, answer
+  "Accept a paper source"): Brisebarre, Joldeş, Muller, Naneş and Picot,
+  ACM TOMS 46(2), 2020, DOI 10.1145/3368619 (HAL hal-01949458v2), whose
+  Theorem 3 restates Higham 2002 (2nd ed.) Theorem 24.2 with the
+  registered constants; the book itself was not read (ADR-0015
+  amendment of 2026-12-22, the crate). ROADMAP 8.3 (2026-12-22): the
+  crate meets every accuracy, plan, property and behaviour row of both
+  backends (largest forward error f64 2.96e-16 radix-2 and 4.45e-16
+  Bluestein, double-double 2.01e-32 and 3.78e-32, at most 25 % of any
+  target); the lengths above 128 are tested against the regenerated full
+  table in the CI job `fft generator` (tests/full_tables.rs).
+  FFT-DUAL-LINEARITY-MISMATCHES, reworded by the golden-change PR #94 (a
+  zero of either sign in both words counts as equal, every other word bit
+  for bit), holds (evidence of the zero-sign differences: the example
+  dual_zero_sign_probe).
 ```
 
 ### NUM-041 — Deterministic FFT results on every target
@@ -2271,4 +2286,14 @@ notes: >-
   (2026-12-22): FFT-FMA-SITES-MISMATCHES and FFT-PLAN-REUSE-MISMATCHES
   (plans and transforms repeated give the same bits) are registered in
   tests/vectors/fft.toml; the digest rows come with the set (8.4).
+  ROADMAP 8.3 (2026-12-22): the crate has no FMA (FMA_SITES empty,
+  tests/num041_fma_sites.rs) and puts the plan constant first in every
+  product (w·b, s·x): a double-word product need not commute bit for bit,
+  so the order is part of the contract (ADR-0015 amendment of 2026-12-22,
+  the crate); plans and transforms repeat bit for bit
+  (FFT-PLAN-REUSE-MISMATCHES). tests/num041_order.rs replays ADR-0015's
+  order from its text in double-double and compares the crate's B and its
+  forward and inverse transforms (n = 3, 100, 64) bit for bit, so a
+  swapped operand order fails before the digest set FFT (8.4) pins the
+  results.
 ```
