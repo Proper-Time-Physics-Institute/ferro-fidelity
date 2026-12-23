@@ -1028,15 +1028,22 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
             h = hi;
         }
         let t = c.t;
-        let last = if let Some(steps) = fixed {
-            c.accepted.saturating_add(1) >= steps
-        } else {
+        let reaches = || {
             let reach = t + T::from_f64(h) - t_end;
             if forward {
                 reach >= T::ZERO
             } else {
                 reach <= T::ZERO
             }
+        };
+        // In frozen-step mode a size that would reach or pass t_end makes its step the last, as
+        // in adaptive mode, and the remaining sizes are not used; otherwise sizes that add up
+        // past t_end would make the N-th step t_end − t of the wrong sign (ADR-0012 as amended
+        // 2026-12-23, issue #82). Fixed-step mode takes exactly N steps.
+        let last = if let Some(steps) = fixed {
+            c.accepted.saturating_add(1) >= steps || (frozen.is_some() && reaches())
+        } else {
+            reaches()
         };
         let step = if last {
             // The last step lands on t_end exactly and is never tested for underflow, however
@@ -1177,7 +1184,9 @@ fn run<T: Real, A: Augmented<T>, O: StepObserver<T>>(
 /// of the method in f64, limited to `h_max` after an accepted step; every step size is a
 /// binary64 number, except the last, which is shortened to `t_end − t` in `T` to land on `t_end`
 /// exactly. The last step is the one whose untrimmed size would reach or pass `t_end` (or the
-/// `N`-th in fixed- and frozen-step mode); it is **never** tested for underflow, however small.
+/// `N`-th in fixed-step mode; in frozen-step mode the `N`-th or the first size that would reach
+/// or pass `t_end`, whichever comes first, the remaining sizes then unused); it is **never**
+/// tested for underflow, however small.
 /// Any other step with `h = 0`, `|h| ≤ 16·EPSILON·|t|` (compared in f64, `t` its start) or
 /// `|h| < h_min` ends the run with [`Termination::StepSizeUnderflow`]. The step budget counts
 /// accepted steps.

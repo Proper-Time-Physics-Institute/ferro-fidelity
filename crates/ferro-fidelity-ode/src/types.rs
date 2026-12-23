@@ -275,8 +275,10 @@ pub enum Stepping<'a> {
     Fixed(u32),
     /// Exactly these steps (binary64 sizes, each finite, non-zero and of the sign of
     /// `t_end − t₀`), no error estimate and no rejection: step `i` (counted over the whole run,
-    /// a resumed run included) has size `sizes[i]`, and the step numbered `sizes.len()` is the
-    /// last one and lands on `t_end` (ADR-0012's frozen-step mode; the forward differences of
+    /// a resumed run included) has size `sizes[i]`, and the step numbered `sizes.len()`, or
+    /// earlier the first whose size would reach or pass `t_end` (the remaining sizes then
+    /// unused; ADR-0012 as amended 2026-12-23), is the last one and lands on `t_end`
+    /// (ADR-0012's frozen-step mode; the forward differences of
     /// NUM-032 (d) with the step sequence of an adaptive run). `h0`, `h_min` and `h_max` do not
     /// apply. An empty slice is [`Termination::InvalidInput`].
     Frozen(&'a [f64]),
