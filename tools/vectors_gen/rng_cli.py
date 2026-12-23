@@ -18,7 +18,9 @@ from them (:mod:`vectors_gen.rng_model` holds the model).
 * ``rng-integers``: Lemire's Algorithm 5: exhaustive counts on 8-bit words (every s) and 16-bit
   words (chosen s), and the 64-bit thresholds of chosen s.
 * ``rng-normal [--small]``: the Box-Muller model per backend: correctly rounded and at the
-  registered bounds (every sign pattern), against the stated per-output bound and the tail bound.
+  registered bounds (every sign pattern, measured at 320 bits), against the stated per-output bound
+  rounded up as 9.2 registers it; computed |z| against tail x (1 + bound u) and exact |z| against
+  the exact tail; the sqrt(1/2) case at odd multiples of pi/4 checked structurally.
 * ``rng-verify [--small] [--numpy]``: every check above; a finding is any mismatch, any value
   outside its interval, any biased count, or a model error above the stated bound.
 """
@@ -31,7 +33,7 @@ import importlib
 from fractions import Fraction
 from typing import Any
 
-from mpmath import mpf, nstr
+from mpmath import nstr
 
 from vectors_gen import rng_model as rm
 
@@ -39,8 +41,6 @@ from vectors_gen import rng_model as rm
 BM_SEEDED = {"F64": (4000, 40), "DD": (600, 10)}
 #: Seeded words per conversion check (full, --small).
 CONV_SAMPLES = (20000, 256)
-#: Slack of the model-against-bound comparison (the at-bound model attains the bound exactly).
-BOUND_SLACK = mpf("1e-12")
 
 
 def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -180,17 +180,24 @@ def normal_lines(small: bool) -> tuple[list[str], list[str]]:
     for backend in ("F64", "DD"):
         res = rm.box_muller_measure(backend, BM_SEEDED[backend][small])
         bound = rm.stated_bound(backend)
+        registered = rm.registered_bound(backend)
         unit = "u" if backend == "F64" else "u^2"
         lines.append(
             f"RNG-NORMAL {backend}: correctly rounded {nstr(res.cr, 4)} {unit}, at the bounds "
-            f"{nstr(res.worst, 6)} {unit} ({res.patterns} sign patterns, every pattern), stated "
-            f"bound {nstr(bound, 8)} {unit}; largest |z| {nstr(res.largest_z, 8)} (tail bound "
-            f"{nstr(rm.tail_bound(backend), 8)})"
+            f"{nstr(res.worst, 20)} {unit} ({res.patterns} sign patterns, every pattern), stated "
+            f"bound {nstr(bound, 20)} {unit} (registered rounded up: {nstr(registered, 8)}); "
+            f"largest |z| computed {nstr(res.largest_z, 20)} (bound tail x (1 + bound u) = "
+            f"{nstr(rm.computed_tail_bound(backend), 20)}), exact {nstr(res.largest_ref, 20)} "
+            f"(tail of the exact transform {nstr(rm.tail_bound(backend), 20)})"
         )
-        if res.worst > bound * (1 + BOUND_SLACK):
-            found.append(f"Box-Muller {backend}: model {res.worst} above the stated bound {bound}")
-        if res.largest_z > rm.tail_bound(backend) * (1 + BOUND_SLACK):
-            found.append(f"Box-Muller {backend}: |z| above the tail bound")
+        if res.worst > registered:
+            found.append(f"Box-Muller {backend}: model {res.worst} above the registered bound")
+        if res.largest_z > rm.computed_tail_bound(backend):
+            found.append(f"Box-Muller {backend}: computed |z| above tail x (1 + bound u)")
+        if res.largest_ref > rm.tail_bound(backend):
+            found.append(f"Box-Muller {backend}: exact |z| above the exact tail")
+    found += rm.sqrt_half_failures()
+    lines.append("RNG-NORMAL odd multiples of pi/4: the sqrt(1/2) pair (structural check)")
     lines.append("RNG-NORMAL bound rows read: " + ", ".join(rm.BOUND_ROWS))
     return lines, found
 

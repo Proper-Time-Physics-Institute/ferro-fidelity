@@ -2354,8 +2354,11 @@ notes: >-
   interval (double-double on the full pair: 1 - 2^-106 is (1.0, -2^-106)),
   Lemire's Algorithm 5 exhaustively unbiased, and the Box-Muller model within
   its stated per-output bound (f64 4.0000000000000212 u, double-double
-  257.13207 u^2; model at the bounds 3.39 u and 257.132 u^2, which attains
-  the double-double bound); findings for 9.2 in ROADMAP 9.1.
+  257.13206794869277 u^2, to be registered rounded up; model at the
+  bounds 3.39 u and 257.13206794869277 u^2, which attains the double-double
+  bound), and computed outputs within tail x (1 + bound u) (the exact tail
+  sqrt(-2 ln 2^-p) bounds the exact transform only); findings for 9.2 in
+  ROADMAP 9.1.
 ```
 
 ### NUM-043 — Deterministic random streams on every target

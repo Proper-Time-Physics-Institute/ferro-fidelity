@@ -6,10 +6,14 @@ Independent checks of the generator: Philox4x64 against the Random123 known answ
 wrong constant or key schedule caught); the short cross-check streams against their recorded
 digests; SplitMix64 against the public-domain reference's outputs and its own inverse (and a
 planted wrong shift caught); the uniform conversions exact, inside their intervals, with the
-interval facts recomputed from the bit counts; the double-double value just below 1 a pair with
-hi = 1.0; Lemire's method exhaustively unbiased (a planted modulo reduction caught); the octant
-reduction against the plain angle; the Box-Muller model's constants equal to the registered rows,
-its stated bounds recomputed here from those rows, and every model run within them. No numeric
+interval facts recomputed from the bit counts and the real conversion code counted exhaustively
+on reduced widths (a planted shift error caught); the double-double value just below 1 a pair
+with hi = 1.0; Lemire's method run exhaustively through the real function and unbiased (planted
+no-rejection, strict-comparison and always-accept variants caught); the octant reduction against
+the plain angle; the Box-Muller model's constants equal to the registered rows, its stated bounds
+recomputed here from those rows, every model run within the registered (rounded-up) bound, the
+computed outputs within tail x (1 + bound u) though above the exact tail (F-8), and the sqrt(1/2)
+case checked structurally (its removal caught). No numeric
 literal is an expected value (TST-001): expected values come from the cited sources' data or from
 independent computations.
 """
@@ -172,8 +176,28 @@ def test_lemire_thresholds_are_two_to_the_l_mod_s() -> None:
 
 
 # Verifies: TST-006, NUM-042
-def test_planted_modulo_reduction_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_planted_no_rejection_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A zero threshold accepts every word: the bias of plain multiplication is counted.
     monkeypatch.setattr(rm, "lemire_threshold", lambda s, bits=64: 0)
+    assert rm.lemire_exhaustive_failures(8, range(1, 256))
+
+
+# Verifies: TST-006, NUM-042
+def test_exhaustive_count_runs_the_real_lemire(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A strict comparison (accept only above the threshold) rejects too many words.
+    def strict(words, s, bits=64):  # type: ignore[no-untyped-def]
+        t = rm.lemire_threshold(s, bits)
+        used = 0
+        while True:
+            x = next(words)
+            used += 1
+            m = x * s
+            if (m & ((1 << bits) - 1)) > t:
+                return m >> bits, used
+
+    monkeypatch.setattr(rm, "lemire", strict)
+    assert rm.lemire_exhaustive_failures(8, range(1, 256))
+    monkeypatch.setattr(rm, "lemire", lambda words, s, bits=64: ((next(words) * s) >> bits, 1))
     assert rm.lemire_exhaustive_failures(8, range(1, 256))
 
 
@@ -276,8 +300,11 @@ def test_tail_bound_is_sqrt_minus_two_ln_smallest_u1(backend: str) -> None:
 def test_box_muller_model_within_the_stated_bound(backend: str) -> None:
     res = rm.box_muller_measure(backend, 8)
     bound = rm.stated_bound(backend)
-    assert res.cr <= res.worst <= bound * (1 + rng_cli.BOUND_SLACK)
-    assert res.largest_z <= rm.tail_bound(backend) * (1 + rng_cli.BOUND_SLACK)
+    assert res.cr <= res.worst <= rm.registered_bound(backend)
+    assert bound <= rm.registered_bound(backend) <= bound * (1 + mpf("1e-7"))
+    # Computed outputs may exceed the exact tail (F-8), but not tail x (1 + bound u).
+    assert res.largest_ref <= rm.tail_bound(backend)
+    assert res.largest_z <= rm.computed_tail_bound(backend)
     assert res.patterns == len(rm.sign_patterns(backend))
 
 
@@ -300,7 +327,8 @@ def test_odd_multiples_of_pi_over_4_use_the_sqrt_half_case() -> None:
         half = mpmath.sqrt(mpf(1) / 2)
     for q in (1, 3, 5, 7):
         s, c = rm._trig_dd(q, 1 << 103, 103, rm.Signs())
-        assert abs(s) == abs(c)
+        with mp.workprec(300):
+            assert abs(s) == abs(c)
         with mp.workprec(106):
             assert abs(s) == +half
 
@@ -315,3 +343,44 @@ def test_verify_small_has_no_finding() -> None:
 def test_source_hash_covers_the_rng_modules() -> None:
     names = {p.name for p in golden.PACKAGE_DIR.glob("*.py")}
     assert {"rng_model.py", "rng_cli.py"} <= names
+
+
+# Verifies: TST-006, NUM-042
+def test_computed_f64_tail_exceeds_the_exact_tail() -> None:
+    # Finding F-8: binary64 sqrt(-2 ln 2^-53) rounds above the exact tail, so a row
+    # "|z| <= sqrt(-2 ln 2^-p)" would fail on computed output.
+    with mp.workprec(300):
+        computed = mpf(math.sqrt(-2 * math.log(2.0**-53)))
+        assert computed > rm.tail_bound("F64")
+        assert computed <= rm.computed_tail_bound("F64")
+
+
+# Verifies: TST-006, NUM-042
+def test_planted_conversion_shift_error_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = rm.uniform_numerator
+
+    def wrong(backend, interval, words, word_bits=64, bits=None):  # type: ignore[no-untyped-def]
+        n, e = real(backend, interval, words, word_bits, bits)
+        if interval == "oo":  # the open interval drawing all bits, not one fewer
+            n2, _ = real(backend, "co", words, word_bits, bits)
+            n = 2 * n2 + 1
+        return n, e
+
+    monkeypatch.setattr(rm, "uniform_numerator", wrong)
+    assert rm.reduced_preimage_failures()
+
+
+# Verifies: TST-006, NUM-042
+def test_sqrt_half_structural_check_passes_and_catches_its_removal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert rm.sqrt_half_failures() == []
+    real = rm._trig_dd_at
+
+    def no_case(q, num, k, sg):  # type: ignore[no-untyped-def]
+        if num == (1 << k):
+            num -= 1  # what an implementation without the case would see near pi/4
+        return real(q, num, k, sg)
+
+    monkeypatch.setattr(rm, "_trig_dd_at", no_case)
+    assert rm.sqrt_half_failures()

@@ -249,7 +249,7 @@ SPLITMIX_GAMMA = 0x9E3779B97F4A7C15
 SPLITMIX_SHIFTS = (30, 27, 31)
 SPLITMIX_MULS = (0xBF58476D1CE4E5B9, 0x94D049BB133111EB)
 #: Reference implementation run for the known answers (public domain / CC0).
-SPLITMIX_URL = "https://prng.di.unimi.it/splitmix64.c"
+SPLITMIX_URL = "https://prng.di.unimi.it/splitmix.c"  # splitmix64.c 301-redirects here
 SPLITMIX_SHA256 = "920282fcf60da413d5d823b4049b4962db16816de59d5cc63507d816f2938742"
 SPLITMIX_RETRIEVED = "2026-12-23"
 #: The paper (author's copy) the constants were checked against.
@@ -339,21 +339,32 @@ BITS = {"F64": 53, "DD": 106, "F128": 113}
 INTERVALS = ("co", "oc", "oo")  # [0, 1), (0, 1], (0, 1)
 
 
-def uniform_numerator(backend: str, interval: str, words: Sequence[int]) -> tuple[int, int]:
-    """(numerator N, exponent E) of the uniform u = N 2^-E from the backend's input words.
+def uniform_numerator(
+    backend: str,
+    interval: str,
+    words: Sequence[int],
+    word_bits: int = 64,
+    bits: int | None = None,
+) -> tuple[int, int]:
+    """Return (numerator N, exponent E) of the uniform u = N 2^-E from the backend's input words.
 
-    f64 uses one word, double-double and f128 two. [0, 1) and (0, 1] draw BITS bits, (0, 1) one
-    bit fewer (odd numerators, ADR-0016 review R1).
+    f64 uses one word, double-double and f128 two. [0, 1) and (0, 1] draw `bits` bits (BITS of
+    the backend by default), (0, 1) one bit fewer (odd numerators, ADR-0016 review R1). f64 keeps
+    the top `bits` of its word; double-double the top half of `bits` of each word; f128 all of the
+    first word and the top bits of the second. `word_bits` and `bits` default to the real 64-bit
+    words and the backend's precision; smaller values run the same code on a reduced width.
     """
-    p = BITS[backend]
+    w = word_bits
+    p = BITS[backend] if bits is None else bits
     if backend == "F64":
-        top, drop = words[0] >> 11, words[0] >> 12
+        top, drop = words[0] >> (w - p), words[0] >> (w - p + 1)
     elif backend == "DD":
-        top = ((words[0] >> 11) << 53) | (words[1] >> 11)
-        drop = ((words[0] >> 11) << 52) | (words[1] >> 12)
+        h = p // 2
+        top = ((words[0] >> (w - h)) << h) | (words[1] >> (w - h))
+        drop = ((words[0] >> (w - h)) << (h - 1)) | (words[1] >> (w - h + 1))
     else:
-        top = (words[0] << 49) | (words[1] >> 15)
-        drop = (words[0] << 48) | (words[1] >> 16)
+        top = (words[0] << (p - w)) | (words[1] >> (2 * w - p))
+        drop = (words[0] << (p - w - 1)) | (words[1] >> (2 * w - p + 1))
     if interval == "co":
         return top, p
     if interval == "oc":
@@ -455,33 +466,50 @@ def dd_near_one() -> tuple[float, float]:
     return uniform_dd_pair("co", [MASK64, MASK64])
 
 
-def preimage_count(backend: str, interval: str) -> int:
-    """Return the number of input word tuples mapping to each value (the same for all: bias 0)."""
+def preimage_count(
+    backend: str, interval: str, word_bits: int = 64, bits: int | None = None
+) -> int:
+    """Return the number of input word tuples per value, 2^(words x W) / (number of values).
+
+    :func:`reduced_preimage_failures` counts it exhaustively on reduced widths through the real
+    conversion code.
+    """
     words = 1 if backend == "F64" else 2
-    count, _, _ = interval_facts(backend, interval)
-    return (1 << (64 * words)) // count
+    p = BITS[backend] if bits is None else bits
+    count = 1 << (p - (interval == "oo"))
+    return (1 << (word_bits * words)) // count
+
+
+#: Reduced widths of the exhaustive count: backend -> (word bits W, precision P).
+REDUCED = {"F64": (12, 5), "DD": (8, 6), "F128": (6, 9)}
 
 
 def reduced_preimage_failures() -> list[str]:
-    """Exhaustive count on a reduced word width: every value has the same number of preimages.
+    """Count exhaustively on reduced widths through :func:`uniform_numerator` (bias 0).
 
-    The conversions only shift words right, so on W-bit words keeping the top P bits (or P - 1 for
-    the open interval) every value has 2^(W - P) (or 2^(W - P + 1)) preimages; checked for W = 12.
+    Every input word tuple of W-bit words is converted by the real code with precision P; the
+    numerators must be exactly the interval's set (0..2^P - 1, 1..2^P, or the odd numbers below
+    2^P) and every one must have :func:`preimage_count` preimages.
     """
     out = []
-    w_bits, p = 12, 5
-    for interval in INTERVALS:
-        counts: dict[int, int] = {}
-        for w in range(1 << w_bits):
-            top = w >> (w_bits - p)
-            drop = w >> (w_bits - p + 1)
-            num = top if interval == "co" else top + 1 if interval == "oc" else 2 * drop + 1
-            counts[num] = counts.get(num, 0) + 1
-        if len(set(counts.values())) != 1:
-            out.append(f"reduced width: {interval} values have unequal preimage counts")
-        expected = 1 << (w_bits - p + (interval == "oo"))
-        if next(iter(counts.values())) != expected:
-            out.append(f"reduced width: {interval} preimage count is not {expected}")
+    for backend, (w_bits, p) in REDUCED.items():
+        n = 1 if backend == "F64" else 2
+        for interval in INTERVALS:
+            counts: dict[int, int] = {}
+            for t in itertools.product(range(1 << w_bits), repeat=n):
+                num, _ = uniform_numerator(backend, interval, t, w_bits, p)
+                counts[num] = counts.get(num, 0) + 1
+            if interval == "co":
+                expected_set = set(range(1 << p))
+            elif interval == "oc":
+                expected_set = set(range(1, (1 << p) + 1))
+            else:
+                expected_set = set(range(1, 1 << p, 2))
+            if set(counts) != expected_set:
+                out.append(f"reduced width {backend} {interval}: wrong set of numerators")
+            want = preimage_count(backend, interval, w_bits, p)
+            if set(counts.values()) != {want}:
+                out.append(f"reduced width {backend} {interval}: preimage counts are not {want}")
     return out
 
 
@@ -516,15 +544,15 @@ def lemire_exhaustive_failures(bits: int, sizes: Iterable[int]) -> list[str]:
     out = []
     full = 1 << bits
     for s in sizes:
-        t = lemire_threshold(s, bits)
         counts = [0] * s
         rejected = 0
         for x in range(full):
-            m = x * s
-            if (m & (full - 1)) >= t:
-                counts[m >> bits] += 1
-            else:
+            try:
+                value, _ = lemire(iter([x]), s, bits)
+            except StopIteration:  # x rejected: the method asks for another word
                 rejected += 1
+                continue
+            counts[value] += 1
         if set(counts) != {full // s} or rejected != full % s:
             out.append(f"L = {bits}, s = {s}: counts {sorted(set(counts))}, rejected {rejected}")
     return out
@@ -716,9 +744,50 @@ def stated_bound(backend: str) -> mpf:
 
 
 def tail_bound(backend: str) -> mpf:
-    """Return the largest |z|: sqrt(-2 ln u1min), u1min = 2^-e (the smallest (0, 1] value)."""
+    """Return the largest |z| of the exact transform: sqrt(-2 ln 2^-e) (smallest (0, 1] value).
+
+    A property of the exact transform only: computed outputs may exceed it by their rounding
+    error (:func:`computed_tail_bound`, finding F-8).
+    """
     with mp.workprec(REF_BITS):
         return mpmath.sqrt(2 * BITS[backend] * mpmath.log(2))
+
+
+def computed_tail_bound(backend: str) -> mpf:
+    """Return the bound on |z| of computed outputs: the exact tail times (1 + stated bound u)."""
+    unit = mpf(2) ** (-53 if backend == "F64" else -106)
+    with mp.workprec(REF_BITS):
+        return tail_bound(backend) * (1 + registered_bound(backend) * unit)
+
+
+def registered_bound(backend: str) -> mpf:
+    """Return the stated bound rounded up to 8 significant digits (the value 9.2 registers).
+
+    The at-bound model's composition is not strict in its last digits (it may exceed the
+    composed bound by about 3e-14 u^2 in double-double), so the registered value is rounded up.
+    """
+    b = stated_bound(backend)
+    with mp.workprec(REF_BITS):
+        e = int(mpmath.floor(mpmath.log10(b))) - 7
+        return mpmath.ceil(b / mpf(10) ** e) * mpf(10) ** e
+
+
+def sqrt_half_failures() -> list[str]:
+    """Check the sqrt(1/2) case structurally (finding F-2).
+
+    pi_DD / 4 exceeds pi / 4, so the small-sine row does not cover it, and every odd multiple of
+    pi / 4 must give |sin| = |cos| = RN106(sqrt(1/2)).
+    """
+    out = []
+    with mp.workprec(REF_BITS):
+        if not mpf(PI_DD.numerator) / PI_DD.denominator > mpmath.pi:
+            out.append("pi_DD is not above pi")
+        half = _round(mpmath.sqrt(mpf(1) / 2), 106)
+        for q in (1, 3, 5, 7):
+            s, c = _trig_dd(q, 1 << 103, 103, Signs())
+            if not abs(s) == abs(c) == half:
+                out.append(f"octant {q}: the odd multiple of pi/4 is not the sqrt(1/2) pair")
+    return out
 
 
 def bm_inputs(backend: str, seeded: int) -> list[tuple[int, int]]:
@@ -756,7 +825,8 @@ class BmResult:
     worst: mpf
     patterns: int
     where: tuple[int, int]
-    largest_z: mpf
+    largest_z: mpf  # largest |z| of the model's outputs (correctly rounded and at the bounds)
+    largest_ref: mpf  # largest |z| of the exact transform
 
 
 def sign_patterns(backend: str) -> list[Signs]:
@@ -776,20 +846,27 @@ def box_muller_measure(backend: str, seeded: int) -> BmResult:
     """Measure the model against the reference: correctly rounded and at the bounds."""
     e = BITS[backend]
     unit = mpf(2) ** (-53 if backend == "F64" else -106)
-    cr = worst = largest = mpf(0)
+    with mp.workprec(REF_BITS):  # abs, max and the error measure at the reference's precision
+        return _measure(backend, seeded, e, unit)
+
+
+def _measure(backend: str, seeded: int, e: int, unit: mpf) -> BmResult:
+    cr = worst = largest = largest_ref = mpf(0)
     where = (0, 0)
     patterns = sign_patterns(backend)
     for k1, j2 in bm_inputs(backend, seeded):
         ref = box_muller_reference(Fraction(k1, 1 << e), Fraction(j2, 1 << e))
-        largest = max(largest, abs(ref[0]), abs(ref[1]))
+        largest_ref = max(largest_ref, abs(ref[0]), abs(ref[1]))
         z = box_muller_model(backend, k1, j2, Signs())
+        largest = max(largest, abs(z[0]), abs(z[1]))
         cr = max(cr, _rel(z[0], ref[0], unit), _rel(z[1], ref[1], unit))
         for sg in patterns:
             z = box_muller_model(backend, k1, j2, sg)
+            largest = max(largest, abs(z[0]), abs(z[1]))
             m = max(_rel(z[0], ref[0], unit), _rel(z[1], ref[1], unit))
             if m > worst:
                 worst, where = m, (k1, j2)
-    return BmResult(backend, cr, worst, len(patterns), where, largest)
+    return BmResult(backend, cr, worst, len(patterns), where, largest, largest_ref)
 
 
 def sha256_text(text: str) -> str:
