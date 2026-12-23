@@ -987,6 +987,7 @@ def run_job(job: Job) -> dict[str, Any]:  # noqa: PLR0911, PLR0915 - one branch 
             "termination": run.termination.value, "accepted": run.steps_accepted,
             "rejected": run.steps_rejected, "evals": run.rhs_evaluations,
             "t": float(run.t), "all_negative": all(h < 0 for h in run.hs),
+            "signed": all(h * (p.t_end - p.t0) > 0 for h in run.hs),
             "at_end": bool(run.t == op._m(p.t_end)),
             "err": _rel_error(run.y, _ref(p.pid)) if p.pid == "LOGIBACK" else 0.0,
         }  # fmt: skip
@@ -1059,6 +1060,13 @@ BEH_TOL = {"F64": 1e-8, "DD": 1e-16}
 #: t_end, and the last step is 2^-53 long, far below the underflow threshold.
 ULP_REMAINDER = dataclasses.replace(HO, t_end=Fraction(1), events=())
 ULP_REMAINDER_OPTS: dict[str, Any] = {"rtol": 1e-3, "atol": 1e-3, "h0": 0.1, "h_max": 0.1}
+#: Frozen step sizes whose running sum passes t_end = 1 (0.75 + 0.75 > 1) and reaches it exactly
+#: before the last size (0.5 + 0.5 = 1): the step that would reach or pass t_end is the last
+#: (ADR-0012 as amended 2026-12-23, issue #82). Dyadic, so every sum is exact in both backends.
+FROZEN_OVERSHOOT = (0.75, 0.75, 0.75)
+FROZEN_REACH = (0.5, 0.5, 0.5)
+#: HO without events from t = 1 back to 0, for the backward frozen run.
+FROZEN_BACKWARD = dataclasses.replace(HO, t0=Fraction(1), t_end=Fraction(0), events=())
 
 
 def _b(problem: op.Problem, method: om.Method, **kw: Any) -> BehaviourFactory:  # noqa: ANN401
@@ -1086,6 +1094,11 @@ BEHAVIOUR_RUNS: dict[str, BehaviourFactory] = {
     "BACKWARD-DOP853": _b(BACKWARD, om.Method.DOP853),
     "ULP-REMAINDER-DOPRI5": _b(ULP_REMAINDER, om.Method.DOPRI5, **ULP_REMAINDER_OPTS),
     "ULP-REMAINDER-DOP853": _b(ULP_REMAINDER, om.Method.DOP853, **ULP_REMAINDER_OPTS),
+    "FROZEN-OVERSHOOT": _b(ULP_REMAINDER, om.Method.DOPRI5, step_sizes=FROZEN_OVERSHOOT),
+    "FROZEN-REACH": _b(ULP_REMAINDER, om.Method.DOP853, step_sizes=FROZEN_REACH),
+    "FROZEN-OVERSHOOT-BACKWARD": _b(
+        FROZEN_BACKWARD, om.Method.DOPRI5, step_sizes=tuple(-h for h in FROZEN_OVERSHOOT)
+    ),
 }
 BEHAVIOUR_TEXT = {
     "BUDGET": ("HO, DOP853, max_steps = 3", "StepBudget with exactly 3 accepted steps and t < "
@@ -1118,6 +1131,19 @@ BEHAVIOUR_TEXT = {
                              "= 0.1 (in f64 the steps stop at 1 - 2^-53, an ulp short of t_end)",
                              "Reached at t = t_end exactly (the last step, however short, is "
                              "never StepSizeUnderflow)"),
+    "FROZEN-OVERSHOOT": ("HO on [0, 1] without events, DOPRI5, frozen step sizes (0.75, 0.75, "
+                         "0.75) (their running sum passes t_end at the second size)",
+                         "Reached at t = t_end exactly after 2 accepted steps, every step "
+                         "positive (the step whose size would reach or pass t_end is the last, "
+                         "shortened to t_end - t; the third size is not used)"),
+    "FROZEN-REACH": ("HO on [0, 1] without events, DOP853, frozen step sizes (0.5, 0.5, 0.5) "
+                     "(their running sum reaches t_end exactly at the second size)",
+                     "Reached at t = t_end exactly after 2 accepted steps, every step positive "
+                     "(the third size is not used)"),
+    "FROZEN-OVERSHOOT-BACKWARD": ("HO without events from t = 1 back to 0, DOPRI5, frozen step "
+                                  "sizes (-0.75, -0.75, -0.75)",
+                                  "Reached at t = t_end exactly after 2 accepted steps, every "
+                                  "step negative (the third size is not used)"),
 }  # fmt: skip
 
 
@@ -1140,6 +1166,8 @@ def _expected(name: str, r: Mapping[str, Any]) -> bool:  # noqa: PLR0911 - one r
         return bool(term == "Reached" and r["evals"] == 0 and r["accepted"] == 0)
     if name.startswith("ULP-REMAINDER"):
         return bool(term == "Reached" and r["at_end"])
+    if name.startswith("FROZEN"):
+        return bool(term == "Reached" and r["at_end"] and r["accepted"] == 2 and r["signed"])
     return bool(term == "Reached" and r["at_end"] and r["all_negative"])
 
 
