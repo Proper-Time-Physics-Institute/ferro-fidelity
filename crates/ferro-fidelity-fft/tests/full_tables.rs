@@ -147,7 +147,7 @@ fn dual_derivatives_by_value_beyond_the_committed_table() {
 ///
 /// Verifies: NUM-040, DEP-016
 #[test]
-#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route"]
+#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route; evidence: cargo run --release -p ferro-fidelity-fft --example dual_zero_sign_probe"]
 fn dual_derivatives_bit_for_bit_beyond_the_committed_table() {
     let t = full_table();
     let bad = dual_mismatches::<f64>(t, &dual_lengths("F64"))

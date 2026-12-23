@@ -335,7 +335,7 @@ fn dual_derivatives_are_the_transform_of_the_derivative_parts_by_value() {
 ///
 /// Verifies: NUM-040, DEP-016
 #[test]
-#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route"]
+#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route; evidence: cargo run --release -p ferro-fidelity-fft --example dual_zero_sign_probe"]
 fn dual_derivatives_are_the_transform_of_the_derivative_parts() {
     let id = "FFT-DUAL-LINEARITY-MISMATCHES";
     let bad = dual_mismatches::<f64>(committed_golden(), &dual_lengths("F64"))
