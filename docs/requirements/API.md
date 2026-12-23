@@ -606,4 +606,8 @@ notes: >-
   The two forms share one key space (Key::new(S(s), S(t)) equals
   Key::from_seed(s, t)); the crate documents "use one key form per
   application" (ADR-0016). The integer draw covers 1 <= s < 2^64.
+  ROADMAP 9.2 (2026-12-23): registered in tests/vectors/rng.toml (key,
+  stream, word-count, table, empty-range and behaviour rows); normal_pair
+  takes u1 on (0, 1] from the first word (two in double-double) and u2 on
+  [0, 1) from the next (ADR-0016 amendment of 2026-12-23, ROADMAP 9.2).
 ```

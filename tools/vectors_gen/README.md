@@ -587,8 +587,7 @@ adding the new behaviour under a new table name or option rather than changing a
 ## The random-number generator model and known answers (ADR-0016, ROADMAP 9.1)
 
 [ADR-0016](../../docs/adr/0016-random-numbers.md) (random numbers) registers its vectors in
-ROADMAP 9.2 (`tests/vectors/rng.toml`); this generator lands first (9.1, TST-006) and commits no
-vector value. Modes (from `tools/`):
+ROADMAP 9.2 (`tests/vectors/rng.toml`, below); this generator landed first (9.1, TST-006). Modes (from `tools/`):
 
 ```sh
 uv run python -m vectors_gen rng-kat
@@ -636,3 +635,18 @@ uv run --with numpy==2.2.6 python -m vectors_gen rng-verify --numpy
   every measurement at 320 bits. The exact tail √(−2 ln 2^-p) bounds the exact transform;
   computed outputs are checked against the tail times (1 + bound u). The √½ case at odd
   multiples of π/4 is checked structurally.
+
+### Pre-registration (ROADMAP 9.2)
+
+```sh
+uv run python -m vectors_gen rng-vectors          # writes tests/vectors/rng.toml and 3 tables
+uv run python -m vectors_gen rng-vectors-verify   # regenerates all four byte for byte (~30 s)
+```
+
+[`rng_vectors.py`](rng_vectors.py) assembles `tests/vectors/rng.toml` (111 rows) and the golden
+tables `rng_uniforms.csv` (input words, exact numerator and exponent, binary64 words),
+`rng_integers.csv` (Lemire draws on a Philox stream: value and position) and `rng_normals.csv`
+(Box-Muller inputs as stream words, exact transform at 320 bits, 40 digits) from the 9.1 model;
+it adds no reference. `rng-vectors-verify` runs in the python CI job; `vectors_gen check` and the
+pytest pin check regenerate the tables. Calibrated and derived rows carry the SHA-256 of
+`rng_model.py`, `rng_cli.py`, `rng_vectors.py` and the bounds they read, which pytest checks.
