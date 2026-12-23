@@ -1,0 +1,174 @@
+---
+status: proposed
+date: 2026-12-23
+decision-makers: PTPI founder (step 9 as the next step, 2026-12-23; open questions below); ferro-fidelity maintainer
+---
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# Random numbers
+
+Related: [ADR-0001](0001-charter-scope-and-layering.md) (L2 row: "counter-based RNG (Philox/Threefry class, from Salmon et al. 2011 with its known-answer vectors)", crate `ferro-fidelity-rng`), [ADR-0002](0002-real-scalar-and-precision-modes.md) (`Real`, double-double), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0008](0008-elementary-and-special-functions.md) (the bounds of `ln`, `sqrt`, `sin_cos` that a normal variate inherits), NUM-006 (reproducibility), NUM-042, NUM-043, API-011, DEP-017 (new, draft).
+
+## Context and Problem Statement
+ROADMAP step 9 provides a random-number generator at L2. The founder chose step 9 as the next step on 2026-12-23, after step 8. ADR-0001 already fixes the class: a counter-based generator of the Philox/Threefry family from Salmon, Moraes, Dror and Shaw (2011), "Parallel random numbers: as easy as 1, 2, 3", with the known-answer vectors published with it.
+
+The need is stated generically. Today the consumer and this repository generate seeded test data with hand-written SplitMix64 helpers copied into each test file (three copies in the consumer's tests, one in this repository's FFT digest test), and use a property-testing library's own generator for fuzzing. Planned consumer work (uncertainty propagation by sampling, for example drawing orbit-element sets from a fitted covariance) needs reproducible uniform and normal variates in f64 and double-double, the same on every target, and independent streams that do not overlap.
+
+What a general-purpose generator would not give:
+* **Bit-identical streams on every target and every build** (NUM-006). Generators that depend on platform word size, SIMD dispatch or floating point in the core differ between targets.
+* **Random access and independent streams.** A counter-based generator computes block i of stream k directly as f(i, k): no state to carry, no jump polynomials, no overlap analysis.
+* **Exact conversions.** Uniforms that are exact dyadic rationals with zero bias, integers in a range with zero bias, and stated accuracy for every non-uniform variate.
+
+This ADR decides:
+* the scope of the first crate;
+* the generator, its stream model and its seeding;
+* the reproducibility contract;
+* the conversions to f64 and double-double uniforms and to integers in a range;
+* which non-uniform distributions are in scope now;
+* the API and storage;
+* the evidence plan.
+
+Cryptographic use is out of scope: the crate states that its output is not suitable for keys, nonces or any security purpose (Salmon et al. 2011 do not claim cryptographic strength for Philox).
+
+## Decision Drivers
+* NUM-006: bit-identical output on every supported target for the same key, counter and pinned commit. The generator core uses integer arithmetic only; no floating point, no CPU-feature dispatch, no platform-dependent word size.
+* Known-answer vectors from the reference publication, with provenance (ADR-0003), and an independent second implementation to cross-check long streams.
+* Exactness first: every uniform is an exact dyadic rational; every integer in a range has exactly equal probability; a non-uniform variate states its error against the exact transform of its input uniforms.
+* L2 rules: `no_std` without `alloc`, wasm32 in both feature sets, no `unsafe`, no panics, caller storage, generic over `Real` for the conversions.
+* Minimal first scope; growth on filed requirements (ADR-0001).
+
+## Considered Options
+
+### A. Generator
+* A1: Philox4x64-10: a 256-bit counter (four 64-bit words), a 128-bit key (two 64-bit words), ten rounds; each round is two 64×64→128-bit multiplications by fixed constants, xors and a word permutation, with the key bumped by Weyl constants between rounds (proposed; open question Q1).
+* A2: Philox4x32-10: the same structure on 32-bit words (128-bit counter, 64-bit key), 32×32→64-bit multiplications; the default of the reference implementation.
+* A3: Threefry4x64-20: additions, rotations and xors only (no multiplication), twenty rounds.
+* A4: a small-state generator (xoshiro256\*\*, PCG64, SplitMix64): fast, but sequential state, so streams need jump functions and overlap arguments; outside ADR-0001's class.
+
+### B. Stream model
+* B1: counter-based: the caller's key names a stream, the counter names a block; a `Stream` value holds (key, counter, buffered block, position) and advances the counter by one per block (proposed).
+* B2: a global or thread-local generator: excluded (state hidden from the caller, not reproducible).
+
+### C. Seeding
+* C1: the caller passes the key and the starting counter; a helper forms the key from a 64-bit seed and a 64-bit stream index as the two key words directly (proposed; Salmon et al. 2011 design Philox so that any key, including structured ones such as consecutive integers, gives an independent stream; to be confirmed against the paper at registration).
+* C2: derive the key from a seed by SplitMix64 (Steele, Lea and Flood 2014).
+* C3: both.
+
+### D. Uniform conversions
+* D1: f64 uniforms from the top 53 bits of one 64-bit word, u = ⌊w / 2^11⌋ · 2^-53 in [0, 1); the open interval (0, 1) by (2⌊w / 2^11⌋ + 1) · 2^-54 and the half-open (0, 1] by (⌊w / 2^11⌋ + 1) · 2^-53; double-double uniforms from two words, u = (a · 2^53 + b) · 2^-106 with a, b the top 53 bits of each word, formed as a = a·2^-53, b = b·2^-106 and renormalised by Fast2Sum, which is exact here (proposed).
+* D2: the "drop into the exponent" trick (fill the mantissa of a number in [1, 2) and subtract 1): exact but only 52 bits, and not generic over `Real`.
+* D3: floating-point multiplication of a 64-bit integer by 2^-64: rounds, so values are not equally likely.
+
+### E. Integers in a range
+* E1: Lemire's multiply-and-reject method (Lemire 2019) on 64-bit words with a 128-bit product: exactly uniform on [0, s) for every 1 ≤ s ≤ 2^64, almost never more than one word (proposed).
+* E2: modulo reduction (biased); E3: plain rejection on a power-of-two mask (exact, more words on average).
+
+### F. Non-uniform distributions
+* F1: normal variates by the Box–Muller transform, trigonometric form: two uniforms u₁ in (0, 1] and u₂ in [0, 1) give z₁ = √(−2 ln u₁) cos 2πu₂ and z₂ = √(−2 ln u₁) sin 2πu₂, exactly two words (f64) or four (double-double) per pair, no rejection (proposed; open question Q3).
+* F2: the ziggurat (Marsaglia and Tsang 2000): faster, needs a committed table computed in high precision and rejection steps with `exp`; stream consumption varies.
+* F3: uniforms and integers only in the first crate.
+
+### G. Storage and API
+* G1: plain values (`Philox4x64`, `Stream`) the caller owns, no allocation; the block function is public (proposed).
+
+## Decision Outcome
+Proposed: A1, B1, C1, D1, E1, F1 and G1, subject to the open questions below.
+
+### Scope
+The block function Philox4x64-10 and a stream over it; 64-bit words; f64 and double-double uniforms on [0, 1), (0, 1) and (0, 1]; unbiased integers in [0, s); normal variates by Box–Muller in f64 and double-double. f128 gets the exact uniform conversions; its normal variates build without stated bounds. Not cryptographic.
+
+### Crate
+`ferro-fidelity-rng`, layer L2 (already placed in `tools/check_layers.py`), depending at run time only on `ferro-fidelity-real` (for `Real` and the functions Box–Muller uses), `no_std` without `alloc`, the `std` and `libm` features of `ferro-fidelity-real` forwarded, no `unsafe`, wasm32 in both feature sets (DEP-017).
+
+### Generator (A1)
+Philox4x64-10 exactly as Salmon et al. 2011 define it: the multipliers M₀ = 0xD2E7470EE14C6C93 and M₁ = 0xCA5A826395121157, the Weyl constants W₀ = 0x9E3779B97F4A7C15 and W₁ = 0xBB67AE8584CAA73B, ten rounds, the key bumped after every round but the last. The multiplications use Rust's `u128`, which is exact on every target, including wasm32. The constants are registered with provenance and checked by the known-answer vectors; nothing in this ADR is a measured number.
+
+### Stream model and seeding (B1, C1)
+A stream is (key, counter). Block i of the stream is Philox(counter₀ + i, key), where the 256-bit counter adds with carry across its words and wraps after 2^256 blocks (documented, never reached in practice, never a panic). Each block gives four 64-bit words, used in order. `Stream::at(key, counter, word)` positions a stream anywhere in O(1): skipping ahead is setting the counter. Two streams with different keys never share a block. The seed helper `Key::from_seed_and_stream(seed, stream)` returns the key words (seed, stream) unchanged (C1).
+
+### Uniform conversions (D1)
+* **f64:** u = ⌊w / 2^11⌋ · 2^-53. Every one of the 2^53 values k · 2^-53, 0 ≤ k < 2^53, has probability exactly 2^-53 when w is uniform on 64-bit words; the conversion is a multiplication by a power of two, exact in round-to-nearest.
+* **Double-double:** two words w₁, w₂, a = ⌊w₁ / 2^11⌋, b = ⌊w₂ / 2^11⌋, u = (a · 2^53 + b) · 2^-106, formed from a · 2^-53 and b · 2^-106 by Fast2Sum, which is exact because the sum is an integer below 2^106 times 2^-106. Every one of the 2^106 values has probability exactly 2^-106.
+* **Intervals:** [0, 1) as above; (0, 1) by (2k + 1) · 2^-54 (f64) and (2K + 1) · 2^-107 (double-double); (0, 1] by (k + 1) · 2^-53 and (K + 1) · 2^-106. All exact, bias 0.
+* **Generic over `Real`:** the conversions use only `from_f64` of exact dyadic values, `scale` by powers of two and the double-double Fast2Sum the backend already provides; f128 uses 113 bits from two words in the same way.
+
+### Integers in a range (E1)
+Lemire 2019, Algorithm 5: m = w · s as a 128-bit product; if the low 64 bits are below (2^64 − s) mod s, reject and draw again; the result is the high 64 bits. Exactly uniform on [0, s). The number of words consumed depends on the data but is deterministic for a given stream. s = 0 returns an error.
+
+### Normal variates (F1; open question Q3)
+Box–Muller, trigonometric form, with u₁ in (0, 1] and u₂ in [0, 1): r = √(−2 ln u₁), (z₁, z₂) = (r cos 2πu₂, r sin 2πu₂). The angle 2πu₂ is reduced as in ADR-0015 (the integer k of u₂ = k · 2^-53 gives an exact octant and a remainder), so `sin_cos` is called on an argument in [0, π/4] in double-double and converted once, which keeps its registered bound. Accuracy is stated per output against the exact transform of the same input uniforms: an engineering bound from the registered rows of `ln`, `sqrt` and `sin_cos` (ADR-0008) and the arithmetic rows, derived in sub-step 9.1 and registered in 9.2, as for the FFT's plan rows. The variates are bit-identical across targets because the functions they use are (NUM-006). The tail is bounded: |z| ≤ √(−2 ln 2^-53) ≈ 8.57 in f64 and √(−2 ln 2^-106) ≈ 12.1 in double-double, stated as a property of the method.
+
+### API (G1; API-011; sketch, names may change in review, behaviour may not)
+* `philox4x64_10(counter: [u64; 4], key: [u64; 2]) -> [u64; 4]`: the block function.
+* `Key::new(k0, k1)`, `Key::from_seed_and_stream(seed, stream)`; `Counter` as `[u64; 4]`.
+* `Stream::new(key, counter)`, `Stream::at(key, counter, word_index)`, `next_u64`, `fill_u64(&mut [u64])`, `position()`.
+* `uniform::<T: Real>(&mut Stream) -> T` and the open and half-open variants; `below(&mut Stream, s: u64) -> Result<u64, RngError>`; `normal_pair::<T: Real>(&mut Stream) -> (T, T)`.
+* `RngError` (`#[non_exhaustive]`): `EmptyRange` for s = 0. No other entry point can fail.
+
+### Determinism (NUM-043)
+The word stream is a pure function of (key, counter, position) on every target. The conversions are exact. Box–Muller follows a fixed operation order with no FMA (an empty registered list of FMA sites, scanned as in ADR-0012). Digest set RNG pins the block function, the streams, the conversions and the normal variates in f64 and double-double, also in the `digest (aarch64)` job.
+
+### Evidence (to be pre-registered in `tests/vectors/rng.toml` before any Rust)
+* **Known-answer vectors** of Philox4x64-10 (and of the other variant if Q1 adds it) from the reference implementation's `kat_vectors` file (Random123, D. E. Shaw Research, BSD-3-Clause), with source URL, retrieval date and the file's hash.
+* **Independent cross-check:** long streams (millions of blocks over several keys and counters, including carries across counter words) against an independent permissively licensed implementation of Philox4x64-10 (NumPy's `numpy.random.Philox`, BSD-3-Clause) in the generator, pinned by hash.
+* **Exact conversion rows:** chosen words (0, 2^64 − 1, powers of two, words straddling the 11-bit drop) map to stated dyadic values in every interval and backend; the double-double Fast2Sum exactness on the boundary cases; probability-exactness by counting (every k maps from exactly 2^11 words).
+* **Integer rows:** for small s, an exhaustive count over a reduced word width in the generator shows exact uniformity of the method; registered rejection thresholds for chosen s; the error row for s = 0.
+* **Normal rows:** per-output error against mpmath's transform of the same uniforms at ≥ 256 bits, over seeded streams and the boundary uniforms (u₁ = 2^-53 and 1, u₂ at octant boundaries), bounded by the stated rows; the tail bound.
+* **Behaviour rows:** counter carry across all four words and the wrap at 2^256; `Stream::at` equal to stepping; errors before any change of state.
+* **Statistical batteries:** informational only, per open question Q4 (TestU01 is Apache-2.0 since 2020-11-09; PractRand is public domain; both are permissive). Salmon et al. 2011 report that Philox passes TestU01's BigCrush; this crate's evidence of correctness is the known-answer and cross-check rows, not a battery.
+* **Digest set RNG** (sub-step 9.4).
+
+### Consumer use
+The consumer may replace its test-only SplitMix64 helpers and use the crate in new code; that is the consumer's decision (open question Q5) and its own change.
+
+### Consequences
+* Good: reproducible on every target by construction; random access and independent streams without jump polynomials; exact uniforms and integers; one generic crate for f64 and double-double.
+* Good: known-answer vectors from the reference publication plus an independent implementation, both permissively licensed.
+* Bad: Philox4x64 is slower than a small-state generator on targets without fast 64×64→128 multiplication (wasm32 in particular).
+* Bad: Box–Muller is slower than the ziggurat and inherits the error bounds of `ln`, `sqrt` and `sin_cos`.
+
+### Confirmation
+The rows above, pre-registered before the crate; the digest set RNG; review of this ADR.
+
+## Pros and Cons of the Options
+
+### A. Generator
+* A1 (proposed). Good: 64-bit outputs map directly to 53- and 106-bit uniforms and to Lemire's method; known-answer vectors in the reference file; an independent BSD implementation exists. Bad: needs 128-bit products (exact but slower on wasm32).
+* A2. Good: the reference default; only 32×32→64 products. Bad: two words per f64 uniform, four per double-double; no widely used independent 4x32 stream implementation to cross-check against beyond the reference.
+* A3. Good: no multiplication at all. Bad: twenty rounds; fewer independent implementations.
+* A4. Bad: outside ADR-0001's class; sequential state.
+
+### C. Seeding
+* C1 (proposed). Good: nothing hidden; any (seed, stream) is a valid key. Bad: callers who think of one seed must also choose a stream index.
+* C2. Good: one number. Bad: an extra mixing function to specify and test, for no gain in quality with Philox.
+
+### D. Uniforms
+* D1 (proposed). Good: exact, every value equally likely, generic. Bad: [0, 1) includes 0 (variants given).
+* D2. Bad: 52 bits, not generic. D3. Bad: biased by rounding.
+
+### E. Integers
+* E1 (proposed). Good: exact, about one word. E2. Bad: biased. E3. Good: exact. Bad: up to twice the words.
+
+### F. Normals
+* F1 (proposed). Good: no tables, fixed consumption, accuracy from registered rows. Bad: slower; three function calls per pair.
+* F2. Good: fast. Bad: a committed table, rejection, variable consumption, a separate tail method.
+* F3. Good: smallest first crate. Bad: the consumer's sampling need waits.
+
+## Open questions for the founder
+* **Q1. Generator.** Philox4x64-10 (recommended: 64-bit words fit the f64 and double-double conversions, and an independent BSD implementation exists for cross-checks), or Philox4x32-10 (the reference default), or Threefry4x64-20, or both Philox4x64-10 and Threefry4x64-20.
+* **Q2. Seeding.** The caller's key used directly as (seed, stream index) (recommended), or a key derived from a single seed by SplitMix64, or both.
+* **Q3. Distributions in the first crate.** Uniforms, integers and normals by Box–Muller (recommended), or normals by the ziggurat instead, or uniforms and integers only.
+* **Q4. Statistical batteries.** Run TestU01's BigCrush and PractRand once on the crate's output in sub-step 9.3 and attach the report, informational only (recommended: both are permissively licensed, the runs take hours, and correctness rests on the known-answer and cross-check rows), or a manual CI job that runs them on demand, or none.
+* **Q5. Consumer adoption.** Leave the consumer's test-only SplitMix64 helpers alone and use the crate in new code only (recommended), or have the consumer replace them after 9.3.
+
+## More Information
+Literature (bibliographic details recalled; checked at registration):
+* J. K. Salmon, M. A. Moraes, R. O. Dror and D. E. Shaw, "Parallel random numbers: as easy as 1, 2, 3", Proc. SC'11, 2011 (Philox and Threefry; their known-answer vectors are in the Random123 distribution's `tests/kat_vectors`, BSD-3-Clause).
+* D. Lemire, "Fast random integer generation in an interval", ACM TOMACS 29(1), 2019.
+* G. E. P. Box and M. E. Muller, "A note on the generation of random normal deviates", Ann. Math. Statist. 29, 610–611, 1958.
+* G. Marsaglia and W. W. Tsang, "The ziggurat method for generating random variables", J. Stat. Softw. 5(8), 2000 (for Q3 only).
+* G. L. Steele, D. Lea and C. H. Flood, "Fast splittable pseudorandom number generators", OOPSLA 2014 (SplitMix64; for Q2 only).
+* L. Devroye, *Non-Uniform Random Variate Generation*, Springer 1986 (made freely available by the author).
+* P. L'Ecuyer and R. Simard, "TestU01: a C library for empirical testing of random number generators", ACM TOMS 33(4), 2007 (TestU01 is distributed under the Apache License 2.0 since 2020-11-09, per its copyright page, retrieved 2026-12-23); PractRand by C. Doty-Humphrey, released to the public domain (its license.txt, retrieved 2026-12-23).
+
+Clean room (ADR-0004; AGENTS.md rule 7): written from the papers above and the licence pages named; no GPL, LGPL or non-free numerical source was read (no GSL, Numerical Recipes or R sources). The Random123 known-answer file (BSD-3-Clause) is data, retrieved for its provenance; no generator implementation was read for this ADR.

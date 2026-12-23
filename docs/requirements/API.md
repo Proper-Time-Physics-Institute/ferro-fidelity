@@ -566,3 +566,35 @@ notes: >-
   ferro-fidelity-fft, tested by tests/api010_num040_exact.rs,
   num040_plan.rs and num040_properties.rs.
 ```
+### API-011 — RNG API: caller-owned streams, random access, never panics or allocates
+
+```yaml
+id: API-011
+title: "The RNG exposes its block function and caller-owned streams with O(1) positioning, generic uniform and normal conversions, an integer-in-range draw that returns a Result, and never panics or allocates"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-rng SHALL provide the block function of ADR-0016 as a
+  public pure function of (counter, key); a stream value owned by the
+  caller, built from a key and a counter and positioned at any word in
+  O(1); f64 and double-double uniform conversions generic over T: Real;
+  an integer draw in [0, s) that returns a #[non_exhaustive] RngError for
+  s = 0 before any change of the stream's state; and normal variates as
+  ADR-0016 and the founder's answers decide. The 256-bit counter SHALL
+  wrap after 2^256 blocks without a panic. No public function SHALL panic
+  or allocate.
+acceptance: >-
+  Behaviour rows for the error case (no change of state), the counter carry
+  across all four words and the wrap, and positioning equal to stepping; a
+  test calls every function at the boundaries without a panic; a source
+  scan finds no extern crate alloc and no unwrap, expect or panic! in
+  library code.
+source: >-
+  ADR-0016 (API; G1); AGENTS.md rule 5.
+parent: null
+related: [API-001, NUM-042, DEP-017]
+notes: >-
+  New 2026-12-23. Names are a sketch in ADR-0016 and may change in review;
+  behaviour may not.
+```
