@@ -34,8 +34,8 @@ mod common;
 
 use common::{
     Bound, check_length, check_pin, check_plan_units, check_properties, consts, dual_mismatches,
-    dual_value_mismatches, full_only_lengths, overflow_edge_mismatches, parse_golden, plan_rows,
-    property_ratios, quantity_after, underflow_mismatches,
+    full_only_lengths, overflow_edge_mismatches, parse_golden, plan_rows, property_ratios,
+    quantity_after, underflow_mismatches,
 };
 use ferro_fidelity_fft::{DoubleDouble, Real};
 use std::collections::BTreeMap;
@@ -129,26 +129,13 @@ fn dual_lengths(b: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The dual property for the lengths beyond the committed table, up to the row's limit, by value
-/// (a zero of either sign counting as equal). The bit-for-bit form of the row is not met (zero
-/// signs; see `api010_num040_exact.rs`).
+/// FFT-DUAL-LINEARITY-MISMATCHES for the lengths beyond the committed table, up to the row's
+/// limit: word by word, a zero of either sign in both words counting as equal and every other
+/// word bit for bit (the row as reworded by #94).
 ///
 /// Verifies: NUM-040, DEP-016
 #[test]
-fn dual_derivatives_by_value_beyond_the_committed_table() {
-    let t = full_table();
-    let bad = dual_value_mismatches::<f64>(t, &dual_lengths("F64"))
-        + dual_value_mismatches::<DoubleDouble>(t, &dual_lengths("DD"));
-    assert_eq!(bad, 0);
-}
-
-/// The registered, bit-for-bit form of FFT-DUAL-LINEARITY-MISMATCHES for these lengths: not met
-/// (signed zeros), so ignored pending the row's golden-change route.
-///
-/// Verifies: NUM-040, DEP-016
-#[test]
-#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route; evidence: cargo run --release -p ferro-fidelity-fft --example dual_zero_sign_probe"]
-fn dual_derivatives_bit_for_bit_beyond_the_committed_table() {
+fn dual_derivatives_beyond_the_committed_table() {
     let t = full_table();
     let bad = dual_mismatches::<f64>(t, &dual_lengths("F64"))
         + dual_mismatches::<DoubleDouble>(t, &dual_lengths("DD"));

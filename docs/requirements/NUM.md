@@ -2239,8 +2239,10 @@ notes: >-
   Bluestein, double-double 2.01e-32 and 3.78e-32, at most 25 % of any
   target); the lengths above 128 are tested against the regenerated full
   table in the CI job `fft generator` (tests/full_tables.rs).
-  FFT-DUAL-LINEARITY-MISMATCHES holds by value but not bit for bit (signs
-  of zero; open, golden-change route).
+  FFT-DUAL-LINEARITY-MISMATCHES, reworded by the golden-change PR #94 (a
+  zero of either sign in both words counts as equal, every other word bit
+  for bit), holds (evidence of the zero-sign differences: the example
+  dual_zero_sign_probe).
 ```
 
 ### NUM-041 — Deterministic FFT results on every target

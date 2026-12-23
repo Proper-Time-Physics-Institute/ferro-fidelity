@@ -20,8 +20,9 @@ NUM-040, NUM-041, API-010, DEP-016).
   without underflow.
 * **Determinism.** A fixed operation order, round to nearest, no fused multiply-add anywhere
   (`FMA_SITES` is empty), no CPU-feature dispatch; every product has the plan constant first, so
-  dual numbers transform their derivative parts as plain data (by value; see ADR-0015's
-  amendment of 2026-12-22 for the signs of zeros).
+  dual numbers transform their derivative parts as plain data, word for word apart from the
+  sign of a zero (FFT-DUAL-LINEARITY-MISMATCHES; ADR-0015's amendments of 2026-12-22 and
+  2026-12-23).
 * `no_std` without `alloc`, the `std` and `libm` features of `ferro-fidelity-real`, no `unsafe`,
   builds for wasm32.
 

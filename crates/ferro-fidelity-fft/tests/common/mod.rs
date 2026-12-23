@@ -1180,41 +1180,35 @@ pub fn quantity_after(id: &str, prefix: &str) -> f64 {
     num.parse().unwrap()
 }
 
+/// The rule of FFT-DUAL-LINEARITY-MISMATCHES (reworded by the golden-change PR #94), as its
+/// quantity states it; the tests check that the row still says so (fail closed).
+pub const DUAL_WORD_RULE: &str = "a word that is a zero (of either sign) in both counts as equal; every other word compares bit for bit";
+
+/// The row's word comparison: equal bits, or both words a zero of either sign (a zero never equals
+/// a non-zero).
+pub fn dual_word_eq(a: f64, b: f64) -> bool {
+    a.to_bits() == b.to_bits() || (a == 0.0 && b == 0.0)
+}
+
 /// The dual mismatches of FFT-DUAL-LINEARITY-MISMATCHES for backend `T` over lengths `ns`: with
 /// each signal as the values, tone_off as derivative part 1 and chirp as part 2, the output
-/// derivative components (forward and inverse) whose bits differ from the transform of the parts
-/// as plain data.
+/// derivative components (forward and inverse) that differ from the transform of the parts as
+/// plain data, compared word by word by [`dual_word_eq`]. Checks first that the row states that
+/// rule.
 pub fn dual_mismatches<T: Real>(
     table: &BTreeMap<(String, usize, String), Golden>,
     ns: &[usize],
 ) -> u64 {
-    dual_count::<T>(table, ns, false)
-}
-
-/// As [`dual_mismatches`], comparing by value: a zero of either sign (a whole value or a trailing
-/// word) counts as equal.
-pub fn dual_value_mismatches<T: Real>(
-    table: &BTreeMap<(String, usize, String), Golden>,
-    ns: &[usize],
-) -> u64 {
-    dual_count::<T>(table, ns, true)
-}
-
-fn dual_count<T: Real>(
-    table: &BTreeMap<(String, usize, String), Golden>,
-    ns: &[usize],
-    by_value: bool,
-) -> u64 {
     use ferro_fidelity_dual::Dual;
+    let q = text("FFT-DUAL-LINEARITY-MISMATCHES", "quantity");
+    assert!(
+        q.contains(DUAL_WORD_RULE),
+        "FFT-DUAL-LINEARITY-MISMATCHES no longer states the word rule the test implements"
+    );
     let b = tag::<T>();
-    let bits = |x: T| {
-        let (h, l) = x.to_parts();
-        if by_value {
-            // 0.0 + 0.0 normalises -0.0 to +0.0 (round to nearest).
-            ((h + 0.0).to_bits(), (l + 0.0).to_bits())
-        } else {
-            (h.to_bits(), l.to_bits())
-        }
+    let same = |x: T, y: T| {
+        let ((xh, xl), (yh, yl)) = (x.to_parts(), y.to_parts());
+        dual_word_eq(xh, yh) && dual_word_eq(xl, yl)
     };
     let mut bad = 0;
     for &n in ns {
@@ -1253,7 +1247,7 @@ fn dual_count<T: Real>(
                             (yr[k].derivative()[c], wr[k]),
                             (yi[k].derivative()[c], wi[k]),
                         ] {
-                            if bits(got) != bits(want) {
+                            if !same(got, want) {
                                 bad += 1;
                                 if std::env::var_os("FFT_DEBUG").is_some() {
                                     println!(

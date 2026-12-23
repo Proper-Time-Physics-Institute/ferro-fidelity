@@ -25,10 +25,7 @@
 
 mod common;
 
-use common::{
-    Bound, Store, committed_golden, committed_lengths, dual_mismatches, dual_value_mismatches,
-    lengths, text,
-};
+use common::{Bound, Store, committed_golden, committed_lengths, dual_mismatches, lengths, text};
 use ferro_fidelity_fft::{DoubleDouble, FftError, Plan, Real, plan_len, work_len};
 
 /// The bits of a backend value (both words).
@@ -316,29 +313,35 @@ fn dual_lengths(b: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The dual property by value: every output derivative component equals the transform of the
-/// derivative parts as plain data, a zero of either sign counting as equal.
+/// FFT-DUAL-LINEARITY-MISMATCHES for the committed lengths up to the row's limit: the derivative
+/// parts of a dual transform against the plain transform of those parts, word by word, a zero of
+/// either sign in both words counting as equal and every other word bit for bit (the row as
+/// reworded by #94; evidence of the zero-sign differences:
+/// `cargo run --release -p ferro-fidelity-fft --example dual_zero_sign_probe`).
 ///
 /// Verifies: NUM-040, DEP-016
 #[test]
-fn dual_derivatives_are_the_transform_of_the_derivative_parts_by_value() {
-    let bad = dual_value_mismatches::<f64>(committed_golden(), &dual_lengths("F64"))
-        + dual_value_mismatches::<DoubleDouble>(committed_golden(), &dual_lengths("DD"));
-    assert_eq!(bad, 0);
-}
-
-/// The registered, bit-for-bit form of FFT-DUAL-LINEARITY-MISMATCHES: **not met**. The dual
-/// backend skips zero-direction terms (ADR-0013), so where the plain transform forms `x − (±0)`
-/// or `w·(±0)` the dual derivative is the other term exactly or `+0`: the values agree, the signs
-/// of some zeros (a zero value or a zero trailing word) differ. Ignored pending the row's
-/// golden-change route (ROADMAP 8.3 stop list); the by-value test above holds.
-///
-/// Verifies: NUM-040, DEP-016
-#[test]
-#[ignore = "FFT-DUAL-LINEARITY-MISMATCHES is not met bit for bit (signs of zero): golden-change route; evidence: cargo run --release -p ferro-fidelity-fft --example dual_zero_sign_probe"]
 fn dual_derivatives_are_the_transform_of_the_derivative_parts() {
     let id = "FFT-DUAL-LINEARITY-MISMATCHES";
     let bad = dual_mismatches::<f64>(committed_golden(), &dual_lengths("F64"))
         + dual_mismatches::<DoubleDouble>(committed_golden(), &dual_lengths("DD"));
     assert_eq!(bad, Bound::load(id).count(), "{id}");
+}
+
+/// The row's word comparison counts a zero of either sign as equal and nothing else: a zero
+/// against a non-zero, or a change of any non-zero bit, is a mismatch.
+///
+/// Verifies: NUM-040
+#[test]
+fn dual_word_comparison_is_the_rows() {
+    let one = common::Bound::load("FFT-SQRT-HALF-HI").value; // any non-zero word
+    assert!(common::dual_word_eq(0.0, -0.0) && common::dual_word_eq(-0.0, 0.0));
+    assert!(common::dual_word_eq(one, one));
+    assert!(!common::dual_word_eq(0.0, f64::MIN_POSITIVE * f64::EPSILON));
+    assert!(!common::dual_word_eq(-0.0, one));
+    assert!(!common::dual_word_eq(one, -one));
+    assert!(!common::dual_word_eq(
+        one,
+        f64::from_bits(one.to_bits() ^ 1)
+    ));
 }
