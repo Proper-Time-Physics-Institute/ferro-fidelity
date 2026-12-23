@@ -556,11 +556,11 @@ quantity = "number of cases where sin, tan, asin, atan, sinh, tanh, asinh, atanh
 value = 0
 unit = "cases"
 kind = "defined"
-source = "Specification (issue #85; ADR-0002 amendment 2026-12-23): below the stated domains (|x| >= 2^-900), each of these functions equals x (1 + d) with |d| <= x^2 < 2^-1800, far below the precision of a double-word, so the correctly rounded double-double result is x itself; returning x keeps the sign of the argument and a non-zero result where a computation through products would underflow to zero."
+source = "Specification (issue #85; ADR-0002 amendment 2026-12-23): below the stated domains (|x| >= 2^-900), the exact value differs from x by |f(x) - x| <= |x|^3 < 2^-2700 for the odd functions sin, tan, asin, atan, sinh, tanh, asinh and atanh (the first omitted Taylor term is x^3/3! or x^3/3), and by f(x) - x = +-x^2/2 + O(x^3), so |f(x) - x| < x^2 < 2^-1800, for exp_m1 and ln_1p (a relative deviation of about |x|/2; review of PR #100). In every case the deviation is far below half the smallest subnormal, 2^-1075, so the exact value lies strictly inside the rounding interval of x, and its correctly rounded double-word is (x, 0): the trailing part rounds away. Returning x keeps the sign of the argument and a non-zero result where a computation through products would underflow to zero."
 citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2 (the functions' behaviour near zero); issue #85; docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-23)"
 retrieved = "2026-12-23"
 tolerance = { abs = 0 }
-tolerance_rationale = "Exact: x is representable, so the result either equals it or is a defect."
+tolerance_rationale = "Exact: the correctly rounded double-word of each exact value is (x, 0), as the source shows, so the result either equals it or is a defect."
 verified_by = "Pre-registered 2026-12-23 for issue #85, before the fix; measured at origin/main 68e043f by the test added with the fix (run before the fix commit): 16 of the 160 cases fail, all at 2^-1074 and 2^-1073: sinh, tanh and exp_m1 4 each, asinh and ln_1p 2 each, returning a signed zero."
 notes = "class: specification."
 
