@@ -26,3 +26,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0013](0013-dual-number-real-backend.md) | Dual-number `Real` backend | proposed |
 | [0014](0014-high-precision-oracle.md) | The high-precision oracle | proposed |
 | [0015](0015-fft.md) | Fast Fourier transform | proposed |
+| [0016](0016-random-numbers.md) | Random numbers | proposed |

@@ -490,3 +490,33 @@ notes: >-
   test_fft_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32 in
   tools/tests/test_repo_meta.py and the wasm32 job.
 ```
+### DEP-017 — ferro-fidelity-rng: L2, ferro-fidelity-real only, no_std without alloc, wasm32
+
+```yaml
+id: DEP-017
+title: "ferro-fidelity-rng sits in L2, depends at run time only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-rng SHALL be placed in layer L2, SHALL have
+  ferro-fidelity-real as its only run-time dependency and no build
+  dependency, SHALL be no_std without the alloc crate, with the same `std`
+  (default) and `libm` features as ferro-fidelity-real, forwarded and
+  changing no result, SHALL contain no unsafe code, and SHALL build for
+  wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is already placed in LAYERS at layer 2); a
+  tools/tests/test_repo_meta.py check reads the crate's Cargo.toml and
+  finds exactly ferro-fidelity-real under [dependencies], no
+  build-dependencies and no `extern crate alloc` in its sources; the
+  wasm32 job lists the crate in both build commands (DEP-003).
+source: >-
+  ADR-0016 (Crate); ADR-0001 (layers); DEP-005.
+parent: DEP-005
+related: [DEP-003, DEP-016, API-011]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 9). The crate does not exist yet;
+  it lands in ROADMAP 9.3.
+```

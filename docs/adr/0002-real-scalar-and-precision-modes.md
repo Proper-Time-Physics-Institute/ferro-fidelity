@@ -118,8 +118,13 @@ contract of 2026-12-20 for the remaining functions, and no stated bound changes.
   operands, quotients beyond the binary64 range (computed exactly through `fmod`).
 - **Tiny arguments.** `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh`, `asinh`, `atanh`, `exp_m1` and
   `ln_1p` of a single-word argument with `0 < |x| < 2^-900`, below their stated domains, return
-  `x` exactly; the relative difference to the exact value is below `x² < 2^-1800` (row
-  REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+  `x` exactly (row REAL-DD-ELEM-TINY-EXACT-MISMATCHES). The deviation of the exact value from
+  `x` is, for the odd functions, `|f(x) − x| ≤ |x|³ < 2^-2700` (the first omitted Taylor term
+  is `x³/3!` or `x³/3`), and for `exp_m1` and `ln_1p`, `f(x) − x = ±x²/2 + O(x³)`, so
+  `|f(x) − x| < x² < 2^-1800` (a relative deviation of about `|x|/2`, not `x²`). In every case
+  the deviation is far below half the smallest subnormal, `2^-1075`, so the exact value lies
+  strictly inside the rounding interval of `x` and its correctly rounded double-word is `(x, 0)`:
+  the trailing part rounds away (review of PR #100).
 - **Outside the stated domains** (row REAL-DD-ELEM-GUARD-MISMATCHES; no accuracy is claimed there):
   `sin`, `cos`, `tan` and `sin_cos` of a finite argument too large for the three-word reduction are
   finite and bounded (the f64 backend's value of the leading word), not NaN and not the unbounded

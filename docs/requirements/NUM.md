@@ -2308,3 +2308,75 @@ notes: >-
   operand in a double-word product, a dropped trailing word and a skipped
   run each fail it.
 ```
+### NUM-042 — Exact random words, uniforms and integers; stated accuracy of normal variates
+
+```yaml
+id: NUM-042
+title: "The RNG's words match the reference Philox, its uniforms and integers in a range are exact with zero bias, and its normal variates state their accuracy"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-rng SHALL compute the block function of ADR-0016 (Philox4x64-10) exactly as Salmon
+  et al. 2011 define it, so that its words equal the reference known-answer
+  vectors and an independent implementation's streams; SHALL convert words
+  to f64 and double-double uniforms on [0, 1), (0, 1) and (0, 1] as exact
+  dyadic rationals, every value of an interval equally likely: 2^53 (f64)
+  and 2^106 (double-double) values on [0, 1) and (0, 1], and 2^52 and
+  2^105 on the open interval (0, 1), whose values lie strictly inside
+  (0, 1); SHALL return integers in [0, s) with exactly equal
+  probability (Lemire 2019 with rejection); and SHALL state, per output,
+  the error of each normal variate against the exact transform of its input
+  uniforms (ADR-0016, Box–Muller).
+acceptance: >-
+  Known-answer rows from the reference publication's vector file and
+  long-stream cross-check rows against an independent permissively licensed
+  implementation (exact); exact conversion rows for chosen words in every
+  interval and backend; integer-method rows (exhaustive uniformity on a
+  reduced word width, rejection thresholds); normal-variate rows bounded by
+  stated bounds derived from the registered rows of ln, sqrt and sin_cos;
+  all in tests/vectors/rng.toml, registered before the crate.
+source: >-
+  ADR-0016; ADR-0001 (L2 row: counter-based RNG with its known-answer
+  vectors); ADR-0008 (the function bounds a normal variate inherits).
+parent: null
+related: [NUM-006, NUM-043, API-011]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 9). Founder decisions of
+  2026-12-23 (maintainer session questionnaire, recorded in ADR-0016):
+  Philox4x64-10; both key forms; uniforms, integers and Box–Muller;
+  statistical batteries once at 9.3, informational; consumer use in new
+  code only.
+```
+
+### NUM-043 — Deterministic random streams on every target
+
+```yaml
+id: NUM-043
+title: "RNG words, uniforms, integers and normal variates are bit-identical on every supported target for the same key, counter and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-rng SHALL follow NUM-006's reproducibility rules: integer
+  arithmetic only in the generator core, no floating point and no
+  CPU-feature dispatch there; exact conversions; a fixed operation order
+  with no FMA (an empty registered list of FMA sites) for the normal
+  variates; so that words, uniforms, integers and normal variates are
+  bit-identical on every supported target in f64 and double-double for the
+  same key, counter and pinned commit.
+acceptance: >-
+  Digest set RNG hashes the block function, streams over several keys and
+  counters (counter carries included), the conversions, the integers in a
+  range and the normal variates (SHA-256, NaN canonicalised as in NUM-006)
+  and matches digest vectors pinned when the set lands, natively on x86_64
+  Linux and in the digest (aarch64) job; a source scan finds no mul_add or
+  fma call outside the empty FMA_SITES list.
+source: >-
+  NUM-006; ADR-0016.
+parent: null
+related: [NUM-006, NUM-042]
+notes: >-
+  New 2026-12-23. The pins are regression pins set when the set lands
+  (ROADMAP 9.4).
+```
