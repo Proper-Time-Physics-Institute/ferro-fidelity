@@ -485,5 +485,8 @@ parent: DEP-005
 related: [DEP-003, DEP-013, API-010]
 notes: >-
   New 2026-12-21. ferro-fidelity-dual may be a dev-dependency of the tests
-  (the dual property of ADR-0015), never a run-time dependency.
+  (the dual property of ADR-0015), never a run-time dependency. ROADMAP
+  8.3 (2026-12-22): the crate exists; checked by
+  test_fft_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32 in
+  tools/tests/test_repo_meta.py and the wasm32 job.
 ```

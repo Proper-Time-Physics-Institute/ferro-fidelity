@@ -114,6 +114,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-fidelity-fft"
+version = "0.0.0"
+dependencies = [
+ "astro-float",
+ "ferro-fidelity-dual",
+ "ferro-fidelity-real",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "ferro-fidelity-fixed"
 version = "0.0.0"
 dependencies = [

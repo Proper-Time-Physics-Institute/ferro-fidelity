@@ -130,13 +130,13 @@ jobs:
       # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
       # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001; the L0 crate
       # ferro-fidelity-dual since ROADMAP 11.3, DEP-013). DEP-009,
-      # DEP-010, DEP-011 and DEP-015 extend the rule to the L2 crates ferro-fidelity-roots,
-      # ferro-fidelity-quad, ferro-fidelity-lsq and ferro-fidelity-ode (the job keeps its name, a
-      # required check).
+      # DEP-010, DEP-011, DEP-015 and DEP-016 extend the rule to the L2 crates
+      # ferro-fidelity-roots, ferro-fidelity-quad, ferro-fidelity-lsq, ferro-fidelity-ode and
+      # ferro-fidelity-fft (ROADMAP 8.3; the job keeps its name, a required check).
       - name: Build for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual --no-default-features --features libm --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft --no-default-features --features libm --target wasm32-unknown-unknown
 
   # NUM-006, NUM-015, NUM-020, NUM-026, NUM-033, NUM-036: the reproducibility digest on a second
   # architecture. The digest tests (one per crate) hash the output bits of every f64 and
@@ -278,9 +278,10 @@ jobs:
   # registered length and sign pattern, about 74 CPU-minutes) and the full golden table of every
   # registered length (not committed, about 243 MB, pinned by FFT-GOLDEN-FULL-ROWS), checks that
   # the committed table is its rows with n <= 128, and writes it to $RUNNER_TEMP/fft-full.
-  # ROADMAP 8.3 adds the Rust test of the lengths above 128 against that table here; this job
-  # must be a required check before 8.3 merges (the ROADMAP 7.4 precedent). Not a required check
-  # yet (the maintainer decides that).
+  # ROADMAP 8.3: the Rust test of the lengths above 128 runs against that table here
+  # (crates/ferro-fidelity-fft/tests/full_tables.rs, release build; it fails, never skips, without
+  # the table). A required check since 2026-12-22 (maintainer, Protect Main ruleset), an entry
+  # condition of 8.3 (the ROADMAP 7.4 precedent).
   fft-generator:
     name: fft generator (full check, TST-006)
     runs-on: ubuntu-24.04
@@ -294,6 +295,16 @@ jobs:
         run: cd tools && uv sync --locked
       - name: vectors_gen fft-vectors-verify (TST-006; regenerates tests/vectors/fft.toml and the full table)
         run: (cd tools && uv run python -m vectors_gen fft-vectors-verify --jobs "$(nproc)" --full "$RUNNER_TEMP/fft-full")
+      - name: Install pinned toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Rust rows of the lengths above 128 (ROADMAP 8.3; fails, never skips, without the table)
+        env:
+          FF_FFT_FULL_TABLE: ${{ runner.temp }}/fft-full
+        run: cargo nextest run --release -p ferro-fidelity-fft --features full-tables --test full_tables --no-capture
 
   reuse:
     name: reuse lint

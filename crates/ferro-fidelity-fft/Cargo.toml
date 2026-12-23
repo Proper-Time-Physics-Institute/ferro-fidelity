@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-fft"
+description = "Fast Fourier transform (L2) over the Real trait: radix-2 for n = 2^k and Bluestein for every other n, accurate directly generated twiddles and chirps, a fixed operation order without FMA, caller-provided plan and work slices and a stated error bound (ADR-0015)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_fft"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-016), forwarded to it. No feature changes a result
+# (NUM-006, NUM-041): `std` only forwards to ferro-fidelity-real/std (this crate itself never links
+# the standard library), `libm` is kept so that the command `--no-default-features --features libm`
+# works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+# Test-only: builds the test of the lengths above 128 against the regenerated full golden table
+# (tests/full_tables.rs; the CI job `fft generator (full check, TST-006)`, ROADMAP 8.3 entry
+# condition). Changes no result.
+full-tables = []
+
+[dependencies]
+# The only run-time dependency (DEP-016, ADR-0015 Crate).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the exact error measures against the 40-digit golden transforms of
+# tests/vectors/golden/fft_transforms.csv and the high-precision plan references. Dev-dependency only.
+astro-float.workspace = true
+# The dual property of ADR-0015 (FFT-DUAL-LINEARITY-MISMATCHES): a dev-dependency of the tests only,
+# never a run-time dependency (DEP-016 notes).
+ferro-fidelity-dual = { path = "../ferro-fidelity-dual", version = "0.0.0" }
+# sha2 (RustCrypto, MIT OR Apache-2.0): the content SHA-256 of the golden tables (FFT-GOLDEN-ROWS,
+# FFT-GOLDEN-FULL-ROWS).
+sha2.workspace = true
+# The tests read tests/vectors/fft.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[[test]]
+name = "full_tables"
+required-features = ["full-tables"]
+
+[lints]
+workspace = true

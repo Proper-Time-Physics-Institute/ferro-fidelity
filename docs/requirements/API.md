@@ -526,8 +526,8 @@ statement: >-
   ferro-fidelity-fft SHALL provide, for T: Real, public functions giving
   the plan length and the work length for n (n and 0 for n = 2^k; 3m + 2n
   and 2m otherwise, m the Bluestein convolution length; none for n = 0 or
-  n above the limit), a plan constructor taking n and a caller plan slice,
-  and forward (unscaled) and inverse (scaled by 1/n) transforms in place on
+  n above the limit), a plan constructor taking n, a caller plan slice and
+  a caller work slice (scratch for B; empty for n = 2^k), and forward (unscaled) and inverse (scaled by 1/n) transforms in place on
   split real and imaginary caller slices with a caller work slice
   (ADR-0015; founder decision Q4). Invalid input (n = 0, n above 2^30 for
   n = 2^k or above 2^29 otherwise, slices of unequal or wrong length, a
@@ -559,4 +559,10 @@ notes: >-
   behaviour may not. ROADMAP 8.2 (2026-12-22): rows registered in
   tests/vectors/fft.toml; input_limit's rounding settled by ADR-0015's
   amendment (F-4, review of PR #91: NUM-006 allows round to nearest only).
+  ROADMAP 8.3 (2026-12-22): the constructor also takes the work slice
+  (ADR-0015 amendment of 2026-12-22, the crate: B in double-double needs
+  4m binary64 words for an f64 plan, more than the plan slice's 3m + 2n
+  when m > 2n); plan_len and work_len are unchanged. Implemented by
+  ferro-fidelity-fft, tested by tests/api010_num040_exact.rs,
+  num040_plan.rs and num040_properties.rs.
 ```
