@@ -189,6 +189,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferro-fidelity-rng"
+version = "0.0.0"
+dependencies = [
+ "astro-float",
+ "ferro-fidelity-real",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "ferro-fidelity-roots"
 version = "0.0.0"
 dependencies = [

@@ -429,6 +429,34 @@ def test_fft_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32() -> No
     assert any("-p ferro-fidelity-fft " in r + " " for r in no_std)
 
 
+# Verifies: DEP-017
+def test_rng_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32() -> None:
+    crate = ROOT / "crates" / "ferro-fidelity-rng"
+    rng = cargo_toml(crate / "Cargo.toml")
+    assert check_layers.LAYERS["ferro-fidelity-rng"] == 2
+    assert set(rng.get("dependencies", {})) == {"ferro-fidelity-real"}
+    assert rng["dependencies"]["ferro-fidelity-real"].get("default-features") is False
+    assert not rng.get("build-dependencies")
+    assert not (crate / "build.rs").exists()
+    assert rng["package"].get("publish") is False
+    features = rng["features"]
+    assert set(features) == {"default", "std", "libm"}
+    assert features["default"] == ["std"]
+    assert features["std"] == ["ferro-fidelity-real/std"]
+    assert features["libm"] == ["ferro-fidelity-real/libm"]
+    sources = sorted((crate / "src").rglob("*.rs"))
+    assert sources
+    for path in sources:
+        code = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+        assert not re.search(r"\bextern\s+crate\s+(alloc|std)\b", code), path.name
+        assert "unsafe" not in code, path.name
+        assert not re.search(r"\.unwrap\(|\.expect\(|\bpanic!", code), path.name
+    assert "#![no_std]" in (crate / "src" / "lib.rs").read_text(encoding="utf-8")
+    std, no_std = wasm32_builds()
+    assert any("-p ferro-fidelity-rng " in r + " " for r in std)
+    assert any("-p ferro-fidelity-rng " in r + " " for r in no_std)
+
+
 # Verifies: DEP-012
 def test_fixed_crate_is_l0_has_no_dependency_no_alloc_and_builds_for_wasm32() -> None:
     crate = ROOT / "crates" / "ferro-fidelity-fixed"

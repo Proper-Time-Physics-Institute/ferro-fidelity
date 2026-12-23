@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "ferro-fidelity-rng"
+description = "Counter-based random numbers (L2): Philox4x64-10 streams, exact uniforms, unbiased integers and Box-Muller normal variates over the Real trait, bit-identical on every target (ADR-0016)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+# Not published until a release decision (ADR-0006).
+publish = false
+
+[lib]
+name = "ferro_fidelity_rng"
+
+[features]
+default = ["std"]
+# The same features as ferro-fidelity-real (DEP-017), forwarded to it. No feature changes a result
+# (NUM-006, NUM-043): `std` only forwards to ferro-fidelity-real/std (this crate itself never links
+# the standard library), `libm` is kept so that `--no-default-features --features libm` works.
+std = ["ferro-fidelity-real/std"]
+libm = ["ferro-fidelity-real/libm"]
+
+[dependencies]
+# The only run-time dependency (DEP-017, ADR-0016 Crate).
+ferro-fidelity-real = { path = "../ferro-fidelity-real", version = "0.0.0", default-features = false }
+
+[dev-dependencies]
+# astro-float (MIT): the exact error measures against the 40-digit golden normals of
+# tests/vectors/golden/rng_normals.csv. Dev-dependency only.
+astro-float.workspace = true
+# sha2 (RustCrypto, MIT OR Apache-2.0): the stream digests (RNG-PHILOX-STREAM-*-SHA256), the
+# seeded test words and the golden tables' content SHA-256.
+sha2.workspace = true
+# The tests read tests/vectors/rng.toml themselves (tests/common/mod.rs).
+toml.workspace = true
+
+[lints]
+workspace = true

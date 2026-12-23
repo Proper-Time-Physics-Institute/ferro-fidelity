@@ -517,6 +517,11 @@ source: >-
 parent: DEP-005
 related: [DEP-003, DEP-016, API-011]
 notes: >-
-  New 2026-12-23 (design, ROADMAP step 9). The crate does not exist yet;
-  it lands in ROADMAP 9.3.
+  New 2026-12-23 (design, ROADMAP step 9). ROADMAP 9.3 (2026-12-23): the
+  crate exists, with exactly ferro-fidelity-real under [dependencies], no
+  build dependency and no build script, the features std (default) and libm
+  forwarded, no alloc and no unsafe; it is in both wasm32 build commands
+  (AGENTS.md and the wasm32 CI job). Checked by
+  tools/tests/test_repo_meta.py
+  (test_rng_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32).
 ```
