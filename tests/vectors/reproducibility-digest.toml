@@ -462,3 +462,59 @@ retrieved = "2026-12-21"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
 verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-21 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "FFT-F64-REPRO-DIGEST"
+requirement = ["NUM-041", "NUM-006"]
+quantity = "SHA-256 digest of the f64 runs of digest set FFT of ferro-fidelity-fft (ROADMAP sub-step 8.4): for every registered length n of the backend (the rows FFT-F64-N<n>-FWD-BOUND of tests/vectors/fft.toml, ascending; radix-2 for n = 2^k, Bluestein otherwise) a plan run (n, conv_len, whether radix-2, input_limit, and every word of the twiddle table, the chirp and B, each table preceded by its length) and a transforms run (for each input its signal name, then forward(x) and inverse(x), each part preceded by its length; the inputs are every signal of the committed golden table tests/vectors/golden/fft_transforms.csv for n <= 128, frozen by its SHA-256 registered in FFT-GOLDEN-ROWS, and above 128 the test's frozen seeded signal, 53-bit dyadic values from a splitmix64 stream seeded by n); then an errors run (each error case of the test as its name and its FftError Debug name); then a dual run for n = 8, 12 and 100 (the value and both derivative words of forward and inverse on Dual<R, 2> of the seeded signal of n with derivative parts the seeded signal of n + 1 and an impulse at 0 in the real part); reals as leading and trailing binary64 words, sizes as u64, little-endian, NaN words hashed as one canonical NaN, the sign of a zero kept; read as a big-endian unsigned integer"
+value = "13852376045628173745377745742540125975806208664780350070554821511217914542247"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-fft/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 8.4), set before merge, as the ROOTS, QUAD, LSQ, ODE and DUAL pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-006 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). Every operation of the crate is a fixed sequence of the backend's operations without FMA (FMA_SITES empty; ADR-0015, Determinism), the plan's twiddles and chirps come from the backend's sin_cos on angles reduced exactly to [0, pi/4], and the plan tables keep the signs of their zeros, so the digest pins every word, signed zeros included, and is the same on every supported target (NUM-041)."
+citation = "docs/requirements/NUM.md (NUM-041, NUM-006); docs/adr/0015-fft.md (Determinism, digest set FFT)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or a plan or transform bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-23 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "FFT-F64-REPRO-DIGEST-RUNS"
+requirement = ["NUM-041", "NUM-006"]
+quantity = "number of named runs of digest set FFT hashed by the test of FFT-F64-REPRO-DIGEST (f64): a plan run and a transforms run per registered length, one errors run and one dual run per dual length"
+value = 60
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-fft/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when FFT-F64-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as DUAL-F64-REPRO-DIGEST-RUNS). Target-independent: the lengths are the registered rows of tests/vectors/fft.toml and the dual lengths a frozen list of the test."
+citation = "docs/requirements/NUM.md (NUM-041, NUM-006); docs/adr/0015-fft.md"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "FFT-DD-REPRO-DIGEST"
+requirement = ["NUM-041", "NUM-006"]
+quantity = "SHA-256 digest of the double-double runs of digest set FFT of ferro-fidelity-fft (ROADMAP sub-step 8.4): for every registered length n of the backend (the rows FFT-DD-N<n>-FWD-BOUND of tests/vectors/fft.toml, ascending; radix-2 for n = 2^k, Bluestein otherwise) a plan run (n, conv_len, whether radix-2, input_limit, and every word of the twiddle table, the chirp and B, each table preceded by its length) and a transforms run (for each input its signal name, then forward(x) and inverse(x), each part preceded by its length; the inputs are every signal of the committed golden table tests/vectors/golden/fft_transforms.csv for n <= 128, frozen by its SHA-256 registered in FFT-GOLDEN-ROWS, and above 128 the test's frozen seeded signal, 53-bit dyadic values from a splitmix64 stream seeded by n); then an errors run (each error case of the test as its name and its FftError Debug name); then a dual run for n = 8, 12 and 100 (the value and both derivative words of forward and inverse on Dual<R, 2> of the seeded signal of n with derivative parts the seeded signal of n + 1 and an impulse at 0 in the real part); reals as leading and trailing binary64 words, sizes as u64, little-endian, NaN words hashed as one canonical NaN, the sign of a zero kept; read as a big-endian unsigned integer"
+value = "71785817022895350083659531463505348241941528708166782985146818569767983002632"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-fft/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 8.4), set before merge, as the ROOTS, QUAD, LSQ, ODE and DUAL pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-006 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). Every operation of the crate is a fixed sequence of the backend's operations without FMA (FMA_SITES empty; ADR-0015, Determinism), the plan's twiddles and chirps come from the backend's sin_cos on angles reduced exactly to [0, pi/4], and the plan tables keep the signs of their zeros, so the digest pins every word, signed zeros included, and is the same on every supported target (NUM-041)."
+citation = "docs/requirements/NUM.md (NUM-041, NUM-006); docs/adr/0015-fft.md (Determinism, digest set FFT)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or a plan or transform bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-23 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "FFT-DD-REPRO-DIGEST-RUNS"
+requirement = ["NUM-041", "NUM-006"]
+quantity = "number of named runs of digest set FFT hashed by the test of FFT-DD-REPRO-DIGEST (double-double): a plan run and a transforms run per registered length, one errors run and one dual run per dual length"
+value = 52
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-fft/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when FFT-DD-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as DUAL-F64-REPRO-DIGEST-RUNS). Target-independent: the lengths are the registered rows of tests/vectors/fft.toml and the dual lengths a frozen list of the test."
+citation = "docs/requirements/NUM.md (NUM-041, NUM-006); docs/adr/0015-fft.md"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
