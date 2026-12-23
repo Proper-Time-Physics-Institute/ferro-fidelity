@@ -134,5 +134,10 @@ contract of 2026-12-20 for the remaining functions, and no stated bound changes.
   past the reduction keep NaN.
 
 Results on special and huge arguments change, so the frozen digest sets that feed such inputs
-change with the fix (a golden change). Carlson's `R_D` and `R_J` guards of ferro-fidelity-special
-are outside this amendment.
+change with the fix (a golden change): REAL-DD-REPRO-DIGEST, REAL-DD-REPRO-DIGEST-ELEM2 and,
+through the trigonometric functions of huge arguments, SPECIAL-F64-REPRO-DIGEST-LEGENDRE and
+SPECIAL-DD-REPRO-DIGEST-LEGENDRE: Legendre's `F(φ, k)`, `E(φ, k)` and `Π(φ, n, k)` of
+ferro-fidelity-special at `|φ| > 10⁴` (outside their stated domain) become finite where they were
+NaN, with values that follow the integrals' linear growth in `φ` (for example `F(φ, k) ≈ φ` for a
+small `k`); no bound is stated there (NUM.md). Carlson's `R_D` and `R_J` guards of
+ferro-fidelity-special are outside this amendment.

@@ -487,13 +487,23 @@ impl Real for DoubleDouble {
     /// `√(x'² + y'²)·2ᵏ` with `x' = x·2⁻ᵏ`, `y' = y·2⁻ᵏ` scaled exactly so the larger is near 1.
     fn hypot(self, other: Self) -> Self {
         let (a, b) = (self.abs(), other.abs());
+        if a.hi == f64::INFINITY || b.hi == f64::INFINITY {
+            // hypot(±∞, y) = +∞ even for a NaN y (ISO C F.10.4.3; issue #85).
+            return Self::word(f64::INFINITY);
+        }
         let big = if a > b { a } else { b };
         if big.hi == 0.0 || !big.is_finite() || b.is_nan() || a.is_nan() {
             return if a.is_nan() || b.is_nan() { a + b } else { big };
         }
         let k = binary_exponent(big.hi);
         let (x, y) = (a.ldexp(-k), b.ldexp(-k));
-        (x * x + y * y).sqrt().ldexp(k)
+        let r = (x * x + y * y).sqrt().ldexp(k);
+        if r.hi.is_finite() {
+            r
+        } else {
+            // An overflowing result is +∞ with a zero trailing word (ADR-0002, 2026-12-20).
+            Self::word(f64::INFINITY)
+        }
     }
     #[inline]
     fn recip(self) -> Self {
@@ -546,6 +556,10 @@ impl Real for DoubleDouble {
         reason = "exact integrality and half-integer tests on binary64 words"
     )]
     fn floor(self) -> Self {
+        if self.hi == 0.0 || !self.hi.is_finite() {
+            // ±0, ±∞ and NaN are their own floor, with a zero trailing word (issue #85).
+            return Self::word(self.hi);
+        }
         let fh = m::floor(self.hi);
         if fh == self.hi {
             let (hi, lo) = fast_two_sum(fh, m::floor(self.lo));
@@ -559,6 +573,10 @@ impl Real for DoubleDouble {
         reason = "exact integrality and half-integer tests on binary64 words"
     )]
     fn round(self) -> Self {
+        if self.hi == 0.0 || !self.hi.is_finite() {
+            // ±0, ±∞ and NaN round to themselves, with a zero trailing word (issue #85).
+            return Self::word(self.hi);
+        }
         let rh = m::round(self.hi);
         if rh == self.hi {
             // hi is an integer: the trailing word decides (|lo| <= ulp(hi)/2).
@@ -586,10 +604,36 @@ impl Real for DoubleDouble {
         }
     }
     fn rem_euclid(self, rhs: Self) -> Self {
+        // The f64 backend's definition, r = fmod(x, y) (ISO C F.10.7.1) plus |y| when r < 0, at the
+        // special operands (issue #85, ADR-0002 amendment 2026-12-23).
+        if self.is_nan() || rhs.is_nan() || !self.is_finite() || rhs.hi == 0.0 {
+            return Self::word(f64::NAN);
+        }
+        if self.hi == 0.0 {
+            // fmod(±0, y) = ±0, which needs no adjustment.
+            return Self::word(self.hi);
+        }
+        if !rhs.is_finite() {
+            // fmod(x, ±∞) = x for a finite x; a negative x then gains |y| = +∞.
+            return if self.hi > 0.0 {
+                self
+            } else {
+                Self::word(f64::INFINITY)
+            };
+        }
         let q = self / rhs;
         if !q.is_finite() {
-            // A zero divisor, an infinite or NaN dividend, or a quotient beyond the binary64 range (outside
-            // the stated domain): NaN, as IEEE 754 remainder gives for x/0 and ∞/y.
+            if self.lo == 0.0 && rhs.lo == 0.0 {
+                // Single-word operands with a quotient beyond the binary64 range: fmod is exact,
+                // and so is the adjustment as a double-word sum.
+                let r = m::fmod(self.hi, rhs.hi);
+                return if r < 0.0 {
+                    Self::from_f64(r) + rhs.abs()
+                } else {
+                    Self::word(r)
+                };
+            }
+            // Double-word operands with such a quotient (outside the stated domain): NaN.
             return Self::word(f64::NAN);
         }
         let mut r = self - rhs * q.floor();
@@ -598,6 +642,10 @@ impl Real for DoubleDouble {
         }
         if r >= rhs.abs() {
             r -= rhs.abs();
+        }
+        if r.hi == 0.0 {
+            // An exact zero remainder has the sign of x, as fmod gives it (issue #85).
+            return Self::word(if self.hi < 0.0 { -0.0 } else { 0.0 });
         }
         r
     }
