@@ -518,3 +518,63 @@ retrieved = "2026-12-05"
 tolerance = { abs = 256.0 }
 tolerance_rationale = "Pre-registered engineering target (written before any implementation or measurement); not a proof. If a measurement exceeds it, the algorithm is fixed; the bound is not widened without the maintainer's approval (TST-003, TST-004)."
 verified_by = "Pre-registered with ADR-0008 on 2026-12-05, before any implementation of the function exists; not yet measured."
+
+[[vector]]
+id = "REAL-F64-ELEM-SPECIAL-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases where the f64 backend's result differs in class or sign from the IEEE 754 / ISO C Annex F special value, over every case of S (as in REAL-DD-ELEM-SPECIAL-MISMATCHES) that the table of the measuring test fixes: sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, exp, exp_m1, exp2, ln, ln_1p, log2, log10, cbrt, floor and round at +-0, +-inf, NaN and the domain edges (+-1 for asin, acos, atanh, acosh, ln, log2, log10; -1 for ln_1p; arguments outside the domain give NaN), sin_cos as (sin, cos), atan2 (F.10.1.4) on every ordered pair of S whose class the table fixes, hypot (F.10.4.3: +inf when either argument is infinite, NaN included; +0 at (+-0, +-0)), and rem_euclid as this repository defines it (r = fmod(x, y) by F.10.7.1, then r + |y| when r < 0: NaN for an infinite x, a zero y or a NaN; x for +-0 x and finite non-zero y; x for finite x >= 0 and infinite y; +inf for finite x < 0 and infinite y); the classes are NaN, +inf, -inf, +0, -0, positive finite non-zero, negative finite non-zero"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #85; ADR-0002 amendment 2026-12-23): the f64 backend's elementary functions, taken from the pinned libm crate (f64_math), give the special values of IEEE 754 clause 9.2 and ISO C Annex F F.10: signed zeros kept by the odd functions (f(+-0) = +-0 for sin, tan, asin, atan, sinh, tanh, asinh, atanh, exp_m1, ln_1p, cbrt, floor, round), f(+-inf) and f(NaN) as F.10 states for each function, and atan2 and hypot by F.10.1.4 and F.10.4.3. The table is written out in the measuring test independently of libm; this row checks that the f64 backend is a valid reference for REAL-DD-ELEM-SPECIAL-MISMATCHES."
+citation = "IEEE Std 754-2019, IEEE Standard for Floating-Point Arithmetic, doi:10.1109/IEEESTD.2019.8766229, clause 9.2 (recommended correctly rounded functions, their special cases); ISO/IEC 9899:2018, Annex F, F.10.1 to F.10.9 (trigonometric, hyperbolic, exponential and logarithmic, power and absolute-value, nearest-integer and remainder functions); docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-23)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect."
+verified_by = "Pre-registered 2026-12-23 for issue #85, before the fix; measured at origin/main 68e043f by the test added with the fix (run before the fix commit): 0 of the cases fail, so the f64 backend already follows the table."
+notes = "class: specification. The reference of REAL-DD-ELEM-SPECIAL-MISMATCHES."
+
+[[vector]]
+id = "REAL-DD-ELEM-SPECIAL-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases whose double-double result differs in class or sign from the f64 backend's result of the same function on the same single-word operands (a double-double read by its leading word; a non-finite result must also have a zero trailing word), over S = {+0, -0, +0.25, -0.25, +0.5, -0.5, +1, -1, +2, -2, +MIN_POSITIVE, -MIN_POSITIVE, +2^-1074, -2^-1074, +MAX, -MAX, +inf, -inf, NaN}: sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, acosh, atanh, exp, exp_m1, exp2, ln, ln_1p, log2, log10, cbrt, floor and round on every element (22 x 19 cases), sin_cos's two parts on every element (2 x 19), atan2, hypot and rem_euclid on every ordered pair (3 x 361), and powi(x, n) for n in {0, 1, -1, 2, -2, 3, -3, i32::MAX, i32::MIN} on every element (9 x 19); 1710 cases"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #85; ADR-0002 amendment 2026-12-23): on single-word operands the double-double elementary functions give the IEEE 754 / ISO C Annex F class and sign, which the f64 backend gives (REAL-F64-ELEM-SPECIAL-MISMATCHES): signed zeros kept (sin(-0) = -0, asin(-0) = -0, floor(-0) = round(-0) = -0, round(-0.25) = -0, atan2(-0, x > 0) = -0), the odd functions of a subnormal argument return a non-zero result of its sign, sin, cos and tan of a finite argument are finite (sin(+-MAX) is not NaN), hypot(+-inf, NaN) = +inf, and rem_euclid follows the f64 backend's definition (fmod-based) at signed zeros, infinite divisors and quotients beyond the binary64 range on single-word operands. The class and sign do not depend on rounding except where the f64 result underflows to a signed zero, which the double-double result must match."
+citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clauses 6.3 (the sign bit) and 9.2; ISO/IEC 9899:2018, Annex F, F.10; issue #85; docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-23)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a class or sign either matches or is a defect."
+verified_by = "Pre-registered 2026-12-23 for issue #85, before the fix; measured at origin/main 68e043f by the test added with the fix (run before the fix commit): 156 of the 1710 cases fail: rem_euclid 111 (signed zeros, infinite divisors, quotients beyond the binary64 range), atan2 10 (signed zeros), hypot 8 (hypot(+-inf, NaN) = NaN; hypot(+-MAX, +-MAX) = +inf with a non-zero trailing word), sinh, tanh and exp_m1 6 each and asinh and ln_1p 4 each (subnormal arguments give +-0 or a NaN trailing word), sin_cos 4, sin, cos and tan 2 each (NaN at +-MAX), floor and round 3 each (floor(-0) = +0; a NaN trailing word at +-inf), asin 1 (asin(-0) = +0)."
+notes = "class: specification. The fix that makes this row hold changes double-double results on signed-zero, subnormal, infinite and huge arguments; whether a frozen digest set hashes such inputs is established by the fix."
+
+[[vector]]
+id = "REAL-DD-ELEM-TINY-EXACT-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of cases where sin, tan, asin, atan, sinh, tanh, asinh, atanh, exp_m1 or ln_1p of a single-word double-double x = +-2^e, e in {-1074, -1073, -1050, -1023, -1022, -1000, -950, -901}, does not return exactly (x, 0); 160 cases"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #85; ADR-0002 amendment 2026-12-23): below the stated domains (|x| >= 2^-900), each of these functions equals x (1 + d) with |d| <= x^2 < 2^-1800, far below the precision of a double-word, so the correctly rounded double-double result is x itself; returning x keeps the sign of the argument and a non-zero result where a computation through products would underflow to zero."
+citation = "IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2 (the functions' behaviour near zero); issue #85; docs/adr/0002-real-scalar-and-precision-modes.md (amendment 2026-12-23)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: x is representable, so the result either equals it or is a defect."
+verified_by = "Pre-registered 2026-12-23 for issue #85, before the fix; measured at origin/main 68e043f by the test added with the fix (run before the fix commit): 16 of the 160 cases fail, all at 2^-1074 and 2^-1073: sinh, tanh and exp_m1 4 each, asinh and ln_1p 2 each, returning a signed zero."
+notes = "class: specification."
+
+[[vector]]
+id = "REAL-DD-ELEM-GUARD-MISMATCHES"
+requirement = ["NUM-002", "NUM-003"]
+quantity = "number of failing cases among the double-double behaviours outside the stated domains: (1) for x in {+-1e5, +-1e20, +-1e100, +-1e300, +-2^1000, +-MAX}, sin_cos(x), sin(x), cos(x) and tan(x) are finite, |sin|, |cos| <= 1, and sin_cos(x) equals (sin(x), cos(x)) word for word (12 cases; no accuracy is claimed); (2) atan2(y, x) for (y, x) in {(MAX, MAX), (-MAX, MAX), (MAX, -MAX), (-MAX, -MAX), (MIN_POSITIVE, MIN_POSITIVE), (2^-1074, 2^-1074), (-2^-1074, -2^-1074), (2^-1074, -2^-1074), (2^600, 2^-600), (-2^600, 2^-600), (2^-600, -2^600), (MAX, 2^-1074), (3 x 2^-600, 2 x 2^-600), (2^601, -3 x 2^600)} is finite and within REAL-DD-ATAN2-ABS-ERR of the exact value (astro-float, 384 bits) (14 cases); (3) rem_euclid of the double-word operands ((2^1000, 2^940), (2^-60, 2^-120)), ((-2^1000, 2^940), (2^-60, -2^-120)) and ((MAX, 2^970), (0.5, 2^-60)), whose quotient is beyond the binary64 range, is NaN (3 cases); 29 cases"
+value = 0
+unit = "cases"
+kind = "defined"
+source = "Specification (issue #85, the out-of-domain guards of PR #87 that were pinned only by the digest sets; ADR-0002 amendments 2026-12-20 and 2026-12-23): outside the stated domains no accuracy is claimed, but (1) the trigonometric functions of a finite argument too large for the three-word reduction are finite and bounded, not NaN (for a single-word argument they take the f64 backend's value; the double-word's trailing word is then below one unit of the argument's last place, so no accurate value is defined); (2) atan2 scales extreme arguments into range and keeps its stated accuracy there; (3) rem_euclid of double-word operands with a quotient beyond the binary64 range has no exact representation and stays NaN, while single-word operands are handled exactly (REAL-DD-ELEM-SPECIAL-MISMATCHES)."
+citation = "issue #85; PR #87 (the guards: atan2 scaling and infinite arguments, sin_cos of huge arguments, rem_euclid with an overflowing quotient); docs/adr/0002-real-scalar-and-precision-modes.md (amendments 2026-12-20 and 2026-12-23); IEEE Std 754-2019, doi:10.1109/IEEESTD.2019.8766229, clause 9.2"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: each case either holds or is a defect."
+verified_by = "Pre-registered 2026-12-23 for issue #85, before the fix; measured at origin/main 68e043f by the test added with the fix (run before the fix commit): 10 of the 29 cases fail: the trigonometric cases at 1e20 give unbounded values (|sin| about 8e57) and at 1e100 and above NaN; the atan2 and rem_euclid cases already hold."
+notes = "class: specification. Carlson's R_D and R_J guards (ferro-fidelity-special) are outside this crate and are not covered here."

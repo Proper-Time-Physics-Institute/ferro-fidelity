@@ -99,3 +99,35 @@ inputs change, so the frozen digest sets that feed such inputs change with the f
 change). The elementary functions' other special values (for example `sin` at `±MAX`, which stays
 NaN) are outside this amendment.
 
+
+## Amendment 2026-12-23 (proposed; engineering, issue #85)
+The elementary functions' special values, which the amendment of 2026-12-20 left out, follow
+IEEE 754 §9.2 and ISO C Annex F (F.10). No founder decision is taken: the amendment completes the
+contract of 2026-12-20 for the remaining functions, and no stated bound changes.
+
+- **f64 backend.** The pinned `libm` functions already give the Annex F special values: signed
+  zeros kept by the odd functions, `f(±∞)` and `f(NaN)` as F.10 states, `atan2` by F.10.1.4 and
+  `hypot` by F.10.4.3; `rem_euclid` is this repository's `fmod`-based definition (row
+  REAL-F64-ELEM-SPECIAL-MISMATCHES, checked against a table written out independently of `libm`).
+  The f64 backend is the reference for the double-double backend.
+- **Double-double, single-word operands.** On operands with a zero trailing word the
+  double-double elementary functions give the f64 backend's class and sign, a non-finite result
+  with a zero trailing word (row REAL-DD-ELEM-SPECIAL-MISMATCHES): `sin(−0) = asin(−0) = −0`,
+  `floor(−0) = round(−0) = −0`, `atan2(−0, x > 0) = −0` and its underflowing cases,
+  `hypot(±∞, NaN) = +∞`, and `rem_euclid` at signed zeros, infinite divisors and, on single-word
+  operands, quotients beyond the binary64 range (computed exactly through `fmod`).
+- **Tiny arguments.** `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh`, `asinh`, `atanh`, `exp_m1` and
+  `ln_1p` of a single-word argument with `0 < |x| < 2^-900`, below their stated domains, return
+  `x` exactly; the relative difference to the exact value is below `x² < 2^-1800` (row
+  REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+- **Outside the stated domains** (row REAL-DD-ELEM-GUARD-MISMATCHES; no accuracy is claimed there):
+  `sin`, `cos`, `tan` and `sin_cos` of a finite argument too large for the three-word reduction are
+  finite and bounded (the f64 backend's value of the leading word), not NaN and not the unbounded
+  values the reduction produced; `atan2` of extreme arguments keeps its stated accuracy through
+  the scaling of 2026-12-20; `rem_euclid` of double-word operands with a quotient beyond the
+  binary64 range stays NaN. This replaces the 2026-12-20 bullet that `sin`, `cos` and `sin_cos`
+  past the reduction keep NaN.
+
+Results on special and huge arguments change, so the frozen digest sets that feed such inputs
+change with the fix (a golden change). Carlson's `R_D` and `R_J` guards of ferro-fidelity-special
+are outside this amendment.
