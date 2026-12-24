@@ -641,12 +641,19 @@ statement: >-
   the files use (TOML integer and float, decimal-integer string of any
   length, decimal real string returned as checked text) and for
   tolerances, panicking with file, id and field on a missing field or a
-  wrong type; an exact parser of the binary64 hex spellings the tables use
-  that rejects any wider mantissa or other spelling; a reader of the
+  wrong type; exact parsers, each rejecting any other spelling, of
+  binary64 in float.hex() form, of raw-bit binary64 (f64: and 16 hex
+  digits, every bit pattern including infinities and NaNs kept bit for
+  bit) and of hex u64 and u128 integers of any width; a reader of the
   golden-table container for the format ids ferro-fidelity-golden-csv/1,
   ferro-fidelity-dual-csv/1, ferro-fidelity-fft-csv/1 and
-  ferro-fidelity-rng-csv/1, with typed cells and a check of row count and
-  SHA-256 against a pin row, panicking on any other format id; the digest
+  ferro-fidelity-rng-csv/1, with a cell getter for every spelling of
+  ADR-0018's mechanical cell survey (text, empty or placeholder, decimal
+  integers, hex u64 and u128, float.hex and raw-bit binary64, double-word
+  column pairs, decimal reals as checked text, semicolon lists of values
+  or hi:lo double words, space-separated 16-digit u64 words) and a check
+  of row count and SHA-256 against a pin row, panicking on any other
+  format id; the digest
   primitives of ADR-0018 (raw bytes and text, u8, u32, u64, i128, u128, a
   tag byte, a single binary64 word with NaN canonicalised and the sign of
   zero kept, a double word, lists with no prefix or a u64 length prefix,
@@ -658,14 +665,18 @@ statement: >-
 acceptance: >-
   The crate's own tests (ROADMAP 3.1c) against the pre-registered rows of
   tests/vectors/vectors-harness.toml: every getter on every value spelling
-  present in the vector files; the hex edge cases; every committed golden
-  table read and checked against its pin; every primitive and recipe
+  present in the vector files; the parser edge cases (float.hex, raw bits
+  with infinities and NaN payloads, hex integers at their widths); every
+  cell getter on every spelling of the survey, with a tools/ check that
+  reclassifies every cell of every committed golden table by column and
+  fails on a spelling no getter covers; every committed golden table read
+  and checked against its pin; every primitive and recipe
   against its framed-sample SHA-256; negative controls (missing id, wrong
   type, wrong count, unknown format id, wrong SHA-256) each panic with the
   named file, id and field. Each recipe reproduces its crate's current
   digest pins (at the latest in that crate's migration).
 source: >-
-  ADR-0018 (API, revision of 2026-12-23); ADR-0003; TST-006.
+  ADR-0018 (API, revisions of 2026-12-23); ADR-0003; TST-006.
 related: [TST-007, DEP-018, NUM-006]
 notes: >-
   New 2026-12-23 (design, ROADMAP step 3); revised the same day after a
