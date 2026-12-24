@@ -613,5 +613,14 @@ notes: >-
   The same amendment adds the word-level forms uniform_from_words and
   normal_from_words (the stream functions are them applied to the stream's
   next words) and the #[doc(hidden)] pub functions philox4x64_rounds and
-  splitmix64_s that the registered rows test.
+  splitmix64_s that the registered rows test. ROADMAP 9.3 (2026-12-23):
+  implemented in crates/ferro-fidelity-rng; RngError has EmptyRange and,
+  for the word-level forms, WordsShort and Unsupported; a public Interval
+  enum with uniform_in; doc-hidden lemire_threshold and uniform_numerator
+  for the rows (ADR-0016 amendment for 9.3). Unsupported is returned only
+  by the doc-hidden uniform_numerator (a width other than 53, 106 or 113
+  bits), never by a supported function. Every public function is
+  called at its boundaries without a panic (api011_boundaries.rs); the
+  source scan of DEP-017's repository check finds no alloc, unsafe,
+  unwrap, expect or panic! in library code.
 ```

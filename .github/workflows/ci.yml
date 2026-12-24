@@ -130,13 +130,14 @@ jobs:
       # DEP-003: every L0 and L1 crate builds for wasm32-unknown-unknown, with std and as no_std
       # with the pure-Rust libm. Add each new L0/L1 crate to both commands (ADR-0001; the L0 crate
       # ferro-fidelity-dual since ROADMAP 11.3, DEP-013). DEP-009,
-      # DEP-010, DEP-011, DEP-015 and DEP-016 extend the rule to the L2 crates
-      # ferro-fidelity-roots, ferro-fidelity-quad, ferro-fidelity-lsq, ferro-fidelity-ode and
-      # ferro-fidelity-fft (ROADMAP 8.3; the job keeps its name, a required check).
+      # DEP-010, DEP-011, DEP-015, DEP-016 and DEP-017 extend the rule to the L2 crates
+      # ferro-fidelity-roots, ferro-fidelity-quad, ferro-fidelity-lsq, ferro-fidelity-ode,
+      # ferro-fidelity-fft (ROADMAP 8.3) and ferro-fidelity-rng (ROADMAP 9.3; the job keeps its
+      # name, a required check).
       - name: Build for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-rng --target wasm32-unknown-unknown
       - name: Build no_std (libm) for wasm32-unknown-unknown
-        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft --no-default-features --features libm --target wasm32-unknown-unknown
+        run: cargo build -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-rng --no-default-features --features libm --target wasm32-unknown-unknown
 
   # NUM-006, NUM-015, NUM-020, NUM-026, NUM-033, NUM-036: the reproducibility digest on a second
   # architecture. The digest tests (one per crate) hash the output bits of every f64 and
