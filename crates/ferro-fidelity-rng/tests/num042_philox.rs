@@ -268,7 +268,7 @@ fn streams_repeat() {
 
 /// Stream equality is the logical state (key, next word, position), not the cached block:
 /// `Stream::at(key, counter, w)` equals `Stream::new(key, counter)` after `w` words, at block
-/// boundaries too, and streams of different keys or next words differ.
+/// boundaries too, and streams of different keys, next words or positions differ.
 ///
 /// Verifies: API-011
 #[test]
@@ -296,6 +296,13 @@ fn stream_equality_ignores_the_block_cache() {
             Stream::at(key, c, 4),
             Stream::at(key, later, 4),
             "different next word"
+        );
+        // The same key and next word (block `counter + 1`, index 0), different positions (4 and
+        // 0): the position term alone tells them apart.
+        assert_ne!(
+            Stream::at(key, c, 4),
+            Stream::new(key, later),
+            "different position"
         );
     }
 }

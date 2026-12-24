@@ -29,8 +29,9 @@ Counter-based random numbers over `Real` (layer L2,
   or `257.13207 u²` (double-double) of the exact transform of its uniforms
   (`tests/vectors/rng.toml`); measured on the golden table: 2.62 u and 2.81 u². f128 normals have
   no stated bound.
-* **Determinism.** Fixed operation orders, no fused multiply-add (`FMA_SITES` is empty), no
-  CPU-feature dispatch.
+* **Determinism.** Fixed operation orders, no fused multiply-add in this crate's source
+  (`FMA_SITES` is empty; the double-double arithmetic of ferro-fidelity-real uses a correctly
+  rounded `fma` internally), no CPU-feature dispatch.
 * **Reproducibility.** The digest set RNG (NUM-043, ROADMAP 9.4,
   `tests/reproducibility_digest.rs`) pins every word of the block function, the keys, the streams
   and the integers, and every uniform and normal variate of its frozen runs in f64 and
