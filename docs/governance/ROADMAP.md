@@ -231,7 +231,7 @@ up to 2^40 bytes per release (E1); p-values as double-double finite sums from th
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
-| 12.1 | Generator under `tools/vectors_gen/`: per-family cell probabilities and tails at small registered parameters, from exhaustive enumeration or mpmath at ≥ 256 bits; the NIST SP 800-22 worked examples; the p-value accuracy bounds; the canary definitions (Philox4x64 at 1–4 rounds, a counter, a 32-bit LCG's low bits, RANDU, a short-period generator) | — | NUM-044, TST-008 |
+| 12.1 | Generator under `tools/vectors_gen/`: per-family cell probabilities and tails at small registered parameters, from exhaustive enumeration or mpmath at ≥ 256 bits; the NIST SP 800-22 worked examples (statistics exact, p-values through a separate test-only reference path of NIST's formulas); the p-value accuracy bounds, truncation rule and caps; the size-to-parameter map and validity conditions per family; the follow-up seed and the calibration criterion; the run-time budget; the canary definitions (Philox4x64 at 1–4 rounds, a counter, a 32-bit LCG's low bits, RANDU, a short-period generator) | — | NUM-044, TST-008 |
 | 12.2 | Pre-registration: `tests/vectors/battery.toml` (null-distribution, worked-example, accuracy, canary and calibration rows), before any Rust | — | NUM-044, TST-008 |
 | 12.3 | New L3 crate `ferro-fidelity-battery` (`publish = false`): the families, the p-values, the pass rule, the progressive driver, the report writer; tests against the registered rows; the canaries fail at their registered sizes | `ferro-fidelity-battery` | NUM-044, NUM-045, API-013, DEP-019 |
 | 12.4 | Digest set BATTERY (a fixed small run, all families), also in the `digest (aarch64)` job | `ferro-fidelity-battery` | NUM-045 |

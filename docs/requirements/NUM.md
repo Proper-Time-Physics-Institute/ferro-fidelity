@@ -2434,34 +2434,44 @@ notes: >-
 
 ```yaml
 id: NUM-044
-title: "Every statistic of the in-house battery has a cited null distribution classed exact, asymptotic with a stated error, or asymptotic, and every p-value states its relative error bound"
+title: "Every statistic of the in-house battery has a cited null distribution with a stated class, and every p-value is a log-space double-double with a stated error bound inside the stated domains of the functions it uses"
 status: draft
 criticality: high
 verification: test
 statement: >-
   ferro-fidelity-battery SHALL use, for every statistic, a null
-  distribution from a cited paper or publication, classed exact,
-  asymptotic with a stated error, or asymptotic, and none calibrated only
-  by simulation. It SHALL compute each p-value directly as the tail asked
-  for, never as 1 - P, by finite double-double sums over terms built from
-  exp, ln_gamma and erfc of ferro-fidelity-special and ferro-fidelity-real
-  and exact integer arithmetic, with a registered relative error bound per
-  family derived from the ADR-0008 bounds. It SHALL report both one-sided
-  p-values of a discrete statistic, and SHALL report a p-value below the
-  smallest positive double-double as its log10 from a log-space sum.
+  distribution from a cited paper or publication, classed exact, chi2 over
+  exact cells, or asymptotic, and none calibrated only by simulation. It
+  SHALL compute both one-sided p-values pR = P[X >= x] and pL = P[X <= x]
+  (L'Ecuyer and Simard 2007), each tail summed directly and never formed
+  as one minus the other tail, as a finite sum or a convergent
+  positive-term series truncated with a registered geometric remainder
+  bound, in log space from exp and ln of ferro-fidelity-real (ln_gamma of
+  ferro-fidelity-special only for large starting factorials), with every
+  argument inside the stated domains of those functions. It SHALL accept
+  only even degrees of freedom for chi2 statistics and return an error for
+  inputs outside the registered caps. It SHALL report each p-value as
+  ln p with a registered absolute error bound (an engineering bound from
+  ADR-0008, including truncation, dropped terms and the amplification of
+  the statistic's own rounding), give p itself only when p >= 2^-916, and
+  never report 0.
 acceptance: >-
   Rows in tests/vectors/battery.toml, produced by a committed generator
-  (TST-006): per-family cell probabilities and tails at small registered
-  parameters, from exhaustive enumeration or mpmath at >= 256 bits, are
-  reproduced within the registered bound; the NIST SP 800-22 worked
-  examples are reproduced; a source check finds no p-value formed as one
-  minus the complementary tail.
+  (TST-006): per-family cell probabilities and both tails at small
+  registered parameters, from exhaustive enumeration or mpmath at >= 256
+  bits, are reproduced within the registered bound; far-tail rows below
+  2^-916 are reproduced in ln p; a source check finds no p-value formed as
+  one minus the complementary tail; an odd degree of freedom and an input
+  above a cap return errors.
 source: >-
-  ADR-0017 (founder decisions 2026-12-23: A1, B1); ADR-0008.
+  ADR-0017 (founder decisions 2026-12-23: A1, B1; engineering amendment
+  within B1 of the same day); ADR-0008.
 parent: null
 related: [NUM-042, NUM-045, TST-008]
 notes: >-
-  New 2026-12-23 (design, ROADMAP step 12).
+  New 2026-12-23 (design, ROADMAP step 12). The NIST SP 800-22 worked
+  examples are checked through a separate test-only reference path
+  (TST-008), not through these nulls.
 ```
 
 ### NUM-045 — Deterministic battery results on every target
@@ -2474,8 +2484,8 @@ criticality: high
 verification: test
 statement: >-
   ferro-fidelity-battery SHALL follow NUM-006's reproducibility rules: no
-  floating-point reduction whose order depends on threads, no FMA, a fixed
-  operation order; so that its statistics and p-values are bit-identical on
+  floating-point reduction whose order depends on threads, no FMA in this
+  crate's source, a fixed operation order; so that its statistics and p-values are bit-identical on
   every supported target for the same generator, key, parameters and
   pinned commit.
 acceptance: >-

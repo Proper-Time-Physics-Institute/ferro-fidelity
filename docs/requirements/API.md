@@ -636,8 +636,9 @@ verification: test
 statement: >-
   ferro-fidelity-battery SHALL expose a word-source trait, a battery built
   from registered parameters, a run over a list of sizes that returns a
-  report with, per statistic, its value, both one-sided p-values, its
-  class and its verdict, and the first size at which anything fails; every
+  report with, per statistic, its value, pR = P[X >= x] and pL = P[X <= x]
+  as ln p with their error bounds, its class and its verdict, and the
+  first size at which anything fails; every
   error SHALL be a value, and no input SHALL cause a panic.
 acceptance: >-
   Tests drive the battery from ferro-fidelity-rng streams (raw words, f64
