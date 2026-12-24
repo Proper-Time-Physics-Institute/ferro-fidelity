@@ -295,6 +295,11 @@ fn ln_one_case<T: Real>() -> (u64, u64) {
 /// `u₁ = 1` gives zeros (row RNG-NORMAL-LN-ONE-MISMATCHES), and the zeros are those of
 /// `ln 1 = +0` bit for bit (sign included), so a `−0` there is caught.
 ///
+/// The sign check is an additional assertion, not the row's quantity: the row counts outputs that
+/// are not zero and accepts zeros of either sign. Its source is the ADR-0016 amendment of
+/// 2026-12-23 for 9.2, finding F-3: the crate uses `ln u₁ = +0` (so `r = √(−2·(+0)) = −0`); and
+/// the amendment for the 9.3 follow-up. Its target, 0 mismatches, is the row's value, 0.
+///
 /// Verifies: NUM-042
 #[test]
 fn unit_u1_gives_zeros() {
