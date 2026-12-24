@@ -30,3 +30,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0017](0017-rng-statistical-battery.md) | An in-house statistical test battery for the random-number crate | proposed |
 | [0018](0018-vector-harness.md) | The shared vector harness | proposed |
 | [0019](0019-interpolation.md) | Interpolation | proposed |
+| [0020](0020-vectors-and-rotations.md) | 3D vectors and rotations | proposed |

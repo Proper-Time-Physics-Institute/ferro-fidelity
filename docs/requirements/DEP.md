@@ -614,3 +614,31 @@ related: [DEP-017, API-014]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 13).
 ```
+
+### DEP-022 — ferro-fidelity-geom: L2, ferro-fidelity-real only, no_std without alloc, wasm32
+
+```yaml
+id: DEP-022
+title: "ferro-fidelity-geom sits in L2, depends at run time only on ferro-fidelity-real, is no_std without alloc and builds for wasm32"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-geom SHALL be placed in layer L2, SHALL depend
+  at run time only on ferro-fidelity-real among workspace crates (with
+  real's std and libm features passed through, as DEP-017), may use
+  ferro-fidelity-dual and ferro-fidelity-oracle only as dev-dependencies,
+  SHALL be no_std without alloc, and SHALL build for
+  wasm32-unknown-unknown in both feature sets.
+acceptance: >-
+  tools/check_layers.py places the crate at layer 2 and reports no
+  finding; a tools/tests/test_repo_meta.py check reads its Cargo.toml and
+  finds exactly that dependency set; the AGENTS.md wasm32 build lines
+  include the crate and pass.
+source: >-
+  ADR-0020 (crate); ADR-0001 (layers); DEP-005; DEP-017.
+parent: DEP-005
+related: [DEP-017, API-016]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14). ADR-0019 uses DEP-020.
+```

@@ -748,3 +748,36 @@ related: [API-010, API-011, NUM-046, DEP-020]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 13).
 ```
+
+### API-016 — Geometry API: Copy values, errors as values, one documented convention
+
+```yaml
+id: API-016
+title: "Vec3, Mat3 and Rotation are Copy, generic over Real, no_std without alloc, never panic, return errors as values and document one rotation convention"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-geom SHALL expose Vec3, Mat3 and Rotation as Copy types
+  generic over Real (so f64, double-double and Dual work), without alloc
+  or unsafe; every fallible constructor SHALL return a Result with the
+  non-exhaustive GeomError; no input SHALL cause a panic; and the crate
+  documentation SHALL state the rotation convention, the composition
+  order of then, the canonical sign and the gimbal-lock and antiparallel
+  rules of ADR-0020; the kinematics functions SHALL act on raw quaternion
+  4-tuples, never normalised or canonicalised.
+acceptance: >-
+  Tests instantiate every operation with f64, the double-double backend
+  and Dual; behaviour rows of tests/vectors/geom.toml check each GeomError
+  (zero, non-finite, non-orthonormal, improper (a reflection such as
+  diag(1, 1, -1)), parallel, out of range) and the degenerate flags, and
+  that the kinematics return their raw input sign; a property test over arbitrary bit patterns finds no
+  panic; a doc test shows a.then(b).apply(v) = b.apply(a.apply(v)).
+source: >-
+  ADR-0020 (API, conventions); FerroAstro ADR-0021 D-10 (the request).
+parent: null
+related: [API-011, NUM-050, NUM-051, DEP-022]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
+  B1, C1, E1). ADR-0019 uses API-014.
+```

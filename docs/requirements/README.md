@@ -121,10 +121,10 @@ def test_clean_graph_passes() -> None: ...
 |---|---:|
 | ORG | 11 |
 | STD | 6 |
-| DEP | 20 |
+| DEP | 21 |
 | TST | 8 |
-| API | 14 |
-| NUM | 47 |
-| **Total** | **106** |
+| API | 15 |
+| NUM | 50 |
+| **Total** | **111** |
 
-All 106 are `draft`. NUM-030 to NUM-033 (generic ODE solvers, ADR-0012) were added on 2026-12-13, and NUM-034 to NUM-036, API-007 and DEP-013 (dual-number `Real` backend, ADR-0013) the same day; NUM-037 to NUM-039, API-008 and DEP-014 (the high-precision oracle, ADR-0014) on 2026-12-14; API-009 and DEP-015 (ODE, ROADMAP 10.2) on 2026-12-18; NUM-040, NUM-041, API-010 and DEP-016 (FFT, ADR-0015) on 2026-12-21; NUM-042, NUM-043, API-011 and DEP-017 (random numbers, ADR-0016) on 2026-12-23; NUM-044, NUM-045, TST-008, API-013 and DEP-019 (the in-house statistical battery, ADR-0017) on 2026-12-23; and TST-007, API-012 and DEP-018 (the vector harness, ADR-0018) the same day; NUM-046, NUM-047, API-014 and DEP-020 (interpolation, ADR-0019) on 2026-12-24.
+All 111 are `draft`. NUM-030 to NUM-033 (generic ODE solvers, ADR-0012) were added on 2026-12-13, and NUM-034 to NUM-036, API-007 and DEP-013 (dual-number `Real` backend, ADR-0013) the same day; NUM-037 to NUM-039, API-008 and DEP-014 (the high-precision oracle, ADR-0014) on 2026-12-14; API-009 and DEP-015 (ODE, ROADMAP 10.2) on 2026-12-18; NUM-040, NUM-041, API-010 and DEP-016 (FFT, ADR-0015) on 2026-12-21; NUM-042, NUM-043, API-011 and DEP-017 (random numbers, ADR-0016) on 2026-12-23; NUM-044, NUM-045, TST-008, API-013 and DEP-019 (the in-house statistical battery, ADR-0017) on 2026-12-23; and TST-007, API-012 and DEP-018 (the vector harness, ADR-0018) the same day; NUM-046, NUM-047, API-014 and DEP-020 (interpolation, ADR-0019) on 2026-12-24; NUM-050 to NUM-052, API-016 and DEP-022 (3D vectors and rotations, ADR-0020) the same day. NUM-048, NUM-049, API-015 and DEP-021 are unused.
