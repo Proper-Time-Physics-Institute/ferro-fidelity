@@ -43,7 +43,9 @@ and 1 h 40 min.
   `2af16eaa810069cb8d6a0558edd21d0201afad594f761cc6c73c6c8b9543149e`, text in the appendix),
   built with `cargo build --release` (Rust 1.99.0, `opt-level = 3`) and depending on this crate
   by path. It was built from the 9.3 working tree before commit `5bedaef` was made. The crate's
-  `src/` at build time is identical to `src/` at `5bedaef`; the only later changes before that
+  `src/` at build time is identical to `src/` at `5bedaef`, and the generator, keys, streams and
+  `uniform::<f64>` it used are unchanged at `13d8838`, the head merged as PR #104 (whose fixes
+  touched tests, docs and `Stream` equality only); the only later changes before that
   commit were to `Cargo.toml` (the `f128` feature removed) and the removal of `build.rs`. The
   feeder writes little-endian 64-bit words: either `Stream::next_u64` or the bits of
   `uniform::<f64>`. Before the runs, its first block under key (0, 0) and counter 0 matched the

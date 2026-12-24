@@ -269,25 +269,40 @@ fn odd_multiples_of_a_quarter_pi_use_the_registered_root_half() {
     assert_eq!(bad, count("RNG-NORMAL-SQRT-HALF-MISMATCHES"));
 }
 
-fn ln_one_case<T: Real>() -> u64 {
+/// `u₁ = 1` with every `u₂` of the table: (outputs that are not zero, outputs whose bits differ
+/// from `r₀·c` and `r₀·s` with `r₀ = √(−2·(+0))` computed in the backend, i.e. with `ln 1 = +0`
+/// exactly, not `−0`). The signs of `c` and `s` come from the same row with its own `u₁ < 1`:
+/// there `z = r·c` with `r > 0`, so `r₀·z` has the sign of `r₀·c`.
+fn ln_one_case<T: Real>() -> (u64, u64) {
     let n = uniform_words::<T>();
-    let mut bad = 0_u64;
-    for (_, _, w, _, _) in rows::<T>() {
+    // The (0, 1] numerator of u₁ = 1: 2^53 (f64, one word) or 2^106 (double-double, two).
+    let full = 1_u128 << if n == 1 { 53 } else { 106 };
+    let r0 = (T::ZERO * T::from_f64(-2.0)).sqrt();
+    let (mut bad, mut sign) = (0_u64, 0_u64);
+    for (k1, _, w, _, _) in rows::<T>() {
         let mut words = vec![u64::MAX; n];
         words.extend_from_slice(&w[n..2 * n]);
         let (z1, z2) = normal_from_words::<T>(&words).unwrap();
         bad += u64::from(!is_zero(z1)) + u64::from(!is_zero(z2));
+        if k1 != full {
+            let (c, s) = normal_from_words::<T>(&w).unwrap();
+            sign += u64::from(!same_bits(z1, r0 * c)) + u64::from(!same_bits(z2, r0 * s));
+        }
     }
-    bad
+    (bad, sign)
 }
 
-/// `u₁ = 1` gives zeros (row RNG-NORMAL-LN-ONE-MISMATCHES).
+/// `u₁ = 1` gives zeros (row RNG-NORMAL-LN-ONE-MISMATCHES), and the zeros are those of
+/// `ln 1 = +0` bit for bit (sign included), so a `−0` there is caught.
 ///
 /// Verifies: NUM-042
 #[test]
 fn unit_u1_gives_zeros() {
-    let bad = ln_one_case::<f64>() + ln_one_case::<DoubleDouble>();
-    assert_eq!(bad, count("RNG-NORMAL-LN-ONE-MISMATCHES"));
+    let (b64, s64) = ln_one_case::<f64>();
+    let (bdd, sdd) = ln_one_case::<DoubleDouble>();
+    let want = count("RNG-NORMAL-LN-ONE-MISMATCHES");
+    assert_eq!(b64 + bdd, want);
+    assert_eq!(s64 + sdd, want, "zeros of ln 1 = -0, not +0");
 }
 
 /// The double-double words of `u₁ = 1 − m·2^-106` (the `(0, 1]` numerator `2^106 − m`) followed

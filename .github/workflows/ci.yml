@@ -116,6 +116,33 @@ jobs:
           --no-tests=fail --success-output immediate
           -E 'binary(num006_backends) & test(=f128_backend_agrees_with_double_double)'
 
+  # ADR-0016 (9.3 follow-up, founder decision 2026-12-23): ferro-fidelity-rng's four f128 uniform
+  # rows (RNG-F128-UNIFORM-TABLE-MISMATCHES, -MEMBERSHIP-MISMATCHES, -WORDS, -STREAM-ORDER-MISMATCHES)
+  # on f128 values, bit for bit. Informational: not a required check (the required jobs check these
+  # rows by proxy on the numerators). The same pinned nightly as the f128 job; the cfg ff_rng_f128
+  # compiles tests/num042_f128_values.rs in, and `--no-tests=fail` makes the job fail if it is not.
+  f128-rng:
+    name: f128 rng (pinned nightly, f128 uniform rows on values, informational)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      FF_F128_TOOLCHAIN: nightly-2026-10-15
+      RUSTFLAGS: --cfg ff_rng_f128
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned nightly toolchain
+        run: rustup toolchain install "$FF_F128_TOOLCHAIN" --profile minimal && rustc +"$FF_F128_TOOLCHAIN" -vV
+      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+        with:
+          tool: cargo-nextest@0.9.148
+      - name: Run the f128 value tests of ferro-fidelity-rng (fails if they are not compiled in)
+        run: >-
+          cargo +"$FF_F128_TOOLCHAIN" nextest run -p ferro-fidelity-rng
+          --features ferro-fidelity-real/f128 --no-tests=fail --success-output immediate
+          -E 'binary(num042_f128_values)'
+
   wasm32:
     name: wasm32 (L0 and L1 crates, std and no_std + libm)
     runs-on: ubuntu-24.04
