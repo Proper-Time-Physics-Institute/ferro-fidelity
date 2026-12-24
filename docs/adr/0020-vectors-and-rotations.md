@@ -1,0 +1,146 @@
+---
+status: proposed
+date: 2026-12-24
+decision-makers: PTPI founder (3D vectors and rotations in ferro-fidelity, "Both, interpolation first", 2026-12-23; design in parallel, 2026-12-24); ferro-fidelity maintainer
+---
+<!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+# 3D vectors and rotations
+
+Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers), [ADR-0002](0002-real-scalar-and-precision-modes.md) (reproducibility), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0008](0008-elementary-and-special-functions.md) (the bounds of `sqrt`, `hypot`, `sin_cos` and `atan2` this ADR builds on), [ADR-0013](0013-dual-number-real-backend.md) (`Dual`), ADR-0019 (interpolation, drafted in parallel; it is the first of the two requests). FerroAstro [ADR-0021](https://github.com/Proper-Time-Physics-Institute/FerroAstro/blob/main/docs/adr/0021-orekit-port.md) D-10 and its OREKIT-PORT-PLAN.md phase O1 are the request.
+
+## Context and Problem Statement
+FerroAstro's Orekit port lane (FerroAstro ADR-0021) ports Orekit on top of ferro-fidelity's clean-room numerics. Its decision D-10 asks for generic 3D vectors and rotations (quaternions) in ferro-fidelity, generic over `Real` so that double-double and dual numbers work, written from papers. The port plan counts the use: 387 imports of the Java 3D vector class and 276 of its field form, and 144 of the rotation class and its field form. Every port phase from O3 on (frames, attitudes, orbits, forces) needs them. On 2026-12-23 the founder chose "Both, interpolation first": interpolation (ADR-0019) comes first, and this ADR is drafted in parallel on 2026-12-24, as a design only.
+
+ferro-fidelity has no geometry type today. FerroAstro's ladder crates hold private 3-vectors and rotation matrices in f64, written for their own needs.
+
+The clean-room rule (ADR-0004) applies in full. This design uses published papers and textbooks only: Higham 2002 for the error analysis; Ogita, Rump and Oishi 2005 and Dekker 1971 for compensated products; Shepperd 1978 for the quaternion from a rotation matrix; Shuster 1993 for the representations and conventions; Black 1964 and Shuster and Oh 1981 for TRIAD; Markley and Crassidis 2014 for quaternion kinematics. No Orekit or Hipparchus source was read; Hipparchus is never an ff reference.
+
+## Decision Drivers
+* NUM-006: bit-identical results on every supported target for the same inputs and pinned commit; a fixed operation order; no FMA in this crate's source.
+* A stated error bound for every operation, in the units of the backend (u for f64, the registered double-double bounds for DD), derived before any measurement, as ADR-0008 and ADR-0016 do.
+* Generic over `Real`, so that `f64`, the double-double backend and `Dual<R, N>` all work through one implementation, and the Orekit field classes collapse into one generic type (OREKIT-PORT-PLAN.md, "Java-to-Rust hazards").
+* L2 rules: `no_std` without `alloc`, wasm32 in both feature sets, no `unsafe`, no panics, `Copy` values.
+* The operations that lose accuracy by cancellation (cross product of nearly parallel vectors, small rotation angles, the quaternion from a matrix, Euler angles near gimbal lock) are named, and their bounds say how accuracy degrades, not just "≤ c u".
+* Minimal first scope; growth on filed requirements (ADR-0001).
+
+## Considered Options
+
+### A. Scope
+* A1: vectors (`Vec3`), unit-quaternion rotations (`Rotation`), a small 3×3 matrix (`Mat3`), the representations (axis–angle, matrix, the twelve Euler/Cardan sequences), rotations from vector pairs (TRIAD, minimal rotation), and quaternion kinematics (rate from angular velocity, angular velocity from rate) (proposed).
+* A2: A1 without the kinematics.
+* A3: A1 plus spherical interpolation of rotations (slerp); overlaps ADR-0019.
+
+### B. Rotation convention
+* B1: active rotations, v' = R v = q v q*, composition by name (`a.then(b)` applies `a` first), documented in one place; FerroAstro's port maps Orekit's convention in its own port crate (proposed).
+* B2: adopt the convention of the Java library the port follows, in ferro-fidelity.
+
+### C. Normalisation
+* C1: every `Rotation` value holds a unit quaternion within a registered tolerance: normalised on construction from raw components and after every composition, and canonical in sign (q₀ ≥ 0) (proposed).
+* C2: normalised on construction only; composition does not renormalise, so the norm drifts by up to 2γ₄ per composition.
+* C3: never normalised; the caller is responsible.
+
+### D. Accuracy of products for f64
+* D1: plain products and sums in a fixed order, with absolute bounds; accuracy-critical callers use the double-double backend.
+* D2: compensated dot and cross products for f64 (the Dot2 algorithm of Ogita, Rump and Oishi 2005, with Dekker's FMA-free TwoProduct).
+* D3: D1 as the default, and D2 as separate `dot_accurate` and `cross_accurate` functions for f64 (proposed).
+
+### E. Non-orthonormal matrix input
+* E1: `Rotation::from_matrix` checks orthonormality against a registered tolerance and returns an error beyond it; the caller orthonormalises (proposed).
+* E2: E1, plus a separate nearest-rotation projection (the polar factor by Newton iteration, Higham 1986).
+
+## Decision Outcome
+Proposed: A1, B1, C1, D3 and E1, pending the founder questions below.
+
+### Scope
+* `Vec3<R>`: `x`, `y`, `z`; addition, subtraction, negation, scaling, `dot`, `cross`, `norm_sq`, `norm`, `normalize` (an error for a zero or non-finite vector), `angle` (between two vectors), `orthogonal` (a unit vector orthogonal to the input, by a fixed rule).
+* `Mat3<R>`: rows, product with a vector and a matrix, transpose; used for rotation matrices and their inputs, not a general linear-algebra type (that is `ferro-fidelity-lsq`).
+* `Rotation<R>`: a unit quaternion (q₀, q₁, q₂, q₃) with private fields. Constructors: `from_quaternion` (normalises; an error for zero or non-finite components), `from_axis_angle`, `from_matrix` (Shepperd 1978, after the orthonormality check), `from_euler(seq, α, β, γ)` for the twelve sequences, `between(u, v)` (the minimal rotation taking û to v̂), `from_vector_pairs(u₁, u₂, v₁, v₂)` (TRIAD). Operations: `apply`, `apply_inverse`, `then`, `inverse`, `to_matrix`, `to_axis_angle`, `angle`, `to_euler(seq)`.
+* Kinematics: `quaternion_rate(q, ω)` = ½ q ⊗ (0, ω) for an angular velocity ω in the body frame, its inertial-frame twin, and `angular_velocity(q, q̇)` = 2 vec(q* ⊗ q̇).
+* Not in scope: slerp and rotation interpolation (A3 or ADR-0019), general matrices, higher-order rotation derivatives (they come from `Dual` and its planned extension, FerroAstro ADR-0021 D-11), the frame and attitude classes themselves (they are Orekit's and are ported in FerroAstro).
+
+### Conventions
+* Active rotation (B1): `r.apply(v)` returns q v q*, the vector v rotated in a fixed frame; `r.to_matrix()` is the matrix M with M v = `r.apply(v)`. `a.then(b)` is the rotation that applies `a` and then `b`, so `a.then(b).apply(v)` = `b.apply(a.apply(v))`, and its quaternion is q_b ⊗ q_a (Hamilton product, Shuster 1993 §5 for the two product conventions).
+* Canonical sign (C1): q and −q are the same rotation; every `Rotation` is stored with q₀ > 0, or, when q₀ = 0, with its first non-zero vector component positive. Equality and `angle` are then defined on the stored quaternion. The flip is decided on the value part (`Dual` compares by value), so a `Dual` derivative can change sign at a flip; the API documentation says so.
+* Euler and Cardan sequences: the twelve axis sequences (XYZ, …, ZXZ), as intrinsic rotations about the body axes, applied in the order written; the extrinsic form is the reversed sequence and is not a separate API.
+
+### Error bounds
+Notation (Higham 2002, §3.1): ε is the backend's bound on the relative error of one addition, subtraction or multiplication (u = 2⁻⁵³ for f64; for double-double the largest of the registered DD addition and multiplication bounds); γₙ = nε/(1 − nε). The elementary functions enter through their registered rows: h for `hypot` (REAL-F64-HYPOT-ULP, REAL-DD-HYPOT-REL-ERR), s for `sin_cos` (absolute), a for `atan2` (absolute), r for `sqrt`. The bounds below are the first-order statements this design commits to. ROADMAP 14.1 writes each one with its full proof and the exact constant, in the error-model note, before 14.2 registers the rows, as ADR-0016 did at 9.1. Every bound assumes no overflow or underflow in an intermediate (a stated hypothesis; the rows check it).
+
+| Operation | Bound | Notes |
+|---|---|---|
+| `dot(a, b)` | \|fl − a·b\| ≤ γ₃ Σ\|aᵢbᵢ\| ≤ γ₃‖a‖‖b‖ | recursive sum in the order x, y, z (Higham 2002, eq. 3.5) |
+| `cross(a, b)` | per component \|eᵢ\| ≤ γ₂(\|aⱼbₖ\| + \|aₖbⱼ\|); ‖e‖ ≤ √2·γ₂‖a‖‖b‖ | **absolute**: relative to ‖a × b‖ the error grows as 1/sin θ for the angle θ between a and b, so a nearly parallel pair loses accuracy |
+| `cross_accurate`, `dot_accurate` (f64, D3) | \|fl − s\| ≤ u\|s\| + γ₂²(\|aⱼbₖ\| + \|aₖbⱼ\|) per component; dot with γ₃² | Dot2 (Ogita, Rump and Oishi 2005, Prop. 5.5) with Dekker's TwoProduct by splitting (Dekker 1971): no FMA. Needs \|operands\| ≤ 2⁹⁹⁶ (split overflow); an error beyond it |
+| `norm_sq(a)` | relative ≤ γ₃ | non-negative terms |
+| `norm(a)` | relative ≤ 2h + h² | `hypot(hypot(x, y), z)`: no spurious overflow or underflow; the relative condition number of `hypot` in each argument is at most 1, so the inner error passes through undamped and no more |
+| `normalize(a)` | per component relative ≤ 2h + ε + O(ε²); \|‖â‖ − 1\| ≤ 2h + 2ε + O(ε²) | an error for a zero, subnormal-norm or non-finite vector |
+| `angle(a, b)` | absolute ≤ √2·γ₂ + γ₃ + 2h + a + O(ε²), uniform in θ ∈ [0, π] | `atan2(‖a × b‖, a·b)`: with r = ‖a‖‖b‖, dθ = (c·ds − s·dc)/r², so the absolute error is bounded for every θ, unlike `acos` of the normalised dot product, which loses half the digits near 0 and π |
+| `then` (Hamilton product) | per component ≤ γ₄‖q‖‖p‖; ‖e‖ ≤ 2γ₄, then the C1 renormalisation adds 2h + 2ε | each component is a signed four-term dot product (Cauchy–Schwarz) |
+| `to_matrix` | \|ΔMᵢᵢ\| ≤ 3γ₃, \|ΔMᵢⱼ\| ≤ γ₃ (i ≠ j), plus 3\|δ_q\| | δ_q = ‖q‖² − 1 of the stored quaternion (C1 bounds it) |
+| `apply(v)`, `apply_inverse(v)` | ‖fl − Rv‖ ≤ (√3(1 + √11)·γ₃ + c_q\|δ_q\|)‖v‖ | the matrix rows are unit vectors; c_q (first-order estimate 3) is fixed in 14.1 |
+| `from_matrix` (Shepperd) | ‖Δq‖ ≤ c_S(ε + η) | η is the input's distance from orthonormality (checked against the registered tolerance, E1). Shepperd picks the largest of 1 + tr M and 1 + 2Mₖₖ − tr M; the four sum to 4, so the chosen 4qₖ² ≥ 1 and qₖ ≥ ½: no division by a small number. c_S is fixed in 14.1 |
+| `from_axis_angle(n, θ)` | ‖Δq‖ ≤ s + (2h + ε) + O(ε²) | θ/2 is exact (a power-of-two scaling); n is normalised first |
+| `to_axis_angle`, `angle` | absolute angle error ≤ 2(2h + a) + O(ε²) | θ = 2·`atan2`(‖(q₁, q₂, q₃)‖, q₀) with q₀ ≥ 0, so θ ∈ [0, π]; accurate near 0 and near π, unlike 2·`acos`(q₀). The axis is undefined at θ = 0: an `Identity` result, not a NaN |
+| `from_euler` | two compositions of three axis quaternions: ≤ 3s + 2·2γ₄ + renormalisation | |
+| `to_euler` | absolute ≤ c_E(ε + a) for the outer angles away from the singular set; the middle angle by `atan2` of a `hypot` and a matrix entry, not `asin` or `acos` | at gimbal lock (\|cos β\| or \|sin β\| below a registered threshold, by sequence type) the outer angles are not separately determined: a fixed rule sets the third to 0 and the result says it is degenerate; the rule is part of this design |
+| `between(u, v)` | ‖Δq‖ ≤ c_B ε / cos(φ/2) for the angle φ between u and v | q ∝ (1 + û·v̂, û × v̂); near antiparallel (1 + û·v̂ below a registered threshold) the axis is `orthogonal(û)` by its fixed rule and the angle is π |
+| `from_vector_pairs` (TRIAD) | ‖ΔR‖ ≤ c_T ε / sin φ₁ + c_T ε / sin φ₂ for the angles φ₁ (u₁, u₂) and φ₂ (v₁, v₂) | an error when either pair is parallel (the normalisation of u₁ × u₂ or v₁ × v₂ fails) |
+| `quaternion_rate`, `angular_velocity` | ≤ 2γ₄‖q‖‖ω‖ (rate), ≤ 4γ₄‖q‖‖q̇‖ (angular velocity) | exact algebra; the ½ and 2 are exact |
+
+Compensation and FMA: this crate's source has no `mul_add` or other fused operation (empty `FMA_SITES`, NUM-006). The f64 compensated products (D3) use Dekker's splitting TwoProduct, which needs no FMA. The double-double backend's own arithmetic, inside `ferro-fidelity-real`, uses a correctly rounded `fma` (ADR-0002 amendments); that is the backend's business and is reproducible because the operation is correctly rounded.
+
+### Genericity over `Real`, double-double and `Dual`
+Every type is generic over `R: Real`. The bounds above hold for `f64` and double-double with their own ε, h, s, a. For `Dual<R, N>`, ADR-0013 makes the value part bit-identical to the base backend, so the value bounds carry over unchanged. The derivative parts have no stated bound in this first scope. Registered rows check them against analytic derivatives (for example d/dθ of a rotation about a fixed axis applied to a fixed vector) with engineering tolerances, as ADR-0013's composition rows do. Every branch (Shepperd's pivot, the canonical sign, the gimbal-lock and antiparallel rules) is decided on the value part, so a derivative is that of the branch taken; at a branch boundary the API documentation states that the derivative is one-sided.
+
+### Normalisation (C1)
+Every `Rotation` satisfies |‖q‖² − 1| ≤ δ_max, a registered tolerance derived in 14.1 from the renormalisation bound (first-order estimate 2h + 4ε). Renormalisation after `then` costs one `hypot`-based norm and four divisions; it makes every bound above hold uniformly, independent of the number of compositions, which C2 cannot.
+
+### API
+* `Vec3`, `Mat3` and `Rotation` are `Copy`, `no_std` without `alloc`, no `unsafe`, no panics.
+* Every fallible constructor returns `Result<_, GeomError>`; `GeomError` is `#[non_exhaustive]` (`ZeroVector`, `NonFinite`, `NotOrthonormal`, `Parallel`, `OutOfRange`).
+* `to_euler` returns the angles with a `Degenerate` flag; `to_axis_angle` returns `Identity` at θ = 0.
+* The conventions section above is reproduced in the crate's documentation.
+
+### Crate
+New L2 crate `ferro-fidelity-geom`, depending only on `ferro-fidelity-real` (`std` and `libm` features as in DEP-017); `ferro-fidelity-dual` and `ferro-fidelity-oracle` only as dev-dependencies for the tests. ADR-0001's L2 row gains "3D vectors and rotations" when the crate lands (14.3).
+
+### Vectors and evidence
+* A generator under `tools/vectors_gen/` (mpmath at ≥ 256 bits) is committed first (TST-006): reference results for every operation on registered input families. The families include near-parallel cross products, small and near-π angles, each of Shepperd's four pivots, every Euler sequence including inputs near gimbal lock, antiparallel `between` inputs and near-parallel TRIAD pairs.
+* `tests/vectors/geom.toml`: exact known answers (rotations by π about the axes, whose quaternions and matrices are exact; sign canonicalisation; identity cases), bound rows for each operation in f64 and double-double (the largest measured error must stay inside the 14.1 bound), behaviour rows (each `GeomError`), and `Dual` derivative rows.
+* Digest set GEOM (NUM-052) in the native and `digest (aarch64)` jobs.
+
+### Consequences
+* Good: one implementation serves f64, double-double and `Dual`, and the Orekit field twins collapse into it; every operation has a stated bound, and the cancellation-prone ones state how they degrade.
+* Good: the angle and axis–angle extractions use `atan2`, so they stay accurate near 0 and π.
+* Bad: C1's renormalisation after every composition changes bits against an implementation that does not renormalise, so FerroAstro's parity checks against Orekit for long composition chains are in the band class (FerroAstro ADR-0021 already puts generic numerics there).
+* Bad: the derivative parts of `Dual` results carry no proved bound in this scope.
+
+### Confirmation
+The 14.1 error-model note, reviewed before any measurement; the rows of `tests/vectors/geom.toml`, pre-registered before the crate; the digest set GEOM; review of this ADR.
+
+## Pros and Cons of the Options
+* A2 is smaller but leaves the attitude kinematics to the port, written once per call site; A3 duplicates ADR-0019's design work.
+* B2 would tie ferro-fidelity's public convention to one consumer's upstream; B1 keeps ferro-fidelity neutral and the mapping lives with the port.
+* C2 and C3 are cheaper per composition but give bounds that grow with the length of a chain.
+* D1 alone leaves near-parallel cross products with only an absolute bound in f64; D2 alone makes every f64 call pay for compensation.
+* E2 adds an iteration with its own convergence and bound; it can come later on a filed requirement.
+
+## Founder questions
+1. **G1 Scope.** (a) Vectors, rotations, the representations, TRIAD and minimal rotation, plus quaternion kinematics (A1). **Recommended**: frames and attitudes need the rates from the first port phase that uses them. (b) The same without kinematics (A2). (c) A1 plus slerp of rotations (A3).
+2. **G2 Rotation convention.** (a) Active rotations with `then` composition, documented once; FerroAstro maps the Java library's convention in its port crate (B1). **Recommended**: ferro-fidelity stays neutral. (b) Adopt the Java library's convention in ferro-fidelity (B2).
+3. **G3 Normalisation.** (a) Renormalise on every construction and composition, canonical sign q₀ ≥ 0 (C1). **Recommended**: every bound holds uniformly, whatever the chain length. (b) Normalise on construction only (C2). (c) Never (C3).
+4. **G4 Accurate products for f64.** (a) Plain products only (D1). (b) Compensated products only (D2). (c) Plain by default, plus FMA-free compensated `dot_accurate` and `cross_accurate` (D3). **Recommended**: near-parallel vectors are common in frame construction, and the default stays cheap.
+5. **G5 Non-orthonormal matrices.** (a) Reject beyond a registered tolerance (E1). **Recommended** for the first scope. (b) Also a nearest-rotation projection (E2).
+
+## More Information
+* Black, H. D. (1964). A passive system for determining the attitude of a satellite. AIAA Journal 2(7), 1350–1351.
+* Dekker, T. J. (1971). A floating-point technique for extending the available precision. Numerische Mathematik 18, 224–242.
+* Higham, N. J. (1986). Computing the polar decomposition, with applications. SIAM J. Sci. Stat. Comput. 7(4), 1160–1174.
+* Higham, N. J. (2002). Accuracy and Stability of Numerical Algorithms, 2nd ed. SIAM. Chapters 3 and 4.
+* Markley, F. L. and Crassidis, J. L. (2014). Fundamentals of Spacecraft Attitude Determination and Control. Springer. Chapters 2 and 3.
+* Ogita, T., Rump, S. M. and Oishi, S. (2005). Accurate sum and dot product. SIAM J. Sci. Comput. 26(6), 1955–1988.
+* Shepperd, S. W. (1978). Quaternion from rotation matrix. Journal of Guidance and Control 1(3), 223–224.
+* Shuster, M. D. (1993). A survey of attitude representations. Journal of the Astronautical Sciences 41(4), 439–517.
+* Shuster, M. D. and Oh, S. D. (1981). Three-axis attitude determination from vector observations. Journal of Guidance and Control 4(1), 70–77.
+* Requirements: NUM-050, NUM-051, NUM-052, API-016, DEP-022 (draft). ROADMAP step 14.
