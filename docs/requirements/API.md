@@ -617,7 +617,9 @@ notes: >-
   implemented in crates/ferro-fidelity-rng; RngError has EmptyRange and,
   for the word-level forms, WordsShort and Unsupported; a public Interval
   enum with uniform_in; doc-hidden lemire_threshold and uniform_numerator
-  for the rows (ADR-0016 amendment for 9.3). Every public function is
+  for the rows (ADR-0016 amendment for 9.3). Unsupported is returned only
+  by the doc-hidden uniform_numerator (a width other than 53, 106 or 113
+  bits), never by a supported function. Every public function is
   called at its boundaries without a panic (api011_boundaries.rs); the
   source scan of DEP-017's repository check finds no alloc, unsafe,
   unwrap, expect or panic! in library code.

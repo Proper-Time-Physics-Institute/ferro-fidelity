@@ -346,3 +346,58 @@ fn near_one_double_double_ln_is_the_registered_series() {
         "RNG-DD-NORMAL-REL-BOUND (F-1): pairs off the registered series"
     );
 }
+
+/// The F-1 threshold, from above: for `u₁ = 1 − m·2^-106` with `2^46 ≤ m ≤ 2^61` (outside the
+/// series' range) the double-double output meets RNG-DD-NORMAL-REL-BOUND against the exact
+/// `√(−2 ln u₁)` (astro-float at 256 bits), and equals `√(−2 ln u₁)` with the backend's `ln`
+/// bit for bit (ADR-0016 amendment 2026-12-23: the series only for `m < 2^46`). The normal table
+/// has no `m` in `[2^48, 2^60)`; here `m` runs over every power of two from `2^46` to `2^61`, its
+/// neighbours `± 1`, and seeded values spread evenly in `log₂ m`.
+///
+/// Verifies: NUM-042
+#[test]
+fn near_one_threshold_holds_from_above() {
+    let id = "RNG-DD-NORMAL-REL-BOUND";
+    let bound = abs_tol(id);
+    let (lo, hi) = (46_u32, 61_u32);
+    let mut ms: Vec<u128> = Vec::new();
+    for e in lo..=hi {
+        let p = 1_u128 << e;
+        ms.extend([p, p + 1]);
+        if e > lo {
+            ms.push(p - 1);
+        }
+    }
+    for w in common::seeded("rng:tests:f1-threshold", 1 << 9) {
+        let e = lo + u32::try_from(w % u64::from(hi - lo)).unwrap();
+        let frac = u128::from(w >> 8) & ((1_u128 << e) - 1);
+        ms.push((1_u128 << e) | frac);
+    }
+    let mut cc = consts();
+    let two = DoubleDouble::from_f64(-2.0);
+    let mut worst = 0.0_f64;
+    let mut bad = 0_u64;
+    for m in ms {
+        let words = near_one_words(m);
+        let (z1, z2): (DoubleDouble, DoubleDouble) = normal_from_words(&words).unwrap();
+        let u1: DoubleDouble = ferro_fidelity_rng::uniform_from_words(
+            ferro_fidelity_rng::Interval::OpenClosed,
+            &words,
+        )
+        .unwrap();
+        bad += u64::from(!same_bits(z1, (u1.ln() * two).sqrt()) || !is_zero(z2));
+        let k1 = (1_u128 << 106) - m;
+        let u = common::big_dyadic(&format!("{k1:x}"), 106, &mut cc);
+        let exact = u.ln(P, RM, &mut cc).mul(&big_f64(-2.0), P, RM).sqrt(P, RM);
+        let e = rel_err(z1, &exact);
+        if e > worst {
+            worst = e;
+        }
+        bad += u64::from(e.is_nan() || e > bound);
+    }
+    eprintln!("{id}: near-one threshold, measured {worst} u^2 for 2^46 <= m <= 2^61");
+    assert_eq!(
+        bad, 0,
+        "{id}: outputs off the bound or off the backend's ln above the threshold"
+    );
+}

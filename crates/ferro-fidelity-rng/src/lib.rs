@@ -96,7 +96,8 @@ pub enum RngError {
     EmptyRange,
     /// A word-level conversion given fewer words than the backend takes.
     WordsShort,
-    /// [`uniform_numerator`] with a width other than 53, 106 or 113 bits.
+    /// [`uniform_numerator`] with a width other than 53, 106 or 113 bits. Only that doc-hidden
+    /// function, which exists for the registered rows, returns it; no supported function does.
     Unsupported,
 }
 

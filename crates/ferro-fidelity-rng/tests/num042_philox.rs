@@ -265,3 +265,37 @@ fn streams_repeat() {
     assert_eq!(bad, count("RNG-STREAM-REPEAT-MISMATCHES"));
     assert_eq!(a, b, "the same state after the same number of words");
 }
+
+/// Stream equality is the logical state (key, next word, position), not the cached block:
+/// `Stream::at(key, counter, w)` equals `Stream::new(key, counter)` after `w` words, at block
+/// boundaries too, and streams of different keys or next words differ.
+///
+/// Verifies: API-011
+#[test]
+fn stream_equality_ignores_the_block_cache() {
+    for (c, k) in stream_cases() {
+        let key = Key::new(k[0], k[1]);
+        let mut stepped = Stream::new(key, c);
+        for w in 0..9 {
+            assert_eq!(Stream::at(key, c, w), stepped, "w = {w}");
+            stepped.next_u64();
+        }
+        assert_ne!(
+            Stream::at(key, c, 4),
+            Stream::at(key, c, 5),
+            "different next word"
+        );
+        let other = Key::new(k[0] ^ 1, k[1]);
+        assert_ne!(
+            Stream::at(key, c, 4),
+            Stream::at(other, c, 4),
+            "different key"
+        );
+        let later = add(c, 1);
+        assert_ne!(
+            Stream::at(key, c, 4),
+            Stream::at(key, later, 4),
+            "different next word"
+        );
+    }
+}

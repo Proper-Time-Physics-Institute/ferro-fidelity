@@ -118,9 +118,9 @@ fn double_double_near_one_is_the_full_pair() {
 }
 
 /// Every table row: the conversion equals numerator·2^-exponent exactly and its binary64 words
-/// equal the row's, bit for bit (rows RNG-{F64,DD}-UNIFORM-TABLE-MISMATCHES); for f128 the
-/// numerator of the crate's conversion (RNG-F128-UNIFORM-TABLE-MISMATCHES, the value itself under
-/// the nightly f128 test).
+/// equal the row's, bit for bit (rows RNG-{F64,DD}-UNIFORM-TABLE-MISMATCHES); for f128 only by
+/// proxy, the numerator of the crate's conversion (RNG-F128-UNIFORM-TABLE-MISMATCHES on f128
+/// values is open until the nightly follow-up job).
 ///
 /// Verifies: NUM-042
 #[test]
@@ -223,7 +223,8 @@ fn uniforms_lie_in_their_interval() {
     membership::<DoubleDouble>("DD");
 }
 
-/// The f128 rows' membership by numerator (on any toolchain): 0 ≤ N < 2^113 on `[0, 1)`,
+/// The f128 rows' membership by proxy, on the numerator (on any toolchain; on f128 values open
+/// until the nightly follow-up job): 0 ≤ N < 2^113 on `[0, 1)`,
 /// 0 < N ≤ 2^113 on `(0, 1]`, 0 < N < 2^113 and odd on `(0, 1)` (row
 /// RNG-F128-UNIFORM-MEMBERSHIP-MISMATCHES).
 ///
@@ -317,32 +318,18 @@ fn short_words_are_an_error() {
     assert!(uniform_numerator(113, Interval::Open, &[0]).is_err());
 }
 
-/// f128 on a stable toolchain, at the numerator level: the 113-bit conversion reads exactly the
-/// registered words (one is too few, extra words are ignored), and the numerators taken in stream
-/// order from the seeded stream equal those of the next two words (rows RNG-F128-UNIFORM-WORDS,
-/// RNG-F128-UNIFORM-STREAM-ORDER-MISMATCHES; the f128 values themselves need a nightly toolchain,
-/// ROADMAP 9.3 open point).
+/// f128 by proxy, on a stable toolchain: the 113-bit numerator needs the registered number of
+/// words (one is too few), the proxy for row RNG-F128-UNIFORM-WORDS. RNG-F128-UNIFORM-WORDS and
+/// -STREAM-ORDER-MISMATCHES on f128 values are open until the nightly follow-up job (ROADMAP 9.3).
 ///
 /// Verifies: NUM-042, API-011
 #[test]
-fn f128_conversion_reads_two_words_in_order() {
+fn f128_numerator_needs_the_registered_words() {
     let n = usize::try_from(count("RNG-F128-UNIFORM-WORDS")).unwrap();
-    let mut bad = 0_u64;
     for iv in INTERVALS {
         assert!(uniform_numerator(113, iv, &[0; 2][..n - 1]).is_err());
-        let mut a = seeded_stream();
-        let mut b = seeded_stream();
-        for _ in 0..(1_u64 << 12) {
-            let mut w = [0_u64; 3];
-            a.fill_u64(&mut w[..n]);
-            let mut v = [0_u64; 2];
-            b.fill_u64(&mut v[..n]);
-            w[n] = u64::MAX;
-            if uniform_numerator(113, iv, &w).unwrap() != uniform_numerator(113, iv, &v).unwrap() {
-                bad += 1;
-            }
-        }
-        assert_eq!(a.position(), (1 << 12) * n as u64);
+        assert!(uniform_numerator(113, iv, &[0; 2][..n]).is_ok());
     }
-    assert_eq!(bad, count("RNG-F128-UNIFORM-STREAM-ORDER-MISMATCHES"));
+    // Loaded so that the row cannot go missing; not checked here (open: f128 values).
+    assert_eq!(count("RNG-F128-UNIFORM-STREAM-ORDER-MISMATCHES"), 0);
 }

@@ -50,6 +50,19 @@ pub(crate) fn counter_add(counter: [u64; 4], n: u64) -> [u64; 4] {
     out
 }
 
+/// `counter − 1` modulo `2^256`.
+fn counter_prev(counter: [u64; 4]) -> [u64; 4] {
+    let mut out = counter;
+    for w in &mut out {
+        let (d, borrow) = w.overflowing_sub(1);
+        *w = d;
+        if !borrow {
+            break;
+        }
+    }
+    out
+}
+
 /// A stream of 64-bit words: the outputs of Philox4x64-10 on consecutive counters under one key,
 /// four words per block, in order (ADR-0016, B1).
 ///
@@ -57,7 +70,12 @@ pub(crate) fn counter_add(counter: [u64; 4], n: u64) -> [u64; 4] {
 /// carry across its words and wraps after `2^256` blocks without a panic. The word stream is a
 /// pure function of the key, the starting counter and the position (NUM-043). Not suitable for any
 /// cryptographic purpose.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Two streams are equal when they produce the same words from here on and report the same
+/// [`Stream::position`]: equal keys, the same next word (its block counter and index in the block)
+/// and equal positions. The cached block does not take part, so `Stream::at(key, counter, w)`
+/// equals `Stream::new(key, counter)` after `w` words.
+#[derive(Debug, Clone)]
 pub struct Stream {
     key: [u64; 2],
     /// The counter of the next block to compute.
@@ -95,6 +113,16 @@ impl Stream {
         }
         s.position = word;
         s
+    }
+
+    /// The block counter and the index within it of the next word (the logical state, without
+    /// the cache).
+    fn next_word(&self) -> ([u64; 4], usize) {
+        if self.index >= 4 {
+            (self.next, 0)
+        } else {
+            (counter_prev(self.next), self.index)
+        }
     }
 
     /// The key of the stream.
@@ -135,3 +163,13 @@ impl Stream {
         }
     }
 }
+
+impl PartialEq for Stream {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+            && self.position == other.position
+            && self.next_word() == other.next_word()
+    }
+}
+
+impl Eq for Stream {}
