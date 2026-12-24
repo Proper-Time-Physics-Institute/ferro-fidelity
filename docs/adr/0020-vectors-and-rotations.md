@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-24
-decision-makers: PTPI founder (3D vectors and rotations in ferro-fidelity, "Both, interpolation first", 2026-12-23; design in parallel, 2026-12-24); ferro-fidelity maintainer
+decision-makers: PTPI founder (3D vectors and rotations in ferro-fidelity, "Both, interpolation first", 2026-12-23; design in parallel and the answers to G1–G5, 2026-12-24); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -50,7 +50,7 @@ The clean-room rule (ADR-0004) applies in full. This design uses published paper
 * E2: E1, plus a separate nearest-rotation projection (the polar factor by Newton iteration, Higham 1986).
 
 ## Decision Outcome
-Proposed: A1, B1, C1, D3 and E1, pending the founder questions below.
+Chosen: A1, B1, C1, D3 and E1 (founder decisions 2026-12-24; see the Decision section below).
 
 ### Scope
 * `Vec3<R>`: `x`, `y`, `z`; addition, subtraction, negation, scaling, `dot`, `cross`, `norm_sq`, `norm`, `normalize` (an error for a zero or non-finite vector), `angle` (between two vectors), `orthogonal` (a unit vector orthogonal to the input, by a fixed rule).
@@ -119,6 +119,22 @@ New L2 crate `ferro-fidelity-geom`, depending only on `ferro-fidelity-real` (`st
 ### Confirmation
 The 14.1 error-model note, reviewed before any measurement; the rows of `tests/vectors/geom.toml`, pre-registered before the crate; the digest set GEOM; review of this ADR.
 
+## Decision (founder, 2026-12-24)
+Answers as given, maintainer session questionnaire of 2026-12-24:
+* **G1 Scope:** "Full + kinematics (Recommended)": A1. Vectors, rotations, the representations, TRIAD and minimal rotation, and the quaternion kinematics are in the first scope; slerp is not.
+* **G2 Convention:** "Neutral, map in FA (Recommended)": B1. Active rotations with `then` composition, documented once in the crate; FerroAstro maps the Java library's convention in its port crate.
+* **G3 Normalisation:** "Every operation (Recommended)": C1. Every constructor and every composition renormalises and stores the canonical sign, so |‖q‖² − 1| ≤ δ_max holds for every `Rotation` value.
+* **G4 and G5 Products and matrices:** "Plain + accurate; reject (Recommended)": D3 and E1. Plain products by default, plus FMA-free compensated `dot_accurate` and `cross_accurate` for f64; `from_matrix` rejects an input beyond the registered orthonormality tolerance, and no nearest-rotation projection is in the first scope.
+
+## Source checks (2026-12-24)
+Each published statement the error-bound table relies on, checked against the published text where it was available, otherwise left as an entry check of ROADMAP 14.1 (the error-model note must confirm it before 14.2 registers any row):
+* **Ogita, Rump and Oishi 2005: verified** against the published paper (SIAM J. Sci. Comput. 26(6), 1955–1988; the authors' copy). Proposition 5.5: for Dot2 (Algorithm 5.3), assuming n·eps < 1 and no underflow, |res − xᵀy| ≤ eps|xᵀy| + γₙ²|xᵀ||y|, with an extra 5n·eta under underflow, (5.6). The table's `cross_accurate` (n = 2) and `dot_accurate` (n = 3) rows are this statement. Algorithm 3.3 (TwoProduct, Veltkamp's product after Dekker's Split, Algorithm 3.2 with factor 2^27 + 1 for binary64) uses no FMA; Theorem 3.4, (3.3)–(3.4), gives a·b = x + y exactly without underflow.
+* **Dekker 1971: verified through Ogita, Rump and Oishi 2005**, which state Split and TwoProduct with their properties and cite Dekker 1971 as reference [10]; Dekker's own paper was not read. The split's overflow limit (|a| ≤ about 2^996, where factor·a stays finite) is derived here from Algorithm 3.2, not quoted; 14.1 fixes the exact threshold.
+* **Higham 2002: entry check at 14.1.** The inner-product bound |xᵀy − fl(xᵀy)| ≤ γₙ|xᵀ||y| for recursive summation (§3.1) and the γₙ notation are standard and are the basis of the `dot`, `cross`, `then`, `to_matrix` and `apply` rows; the equation number and the statement are to be confirmed against the book at 14.1. The other constants in those rows (√2·γ₂, 2γ₄, 3γ₃, √3(1 + √11)·γ₃) are derived in this ADR from that bound, not quoted.
+* **Shepperd 1978: entry check at 14.1** for the attribution and the published form of the method. The pivot argument the table uses is verified here by algebra, independent of the paper: with 4q₀² = 1 + tr M and 4qₖ² = 1 + 2Mₖₖ − tr M (k = 1, 2, 3), the four candidates sum to 4 for any rotation matrix, so the largest is at least 1 and the chosen component is at least ½.
+* **Shuster 1993: entry check at 14.1** for the two quaternion-product conventions (§5) and the Euler-sequence naming; the published scan could not be read as text here. The design's convention (active, q_b ⊗ q_a for `a.then(b)`) is stated in this ADR on its own terms and is tested by the doc test of API-016, so it does not rest on the citation.
+* **Black 1964, Shuster and Oh 1981, Markley and Crassidis 2014: entry checks at 14.1** (TRIAD and the kinematics equations); the kinematics are exact algebra, and their error rows are derived here.
+
 ## Pros and Cons of the Options
 * A2 is smaller but leaves the attitude kinematics to the port, written once per call site; A3 duplicates ADR-0019's design work.
 * B2 would tie ferro-fidelity's public convention to one consumer's upstream; B1 keeps ferro-fidelity neutral and the mapping lives with the port.
@@ -126,7 +142,7 @@ The 14.1 error-model note, reviewed before any measurement; the rows of `tests/v
 * D1 alone leaves near-parallel cross products with only an absolute bound in f64; D2 alone makes every f64 call pay for compensation.
 * E2 adds an iteration with its own convergence and bound; it can come later on a filed requirement.
 
-## Founder questions
+## Founder questions (decided 2026-12-24; see the Decision section above)
 1. **G1 Scope.** (a) Vectors, rotations, the representations, TRIAD and minimal rotation, plus quaternion kinematics (A1). **Recommended**: frames and attitudes need the rates from the first port phase that uses them. (b) The same without kinematics (A2). (c) A1 plus slerp of rotations (A3).
 2. **G2 Rotation convention.** (a) Active rotations with `then` composition, documented once; FerroAstro maps the Java library's convention in its port crate (B1). **Recommended**: ferro-fidelity stays neutral. (b) Adopt the Java library's convention in ferro-fidelity (B2).
 3. **G3 Normalisation.** (a) Renormalise on every construction and composition, canonical sign q₀ ≥ 0 (C1). **Recommended**: every bound holds uniformly, whatever the chain length. (b) Normalise on construction only (C2). (c) Never (C3).
@@ -143,4 +159,4 @@ The 14.1 error-model note, reviewed before any measurement; the rows of `tests/v
 * Shepperd, S. W. (1978). Quaternion from rotation matrix. Journal of Guidance and Control 1(3), 223–224.
 * Shuster, M. D. (1993). A survey of attitude representations. Journal of the Astronautical Sciences 41(4), 439–517.
 * Shuster, M. D. and Oh, S. D. (1981). Three-axis attitude determination from vector observations. Journal of Guidance and Control 4(1), 70–77.
-* Requirements: NUM-050, NUM-051, NUM-052, API-016, DEP-022 (draft). ROADMAP step 14.
+* Requirements: NUM-050, NUM-051, NUM-052, API-016, DEP-022 (draft). ROADMAP step 14. ADR-0019 (interpolation) uses NUM-046, NUM-047, API-014 and DEP-020.

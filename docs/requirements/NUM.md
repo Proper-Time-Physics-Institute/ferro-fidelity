@@ -2535,8 +2535,8 @@ source: >-
 parent: null
 related: [NUM-006, NUM-051, NUM-052, API-016]
 notes: >-
-  New 2026-12-24 (design, ROADMAP step 14). IDs NUM-046 to NUM-049 are
-  left for ADR-0019 (interpolation), drafted in parallel.
+  New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
+  A1, D3). ADR-0019 (interpolation) uses NUM-046 and NUM-047.
 ```
 
 ### NUM-051 — Stated error bounds of the rotations

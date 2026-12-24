@@ -741,6 +741,6 @@ source: >-
 parent: null
 related: [API-011, NUM-050, NUM-051, DEP-022]
 notes: >-
-  New 2026-12-24 (design, ROADMAP step 14). IDs API-014 and API-015 are
-  left for ADR-0019, drafted in parallel.
+  New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
+  B1, C1, E1). ADR-0019 uses API-014.
 ```

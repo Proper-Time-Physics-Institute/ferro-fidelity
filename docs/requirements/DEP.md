@@ -612,6 +612,5 @@ source: >-
 parent: DEP-005
 related: [DEP-017, API-016]
 notes: >-
-  New 2026-12-24 (design, ROADMAP step 14). IDs DEP-020 and DEP-021 are
-  left for ADR-0019, drafted in parallel.
+  New 2026-12-24 (design, ROADMAP step 14). ADR-0019 uses DEP-020.
 ```

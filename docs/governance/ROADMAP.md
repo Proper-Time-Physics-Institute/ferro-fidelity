@@ -33,7 +33,7 @@ there) stays in FerroAstro.
 | 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
 | 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C). Placement and position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716). Position: **right after step 10, before 8 and 9** (below). Depends on step 1 for the crate (`ferro-fidelity-real` is its only dependency, DEP-013) and on step 4 only for the ADR-0008 bounds and domains of `ferro-fidelity-real`'s elementary functions, already in place; not on `ferro-fidelity-special` | L0 | `ferro-fidelity-dual` | step 1 (step 4 for the ADR-0008 domains only) |
 | 12 | In-house statistical test battery for `ferro-fidelity-rng`, replacing PractRand (founder decision 2026-12-23, "Write our own"). Designed in [ADR-0017](../adr/0017-rng-statistical-battery.md) (sub-steps 12.1–12.5 below; founder decisions 2026-12-23: A1, D1, E1, B1, F1) | L3 | `ferro-fidelity-battery` | step 9 |
-| 14 | 3D vectors and rotations, generic over `Real` (f64, double-double, `Dual`), for FerroAstro's Orekit port lane (FerroAstro ADR-0021 D-10; founder decision 2026-12-23, "Both, interpolation first": interpolation is step 13, ADR-0019; this step is designed in parallel, 2026-12-24). Designed in [ADR-0020](../adr/0020-vectors-and-rotations.md) (sub-steps 14.1–14.5 below; founder questions G1–G5 open) | L2 | `ferro-fidelity-geom` | step 1 |
+| 14 | 3D vectors and rotations, generic over `Real` (f64, double-double, `Dual`), for FerroAstro's Orekit port lane (FerroAstro ADR-0021 D-10; founder decision 2026-12-23, "Both, interpolation first": interpolation is step 13, ADR-0019; this step is designed in parallel, 2026-12-24). Designed in [ADR-0020](../adr/0020-vectors-and-rotations.md) (sub-steps 14.1–14.5 below; founder decisions 2026-12-24: A1, B1, C1, D3, E1) | L2 | `ferro-fidelity-geom` | step 1 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -76,6 +76,10 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π. Status: first half (the crate, Carlson's integrals, their golden tables and digest set CARLSON) implemented; second half (Legendre's integrals, golden tables ellip_f, ellip_einc, ellip_pi and digest set LEGENDRE) implemented | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
 | 4.7 | erf, erfc, then Φ and Φ⁻¹. Status: implemented (erf, erfc, norm_cdf, norm_inv; golden tables erf, erfc, ncdf, ncdf_inv and digest set ERF) | `ferro-fidelity-special` | NUM-009, NUM-010 |
 | 4.8 | ln Γ and Γ. Status: implemented (ln_gamma, ln_gamma_signed, gamma; coefficient generator tools/gamma_coeffs.py, golden tables lngamma and gamma and digest set GAMMA). Package A is complete (4.1b closed 2026-12-23) | `ferro-fidelity-special` | NUM-011 |
+
+Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
+incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,
+f128 bounds.
 
 ## Step 5 in detail (package B, ADR-0009)
 
@@ -262,7 +266,7 @@ special function (B1; refined in ADR-0017: log-space sums and series from `exp` 
 Added 2026-12-24: the second of the two ferro-fidelity requests from FerroAstro's Orekit port lane
 (ADR-0021 D-10, OREKIT-PORT-PLAN.md phase O1); the founder chose "Both, interpolation first" on
 2026-12-23, so step 13 (interpolation, ADR-0019) comes first and this step is designed in parallel.
-**Status: proposed (ADR-0020); founder questions G1–G5 open.**
+**Founder decisions (2026-12-24, recorded in ADR-0020):** the full scope with quaternion kinematics (A1); active rotations with `then`, ferro-fidelity neutral and FerroAstro mapping the Java library's convention in its port crate (B1); renormalisation on every construction and composition with the canonical sign (C1); plain products by default plus FMA-free compensated `dot_accurate` and `cross_accurate` for f64 (D3); non-orthonormal matrices rejected beyond a registered tolerance (E1). **Status: designed (ADR-0020); 14.1 next, after step 13.**
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
@@ -271,7 +275,3 @@ Added 2026-12-24: the second of the two ferro-fidelity requests from FerroAstro'
 | 14.3 | New L2 crate `ferro-fidelity-geom`: `Vec3`, `Mat3`, `Rotation`, the representations, TRIAD and minimal rotation, kinematics, `GeomError`; tests against the registered rows; ADR-0001's L2 row and `tools/check_layers.py` updated | `ferro-fidelity-geom` | NUM-050, NUM-051, API-016, DEP-022 |
 | 14.4 | Digest set GEOM, also in the `digest (aarch64)` job | `ferro-fidelity-geom` | NUM-052 |
 | 14.5 | Hand-off to FerroAstro: a release note naming the commit FerroAstro pins (FerroAstro ADR-0017) for its O3 phase | — | API-016 |
-
-Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
-incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,
-f128 bounds.
