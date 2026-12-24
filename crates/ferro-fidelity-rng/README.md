@@ -30,7 +30,13 @@ Counter-based random numbers over `Real` (layer L2,
   (`tests/vectors/rng.toml`); measured on the golden table: 2.62 u and 2.81 u². f128 normals have
   no stated bound.
 * **Determinism.** Fixed operation orders, no fused multiply-add (`FMA_SITES` is empty), no
-  CPU-feature dispatch. The digest set RNG is ROADMAP 9.4.
+  CPU-feature dispatch.
+* **Reproducibility.** The digest set RNG (NUM-043, ROADMAP 9.4,
+  `tests/reproducibility_digest.rs`) pins every word of the block function, the keys, the streams
+  and the integers, and every uniform and normal variate of its frozen runs in f64 and
+  double-double, signed zeros included (regression pins in
+  `tests/vectors/reproducibility-digest.toml`), on x86_64, aarch64 and the libm build. f128 is
+  not in the set.
 * **Statistical batteries.** Run once, informational: `docs/validation/rng-batteries-9.3.md`.
 * `no_std` without `alloc`, the `std` and `libm` features of `ferro-fidelity-real`, no `unsafe`,
   no panics, builds for wasm32.

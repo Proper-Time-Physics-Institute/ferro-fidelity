@@ -2417,5 +2417,15 @@ notes: >-
   (2026-12-23): the crate meets the stream digest, carry, wrap,
   positioning and repetition rows (num042_philox.rs) and the FMA-site row
   (num043_fma_sites.rs, FMA_SITES empty, recursive source scan); the digest
-  set RNG and its aarch64 run remain ROADMAP 9.4.
+  set RNG and its aarch64 run remain ROADMAP 9.4. ROADMAP 9.4 (2026-12-23):
+  the digest set RNG (crates/ferro-fidelity-rng/tests/reproducibility_digest.rs)
+  hashes the block function over frozen counters (carries and the wrap
+  included) and keys, the key derivation, streams and positioning, the
+  integers in twelve ranges and the error cases (RNG-WORDS-REPRO-DIGEST, 67
+  runs), and per backend the uniforms on all three intervals and the normal
+  variates from the golden tables' words, the u1 = 1 and odd-multiple-of-pi/4
+  cases and frozen streams (RNG-F64-REPRO-DIGEST, RNG-DD-REPRO-DIGEST, 9 runs
+  each), signed zeros kept; identical in debug, release, target-cpu=native
+  and the libm build, and run in the digest (aarch64) job. f128 is not in the
+  set.
 ```
