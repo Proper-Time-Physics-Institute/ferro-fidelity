@@ -559,3 +559,30 @@ notes: >-
   every workspace crate will dev-depend on it and check_layers.py rejects
   cycles over dev edges too.
 ```
+
+### DEP-019 — ferro-fidelity-battery: L3, unpublished, never a dependency below L3
+
+```yaml
+id: DEP-019
+title: "ferro-fidelity-battery sits in L3 with publish = false, depends only on lower-layer workspace crates, and no crate below L3 depends on it"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-battery SHALL be placed in layer L3, SHALL set
+  publish = false, SHALL depend at run time only on ferro-fidelity-rng,
+  ferro-fidelity-special and ferro-fidelity-real among workspace crates,
+  may use std, and SHALL NOT appear in any dependency table (normal, build
+  or dev) of a crate below L3.
+acceptance: >-
+  tools/check_layers.py places the crate at layer 3 and reports no
+  finding; a tools/tests/test_repo_meta.py check reads every crate's
+  Cargo.toml and finds the crate only in L3 crates' tables, and finds
+  publish = false in its own.
+source: >-
+  ADR-0017 (founder decision 2026-12-23: F1); ADR-0001 (layers); DEP-005.
+parent: DEP-005
+related: [DEP-014, DEP-017, API-013]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12).
+```

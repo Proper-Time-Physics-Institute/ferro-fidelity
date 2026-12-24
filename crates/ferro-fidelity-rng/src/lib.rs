@@ -34,8 +34,10 @@
 //! f128 gets the exact uniforms; its normal variates have no stated bound.
 //!
 //! **Determinism** (NUM-043): the word stream is a pure function of the key, the counter and the
-//! position; the conversions follow fixed operation orders with no fused multiply-add anywhere
-//! ([`FMA_SITES`] is empty; `tests/num043_fma_sites.rs`).
+//! position; the conversions follow fixed operation orders, and this crate's own source calls no
+//! fused multiply-add ([`FMA_SITES`] is empty; `tests/num043_fma_sites.rs`). The double-double
+//! arithmetic of `ferro-fidelity-real` uses the correctly rounded `fma` of its error-free product,
+//! under that crate's rules; a correctly rounded `fma` gives the same bits on every target.
 //!
 //! **Not cryptographic.** The output is not suitable for keys, nonces or any security purpose.
 //!

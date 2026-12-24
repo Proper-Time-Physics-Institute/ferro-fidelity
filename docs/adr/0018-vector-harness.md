@@ -58,7 +58,7 @@ So the copies do not share "one framing": they share a set of building blocks, c
 | hex `u128` of any width | rng_uniforms `numerator`; rng_normals `k1`, `j2` |
 | space-separated list of 16-digit hex `u64` words | rng_normals `words` |
 | decimal integer (signed, at most 20 characters) | fixed_point `a`, `b`, `checked`, `saturating`, `wrapping`; dual `param` (some rows); counts and indices (`n`, `index`, `i`, `j`, `draw`, `position`, `exponent`, dual `case`, aps_roots `problem`, …) |
-| decimal real (`-d.ddd…[e±N]`, or an integer spelling such as `0`, `1` or `-3`) | the reference columns of every table (`rd`, `root`, `node`, `weight`, `reference`, `X_re`, `z1`, `exact_derivative`, …) and aps_roots brackets |
+| decimal real (`-d.ddd…[e±N]` or `[E±N]` (lsq_nist `reference` uses an uppercase `E`, 25 cells), or an integer spelling such as `0`, `1` or `-3`) | the reference columns of every table (`rd`, `root`, `node`, `weight`, `reference`, `X_re`, `z1`, `exact_derivative`, …) and aps_roots brackets |
 | identifier or other text | names and labels (aps_roots `case`, lsq `problem` such as `GLS-RHO0.9-F64`, `quantity`), backends, ops (`sin_cos.sin`), intervals, Q formats (`S<i>.<f>`, `U<i>.<f>`), `none` |
 | placeholder `-` | fixed_point `b`, `fmt_out`, `mode`, `saturating`, `wrapping` |
 | empty | dual `param`; gauss_kronrod `gauss_weight`; rng_uniforms `hi`, `lo`, `w1`; lsq `i`, `j`, `hi`, `lo`, `reference` |

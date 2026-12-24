@@ -2367,15 +2367,19 @@ notes: >-
   1 - u1 < 2^-60 is -(v + v^2/2), within 3.0000204 u^2, rounded up
   (ADR-0016 amendment of 2026-12-23, ROADMAP 9.2, finding F-1).
   ROADMAP 9.3 (2026-12-23): in crates/ferro-fidelity-rng 112 of the 116
-  rows hold as registered on values (tests num042_philox.rs,
+  rows hold as registered: 103 on computed f64 and double-double values or
+  backend-independent integers, and the 9 f128 COUNT, SMALLEST and LARGEST
+  rows (numerator quantities) on numerators (tests num042_philox.rs,
   num042_uniform.rs, num042_integers.rs, num042_normals.rs): largest
   relative error of a normal output over the golden table 2.624 u (f64)
   and 2.812 u^2 (double-double); largest computed |z| within the tail
   bounds; the F-1 series bit for bit below 2^46 and, for
   2^46 <= m <= 2^61, the bound against astro-float (1.72 u^2). The f128
   rows TABLE, MEMBERSHIP, WORDS and STREAM-ORDER are checked by proxy
-  (numerators); on f128 values they are open until the nightly follow-up
-  job (founder decision 2026-12-23, a separate PR). Statistical batteries once,
+  (numerators) in the required jobs, and on f128 values, bit for bit, in
+  the informational job f128 rng on the pinned nightly
+  (num042_f128_values.rs, 9.3 follow-up; founder decision 2026-12-23).
+  Statistical batteries once,
   informational: docs/validation/rng-batteries-9.3.md.
 ```
 
@@ -2428,4 +2432,78 @@ notes: >-
   each), signed zeros kept; identical in debug, release, target-cpu=native
   and the libm build, and run in the digest (aarch64) job. f128 is not in the
   set.
+```
+
+### NUM-044 — Battery null distributions and p-values with stated class and accuracy
+
+```yaml
+id: NUM-044
+title: "Every statistic of the in-house battery has a cited null distribution with a stated class, and every p-value is a log-space double-double with a stated error bound inside the stated domains of the functions it uses"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-battery SHALL use, for every statistic, a null
+  distribution from a cited paper or publication, classed exact, chi2 over
+  exact cells, or asymptotic, and none calibrated only by simulation. It
+  SHALL compute both one-sided p-values pR = P[X >= x] and pL = P[X <= x]
+  (L'Ecuyer and Simard 2007), each tail summed directly and never formed
+  as one minus the other tail, as a finite sum or a convergent
+  positive-term series truncated with a registered geometric remainder
+  bound, in log space from exp and ln of ferro-fidelity-real (ln_gamma of
+  ferro-fidelity-special only for large starting factorials), with every
+  argument inside the registered domains of those functions
+  (REAL-DD-EXP-REL-ERR, REAL-DD-LN-REL-ERR). It SHALL accept
+  only even degrees of freedom for chi2 statistics and return an error for
+  inputs outside the registered caps. It SHALL report each p-value as
+  ln p with a registered absolute error bound (an engineering bound from
+  ADR-0008, including truncation, dropped terms and the amplification of
+  the statistic's own rounding), give p itself only when ln p >= -600 (the registered domain of
+  REAL-DD-EXP-REL-ERR), and
+  never report 0.
+acceptance: >-
+  Rows in tests/vectors/battery.toml, produced by a committed generator
+  (TST-006): per-family cell probabilities and both tails at small
+  registered parameters, from exhaustive enumeration or mpmath at >= 256
+  bits, are reproduced within the registered bound; far-tail rows below
+  e^-600 are reproduced in ln p; a source check finds no p-value formed as
+  one minus the complementary tail; an odd degree of freedom and an input
+  above a cap return errors.
+source: >-
+  ADR-0017 (founder decisions 2026-12-23: A1, B1; engineering amendment
+  within B1 of the same day); ADR-0008.
+parent: null
+related: [NUM-042, NUM-045, TST-008]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12). The NIST SP 800-22 worked
+  examples are checked through a separate test-only reference path
+  (TST-008), not through these nulls.
+```
+
+### NUM-045 — Deterministic battery results on every target
+
+```yaml
+id: NUM-045
+title: "Battery statistics and p-values are bit-identical on every supported target for the same generator, key, parameters and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-battery SHALL follow NUM-006's reproducibility rules: no
+  floating-point reduction whose order depends on threads, no FMA in this
+  crate's source, a fixed operation order; so that its statistics and p-values are bit-identical on
+  every supported target for the same generator, key, parameters and
+  pinned commit.
+acceptance: >-
+  Digest set BATTERY hashes a fixed small run (every family, one key, 2^24
+  bytes) and matches digest vectors pinned when the set lands, natively on
+  x86_64 Linux and in the digest (aarch64) job; a source scan finds no
+  mul_add or fma call.
+source: >-
+  NUM-006; ADR-0017.
+parent: null
+related: [NUM-006, NUM-043, NUM-044]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12). The pins are regression pins
+  set when the set lands (ROADMAP 12.4).
 ```

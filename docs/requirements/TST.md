@@ -392,3 +392,51 @@ notes: >-
   recipes, not one framing; a static read check, not run-time tracking).
   Stays draft until ROADMAP 3.4.
 ```
+
+### TST-008 — The statistical battery is validated before any reported run
+
+```yaml
+id: TST-008
+title: "The in-house battery's null distributions, NIST worked examples, canaries and rule calibration are pre-registered and pass before any run on ferro-fidelity-rng is reported"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Before a battery run on ferro-fidelity-rng is reported, the battery SHALL
+  reproduce its registered null-distribution rows; SHALL match the NIST SP
+  800-22 worked examples' raw counts (number of ones, rank and block
+  counts, excursion) exactly, and their printed derived statistics and
+  p-values (chi2, erfc and series forms) only through a separate test-only
+  reference path of NIST's own formulas, never used for a verdict, the
+  examples lying below the validity gate that only the p-value and verdict
+  functions enforce; SHALL refuse parameters outside each family's
+  registered validity conditions and size map; SHALL make every
+  pre-registered canary generator (Philox4x64 at 1 to 4 rounds, a plain
+  counter, the low bits of a 32-bit linear congruential generator, RANDU,
+  a short-period generator; narrow outputs packed least significant bit
+  first) fail at or below its registered size, a canary not caught being a
+  reported finding whose size changes only by a golden change with its
+  reason; and SHALL meet the registered calibration criterion of its pass
+  rule (D1: failure below 1e-10, suspicious in [1e-10, 1e-4), the worse
+  class when the error interval straddles a threshold, one re-run on the
+  registered follow-up key of that judgement, indexed by input form,
+  parameter set, statistic, size and side) on Philox4x64-10 over R
+  registered keys: no failure, and the number of keys with a suspicious
+  first result at most the registered binomial quantile. Runs are
+  informational, not a merge gate: a hosted-CI job up to 2^34 bytes and a
+  manual run up to 2^40 bytes per release, reported under docs/validation/.
+acceptance: >-
+  Worked-example, validity, canary and calibration rows in
+  tests/vectors/battery.toml, registered before the crate; tests run each
+  canary to its registered size and require a failure verdict, and check
+  the calibration counts against the registered quantile; the report
+  records the commit, keys, sizes, the number of judgements, every
+  statistic with pR, pL, bound, class and verdict, and a SHA-256 of its
+  JSON companion.
+source: >-
+  ADR-0017 (founder decisions 2026-12-23: D1, E1); ADR-0016 (Q4).
+parent: null
+related: [NUM-044, NUM-045, TST-006]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12).
+```
