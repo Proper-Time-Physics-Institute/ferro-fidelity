@@ -23,7 +23,7 @@ there) stays in FerroAstro.
 | 0 | Skeleton and gates (done; the placeholder `ferro-fidelity-gate` was removed in step 1) | — | — | — |
 | 1 | Move `ferroastro-real` with history ([move plan](MOVE-PLAN-ferroastro-real.md)); enable the f128 job; remove the placeholder (done here; FerroAstro side pending) | L0 | `ferro-fidelity-real` | step 0 |
 | 2 | Fixed-point types and their trait (ADR-0007). Status: implemented (`crates/ferro-fidelity-fixed`: `Fixed<I, F>`, `UFixed<I, F>`, the sealed `FixedPoint` trait, `Rounding`, `WideProduct`; requirements NUM-027 to NUM-029, API-006, DEP-012; vectors `tests/vectors/fixed-point.toml` and the golden table `fixed_point`) | L0 | `ferro-fidelity-fixed` | step 0 |
-| 3 | Vector harness and the high-precision oracle (ulps and LSBs). The oracle is designed in [ADR-0014](../adr/0014-high-precision-oracle.md) (in parallel with steps 7, 10 and 11, maintainer decision 2026-12-14). Status of the oracle: implemented (`crates/ferro-fidelity-oracle`: the measures `ulps_binade`, `ulps_spacing`, `rel_u2`, `lsb_error` and their signed and binary64 forms, the report-only sweeps, the astro-float cross-check and the compile-time check that fixed point is not `Real`; requirements NUM-037 to NUM-039, API-008, DEP-014; vectors `tests/vectors/oracle.toml` and digest set ORACLE). The vector harness gets its own ADR later | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
+| 3 | Vector harness and the high-precision oracle (ulps and LSBs). The oracle is designed in [ADR-0014](../adr/0014-high-precision-oracle.md) (in parallel with steps 7, 10 and 11, maintainer decision 2026-12-14). Status of the oracle: implemented (`crates/ferro-fidelity-oracle`: the measures `ulps_binade`, `ulps_spacing`, `rel_u2`, `lsb_error` and their signed and binary64 forms, the report-only sweeps, the astro-float cross-check and the compile-time check that fixed point is not `Real`; requirements NUM-037 to NUM-039, API-008, DEP-014; vectors `tests/vectors/oracle.toml` and digest set ORACLE). The vector harness is designed in [ADR-0018](../adr/0018-vector-harness.md) (sub-steps 3.1a–3.5 below; founder decisions V1–V5 of 2026-12-23) | L3 | `ferro-fidelity-vectors`, `ferro-fidelity-oracle` | steps 1, 2 |
 | 4 | **A.** Elementary and special functions with stated bounds, in the order of ADR-0008 (sub-steps 4.1–4.8 below) | L0, L1 | `ferro-fidelity-real`, `ferro-fidelity-special` | step 1 |
 | 5 | **B.** Generic root finding: bisection, Brent or TOMS 748, safeguarded Newton; every solver returns the bracket or residual it reached and never silently hits an iteration cap. Kepler solvers stay in FerroAstro. Designed in [ADR-0009](../adr/0009-root-finding.md) (sub-steps 5.1–5.6 below) | L2 | `ferro-fidelity-roots` | step 4 |
 | 6 | **C.** Quadrature: Gauss–Legendre and Gauss–Kronrod with nodes generated in double-double, tanh–sinh for endpoint singularities, an adaptive driver with an error estimate, Clenshaw–Curtis (deferred by ADR-0010). Designed in [ADR-0010](../adr/0010-quadrature.md) (sub-steps 6.1–6.6 below) | L2 | `ferro-fidelity-quad` | step 4 |
@@ -38,6 +38,24 @@ Step 6 may use the root finder of step 5 for its turning-point search: same-laye
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
 ADR-0010 does not use that edge: turning points are the caller's, so `ferro-fidelity-quad` depends
 only on `ferro-fidelity-real` (DEP-010).
+
+## Step 3 in detail (the vector harness, ADR-0018)
+
+Added 2026-12-23 after the founder chose the vector harness as next work (questionnaire of
+2026-12-23). ADR-0018 is proposed; the founder took the recommended option on V1–V5 on 2026-12-23: the full
+shared scope (V1), pins kept, with a named legacy mode (V2; the revised ADR makes this one named recipe per crate, since the eleven digest framings differ), thin typed
+getters (V3), `publish = false` with FerroAstro keeping its own loaders (V4), and one PR per crate
+(V5). The oracle part of step 3 is done (ADR-0014). **Status: designed; no sub-step started.**
+
+| Sub-step | Content | Crate | Requirements |
+|---|---|---|---|
+| 3.1a | Generator under `tools/vectors_gen/` for the harness's own rows (parser edge cases, framed-sample SHA-256 per digest primitive and per recipe), merged before anything it produces | `tools/` | TST-006, API-012 |
+| 3.1b | Pre-registration: `tests/vectors/vectors-harness.toml` from that generator | `tests/` | TST-002, API-012 |
+| 3.1c | New crate `ferro-fidelity-vectors` (L3, test support, no workspace dependency of any kind, `publish = false`): per-file lazy loading, rows by id and by prefix with a count, typed getters for the value spellings in use, exact parsers (`float.hex()` binary64, raw-bit binary64 with ±∞ and NaN, hex `u64`/`u128`) and a cell getter for every spelling of the mechanical cell survey, the golden-table container with its four format ids and pins, one shared set of digest primitives with a named recipe per crate (founder decision V2: no pin moves), `check` with or without a run count, SplitMix64 and SHA-256 counter-mode words; its own tests with negative controls; the static every-row-read check under `tools/` (enabled per crate at migration); no crate migrated | `ferro-fidelity-vectors`, `tools/` | TST-007, API-012, DEP-018 |
+| 3.2 | Migrate fixed, oracle and real, one PR per crate: nothing under `tests/vectors/` changes, every digest pin unchanged (each crate's framing is its named recipe; a pin never changes), no test deleted and the executed test count not lower, the every-row-read check on | those crates' tests | TST-007 |
+| 3.3 | Migrate special, roots, quad and dual, one PR per crate (same conditions) | those crates' tests | TST-007 |
+| 3.4 | Migrate fft, rng, ode and lsq, one PR per crate (same conditions) | those crates' tests | TST-007 |
+| 3.5 | `tools/trace.py` check: no migrated crate's tests read `tests/vectors/` directly | `tools/` | TST-007 |
 
 ## Step 4 in detail (package A, ADR-0008)
 

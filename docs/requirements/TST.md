@@ -353,6 +353,46 @@ notes: >-
   table follows in a later PR.
 ```
 
+### TST-007 — Tests read registered values through the shared vector harness
+
+```yaml
+id: TST-007
+title: "Every migrated crate reads registered vectors, golden tables and digest pins through ferro-fidelity-vectors: by id, fail closed, every group load with its count, every digest from the one shared set of primitives with the crate's named recipe"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Once a crate's migration (ROADMAP 3.2-3.4) is done, its tests SHALL read
+  tests/vectors/*.toml rows, golden tables and reproducibility-digest pins
+  only through ferro-fidelity-vectors: rows by id with a panic when absent,
+  every load of a group of rows with its expected count, every golden
+  table checked against its pin row (row count and SHA-256), and every
+  digest built from the harness's one shared set of primitives with the
+  crate's named recipe (ADR-0018 D2), checked against its digest row and,
+  where one exists, its run-count row. Every row the crate owns SHALL be
+  read by its tests or listed, with a reason, in the static check's
+  exception table. A migration SHALL change nothing under tests/vectors/,
+  no digest pin, and SHALL NOT delete a test or lower the executed
+  nextest count.
+acceptance: >-
+  Per migration PR: `git diff --exit-code <base> -- tests/vectors/` is
+  empty, every digest pin of the crate unchanged, no #[test] removed, the
+  executed nextest count not lower, and the static every-row-read check
+  (tools/, ADR-0018) enabled for the crate and passing. After ROADMAP 3.5:
+  a tools/trace.py check that no migrated crate's tests read
+  tests/vectors/ directly.
+source: >-
+  ADR-0018 (Decision Outcome, Migration, revision of 2026-12-23); ADR-0003;
+  TST-002.
+parent: TST-002
+related: [TST-001, TST-003, TST-004, API-012, DEP-018]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 3, vector harness); revised the same
+  day after a refuting check (one shared set of primitives with per-crate
+  recipes, not one framing; a static read check, not run-time tracking).
+  Stays draft until ROADMAP 3.4.
+```
+
 ### TST-008 — The statistical battery is validated before any reported run
 
 ```yaml

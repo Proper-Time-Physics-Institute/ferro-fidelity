@@ -526,6 +526,40 @@ notes: >-
   (test_rng_crate_is_l2_on_real_only_has_no_alloc_and_builds_for_wasm32).
 ```
 
+### DEP-018 — ferro-fidelity-vectors: L3 test support, dev-dependency only, no workspace dependency
+
+```yaml
+id: DEP-018
+title: "ferro-fidelity-vectors is L3 test support, used only as a dev-dependency, with no workspace dependency of any kind and only toml and sha2"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The crate ferro-fidelity-vectors SHALL be placed in layer L3 as test
+  support; wherever another workspace crate depends on it, it SHALL do so
+  only under [dev-dependencies]; the crate SHALL have no workspace crate
+  as a normal, build or dev dependency, SHALL have toml and sha2 as its
+  only dependencies and no build dependency, SHALL contain no unsafe
+  code, and SHALL NOT be published until a release decision (ADR-0006).
+acceptance: >-
+  tools/check_layers.py reports no finding with the crate present (the
+  name is already in LAYERS at layer 3 and in TEST_SUPPORT); a
+  tools/tests/test_repo_meta.py check reads the crate's Cargo.toml
+  (exactly toml and sha2 under [dependencies], no workspace crate under
+  any dependency table, no build-dependencies, publish = false) and every
+  other workspace crate's Cargo.toml (the crate, where present, only under
+  [dev-dependencies]).
+source: >-
+  ADR-0018 (Crate); ADR-0001 (layers); DEP-005.
+parent: DEP-005
+related: [TST-007, API-012]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 3); wording revised the same day
+  after a refuting check. No workspace dependency, dev included, because
+  every workspace crate will dev-depend on it and check_layers.py rejects
+  cycles over dev edges too.
+```
+
 ### DEP-019 — ferro-fidelity-battery: L3, unpublished, never a dependency below L3
 
 ```yaml
