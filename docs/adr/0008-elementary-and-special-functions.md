@@ -307,7 +307,8 @@ modulus k only).
   and the elementary functions come from the pinned `libm` crate (NUM-004). NUM-003's notes say so;
   its statement is to be amended when maintainer approval through the ratchet is available.
 * Bad: the speed of the `libm` f64 path is accepted pending measurement; a benchmark against the
-  platform libm runs before the first tagged release (ROADMAP step 4.1b).
+  platform libm runs before the first tagged release (ROADMAP step 4.1b). Measured in
+  docs/validation/f64-libm-benchmark.md; Founder decision (2026-12-23, maintainer session questionnaire, answer "Keep pinned libm (Recommended)"): the cost is accepted and 4.1b is closed.
 
 ### Confirmation
 Today, review: this ADR, the requirements and both vector files land before any implementation

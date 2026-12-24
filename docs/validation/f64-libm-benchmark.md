@@ -116,6 +116,13 @@ function of `ferro-fidelity-special` pays, ADR-0008 option C1), not a like-for-l
   differently; which is closer to the exact value is not measured here (NUM-004 tests the libm
   path against astro-float at its pre-registered bounds).
 
+## Decision
+
+Founder decision (2026-12-23, maintainer session questionnaire, answer "Keep pinned libm (Recommended)"): keep the pinned `libm` crate (ADR-0008 option B2) as the f64 path and accept the
+cost measured here, so that f64 results stay bit-identical on every platform. ROADMAP step 4.1b is
+closed. A rerun on a quiet machine or on other targets may refine the numbers but does not reopen
+the decision.
+
 ## Conclusion
 
 On this machine and these inputs, the pinned `libm` path is within ±5 % of the platform libm for
