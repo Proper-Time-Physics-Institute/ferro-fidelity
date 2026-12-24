@@ -328,7 +328,8 @@ pub fn rc<T: Special>(x: T, y: T) -> T {
 /// (`SPECIAL-DD-RD-REL-ERR`); f64 at most **1 ulp** of the exact result, results in the normal
 /// range (`SPECIAL-F64-RD-ULP`). **Domain** of the bound: x, y ∈ {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] with at most
 /// one zero, z ∈ [2⁻¹⁰⁰, 2¹⁰⁰]. Other arguments with x, y ≥ 0 (at most one zero) and z > 0 give a
-/// result with **no stated bound**.
+/// result with **no stated bound**; where an argument is so small against the largest that it
+/// underflows in the internal scaling and the computation reaches `+∞`, the result is NaN.
 ///
 /// Special values: `z = 0` or `x = y = 0` gives `+∞`; an infinite argument gives `+0` (NaN if the
 /// integral also diverges); a NaN or negative argument gives NaN.
@@ -355,7 +356,9 @@ pub fn rd<T: Special>(x: T, y: T, z: T) -> T {
 /// (`SPECIAL-DD-RJ-REL-ERR`); f64 at most **1 ulp** of the exact result, results in the normal
 /// range (`SPECIAL-F64-RJ-ULP`). **Domain** of the bound: x, y, z ∈ {0} ∪ [2⁻¹⁰⁰, 2¹⁰⁰] with at
 /// most one zero, p ∈ [2⁻¹⁰⁰, 2¹⁰⁰]. Other arguments with x, y, z ≥ 0 (at most one zero) and
-/// p > 0 give a result with **no stated bound**.
+/// p > 0 give a result with **no stated bound**; where an argument is so small against the
+/// largest that it underflows in the internal scaling and the computation reaches `+∞`, the result
+/// is NaN.
 ///
 /// Special values: `p = 0` or two zeros among x, y, z give `+∞`; an infinite argument gives `+0`
 /// (NaN if the integral also diverges); a NaN or negative argument gives NaN (the Cauchy

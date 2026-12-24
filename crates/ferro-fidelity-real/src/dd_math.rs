@@ -137,8 +137,17 @@ pub(crate) fn exp(x: Dd) -> Dd {
 
 /// Below this magnitude (`2^-900`, the lower end of the stated domains of the odd functions),
 /// `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh`, `asinh`, `atanh`, `exp_m1` and `ln_1p` return the
-/// argument: each equals `x(1 + d)` with `|d| <= x² < 2^-1800`, and forming it through products
-/// would underflow to a signed zero (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+/// argument. The exact value differs from `x` by `|f(x) − x| <= |x|³ < 2^-2700` for the eight odd
+/// functions and by `|f(x) − x| < x² < 2^-1800` for `exp_m1` and `ln_1p` (a relative deviation
+/// of about `|x|/2`). Either is far below half the smallest subnormal, so the correctly rounded
+/// double-word is `(x, 0)`; forming it through products would underflow to a signed zero
+/// (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+///
+/// The threshold is not observable between `2^-1072` and `2^-537`: there the full computation
+/// also returns `(x, 0)`, so moving it anywhere in that range (`2^-901`, say) changes no output.
+/// The row pins it from below (the full computation fails at `2^-1073` and `2^-1074`); the test
+/// `tiny_threshold_pinned_from_above` pins it from above, at arguments whose correctly rounded
+/// double-word has a non-zero trailing word.
 const TINY: f64 = f64::from_bits(0x07b0_0000_0000_0000);
 
 /// Whether `x` is a non-zero argument below [`TINY`] in magnitude.

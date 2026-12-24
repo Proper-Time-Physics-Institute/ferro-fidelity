@@ -516,3 +516,38 @@ fn f64_is_the_double_double_result_rounded_once() {
     );
     assert_eq!(checked, CASES);
 }
+
+/// The out-of-domain guard of R_D and R_J (issue #26 fix, `outside_domain_nan` in
+/// `carlson.rs`): where the integral converges but an argument is so far below the largest that
+/// it underflows to zero after the scaling by `4⁻ᵏ`, the kernel returns `+∞`; the result is NaN
+/// instead (outside the stated domains, no stated bound). Each case below reaches the guard
+/// (removing it turns every one into `+∞`), in double-double and in f64.
+///
+/// Verifies: NUM-007
+#[test]
+fn rd_rj_underflowed_arguments_give_nan_not_infinity() {
+    let sub = f64::from_bits(1); // 2^-1074, the smallest subnormal
+    let small = f64::from_bits(1 << 24); // lint: allow-literal(2^-1050, a subnormal)
+    let (big, mid) = (2.0_f64.powi(1000), 2.0_f64.powi(100)); // lint: allow-literal(arguments 2^1000 and 2^100, far outside the stated domains)
+    let rd_cases = [[big, big, sub], [0.0, big, sub], [small, mid, small]];
+    let rj_cases = [
+        [0.0, sub, 1.0, sub],
+        [0.0, sub, 1.0, small],
+        [0.0, small, small, small],
+    ];
+    let dd = DoubleDouble::from_f64;
+    for [x, y, z] in rd_cases {
+        let (a, b) = (rd(x, y, z), rd(dd(x), dd(y), dd(z)));
+        assert!(
+            a.is_nan() && b.is_nan(),
+            "rd({x:e}, {y:e}, {z:e}) = {a:e}, {b:?}"
+        );
+    }
+    for [x, y, z, p] in rj_cases {
+        let (a, b) = (rj(x, y, z, p), rj(dd(x), dd(y), dd(z), dd(p)));
+        assert!(
+            a.is_nan() && b.is_nan(),
+            "rj({x:e}, {y:e}, {z:e}, {p:e}) = {a:e}, {b:?}"
+        );
+    }
+}
