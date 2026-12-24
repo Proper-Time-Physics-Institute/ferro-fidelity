@@ -518,3 +518,87 @@ retrieved = "2026-12-23"
 tolerance = { abs = 0 }
 tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
 verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "RNG-WORDS-REPRO-DIGEST"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "SHA-256 digest of the integer runs of digest set RNG of ferro-fidelity-rng (ROADMAP sub-step 9.4), the same for every backend: philox4x64_10 of every frozen counter (zero, all ones, carries into counter words 1, 2 and 3, the last block before the 2^256 wrap, two seeded) under every frozen key (zero, all ones, Key::new(20261223, 0), Key::from_seed(20261223, 0), two seeded); philox4x64_rounds for 0 to 12 rounds; splitmix64_s of the edge and 32 seeded words; Key::from_seed on the edge words; for every key and counter a stream run (64 words by next_u64 and fill_u64, then position); Stream::at at frozen positions up to u64::MAX (position, 9 words, position); lemire_threshold and 256 draws of below (with the final position) for twelve ranges from 1 to u64::MAX; the integer error cases as their Debug names; seeded words are SHA-256 counter mode as tests/common/mod.rs; words and sizes as u64 and reals as their leading and trailing binary64 words, little-endian, NaN words hashed as one canonical NaN, the sign of a zero kept (so the zeros of u1 = 1, of either sign by ADR-0016 F-3, are pinned bit for bit); read as a big-endian unsigned integer"
+value = "35950408900441906679690689653512556028211483246087575236276955980865347587288"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-rng/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 9.4), set before merge, as the ROOTS, QUAD, LSQ, ODE, DUAL and FFT pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-006 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The generator core is integer arithmetic only, the conversions are exact and the normal variates a fixed sequence of the backend's operations without FMA (FMA_SITES empty; ADR-0016, Determinism), so the digest pins every word, signed zeros included, and is the same on every supported target (NUM-043). f128 is not in the set (nightly follow-up job, founder decision 2026-12-23)."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md (Determinism, digest set RNG)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an output bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-23 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "RNG-WORDS-REPRO-DIGEST-RUNS"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "number of named runs of digest set RNG hashed by the test of RNG-WORDS-REPRO-DIGEST (integer)"
+value = 67
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-rng/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when RNG-WORDS-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as FFT-F64-REPRO-DIGEST-RUNS). Target-independent: the runs are frozen lists of the test and the committed golden tables."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "RNG-F64-REPRO-DIGEST"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "SHA-256 digest of the f64 runs of digest set RNG of ferro-fidelity-rng (ROADMAP sub-step 9.4): for each interval [0, 1), (0, 1] and (0, 1) uniform_from_words on the words of every f64 row of the committed golden table tests/vectors/golden/rng_uniforms.csv (frozen by its SHA-256 in RNG-GOLDEN-UNIFORM-ROWS) and on every edge word, and 256 uniform_in draws of a frozen stream crossing a counter carry; normal_from_words on the words of every f64 row of tests/vectors/golden/rng_normals.csv (frozen by RNG-GOLDEN-NORMAL-ROWS), on u1 = 1 with each row's u2, and on each row's u1 with u2 at the four odd multiples of pi/4; 256 normal_pair draws of a frozen stream; the float error cases (words short) as their Debug names; words and sizes as u64 and reals as their leading and trailing binary64 words, little-endian, NaN words hashed as one canonical NaN, the sign of a zero kept (so the zeros of u1 = 1, of either sign by ADR-0016 F-3, are pinned bit for bit); read as a big-endian unsigned integer"
+value = "66026276354602229938343435245411272151479625766438612493449278307498039322024"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-rng/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 9.4), set before merge, as the ROOTS, QUAD, LSQ, ODE, DUAL and FFT pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-006 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The generator core is integer arithmetic only, the conversions are exact and the normal variates a fixed sequence of the backend's operations without FMA (FMA_SITES empty; ADR-0016, Determinism), so the digest pins every word, signed zeros included, and is the same on every supported target (NUM-043). f128 is not in the set (nightly follow-up job, founder decision 2026-12-23)."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md (Determinism, digest set RNG)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an output bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-23 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "RNG-F64-REPRO-DIGEST-RUNS"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "number of named runs of digest set RNG hashed by the test of RNG-F64-REPRO-DIGEST (f64)"
+value = 9
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-rng/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when RNG-F64-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as FFT-F64-REPRO-DIGEST-RUNS). Target-independent: the runs are frozen lists of the test and the committed golden tables."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."
+
+[[vector]]
+id = "RNG-DD-REPRO-DIGEST"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "SHA-256 digest of the double-double runs of digest set RNG of ferro-fidelity-rng (ROADMAP sub-step 9.4): for each interval [0, 1), (0, 1] and (0, 1) uniform_from_words on the words of every DD row of the committed golden table tests/vectors/golden/rng_uniforms.csv (frozen by its SHA-256 in RNG-GOLDEN-UNIFORM-ROWS) and on every pair of edge words, and 256 uniform_in draws of a frozen stream crossing a counter carry; normal_from_words on the words of every DD row of tests/vectors/golden/rng_normals.csv (frozen by RNG-GOLDEN-NORMAL-ROWS; u1 near 1 included, the F-1 series), on u1 = 1 with each row's u2, and on each row's u1 with u2 at the four odd multiples of pi/4; 256 normal_pair draws of a frozen stream; the float error cases (words short) as their Debug names; words and sizes as u64 and reals as their leading and trailing binary64 words, little-endian, NaN words hashed as one canonical NaN, the sign of a zero kept (so the zeros of u1 = 1, of either sign by ADR-0016 F-3, are pinned bit for bit); read as a big-endian unsigned integer"
+value = "102463763300403758846802265979507210226952873635945719321516197560004441370534"
+unit = "1 (SHA-256 digest as an unsigned decimal integer)"
+kind = "defined"
+source = "Regression pin computed by crates/ferro-fidelity-rng/tests/reproducibility_digest.rs on x86_64 Linux (rustc 1.99.0, libm 0.2.16) on the branch that adds the test (ROADMAP sub-step 9.4), set before merge, as the ROOTS, QUAD, LSQ, ODE, DUAL and FFT pins were; reproduced identically in debug and release builds, with -C target-cpu=native, with default features and with --no-default-features --features libm; not pre-registered, because the digest is only known after running the code (NUM-006 notes: the pins are regression pins set when the set lands). It must be equal on x86_64, on aarch64 and in the libm build. A new digest set of a crate that had none, not a change of an existing pin (NUM-006 notes: digest sets are frozen once pinned). The generator core is integer arithmetic only, the conversions are exact and the normal variates a fixed sequence of the backend's operations without FMA (FMA_SITES empty; ADR-0016, Determinism), so the digest pins every word, signed zeros included, and is the same on every supported target (NUM-043). f128 is not in the set (nightly follow-up job, founder decision 2026-12-23)."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md (Determinism, digest set RNG)"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: the digest either matches bit for bit or an output bit changed. A change is made only through the golden-change route (TST-003), with the reason recorded here."
+verified_by = "Computed by the digest test on x86_64 Linux on 2026-12-23 and committed with it (reproduced there in debug and release, with -C target-cpu=native and with --no-default-features --features libm); checked on aarch64 by the CI job digest (aarch64), a required check since 2026-12-19."
+
+[[vector]]
+id = "RNG-DD-REPRO-DIGEST-RUNS"
+requirement = ["NUM-043", "NUM-006"]
+quantity = "number of named runs of digest set RNG hashed by the test of RNG-DD-REPRO-DIGEST (double-double)"
+value = 9
+unit = "runs (name groups)"
+kind = "defined"
+source = "Regression pin of the digest test crates/ferro-fidelity-rng/tests/reproducibility_digest.rs, which counts the name groups it hashes; the count printed when RNG-DD-REPRO-DIGEST was pinned. Set on the branch that adds the test, as the digest pin is, not pre-registered (as FFT-F64-REPRO-DIGEST-RUNS). Target-independent: the runs are frozen lists of the test and the committed golden tables."
+citation = "docs/requirements/NUM.md (NUM-043, NUM-006); docs/adr/0016-random-numbers.md"
+retrieved = "2026-12-23"
+tolerance = { abs = 0 }
+tolerance_rationale = "Exact: a count of runs. A change means a run was added or dropped and goes through the golden-change route (TST-003) together with the digest."
+verified_by = "Printed and asserted by the digest test on x86_64 Linux on 2026-12-23 (debug, release, -C target-cpu=native, --no-default-features --features libm), and asserted in the digest (aarch64) job."

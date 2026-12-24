@@ -68,7 +68,7 @@ jobs:
       # NUM-006 ("no feature changes a result"): the digest tests again without the std feature,
       # against the same pins, so that a result that depends on the feature set fails here.
       - name: reproducibility digests without std (libm)
-        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft --no-default-features --features libm --test reproducibility_digest
+        run: cargo nextest run -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-rng --no-default-features --features libm --test reproducibility_digest
       - name: cargo deny check
         run: cargo deny check
       - name: cargo doc
@@ -146,7 +146,8 @@ jobs:
   # field of every entry point; for the ode crate, every evaluation point, every value shown to the
   # observer and every result field of every entry point; for the dual crate, every value and
   # derivative bit on its grids, conventions and composition points; for the fft crate, every plan
-  # table and transform of both algorithms at every registered length; for the fixed crate, every
+  # table and transform of both algorithms at every registered length; for the rng crate,
+  # every word, uniform, integer and normal variate of its frozen runs; for the fixed crate, every
   # operation's results on its grid; for the oracle, every measure and sweep report on its grid)
   # and compare them with the values pinned in tests/vectors/reproducibility-digest.toml; here it
   # runs on a GitHub-hosted Arm runner, where libm takes other code paths (NEON sqrt/fma) than on
@@ -164,7 +165,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - name: Run the reproducibility digest test
-        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
+        run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-rng -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
 
   # Timeout 20 minutes (15 until ROADMAP 10.2): the whole job took about 6.5 minutes at PR #73,
   # pytest about 4.7 of them, of which the DOP853 refinement of the ODE generator (ROADMAP 10.1)
