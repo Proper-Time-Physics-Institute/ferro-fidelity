@@ -713,3 +713,38 @@ notes: >-
   New 2026-12-23 (design, ROADMAP step 12). The crate is not published
   (publish = false), so this API is internal tooling, not a semver surface.
 ```
+
+### API-014 — Interpolation API: caller-owned buffers, explicit range policy, never panics or allocates
+
+```yaml
+id: API-014
+title: "ferro-fidelity-interp takes caller-owned buffers, validates before writing, makes extrapolation explicit, and never panics or allocates"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL expose polynomial evaluation with
+  derivatives, a barycentric Lagrange interpolant, a confluent Hermite
+  interpolant returning the value and derivatives, natural and clamped
+  cubic splines returning the value and first and second derivatives, and
+  bilinear grid interpolation returning the value and both first partials;
+  all storage SHALL be caller-owned; every input SHALL be validated before
+  any write; evaluation outside the data range SHALL be an error unless the
+  caller opts in; every error SHALL be a value, and no input SHALL cause a
+  panic or an allocation.
+acceptance: >-
+  Tests cover every error variant (empty input, length mismatch, short
+  buffer, non-increasing knots or axes, duplicate nodes with +0 and -0
+  equal, zero multiplicity, non-finite nodes or abscissae under either
+  domain, span overflow, barycentric weight or intermediate range, out of
+  range, too many derivatives) and check that no output buffer is written
+  on error; a seeded no-panic property test of at least 1e5 random inputs
+  per entry point, including non-finite values and short buffers, returns
+  Ok or Err and never panics; the wasm32 builds without alloc succeed.
+source: >-
+  ADR-0019 (API sketch).
+parent: null
+related: [API-010, API-011, NUM-046, DEP-020]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13).
+```

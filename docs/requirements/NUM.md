@@ -2507,3 +2507,70 @@ notes: >-
   New 2026-12-23 (design, ROADMAP step 12). The pins are regression pins
   set when the set lands (ROADMAP 12.4).
 ```
+
+### NUM-046 — Interpolation: stated rounding bounds per method, checked against the oracle
+
+```yaml
+id: NUM-046
+title: "Every ferro-fidelity-interp method states its rounding-error bound and calibrated target per backend, and computed results stay within both on the registered cases"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL state, for polynomial evaluation (with
+  derivatives), barycentric Lagrange interpolation, confluent Hermite
+  interpolation (with derivatives), natural and clamped cubic splines and
+  bilinear grid interpolation, a rounding-error bound per backend (cited and
+  checked against its source at registration, or derived in ADR-0019 and
+  re-derived at registration) and a calibrated target; on every registered
+  case the computed result SHALL be within both. Truncation error SHALL be
+  documented as the classical remainder and SHALL NOT be claimed for
+  caller data.
+acceptance: >-
+  For each method, backend (f64, double-double) and registered case,
+  tests load the -BOUND and -TARGET rows of tests/vectors/interp.toml and
+  check the measured error against an mpmath reference at >= 256 bits;
+  truncation rows on registered smooth functions check the documented
+  remainder; exact node hits return the data exactly.
+source: >-
+  ADR-0019 (source-check table); Higham 2002 (eq. 5.3, Theorem 9.12);
+  Higham 2004 (IMA J. Numer. Anal. 24); Hall and Meyer 1976 (J. Approx.
+  Theory 16).
+parent: null
+related: [NUM-006, NUM-047, API-014]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13; founder decisions 2026-12-24:
+  A1, D1, E1, caller node order, no truncation estimate). Constants still
+  marked "entry check" in ADR-0019 are checked against their primary
+  sources at 13.1.
+```
+
+### NUM-047 — Deterministic interpolation results on every target
+
+```yaml
+id: NUM-047
+title: "Interpolation results are bit-identical on every supported target for the same inputs and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL follow NUM-006's reproducibility rules: a
+  fixed operation order per method as ADR-0019 pins it (in particular,
+  spline and bilinear complements computed directly from the abscissa,
+  b = x_{i+1} - x and (1 - t) = (x1 - x)/(x1 - x0), never as h - a or
+  1 - t), no FMA in this crate's source, no CPU-feature dispatch; so that
+  its results are bit-identical on every supported target for the same
+  inputs and pinned commit.
+acceptance: >-
+  Digest set INTERP hashes every method's outputs on the registered cases
+  in f64 and double-double and matches digest vectors pinned when the set
+  lands, natively on x86_64 Linux and in the digest (aarch64) job; a source
+  scan finds no mul_add or fma call (empty FMA_SITES).
+source: >-
+  NUM-006; ADR-0019.
+parent: null
+related: [NUM-006, NUM-046]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13). The pins are regression pins
+  set when the set lands (ROADMAP 13.4).
+```
