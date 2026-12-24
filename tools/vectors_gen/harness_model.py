@@ -62,7 +62,7 @@ _HEX_SUBNORMAL = re.compile(r"(-?)0x0\.([0-9a-f]{1,13})p-1022")
 _RAW = re.compile(r"f64:([0-9a-f]{16})")
 _HEX_INT = re.compile(r"[0-9a-f]+")
 _DEC_INT = re.compile(r"-?(0|[1-9][0-9]*)")
-_DEC_REAL = re.compile(r"-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?")
+_DEC_REAL = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-][0-9]+)?")
 
 
 def _mantissa(digits: str) -> int:
@@ -147,8 +147,14 @@ def parse_decimal_int(s: str, kind: str) -> int:
 
 
 def check_decimal_real(s: str) -> str:
-    """Return a decimal real spelling unchanged if it matches ``-?d+[.d+][(e|E)[+-]d+]``."""
-    if not _DEC_REAL.fullmatch(s):
+    """Return a decimal real spelling unchanged if it is ``-?(0|[1-9]d*)[.d+][(e|E)(+|-)d+]``.
+
+    The exponent carries its sign and may have leading zeros (lsq_nist writes ``E-03``); the
+    integer part has none; a spelling whose digits are all zero has no minus sign. Every committed
+    decimal-real cell matches.
+    """
+    mantissa = re.split("[eE]", s)[0]
+    if not _DEC_REAL.fullmatch(s) or (s.startswith("-") and set(mantissa[1:]) <= {"0", "."}):
         raise RejectedError(f"not a decimal real: {s!r}")
     return s
 
@@ -201,86 +207,100 @@ PARSERS: dict[str, Callable[[str], object]] = {
 
 @dataclass(frozen=True)
 class ParserCase:
-    """One parser input, with the reason it is registered."""
+    """One parser input, whether the parser accepts it, and why it is registered."""
 
     name: str
     parser: str
     text: str
+    accept: bool
     why: str
 
 
-def _c(name: str, parser: str, text: str, why: str) -> ParserCase:
-    return ParserCase(name, parser, text, why)
+def _ok(name: str, parser: str, text: str, why: str) -> ParserCase:
+    return ParserCase(name, parser, text, True, why)
+
+
+def _no(name: str, parser: str, text: str, why: str) -> ParserCase:
+    return ParserCase(name, parser, text, False, why)
 
 
 #: ADR-0018's pre-registered parser edge cases (3.1b registers one row per case).
 PARSER_CASES: tuple[ParserCase, ...] = (
     # float.hex() binary64
-    _c("HEX-ONE", "hex_f64", "0x1.0000000000000p+0", "1.0 as float.hex() writes it"),
-    _c("HEX-ONE-SHORT", "hex_f64", "0x1.0p+0", "fewer than 13 digits, padded on the right"),
-    _c("HEX-NEG", "hex_f64", "-0x1.8000000000000p+1", "a negative normal (-3)"),
-    _c("HEX-ZERO", "hex_f64", "0x0.0p+0", "+0"),
-    _c("HEX-NEG-ZERO", "hex_f64", "-0x0.0p+0", "-0, the dual.toml spelling"),
-    _c("HEX-MIN-SUB", "hex_f64", "0x0.0000000000001p-1022", "the smallest subnormal"),
-    _c("HEX-MAX-SUB", "hex_f64", "0x0.fffffffffffffp-1022", "the largest subnormal"),
-    _c("HEX-MIN-NORMAL", "hex_f64", "0x1.0000000000000p-1022", "the smallest normal"),
-    _c("HEX-MAX", "hex_f64", "0x1.fffffffffffffp+1023", "the largest finite"),
-    _c("HEX-WIDE", "hex_f64", "0x1.00000000000000p+0", "14 digits: wider than 52 bits"),
-    _c("HEX-EXP-HIGH", "hex_f64", "0x1.0p+1024", "exponent above binary64"),
-    _c("HEX-EXP-LOW", "hex_f64", "0x1.0p-1023", "a normal below the normal range"),
-    _c("HEX-SUB-ZERO", "hex_f64", "0x0.0p-1022", "zero in the subnormal form"),
-    _c("HEX-INF", "hex_f64", "inf", "infinity is not a float.hex() table spelling"),
-    _c("HEX-NAN", "hex_f64", "nan", "NaN is not a float.hex() table spelling"),
-    _c("HEX-UPPER", "hex_f64", "0x1.8P+1", "uppercase"),
-    _c("HEX-EXP-LEADING-ZERO", "hex_f64", "0x1.0p+01", "exponent with a leading zero"),
-    _c("HEX-NO-SIGN", "hex_f64", "0x1.0p0", "exponent without a sign"),
+    _ok("HEX-ONE", "hex_f64", "0x1.0000000000000p+0", "1.0 as float.hex() writes it"),
+    _ok("HEX-SHORT", "hex_f64", "0x1.8p+1", "one digit, padded on the right (3.0)"),
+    _ok("HEX-NEG", "hex_f64", "-0x1.8000000000000p+1", "a negative normal (-3)"),
+    _ok("HEX-ZERO", "hex_f64", "0x0.0p+0", "+0"),
+    _ok("HEX-NEG-ZERO", "hex_f64", "-0x0.0p+0", "-0, the dual.toml spelling"),
+    _ok("HEX-MIN-SUB", "hex_f64", "0x0.0000000000001p-1022", "the smallest subnormal"),
+    _ok("HEX-MAX-SUB", "hex_f64", "0x0.fffffffffffffp-1022", "the largest subnormal"),
+    _ok("HEX-MIN-NORMAL", "hex_f64", "0x1.0000000000000p-1022", "the smallest normal"),
+    _ok("HEX-MAX", "hex_f64", "0x1.fffffffffffffp+1023", "the largest finite"),
+    _no("HEX-WIDE", "hex_f64", "0x1.00000000000000p+0", "14 digits: wider than 52 bits"),
+    _no("HEX-EXP-HIGH", "hex_f64", "0x1.0p+1024", "exponent above binary64"),
+    _no("HEX-EXP-LOW", "hex_f64", "0x1.0p-1023", "a normal below the normal range"),
+    _no("HEX-SUB-ZERO", "hex_f64", "0x0.0p-1022", "zero in the subnormal form"),
+    _no("HEX-INF", "hex_f64", "inf", "infinity is not a float.hex() table spelling"),
+    _no("HEX-NAN", "hex_f64", "nan", "NaN is not a float.hex() table spelling"),
+    _no("HEX-UPPER-P", "hex_f64", "0x1.8P+1", "uppercase P"),
+    _no("HEX-UPPER-DIGIT", "hex_f64", "0x1.Ap+1", "an uppercase hex digit"),
+    _no("HEX-EXP-LEADING-ZERO", "hex_f64", "0x1.0p+01", "exponent with a leading zero"),
+    _no("HEX-NO-SIGN", "hex_f64", "0x1.0p0", "exponent without a sign"),
     # raw bits
-    _c("RAW-POS-INF", "raw_f64", "f64:7ff0000000000000", "+inf, kept"),
-    _c("RAW-NEG-INF", "raw_f64", "f64:fff0000000000000", "-inf, kept"),
-    _c("RAW-QNAN", "raw_f64", "f64:7ff8000000000000", "the quiet NaN, kept"),
-    _c("RAW-NAN-PAYLOAD", "raw_f64", "f64:7ff4000000000001", "a signalling NaN payload, kept"),
-    _c("RAW-NEG-ZERO", "raw_f64", "f64:8000000000000000", "-0, kept"),
-    _c("RAW-SHORT", "raw_f64", "f64:7ff000000000000", "15 digits"),
-    _c("RAW-UPPER", "raw_f64", "f64:7FF0000000000000", "uppercase"),
-    _c("RAW-NO-TAG", "raw_f64", "7ff0000000000000", "without the f64: tag"),
+    _ok("RAW-POS-INF", "raw_f64", "f64:7ff0000000000000", "+inf, kept"),
+    _ok("RAW-NEG-INF", "raw_f64", "f64:fff0000000000000", "-inf, kept"),
+    _ok("RAW-QNAN", "raw_f64", "f64:7ff8000000000000", "the quiet NaN, kept"),
+    _ok("RAW-NAN-PAYLOAD", "raw_f64", "f64:7ff4000000000001", "a signalling NaN payload, kept"),
+    _ok("RAW-NEG-ZERO", "raw_f64", "f64:8000000000000000", "-0, kept"),
+    _no("RAW-SHORT", "raw_f64", "f64:7ff000000000000", "15 digits"),
+    _no("RAW-UPPER", "raw_f64", "f64:7FF0000000000000", "uppercase"),
+    _no("RAW-NO-TAG", "raw_f64", "7ff0000000000000", "without the f64: tag"),
     # hex integers
-    _c("U64-ONE-DIGIT", "hex_u64", "a", "one digit"),
-    _c("U64-SIXTEEN", "hex_u64", "0123456789abcdef", "16 digits with a leading zero"),
-    _c("U64-MAX", "hex_u64", "ffffffffffffffff", "u64::MAX"),
-    _c("U64-SEVENTEEN", "hex_u64", "10000000000000000", "17 digits"),
-    _c("U64-PREFIX", "hex_u64", "0x1", "a 0x prefix"),
-    _c("U64-EMPTY", "hex_u64", "", "empty"),
-    _c("U128-ONE-DIGIT", "hex_u128", "0", "one digit, zero"),
-    _c("U128-MAX", "hex_u128", "f" * 32, "u128::MAX"),
-    _c("U128-THIRTY-THREE", "hex_u128", "1" + "0" * 32, "33 digits"),
+    _ok("U64-ONE-DIGIT", "hex_u64", "a", "one digit"),
+    _ok("U64-SIXTEEN", "hex_u64", "0123456789abcdef", "16 digits with a leading zero"),
+    _ok("U64-MAX", "hex_u64", "ffffffffffffffff", "u64::MAX"),
+    _no("U64-SEVENTEEN", "hex_u64", "10000000000000000", "17 digits"),
+    _no("U64-PREFIX", "hex_u64", "0x1", "a 0x prefix"),
+    _no("U64-EMPTY", "hex_u64", "", "empty"),
+    _no("U64-UPPER", "hex_u64", "A", "an uppercase hex digit"),
+    _ok("U128-ONE-DIGIT", "hex_u128", "0", "one digit, zero"),
+    _ok("U128-MAX", "hex_u128", "f" * 32, "u128::MAX"),
+    _no("U128-THIRTY-THREE", "hex_u128", "1" + "0" * 32, "33 digits"),
     # decimal integers
-    _c("DEC-ZERO", "dec_u64", "0", "zero"),
-    _c("DEC-U64-MAX", "dec_u64", str(MASK64), "u64::MAX"),
-    _c("DEC-U64-OVER", "dec_u64", str(MASK64 + 1), "u64::MAX + 1"),
-    _c("DEC-U64-NEG", "dec_u64", "-1", "negative for u64"),
-    _c("DEC-I64-MIN", "dec_i64", str(-(1 << 63)), "i64::MIN, 20 characters"),
-    _c("DEC-I64-MAX", "dec_i64", str((1 << 63) - 1), "i64::MAX"),
-    _c("DEC-LEADING-ZERO", "dec_i64", "007", "leading zeros"),
-    _c("DEC-NEG-ZERO", "dec_i64", "-0", "-0 is not an integer spelling"),
-    _c("DEC-PLUS", "dec_i64", "+1", "a plus sign"),
-    _c("DEC-I128-MIN", "dec_i128", str(-(1 << 127)), "i128::MIN"),
-    _c("DEC-I128-OVER", "dec_i128", str(1 << 127), "i128::MAX + 1"),
+    _ok("DEC-ZERO", "dec_u64", "0", "zero"),
+    _ok("DEC-U64-MAX", "dec_u64", str(MASK64), "u64::MAX"),
+    _no("DEC-U64-OVER", "dec_u64", str(MASK64 + 1), "u64::MAX + 1"),
+    _no("DEC-U64-NEG", "dec_u64", "-1", "negative for u64"),
+    _ok("DEC-I64-MIN", "dec_i64", str(-(1 << 63)), "i64::MIN, 20 characters"),
+    _ok("DEC-I64-MAX", "dec_i64", str((1 << 63) - 1), "i64::MAX"),
+    _no("DEC-LEADING-ZERO", "dec_i64", "007", "leading zeros"),
+    _no("DEC-NEG-ZERO", "dec_i64", "-0", "-0 is not an integer spelling"),
+    _no("DEC-PLUS", "dec_i64", "+1", "a plus sign"),
+    _ok("DEC-I128-MIN", "dec_i128", str(-(1 << 127)), "i128::MIN"),
+    _no("DEC-I128-OVER", "dec_i128", str(1 << 127), "i128::MAX + 1"),
     # decimal reals (checked text)
-    _c("REAL-PLAIN", "dec_real", "-1.25", "a plain decimal"),
-    _c("REAL-INT", "dec_real", "3", "an integer spelling"),
-    _c("REAL-EXP-LOWER", "dec_real", "1.5e-300", "lowercase exponent"),
-    _c("REAL-EXP-UPPER", "dec_real", "0.429796848199937E-03", "uppercase E (lsq_nist reference)"),
-    _c("REAL-NO-INT-PART", "dec_real", ".5", "no digit before the point"),
-    _c("REAL-HEX", "dec_real", "0x1.0p+0", "a hex float is not a decimal real"),
-    _c("REAL-INF", "dec_real", "inf", "infinity"),
+    _ok("REAL-PLAIN", "dec_real", "-1.25", "a plain decimal"),
+    _ok("REAL-INT", "dec_real", "3", "an integer spelling"),
+    _ok("REAL-EXP-LOWER", "dec_real", "1.5e-300", "lowercase exponent"),
+    _ok(
+        "REAL-EXP-UPPER", "dec_real", "0.429796848199937E-03", "uppercase E, exponent 03 (lsq_nist)"
+    ),
+    _no("REAL-EXP-UNSIGNED", "dec_real", "1e5", "an exponent without a sign"),
+    _no("REAL-NEG-ZERO", "dec_real", "-0", "-0 is not a real spelling"),
+    _no("REAL-INT-LEADING-ZERO", "dec_real", "007.5", "leading zeros before the point"),
+    _no("REAL-NO-INT-PART", "dec_real", ".5", "no digit before the point"),
+    _no("REAL-HEX", "dec_real", "0x1.0p+0", "a hex float is not a decimal real"),
+    _no("REAL-INF", "dec_real", "inf", "infinity"),
     # cell lists
-    _c("LIST-SINGLE", "value_list", "0x1.0000000000000p+0", "one value, lo = +0"),
-    _c("LIST-PAIRS", "value_list", "0x1.0p+0:-0x1.0p-54;-0x1.8p+1", "a hi:lo pair, then one value"),
-    _c("LIST-EMPTY", "value_list", "", "empty"),
-    _c("LIST-TRIPLE", "value_list", "0x1.0p+0:0x0.0p+0:0x0.0p+0", "three parts"),
-    _c("WORDS-TWO", "hex_words", "0000000000000001 ffffffffffffffff", "two words"),
-    _c("WORDS-SHORT", "hex_words", "1 ffffffffffffffff", "a word of fewer than 16 digits"),
-    _c("WORDS-DOUBLE-SPACE", "hex_words", "0000000000000001  ffffffffffffffff", "two spaces"),
+    _ok("LIST-SINGLE", "value_list", "0x1.0000000000000p+0", "one value, lo = +0"),
+    _ok(
+        "LIST-PAIRS", "value_list", "0x1.0p+0:-0x1.0p-54;-0x1.8p+1", "a hi:lo pair, then one value"
+    ),
+    _no("LIST-EMPTY", "value_list", "", "empty"),
+    _no("LIST-TRIPLE", "value_list", "0x1.0p+0:0x0.0p+0:0x0.0p+0", "three parts"),
+    _ok("WORDS-TWO", "hex_words", "0000000000000001 ffffffffffffffff", "two words"),
+    _no("WORDS-SHORT", "hex_words", "1 ffffffffffffffff", "a word of fewer than 16 digits"),
+    _no("WORDS-DOUBLE-SPACE", "hex_words", "0000000000000001  ffffffffffffffff", "two spaces"),
 )
 
 
@@ -352,7 +372,14 @@ class RecipeError(ValueError):
 
 
 class Frame:
-    """The shared digest primitives over one recipe, as ADR-0018's ``Frame``."""
+    """The shared digest primitives over one recipe, as ADR-0018's ``Frame``.
+
+    The model writes every item straight into one byte stream. The ode crate does not: it writes
+    each run's items into a ``Log`` byte buffer, interleaved with the observer's records, and
+    flushes the buffer into the hash afterwards. The bytes hashed are the same, but the order of
+    writes differs from the order of calls, so 3.1c needs either nested frames (a buffer frame
+    appended to its parent) or a buffer the ode recipe flushes; this model does not cover that.
+    """
 
     def __init__(self, recipe: Recipe | None = None) -> None:
         """Start an empty frame; without a recipe only the recipe-free primitives work."""

@@ -46,8 +46,166 @@ def _cells(table: str, column: str) -> Iterator[str]:
         yield row[column]
 
 
+#: The decimal-real columns of the committed tables (ADR-0018's survey).
+REAL_COLUMNS = (
+    ("aps_roots", "root"),
+    ("aps_roots", "bracket_lo"),
+    ("carlson_rd", "rd"),
+    ("dual_compositions", "exact_jacobian"),
+    ("dual_derivatives", "exact_derivative"),
+    ("dual_derivatives", "weight"),
+    ("erf", "erf"),
+    ("fft_transforms", "X_re"),
+    ("gauss_kronrod", "node"),
+    ("gauss_legendre", "weight"),
+    ("lsq_nist", "reference"),
+    ("lsq_well", "reference"),
+    ("rng_normals", "z1"),
+)
+
+
 def _bits(x: float) -> int:
     return int(struct.unpack("<Q", struct.pack("<d", x))[0])
+
+
+_LOWER_HEX = set("0123456789abcdef")
+
+
+def _hex_digits(s: str, lo: int, hi: int) -> bool:
+    return lo <= len(s) <= hi and set(s) <= _LOWER_HEX
+
+
+def _unsigned_no_lz(s: str) -> bool:
+    return s.isascii() and s.isdigit() and (s == "0" or s[0] != "0")
+
+
+def _ref_hex_f64(s: str) -> bool:
+    """Accept per the ADR-0018 amendment of 2026-12-24, written without the model's regexes."""
+    body = s.removeprefix("-")
+    if body == "0x0.0p+0":
+        return True
+    if not body.startswith(("0x1.", "0x0.")) or "p" not in body:
+        return False
+    frac, _, exp = body[4:].partition("p")
+    if not _hex_digits(frac, 1, 13) or exp[:1] not in ("+", "-"):
+        return False
+    if body.startswith("0x0."):
+        return exp == "-1022" and int(frac, 16) != 0
+    if not _unsigned_no_lz(exp[1:]):
+        return False
+    e = int(exp)
+    return -1022 <= e <= 1023  # lint: allow-literal(binary64 exponent range, IEEE 754)
+
+
+def _ref_raw_f64(s: str) -> bool:
+    return s.startswith("f64:") and _hex_digits(s[4:], 16, 16)
+
+
+def _ref_dec_int(s: str, kind: str) -> bool:
+    lo, hi = hm.INT_RANGES[kind]
+    body = s.removeprefix("-")
+    limit = 20 if kind != "i128" else 40  # lint: allow-literal(the amendment's length limits)
+    if len(s) > limit or not _unsigned_no_lz(body) or s == "-0":
+        return False
+    return lo <= int(s) <= hi
+
+
+def _ref_dec_real(s: str) -> bool:
+    body = s.removeprefix("-")
+    mant, sep, exp = body.replace("E", "e").partition("e")
+    if sep and (exp[:1] not in ("+", "-") or not (exp[1:].isascii() and exp[1:].isdigit())):
+        return False
+    whole, dot, frac = mant.partition(".")
+    if not _unsigned_no_lz(whole) or (dot and not (frac.isascii() and frac.isdigit())):
+        return False
+    return not (s.startswith("-") and set(mant) <= {"0", "."})
+
+
+def _ref_value_list(s: str) -> bool:
+    items = s.split(";")
+    return bool(s) and all(
+        1 <= len(i.split(":")) <= 2 and all(_ref_hex_f64(p) for p in i.split(":")) for i in items
+    )
+
+
+def _ref_words(s: str) -> bool:
+    return bool(s) and all(_hex_digits(w, 16, 16) for w in s.split(" "))
+
+
+REFERENCE = {
+    "hex_f64": _ref_hex_f64,
+    "raw_f64": _ref_raw_f64,
+    "hex_u64": lambda s: _hex_digits(s, 1, 16),
+    "hex_u128": lambda s: _hex_digits(s, 1, 32),
+    "dec_u64": lambda s: _ref_dec_int(s, "u64"),
+    "dec_i64": lambda s: _ref_dec_int(s, "i64"),
+    "dec_i128": lambda s: _ref_dec_int(s, "i128"),
+    "dec_real": _ref_dec_real,
+    "value_list": _ref_value_list,
+    "hex_words": _ref_words,
+}
+
+#: The spellings the ADR-0018 amendment of 2026-12-24 names as rejected, by parser.
+AMENDMENT_REJECTS = (
+    ("hex_f64", "0x1.Ap+1"),
+    ("hex_f64", "0x1.8P+1"),
+    ("hex_f64", "0x1.0p0"),
+    ("hex_f64", "0x1.0p+01"),
+    ("hex_f64", "0x0.0p-1022"),
+    ("raw_f64", "f64:7FF0000000000000"),
+    ("hex_u64", "A"),
+    ("dec_i64", "-0"),
+    ("dec_i64", "+1"),
+    ("dec_i64", "007"),
+    ("dec_real", ".5"),
+    ("dec_real", "0x1.0p+0"),
+    ("dec_real", "inf"),
+    ("value_list", "0x1.0p+0:0x0.0p+0:0x0.0p+0"),
+    ("hex_words", "0000000000000001  ffffffffffffffff"),
+)
+
+
+# Verifies: TST-006, API-012
+def test_every_case_has_its_registered_outcome_under_an_independent_grammar() -> None:
+    for c in hm.PARSER_CASES:
+        assert REFERENCE[c.parser](c.text) == c.accept, c.name
+        assert (hm.run_case(c) is not None) == c.accept, c.name
+    assert any(not c.accept for c in hm.PARSER_CASES)
+
+
+# Verifies: TST-006, API-012
+def test_every_spelling_the_amendment_rejects_is_a_registered_rejected_case() -> None:
+    registered = {(c.parser, c.text) for c in hm.PARSER_CASES if not c.accept}
+    for parser, text in AMENDMENT_REJECTS:
+        assert (parser, text) in registered, text
+        with pytest.raises(hm.RejectedError):
+            hm.PARSERS[parser](text)
+
+
+# Verifies: TST-006, API-012
+def test_reference_grammar_agrees_with_the_model_on_seeded_mutated_spellings() -> None:
+    rnd = random.Random(harness_cli.SWEEP_SEED + 4)  # noqa: S311 - reproducible test inputs
+    alphabet = "0123456789abcdefABCDEFxpP+-.:; eEf64"
+    seeds = [c.text for c in hm.PARSER_CASES if c.accept and c.text]
+    for _ in range(4000):  # lint: allow-literal(sample count)
+        c = rnd.choice([c for c in hm.PARSER_CASES if c.accept and c.text])
+        mix = 0.2  # lint: allow-literal(share of mutations started from another case)
+        t = list(rnd.choice(seeds) if rnd.random() < mix else c.text)
+        i = rnd.randrange(len(t))
+        op = rnd.randrange(3)
+        if op == 0:
+            t[i] = rnd.choice(alphabet)
+        elif op == 1:
+            t.insert(i, rnd.choice(alphabet))
+        elif len(t) > 1:
+            del t[i]
+        text = "".join(t)
+        try:
+            hm.PARSERS[c.parser](text)
+            got = True
+        except hm.RejectedError:
+            got = False
+        assert got == REFERENCE[c.parser](text), (c.parser, text)
 
 
 # Verifies: TST-006, API-012
@@ -79,6 +237,12 @@ def test_float_hex_round_trips_on_seeded_normals_and_subnormals() -> None:
         bits = rnd.getrandbits(hm.MANT_BITS) | rnd.getrandbits(1) << 63  # subnormal or zero
         x = struct.unpack("<d", struct.pack("<Q", bits))[0]
         assert hm.parse_hex_f64(x.hex()) == bits
+    for _ in range(2000):  # lint: allow-literal(sample count)
+        digits = rnd.randint(1, hm.MANT_DIGITS)
+        frac = rnd.getrandbits(4 * digits) | 1  # the last digit non-zero: a true short spelling
+        e = rnd.randint(1 - hm.EXP_BIAS, hm.EXP_BIAS)
+        text = f"0x1.{frac:0{digits}x}p{e:+d}"
+        assert hm.parse_hex_f64(text) == _bits(float.fromhex(text)), text
 
 
 # Verifies: TST-006, API-012
@@ -155,7 +319,12 @@ def test_every_committed_cell_of_the_parsed_columns_is_accepted() -> None:
         assert hm.parse_hex_words(c) == [int(w, 16) for w in c.split(" ")]
     upper = [c for c in _cells("lsq_nist", "reference") if c]
     assert any("E" in c for c in upper)
-    assert all(hm.check_decimal_real(c) == c for c in upper)
+    for table, column in REAL_COLUMNS:
+        cells = [c for c in _cells(table, column) if c]
+        assert cells, (table, column)
+        for c in cells:
+            assert hm.check_decimal_real(c) == c, (table, column, c)
+            assert _ref_dec_real(c), (table, column, c)
     for c in _cells("dual_derivatives", "args"):
         values = hm.parse_value_list(c)
         for item, (hi, lo) in zip(c.split(";"), values, strict=True):
@@ -181,8 +350,17 @@ def test_primitives_against_struct() -> None:
     assert frame("i128", ints) == sha(b"".join(v.to_bytes(16, "little", signed=True) for v in ints))
     assert frame("tag", (False, True)) == sha(struct.pack("<BB", 0, 1))
     assert frame("text", ("é",)) == sha("é".encode())
+    assert frame("u8", (0, 0xFF)) == sha(struct.pack("<BB", 0, 0xFF))
+    assert frame("bytes", (b"\x00\xff", b"")) == sha(b"\x00\xff")
+    big = (1 << 64) | 2
+    assert frame("u128", (big,)) == sha(struct.pack("<QQ", 2, 1))
     payload = hm.CANONICAL_NAN | 1
     assert frame("f64", (payload,)) == sha(struct.pack("<d", math.nan))
+    negative_nan = hm.CANONICAL_NAN | 1 << 63 | 1
+    assert frame("f64", (negative_nan,)) == sha(struct.pack("<Q", hm.CANONICAL_NAN))
+    pair = hm.Frame()
+    pair.dd(_bits(1.0), _bits(-(2.0**-54)))
+    assert pair.finish()[0] == sha(struct.pack("<dd", 1.0, -(2.0**-54)))
     assert frame("f64", (_bits(-0.0),)) == sha(struct.pack("<d", -0.0))
     assert frame("f64", (_bits(-0.0),)) != frame("f64", (_bits(0.0),))
 

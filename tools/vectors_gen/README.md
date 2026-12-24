@@ -667,10 +667,12 @@ uv run python -m vectors_gen harness-verify    # all of the above plus the indep
 
 `harness_model.py` holds the exact parsers of ADR-0018's API (`float.hex()` binary64, raw-bit
 binary64, hex `u64`/`u128`, decimal integers and reals, `;` value lists and space-separated
-words), the digest primitives (`Frame`), the eleven per-crate recipes and the test inputs
-(`SplitMix64`, `sha256_words`). `harness-verify` checks the `float.hex()` parser against
-`float.fromhex` on a seeded sweep, each recipe against the hasher in its crate's
-`tests/reproducibility_digest.rs`, SplitMix64 against the public-domain reference's outputs and the
-counter-mode words against `rng_model.py`'s seeded stream; `tools/tests/test_vectors_gen_harness.py`
-also reads every cell of the committed tables in the columns the new parsers handle. Only Python's
-`struct`, `hashlib` and `float.fromhex` are used.
+words) with each edge case's accept or reject outcome, the digest primitives (`Frame`), the
+eleven per-crate recipes and the test inputs (`SplitMix64`, `sha256_words`). `harness-verify`
+checks the `float.hex()` parser against `float.fromhex` on a seeded sweep, each recipe against
+the code shape of the hasher in its crate's `tests/reproducibility_digest.rs` (not its pins,
+which 3.1c reproduces), SplitMix64 against the public-domain reference's outputs and the
+counter-mode words against `rng_model.py`'s seeded stream. `tools/tests/test_vectors_gen_harness.py`
+also checks every outcome against a second, independently written grammar and reads every cell
+of the committed tables in the columns the new parsers handle. Only Python's `struct`, `hashlib`
+and `float.fromhex` are used.
