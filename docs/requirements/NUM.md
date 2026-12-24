@@ -2554,15 +2554,24 @@ statement: >-
   between, from_vector_pairs (TRIAD) and the quaternion kinematics, each
   meeting the bound of ADR-0020's error-bound table in the exact form
   proved in the ROADMAP 14.1 error model; every Rotation value SHALL
-  satisfy |q.q - 1| <= the registered delta_max and q0 >= 0 (canonical
-  sign, as ADR-0020 defines it).
+  satisfy |q.q - 1| <= the registered delta_max and the canonical sign
+  of ADR-0020 (q0 > 0, or the first non-zero vector component positive
+  when q0 = 0, every zero stored as +0.0); every quaternion error SHALL be
+  measured modulo sign, d(q', q) = min(|q' - q|, |q' + q|); and
+  from_matrix SHALL reject a matrix whose determinant is not within the
+  registered tolerance of +1 (a reflection is not a rotation).
 acceptance: >-
   Bound rows of tests/vectors/geom.toml for each operation and backend
   over the registered families (each of Shepperd's four pivots, every
-  Euler sequence including near gimbal lock, antiparallel between,
-  near-parallel TRIAD pairs, long composition chains) are met against the
-  generator's mpmath reference; a property test checks delta_max and the
-  canonical sign after every constructor and composition.
+  Euler sequence including near gimbal lock with the outer-angle bounds
+  in 1/|cos beta| or 1/|sin beta|, antiparallel between, near-parallel
+  TRIAD pairs, rotations near pi on both sides of the canonical-sign
+  switch, and composition chains against the accumulated bound
+  n(2 gamma_4 + 2h + eps)) are met in d against the generator's mpmath
+  reference; reflection rows (for example diag(1, 1, -1)) return
+  Improper; a property test evaluates q.q exactly and checks delta_max
+  and the canonical sign after every constructor, composition and
+  inverse.
 source: >-
   ADR-0020; Shepperd 1978; Shuster 1993; Black 1964; Shuster and Oh 1981;
   Markley and Crassidis 2014.

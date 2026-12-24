@@ -729,12 +729,14 @@ statement: >-
   non-exhaustive GeomError; no input SHALL cause a panic; and the crate
   documentation SHALL state the rotation convention, the composition
   order of then, the canonical sign and the gimbal-lock and antiparallel
-  rules of ADR-0020.
+  rules of ADR-0020; the kinematics functions SHALL act on raw quaternion
+  4-tuples, never normalised or canonicalised.
 acceptance: >-
   Tests instantiate every operation with f64, the double-double backend
   and Dual; behaviour rows of tests/vectors/geom.toml check each GeomError
-  (zero, non-finite, non-orthonormal, parallel, out of range) and the
-  degenerate flags; a property test over arbitrary bit patterns finds no
+  (zero, non-finite, non-orthonormal, improper (a reflection such as
+  diag(1, 1, -1)), parallel, out of range) and the degenerate flags, and
+  that the kinematics return their raw input sign; a property test over arbitrary bit patterns finds no
   panic; a doc test shows a.then(b).apply(v) = b.apply(a.apply(v)).
 source: >-
   ADR-0020 (API, conventions); FerroAstro ADR-0021 D-10 (the request).
