@@ -32,7 +32,7 @@ there) stays in FerroAstro.
 | 9 | Counter-based RNG (Philox/Threefry class) from Salmon et al. 2011, with its known-answer vectors. Next after step 8 (founder decision 2026-12-23). Designed in [ADR-0016](../adr/0016-random-numbers.md) (sub-steps 9.1–9.4 below; founder decisions 2026-12-23) | L2 | `ferro-fidelity-rng` | step 1 (`Real` for the conversions; ADR-0008 bounds for the normal variates) |
 | 10 | Generic ODE solvers: DOPRI5 and DOP853 with error control, dense output, switching-function events and variational (forward-sensitivity) augmentation; Gragg–Bulirsch–Stoer, variable-order Adams and stiff methods deferred. In scope by the ADR-0001 amendment of 2026-12-13 (founder decision). Designed in [ADR-0012](../adr/0012-generic-ode-solvers.md) (sub-steps 10.1–10.5 below). **FerroAstro's milestone M5 depends on this step** (FerroAstro ADR-0020, NUM-026 to NUM-029) | L2 | `ferro-fidelity-ode` | steps 1, 5 |
 | 11 | Dual-number `Real` backend: `Dual<R, N>` implementing `Real` with first-order forward-mode derivatives, value part bit-identical to the base backend, stated accuracy for every derivative rule. Designed in [ADR-0013](../adr/0013-dual-number-real-backend.md) (sub-steps 11.1–11.4 below). **FerroAstro's M5 Jacobians of the 1PN, Lense–Thirring and tidal terms depend on it** (FerroAstro ADR-0020, D-C). Placement and position: founder decision 2026-12-13, recorded in the maintainer session's questionnaire, recorded as D-F in FerroAstro ADR-0020 (FerroAstro #86, merged 2d6f716). Position: **right after step 10, before 8 and 9** (below). Depends on step 1 for the crate (`ferro-fidelity-real` is its only dependency, DEP-013) and on step 4 only for the ADR-0008 bounds and domains of `ferro-fidelity-real`'s elementary functions, already in place; not on `ferro-fidelity-special` | L0 | `ferro-fidelity-dual` | step 1 (step 4 for the ADR-0008 domains only) |
-| 12 | In-house statistical test battery for `ferro-fidelity-rng`, replacing PractRand (founder decision 2026-12-23, "Write our own"). Designed in [ADR-0017](../adr/0017-rng-statistical-battery.md), proposed; the founder questions are open (sub-steps 12.1–12.5 below, provisional) | L3 | `ferro-fidelity-battery` (proposed) | step 9 |
+| 12 | In-house statistical test battery for `ferro-fidelity-rng`, replacing PractRand (founder decision 2026-12-23, "Write our own"). Designed in [ADR-0017](../adr/0017-rng-statistical-battery.md) (sub-steps 12.1–12.5 below; founder decisions 2026-12-23: A1, D1, E1, B1, F1) | L3 | `ferro-fidelity-battery` | step 9 |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -222,17 +222,20 @@ Consumer adoption (Q5): new code only; the consumer keeps its test-only seeded h
 ## Step 12 in detail (in-house statistical battery, ADR-0017)
 
 Added 2026-12-23: PractRand could not be run at 9.3, and the founder decided to "Write our own"
-(questionnaire of 2026-12-23). ADR-0017 is proposed; its founder questions (test set, pass rule,
-size and where it runs, p-value functions, crate) are open, and the sub-steps below follow its
-recommended options and may change with the answers. **Status: design (ADR-0017 proposed).**
+(questionnaire of 2026-12-23). **Founder decisions (2026-12-23, recorded in ADR-0017):** the core
+set of eight families (A1); the suspicious window [1e-10, 1e-4) with one re-run on a pre-registered
+fresh key (D1); progressive sizes, an informational hosted-CI job up to 2^34 bytes and a manual run
+up to 2^40 bytes per release (E1); p-values as double-double finite sums from the existing `exp`,
+`ln_gamma` and `erfc` (B1); an internal L3 crate with `publish = false` (F1). **Status: designed
+(ADR-0017); 12.1 next.**
 
 | Sub-step | Content | Crate | Requirements |
 |---|---|---|---|
-| 12.1 | Generator under `tools/vectors_gen/`: per-family cell probabilities and tails at small registered parameters, from exhaustive enumeration or mpmath at ≥ 256 bits; the NIST SP 800-22 worked examples; the p-value accuracy bounds; the canary definitions (Philox4x64 at 1–4 rounds, a counter, a 32-bit LCG's low bits, RANDU, a short-period generator) | — | NUM-044, TST-007 (proposed) |
-| 12.2 | Pre-registration: `tests/vectors/battery.toml` (null-distribution, worked-example, accuracy, canary and calibration rows), before any Rust | — | NUM-044, TST-007 (proposed) |
-| 12.3 | New L3 crate `ferro-fidelity-battery` (`publish = false`): the families, the p-values, the pass rule, the progressive driver, the report writer; tests against the registered rows; the canaries fail at their registered sizes | `ferro-fidelity-battery` | NUM-044, NUM-045, API-012, DEP-018 (proposed) |
-| 12.4 | Digest set BATTERY (a fixed small run, all families), also in the `digest (aarch64)` job | `ferro-fidelity-battery` | NUM-045 (proposed) |
-| 12.5 | Runs on `ferro-fidelity-rng`: the informational hosted-CI job (up to 2^34 bytes) and the manual run up to 2^40 bytes, reported in `docs/validation/` beside the 9.3 BigCrush report | `ferro-fidelity-battery` | TST-007 (proposed) |
+| 12.1 | Generator under `tools/vectors_gen/`: per-family cell probabilities and tails at small registered parameters, from exhaustive enumeration or mpmath at ≥ 256 bits; the NIST SP 800-22 worked examples; the p-value accuracy bounds; the canary definitions (Philox4x64 at 1–4 rounds, a counter, a 32-bit LCG's low bits, RANDU, a short-period generator) | — | NUM-044, TST-008 |
+| 12.2 | Pre-registration: `tests/vectors/battery.toml` (null-distribution, worked-example, accuracy, canary and calibration rows), before any Rust | — | NUM-044, TST-008 |
+| 12.3 | New L3 crate `ferro-fidelity-battery` (`publish = false`): the families, the p-values, the pass rule, the progressive driver, the report writer; tests against the registered rows; the canaries fail at their registered sizes | `ferro-fidelity-battery` | NUM-044, NUM-045, API-013, DEP-019 |
+| 12.4 | Digest set BATTERY (a fixed small run, all families), also in the `digest (aarch64)` job | `ferro-fidelity-battery` | NUM-045 |
+| 12.5 | Runs on `ferro-fidelity-rng`: the informational hosted-CI job (up to 2^34 bytes) and the manual run up to 2^40 bytes, reported in `docs/validation/` beside the 9.3 BigCrush report | `ferro-fidelity-battery` | TST-008 |
 
 Later ADRs: Bessel, hypergeometric and zeta functions, complex arguments, principal values,
 incomplete gamma and beta, large-argument reduction for the double-double trigonometric functions,

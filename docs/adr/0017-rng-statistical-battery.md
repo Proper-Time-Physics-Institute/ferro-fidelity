@@ -1,13 +1,13 @@
 ---
 status: proposed
 date: 2026-12-23
-decision-makers: PTPI founder (the decision to write an in-house battery, 2026-12-23; the open questions below); ferro-fidelity maintainer
+decision-makers: PTPI founder (the decision to write an in-house battery, and the answers to Q1–Q5, 2026-12-23); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # An in-house statistical test battery for the random-number crate
 
-Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers; a new crate needs an ADR), [ADR-0002](0002-real-scalar-and-precision-modes.md) (double-double), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0008](0008-elementary-and-special-functions.md) (the bounds of `exp`, `ln`, `erfc` and `ln_gamma` that a p-value inherits), [ADR-0014](0014-high-precision-oracle.md) (the other L3 tooling crate), [ADR-0015](0015-fft.md) (the FFT a spectral test would use), [ADR-0016](0016-random-numbers.md) (the generator under test, its Q4 and its 9.3 amendment), NUM-006, NUM-042, NUM-043, TST-006. Proposed new requirements: NUM-044, NUM-045, TST-007, API-012, DEP-018 (below; added to the catalogue once the founder questions are closed).
+Related: [ADR-0001](0001-charter-scope-and-layering.md) (layers; a new crate needs an ADR), [ADR-0002](0002-real-scalar-and-precision-modes.md) (double-double), [ADR-0003](0003-test-vector-provenance-format.md) (vectors), [ADR-0004](0004-clean-room-and-consumer-contributions.md) (clean room), [ADR-0008](0008-elementary-and-special-functions.md) (the bounds of `exp`, `ln`, `erfc` and `ln_gamma` that a p-value inherits), [ADR-0014](0014-high-precision-oracle.md) (the other L3 tooling crate), [ADR-0015](0015-fft.md) (the FFT a spectral test would use), [ADR-0016](0016-random-numbers.md) (the generator under test, its Q4 and its 9.3 amendment), NUM-006, NUM-042, NUM-043, TST-006. New requirements (draft): NUM-044, NUM-045, TST-008, API-013, DEP-019.
 
 ## Context and Problem Statement
 ADR-0016 (founder decision Q4) ran two external statistical batteries once at sub-step 9.3, informational only. TestU01 BigCrush ran and passed 160 of 160 statistics on both streams (`docs/validation/rng-batteries-9.3.md`). PractRand did not run: its official download was unavailable and the only working copy was an unofficial mirror. **Founder decision (2026-12-23, maintainer session questionnaire, answer as given): "Write our own"**, replacing PractRand by a battery designed and built in this repository.
@@ -80,7 +80,7 @@ For A2, the spectral test (NIST SP 800-22 §2.6) has a known error in the varian
 * **E3. A required CI gate** at a small fixed size (2^28 bytes).
 
 ### F. Where the code lives
-* **F1. New L3 crate `ferro-fidelity-battery`, `publish = false`.** It sits in `tools/check_layers.py` at layer 3. It depends on `ferro-fidelity-rng`, `ferro-fidelity-special` and `ferro-fidelity-real` (and on `ferro-fidelity-fft` under A2). It uses `std`, since L3 tooling is not bound by the L2 `no_std` rule. It has a small binary that runs a battery and writes the report. No crate below L3 depends on it, including through dev-dependencies (DEP-018).
+* **F1. New L3 crate `ferro-fidelity-battery`, `publish = false`.** It sits in `tools/check_layers.py` at layer 3. It depends on `ferro-fidelity-rng`, `ferro-fidelity-special` and `ferro-fidelity-real` (and on `ferro-fidelity-fft` under A2). It uses `std`, since L3 tooling is not bound by the L2 `no_std` rule. It has a small binary that runs a battery and writes the report. No crate below L3 depends on it, including through dev-dependencies (DEP-019).
 * **F2. The same crate, published.** It exposes a word-source trait, so that consumers can run the battery on any generator.
 * **F3. Python under `tools/`.** Rejected: too slow for 2^34 bytes or more, and the battery's own p-value arithmetic would not be the reviewed Rust.
 
@@ -88,9 +88,19 @@ For A2, the spectral test (NIST SP 800-22 §2.6) has a known error in the varian
 * **G1.** Raw 64-bit words, and the bit stream they define (least significant bit first, word order as ADR-0016). f64 uniforms on [0, 1), mapped to bits by their 53-bit numerators. Double-double uniforms, by their 106-bit numerators. `below(s)` for chosen s, by a χ² on the s cells and the integer tests. Normal variates, by the probability-integral transform through `norm_cdf` (ADR-0008), then the uniform tests. The keys are `Key::new` and `Key::from_seed`, and streams that cross counter carries.
 
 ## Decision Outcome
-**Proposed, pending the founder questions below.** The recommended combination is A1, B1, C1, D1, E1, F1 and G1. Until the questions close, nothing below is decided except the founder's "Write our own".
+Chosen: A1, B1, C1, D1, E1, F1 and G1.
 
-### Validation of the battery itself (TST-007, proposed)
+### Decision (founder, 2026-12-23)
+The founder answered all five questions with the recommended option, on 2026-12-23 (maintainer session questionnaire, relayed by the coordinator; answers as given):
+* **Test set:** A1, the core set of eight families.
+* **Pass rule:** D1, the suspicious window [1e-10, 1e-4) with one re-run on a pre-registered fresh key.
+* **Size and where it runs:** E1, progressive sizes; an informational hosted-CI job up to 2^34 bytes; a manual run up to 2^40 bytes per release.
+* **p-value functions:** B1, double-double finite sums from the existing exp, ln_gamma and erfc.
+* **Crate:** F1, an internal L3 crate with publish = false.
+
+C1 (both one-sided p-values of a discrete statistic) and G1 (the inputs under test) were not questions; they follow from A1 and from ADR-0016's API. The questions are closed (below).
+
+### Validation of the battery itself (TST-008)
 A battery is evidence only if it is shown to work. Before any run on the real generator is reported:
 * **Null distributions checked independently.** For small parameters, the generator (12.1) enumerates every outcome exhaustively, or computes the exact distribution in mpmath at ≥ 256 bits, and compares every registered cell probability and tail with the crate's. NIST SP 800-22's worked examples (input bits and expected p-values, printed in the publication) are registered as rows.
 * **Weak generators must fail.** These canaries are pre-registered with the size at which each must fail:
@@ -103,10 +113,10 @@ A battery is evidence only if it is shown to work. Before any run on the real ge
   Each canary must fail at or below its registered size.
 * **A good generator must not be rejected too often.** Philox4x64-10 is run over many registered keys. The count of failures and suspicious results is compared with the rule's expectation. This is a calibration of the rule, reported, not a proof.
 
-### Accuracy (NUM-044, proposed)
+### Accuracy (NUM-044)
 Each p-value states its class (exact, asymptotic with a stated error, or asymptotic) and its relative error bound from B1 (or B2). A reported p-value is never more precise than its bound allows. A p-value below the smallest positive double-double is reported as its log₁₀ from the log-space sum, never as 0.
 
-### Determinism (NUM-045, proposed)
+### Determinism (NUM-045)
 Statistics and p-values are bit-reproducible for the same generator, key, parameters and pinned commit on every supported target. There is no floating-point reduction whose order depends on threads, and no FMA. A digest set BATTERY pins a fixed small run (all families, one key, 2^24 bytes), in the `digest (aarch64)` job too.
 
 ### Reporting
@@ -114,14 +124,14 @@ Statistics and p-values are bit-reproducible for the same generator, key, parame
 * It also writes a machine-readable JSON file beside the report, with a SHA-256 of that file recorded in the report.
 * The 9.3 BigCrush report stays as it is. The first in-house report cross-references it, and states for the reduced-round canaries the size at which each first fails.
 
-### API (API-012, proposed; a sketch, names may change in review)
+### API (API-013; a sketch, names may change in review, behaviour may not)
 * A `WordSource` trait (`next_u64`).
 * A `Battery` built from registered parameters.
 * `run(source, sizes) -> Report`.
 * `Report` with per-statistic records and verdicts.
 * Every error is a value; nothing panics on any input.
 
-### Crate (DEP-018, proposed)
+### Crate (DEP-019)
 The F1 placement. A `tools/test_repo_meta.py` check (as for DEP-017) confirms that no crate below L3 names `ferro-fidelity-battery` in any dependency table.
 
 ### Evidence (to be pre-registered in `tests/vectors/battery.toml` before any Rust)
@@ -177,7 +187,7 @@ The rows above, pre-registered before the crate; the canaries failing at their r
 * F2, good: usable by consumers on other generators.
 * F2, bad: a public API and semver surface for test tooling.
 
-## Founder questions (open; to be asked as a questionnaire)
+## Founder questions (decided 2026-12-23; each answered with the recommended option (a), see Decision)
 1. **Test set.** (a) A1, the core set of eight families (Recommended); (b) A2, the core set plus the spectral test on `ferro-fidelity-fft`; (c) A3, the minimal set.
 2. **Pass rule.** (a) D1, the suspicious window [10⁻¹⁰, 10⁻⁴) with one re-run on a pre-registered fresh key (Recommended); (b) D2, two-level KS/AD over r keys; (c) D3, both.
 3. **Size and where it runs.** (a) E1: progressive sizes, an informational hosted-CI job up to 2^34 bytes, and a manual run up to 2^40 bytes per release (Recommended); (b) E2: manual runs only; (c) E3: a required CI gate at 2^28 bytes.

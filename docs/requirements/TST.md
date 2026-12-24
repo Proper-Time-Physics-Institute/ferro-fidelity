@@ -352,3 +352,36 @@ notes: >-
   root +- 2^-146 |root| at both precisions; landed with no table, the
   table follows in a later PR.
 ```
+
+### TST-008 — The statistical battery is validated before any reported run
+
+```yaml
+id: TST-008
+title: "The in-house battery's null distributions, canaries and rule calibration are pre-registered and pass before any run on ferro-fidelity-rng is reported"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Before a battery run on ferro-fidelity-rng is reported, the battery SHALL
+  reproduce its registered null-distribution rows, SHALL make every
+  pre-registered canary generator (Philox4x64 at 1 to 4 rounds, a plain
+  counter, the low bits of a 32-bit linear congruential generator, RANDU,
+  a short-period generator) fail at or below its registered size, and
+  SHALL report the calibration of its pass rule (D1: failure below 1e-10,
+  suspicious in [1e-10, 1e-4), one re-run on a pre-registered fresh key)
+  on Philox4x64-10 over registered keys. Runs are informational, not a
+  merge gate: a hosted-CI job up to 2^34 bytes and a manual run up to 2^40
+  bytes per release, reported under docs/validation/.
+acceptance: >-
+  Canary and calibration rows in tests/vectors/battery.toml, registered
+  before the crate; tests run each canary to its registered size and
+  require a failure verdict; the report records the commit, keys, sizes,
+  every statistic with its p-values, class and verdict, and a SHA-256 of
+  its JSON companion.
+source: >-
+  ADR-0017 (founder decisions 2026-12-23: D1, E1); ADR-0016 (Q4).
+parent: null
+related: [NUM-044, NUM-045, TST-006]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12).
+```

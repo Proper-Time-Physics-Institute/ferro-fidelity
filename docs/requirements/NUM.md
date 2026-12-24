@@ -2429,3 +2429,65 @@ notes: >-
   and the libm build, and run in the digest (aarch64) job. f128 is not in the
   set.
 ```
+
+### NUM-044 — Battery null distributions and p-values with stated class and accuracy
+
+```yaml
+id: NUM-044
+title: "Every statistic of the in-house battery has a cited null distribution classed exact, asymptotic with a stated error, or asymptotic, and every p-value states its relative error bound"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-battery SHALL use, for every statistic, a null
+  distribution from a cited paper or publication, classed exact,
+  asymptotic with a stated error, or asymptotic, and none calibrated only
+  by simulation. It SHALL compute each p-value directly as the tail asked
+  for, never as 1 - P, by finite double-double sums over terms built from
+  exp, ln_gamma and erfc of ferro-fidelity-special and ferro-fidelity-real
+  and exact integer arithmetic, with a registered relative error bound per
+  family derived from the ADR-0008 bounds. It SHALL report both one-sided
+  p-values of a discrete statistic, and SHALL report a p-value below the
+  smallest positive double-double as its log10 from a log-space sum.
+acceptance: >-
+  Rows in tests/vectors/battery.toml, produced by a committed generator
+  (TST-006): per-family cell probabilities and tails at small registered
+  parameters, from exhaustive enumeration or mpmath at >= 256 bits, are
+  reproduced within the registered bound; the NIST SP 800-22 worked
+  examples are reproduced; a source check finds no p-value formed as one
+  minus the complementary tail.
+source: >-
+  ADR-0017 (founder decisions 2026-12-23: A1, B1); ADR-0008.
+parent: null
+related: [NUM-042, NUM-045, TST-008]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12).
+```
+
+### NUM-045 — Deterministic battery results on every target
+
+```yaml
+id: NUM-045
+title: "Battery statistics and p-values are bit-identical on every supported target for the same generator, key, parameters and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-battery SHALL follow NUM-006's reproducibility rules: no
+  floating-point reduction whose order depends on threads, no FMA, a fixed
+  operation order; so that its statistics and p-values are bit-identical on
+  every supported target for the same generator, key, parameters and
+  pinned commit.
+acceptance: >-
+  Digest set BATTERY hashes a fixed small run (every family, one key, 2^24
+  bytes) and matches digest vectors pinned when the set lands, natively on
+  x86_64 Linux and in the digest (aarch64) job; a source scan finds no
+  mul_add or fma call.
+source: >-
+  NUM-006; ADR-0017.
+parent: null
+related: [NUM-006, NUM-043, NUM-044]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12). The pins are regression pins
+  set when the set lands (ROADMAP 12.4).
+```
