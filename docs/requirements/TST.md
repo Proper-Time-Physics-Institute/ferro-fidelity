@@ -364,9 +364,12 @@ verification: test
 statement: >-
   Before a battery run on ferro-fidelity-rng is reported, the battery SHALL
   reproduce its registered null-distribution rows; SHALL match the NIST SP
-  800-22 worked examples' statistics exactly and their printed p-values
-  through a separate test-only reference path of NIST's own formulas,
-  never used for a verdict; SHALL refuse parameters outside each family's
+  800-22 worked examples' raw counts (number of ones, rank and block
+  counts, excursion) exactly, and their printed derived statistics and
+  p-values (chi2, erfc and series forms) only through a separate test-only
+  reference path of NIST's own formulas, never used for a verdict, the
+  examples lying below the validity gate that only the p-value and verdict
+  functions enforce; SHALL refuse parameters outside each family's
   registered validity conditions and size map; SHALL make every
   pre-registered canary generator (Philox4x64 at 1 to 4 rounds, a plain
   counter, the low bits of a 32-bit linear congruential generator, RANDU,
@@ -376,7 +379,8 @@ statement: >-
   reason; and SHALL meet the registered calibration criterion of its pass
   rule (D1: failure below 1e-10, suspicious in [1e-10, 1e-4), the worse
   class when the error interval straddles a threshold, one re-run on the
-  registered follow-up key of that judgement) on Philox4x64-10 over R
+  registered follow-up key of that judgement, indexed by input form,
+  parameter set, statistic, size and side) on Philox4x64-10 over R
   registered keys: no failure, and the number of keys with a suspicious
   first result at most the registered binomial quantile. Runs are
   informational, not a merge gate: a hosted-CI job up to 2^34 bytes and a

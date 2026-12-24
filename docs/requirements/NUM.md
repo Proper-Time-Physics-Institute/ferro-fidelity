@@ -2448,19 +2448,21 @@ statement: >-
   positive-term series truncated with a registered geometric remainder
   bound, in log space from exp and ln of ferro-fidelity-real (ln_gamma of
   ferro-fidelity-special only for large starting factorials), with every
-  argument inside the stated domains of those functions. It SHALL accept
+  argument inside the registered domains of those functions
+  (REAL-DD-EXP-REL-ERR, REAL-DD-LN-REL-ERR). It SHALL accept
   only even degrees of freedom for chi2 statistics and return an error for
   inputs outside the registered caps. It SHALL report each p-value as
   ln p with a registered absolute error bound (an engineering bound from
   ADR-0008, including truncation, dropped terms and the amplification of
-  the statistic's own rounding), give p itself only when p >= 2^-916, and
+  the statistic's own rounding), give p itself only when ln p >= -600 (the registered domain of
+  REAL-DD-EXP-REL-ERR), and
   never report 0.
 acceptance: >-
   Rows in tests/vectors/battery.toml, produced by a committed generator
   (TST-006): per-family cell probabilities and both tails at small
   registered parameters, from exhaustive enumeration or mpmath at >= 256
   bits, are reproduced within the registered bound; far-tail rows below
-  2^-916 are reproduced in ln p; a source check finds no p-value formed as
+  e^-600 are reproduced in ln p; a source check finds no p-value formed as
   one minus the complementary tail; an odd degree of freedom and an input
   above a cap return errors.
 source: >-

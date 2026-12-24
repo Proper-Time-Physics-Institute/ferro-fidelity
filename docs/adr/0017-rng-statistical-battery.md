@@ -41,7 +41,7 @@ This ADR decides the test set, how p-values are computed and how accurate they a
 
 | Family | Statistic | Null distribution | Class | Source |
 |---|---|---|---|---|
-| Frequency (monobit, and block frequency) | number of ones; per-block χ² | binomial; χ² with even degrees of freedom | exact (monobit, binomial tails); χ² over exact cells (block frequency) | NIST SP 800-22 §2.1–2.2 (statistics; this ADR's nulls are the exact ones); Knuth §3.3.2 A |
+| Frequency (monobit, and block frequency) | number of ones; per-block χ² (N blocks, ν = N) | binomial; for block frequency a sum of N squared standardized binomials, approximated by χ² with ν = N | exact (monobit, binomial tails); asymptotic (block frequency) | NIST SP 800-22 §2.1–2.2 (statistics; this ADR's nulls are the exact ones); Knuth §3.3.2 A |
 | Serial (overlapping m-bit patterns) | ∇ψ²ₘ and ∇²ψ²ₘ only (ψ²ₘ itself is not χ²-distributed and is not judged), m ≥ 3 | χ² with 2^(m−1) and 2^(m−2) degrees of freedom (Good 1953) | asymptotic | Good 1953; NIST SP 800-22 §2.11; Knuth §3.3.2 B |
 | Gap | gap lengths between visits to [α, β) | geometric cell probabilities, χ² | χ² over exact cells | Knuth §3.3.2 C |
 | Birthday spacings | number of repeated spacings among m birthdays in n days | Poisson(λ = m³/(4n)) | asymptotic | Marsaglia (Diehard); Knuth §3.3.2 J; L'Ecuyer and Simard 2007 |
@@ -57,10 +57,21 @@ For A2, the spectral test (NIST SP 800-22 §2.6) has a known error in the varian
   * The original wording also named `erfc` for odd ν; that use is dropped (below).
   * Each tail is summed directly, never formed as 1 − (the other tail). The table at the end of this item says which tail each statistic uses.
   * A tail is either a **finite sum**, or a **convergent positive-term series** truncated with a registered geometric remainder bound. The series case arises for the Poisson right tail P(X ≥ k) = Σ_{j≥k} e^(−λ) λ^j / j! and for the χ² left tail. Once the term ratio r_j = λ/(j + 1) (or (x/2)/(ν/2 + j + 1)) is at most ½, the remainder after a term t_j is at most t_j · r_j/(1 − r_j) ≤ t_j. Summation stops when that remainder is at most 2⁻¹¹⁰ times the partial sum, and the remainder bound is part of the stated error.
-  * **χ² with even ν only.** Every registered parameter set gives an even number of degrees of freedom: block counts even, gap cell counts chosen so, m ≥ 3 for the serial differences, three rank classes, an even number of linear-complexity classes. The crate rejects an odd ν with an error. The right tail is then the finite sum Q(ν, x) = e^(−x/2) Σ_{j<ν/2} (x/2)^j / j!. The left tail is the series e^(−x/2) Σ_{j≥0} (x/2)^(ν/2+j) / (ν/2 + j)!.
+  * **χ² with even ν only.** Every registered parameter set gives an even number of degrees of freedom ν. Per family:
+    * Block frequency: ν = N, the number of blocks, so N is even.
+    * Serial: ∇ψ²ₘ has ν = 2^(m−1) and ∇²ψ²ₘ has ν = 2^(m−2), both even for m ≥ 3.
+    * Gap: ν = (number of cells) − 1, so the number of cells is odd.
+    * Rank: three classes, ν = 2.
+    * Linear complexity: ν = (number of classes) − 1, so the number of classes is odd (seven, ν = 6, as NIST uses).
+
+    The crate rejects an odd ν with an error. The right tail is then the finite sum Q(ν, x) = e^(−x/2) Σ_{j<ν/2} (x/2)^j / j!. The left tail is the series e^(−x/2) Σ_{j≥0} (x/2)^(ν/2+j) / (ν/2 + j)!.
   * With even ν, no tail needs `erfc` or `erf`. `erfc` appears only in the NIST reference path (Validation), never in a verdict.
   * **Log space throughout.**
     * Each term's logarithm comes by recurrence, ln t_{j+1} = ln t_j + ln(a) − ln(j + 1), using `ln`. `ln_gamma` is used only for a starting term ln k! with k beyond a registered limit, inside its stated domain.
+    * `ln` is used only inside its registered domain (REAL-DD-LN-REL-ERR): x = m·2^k with k in [−500, 500], and x = 1 + d with |d| in [2⁻⁶⁰, 0.1].
+      * The arguments a (λ or x/2) and j + 1 are therefore capped at [2⁻⁵⁰⁰, 2⁵⁰⁰], with j + 1 ≤ the registered term cap.
+      * An argument within 2⁻⁶⁰ of 1 but not equal to 1 is an error. ln 1 = 0 is exact.
+      * The final ln of the scaled sum S = 1 + T (T ≥ 0) is ln S. When T < 2⁻⁶⁰ it is taken as T − T²/2, whose relative error T²/3 is below 2⁻¹²⁰.
     * The sum is taken as exp(ln t_max) · Σ exp(ln t_j − ln t_max). Every `exp` argument is therefore in [−77, 0]: terms below 2⁻¹¹⁰ of the maximum are dropped, and the dropped mass is bounded and counted in the error.
     * The result is ln p, a double-double. Nothing underflows, and no p-value is 0.
   * **Stated error.** The bound is on ln p, absolute, and so on p relative. It is derived from the ADR-0008 engineering bounds of `exp` and `ln` (128 u² relative on their domains), the double-double summation rounding, the truncation and dropped-mass bounds, and the error of the statistic itself, amplified by the tail's sensitivity: for a χ² statistic x computed with relative error ε_x, the bound adds (x/2 + ν/2) · ε_x. The bound is registered per family with caps on ν, on the number of terms and on x.
@@ -82,8 +93,14 @@ For A2, the spectral test (NIST SP 800-22 §2.6) has a known error in the varian
 ### D. Pass and fail rule
 * **D1. Suspicious window with one follow-up.** pL or pR < 10⁻¹⁰ is a **failure**. pL or pR in [10⁻¹⁰, 10⁻⁴) is **suspicious**.
   * **Decidability.** The rule compares ln p with ln 10⁻¹⁰ and ln 10⁻⁴. When the stated error interval of ln p contains a threshold, the worse class is taken (failure over suspicious, suspicious over pass). Every p-value is a finite ln p within its stated error (B1), so every judgement is decided.
-  * **Follow-up.** A suspicious result is re-run once, at the same size and on the same input form, on the follow-up key Key::from_seed(FOLLOWUP_SEED, i). Here i is the judgement's registered index (statistic, size, side), and FOLLOWUP_SEED is registered. So each judgement has its own fresh key, fixed before any run. The result fails if the re-run is suspicious or worse on the same side.
-  * **Run-level rates.** A run makes K judgements: statistics × 2 sides × sizes (15 for CI, 21 for release) × input forms. K is printed in the report. For a good generator, and treating the follow-up as independent, the family-wise false-failure probability is at most K · (10⁻¹⁰ + 10⁻⁴ · 10⁻⁴) = K · (10⁻¹⁰ + 10⁻⁸). The judgements at nested prefix sizes are correlated, so this is a union bound, not a Poisson expectation.
+  * **Follow-up.** A suspicious result is re-run once, at the same size and on the same input form, on the follow-up key Key::from_seed(FOLLOWUP_SEED, i).
+    * i is the judgement's registered index over (input form, parameter set, statistic, size, side). FOLLOWUP_SEED is registered. So each judgement has its own fresh key, fixed before any run.
+    * Run keys, calibration keys and follow-up keys are all formed with `Key::from_seed`. That form and `Key::new` share one key space (ADR-0016, 9.3), so the battery uses only `Key::from_seed`. A registered check shows that the seed sets of the three uses are disjoint, which makes their keys distinct, because `from_seed` is injective.
+    * The result fails if the re-run is suspicious or worse on the same side.
+  * **Run-level rates.** A run makes K judgements: statistics × 2 sides × sizes (15 for CI, 21 for release) × input forms. K is printed in the report. For a good generator, and treating the follow-up as independent, the family-wise false-failure probability is at most K · (10⁻¹⁰ + 10⁻⁴ · 10⁻⁴) = K · (10⁻¹⁰ + 10⁻⁸). The judgements at nested prefix sizes are correlated, so this is a union bound, not a Poisson expectation. The bound has three qualifications:
+    * It holds for p-values whose null is exact. For the χ²-over-exact-cells and asymptotic classes (serial, birthday spacings, block frequency) it holds only as far as the approximation does in the tail, which is not claimed.
+    * A first-run failure (p < 10⁻¹⁰) has no re-run.
+    * Taking the worse class on a straddle widens both rates by the probability mass within one error bound of a threshold.
   * **Asymptotic classes.** A failure from an asymptotic-class statistic is reported as a failure, marked "asymptotic null". Each family's registered validity conditions (Validation) keep its parameters where the approximation is standard; far-tail accuracy of the χ² and Poisson approximations is not claimed.
 * **D2. Two-level.** Each test runs r times on independent keys. The r first-level p-values are compared with the uniform distribution by Kolmogorov–Smirnov, using the exact finite-n distribution of Marsaglia, Tsang and Wang 2003, and by Anderson–Darling, using the approximation of Marsaglia and Marsaglia 2004 with that paper's stated error. The second-level p-value is judged by D1's thresholds.
 * **D3. Both.** D1 per statistic; D2 for the families with continuous (or nearly continuous) first-level p-values.
@@ -113,11 +130,11 @@ For A2, the spectral test (NIST SP 800-22 §2.6) has a known error in the varian
 Chosen: A1, B1, C1, D1, E1, F1 and G1.
 
 ### Decision (founder, 2026-12-23)
-The founder answered all five questions with the recommended option, on 2026-12-23 (maintainer session questionnaire, relayed by the coordinator; answers as given):
+The founder answered all five questions with the recommended option, on 2026-12-23 (maintainer session questionnaire, relayed by the coordinator). The list below summarises those answers; the recorded option texts are those of the Founder questions section, each option (a):
 * **Test set:** A1, the core set of eight families.
 * **Pass rule:** D1, the suspicious window [1e-10, 1e-4) with one re-run on a pre-registered fresh key.
 * **Size and where it runs:** E1, progressive sizes; an informational hosted-CI job up to 2^34 bytes; a manual run up to 2^40 bytes per release.
-* **p-value functions:** B1, double-double finite sums from the existing exp, ln_gamma and erfc.
+* **p-value functions:** B1, reuse of the existing double-double functions; no new special function. The option text named finite sums from `exp`, `ln_gamma` and `erfc`; for how that is refined, see the engineering amendment below.
 * **Crate:** F1, an internal L3 crate with publish = false.
 
 C1 (both one-sided p-values) and G1 (the inputs under test) were not questions; they follow from A1 and from ADR-0016's API. The questions are closed (below).
@@ -133,7 +150,11 @@ A battery is evidence only if it is shown to work. Before any run on the real ge
 * **Null distributions checked independently.** For small parameters, the generator (12.1) either enumerates every outcome exhaustively or computes the exact distribution in mpmath at ≥ 256 bits, and compares every registered cell probability and tail with the crate's.
 * **NIST worked examples: a separate reference path.** NIST SP 800-22 prints its worked examples with its own approximate formulas: erfc for the monobit test, the 32 × 32 rank probabilities 0.2888 / 0.5776 / 0.1336, and an asymptotic normal series for cumulative sums. The battery's exact nulls cannot reproduce those p-values, and are not claimed to. Instead:
   * A test-only module computes NIST's printed formulas, used only for these examples and never for a verdict.
-  * The registered rows check two things. First, that the battery's statistic for each example input is the printed one exactly: the number of ones, the rank counts, the χ² statistic, the excursion. Second, that the reference path reproduces the printed p-value within its printed digits.
+  * The registered rows check two things.
+    * The battery's **raw counts** for each example input are the printed ones exactly: the number of ones, the rank counts, the block counts and the excursion.
+    * The reference path reproduces the printed derived statistics and p-values within their printed digits: the χ² statistic and its p-value, the erfc-based monobit p-value, and the cumulative-sums series.
+  * The χ² statistic is not claimed to match. With NIST's constants the rank example gives χ² = 0.596953 and p = 0.741948, the printed values. With the exact 3 × 3 probabilities (168, 294 and 50 of 512 matrices) the battery gives χ² = 0.394558 and p = 0.820962.
+  * The examples lie below the battery's validity gate: monobit with n = 10, the rank example with N = 2 and expected counts of about 0.67, and a block-frequency example with odd ν. The statistic and count functions can be called below the gate. Only the p-value and verdict functions enforce it, and the reference path is test-only.
   * Where the exact null is also defined, its p-value for the same input is registered beside the printed one, as a stated different-formula value, not a match.
 * **Validity conditions and the size map.** For each family, 12.1 registers:
   * the rule that maps each progressive size to its parameters (n, m, k, block length, number of blocks, sub-runs);
@@ -150,13 +171,16 @@ A battery is evidence only if it is shown to work. Before any run on the real ge
 
   Each canary must fail at or below its registered size. The sizes are registered from what the cited papers report where they report it, and otherwise from a stated estimate. A canary that is not caught at its size is a reported finding of the battery's weakness. Its size can change only through a golden change that gives the observed size and the reason, never silently, and a change that weakens the battery is put to the founder.
 * **A good generator must not be rejected too often.** Philox4x64-10 is run over R registered independent keys (R registered, at least 100) at a registered calibration size, as one run per key. Within a key the judgements are correlated, so the unit of the test is the key.
-  * The acceptance criterion is registered: no key may have a failure; and the number of keys with at least one suspicious first result must not exceed the 1 − 10⁻³ quantile of Binomial(R, min(1, K_c · 2 · 10⁻⁴)), where K_c is the number of judgements per key at that size.
+  * The acceptance criterion is registered: no key may have a failure; and the number of keys with at least one suspicious first result must not exceed the 1 − 10⁻³ quantile of Binomial(R, min(1, K_c · 10⁻⁴)), where K_c is the number of judgements per key at that size. K_c already counts both sides, so each judgement contributes its one-sided window probability, at most 10⁻⁴.
   * A calibration that fails this criterion blocks reporting runs until it is explained.
 
 ### Accuracy (NUM-044)
-Each p-value carries its class (exact, χ² over exact cells, or asymptotic) and the stated absolute error bound of its ln p from B1. That bound is an engineering bound, inherited from ADR-0008's double-double bounds. It holds only within the stated domains of `exp` and `ln` (and of `ln_gamma` where used), and the B1 construction keeps every argument inside them: every `exp` argument is in [−77, 0], and `ln` is taken of positive finite values.
+Each p-value carries its class (exact, χ² over exact cells, or asymptotic) and the stated absolute error bound of its ln p from B1. That bound is an engineering bound, inherited from ADR-0008's double-double bounds. It holds only within the registered domains of the functions used. The B1 construction keeps every argument inside them:
+* Every summation `exp` argument is in [−77, 0], inside REAL-DD-EXP-REL-ERR's [−600, 700].
+* `ln` is used only on REAL-DD-LN-REL-ERR's domain, through the caps of B1.
+* `ln_gamma` is used only on its stated domain.
 * The report gives ln p and log₁₀ p for every p-value.
-* p itself is given only when ln p ≥ −635, that is p ≥ 2⁻⁹¹⁶. Below that a double-double holds fewer than 106 bits (ADR-0008's domain note), so the report shows "below 2⁻⁹¹⁶" and the log value instead.
+* p itself is given only when ln p ≥ −600, the lower end of REAL-DD-EXP-REL-ERR's registered domain (p ≥ e⁻⁶⁰⁰, about 2.65 · 10⁻²⁶¹). The format limit, −916 ln 2 = −634.92, is below that end. For ln p < −600 the report shows "below e⁻⁶⁰⁰" and the log value instead.
 * Nothing is reported as 0, and no reported p-value has more digits than its bound supports.
 * An input that would take a computation outside a stated domain, such as an odd ν or a statistic above its registered cap, is an error, not a p-value without a bound.
 
@@ -166,7 +190,7 @@ Statistics and p-values are bit-reproducible for the same generator, key, parame
 ### Reporting
 * A run writes `docs/validation/rng-battery-<date>.md`. It records:
   * the commit, command line, keys and sizes;
-  * every statistic with its value, pR = P[X ≥ x] and pL = P[X ≤ x] (each as ln p, log₁₀ p and, when at least 2⁻⁹¹⁶, p), its error bound, class and verdict;
+  * every statistic with its value, pR = P[X ≥ x] and pL = P[X ≤ x] (each as ln p, log₁₀ p and, when ln p ≥ −600, p), its error bound, class and verdict;
   * the number of judgements K and the union bound of D1;
   * the summary: failures, suspicious results and their follow-ups.
 * It also writes a machine-readable JSON file beside the report, with a SHA-256 of that file recorded in the report.
@@ -184,7 +208,10 @@ The F1 placement. A `tools/tests/test_repo_meta.py` check (as for DEP-017) confi
 
 ### Evidence (to be pre-registered in `tests/vectors/battery.toml` before any Rust)
 * Cell probabilities and tails for each family at registered small parameters, from the generator (exhaustive or mpmath ≥ 256 bits).
-* The NIST SP 800-22 worked examples: the statistic matched exactly, the reference-path p-value matched within its printed digits, and the exact-null p-value registered beside it as a different-formula value.
+* The NIST SP 800-22 worked examples:
+  * the raw counts matched exactly;
+  * the derived statistics and p-values matched through the reference path, within their printed digits;
+  * the exact-null χ² and p-value registered beside them as different-formula values.
 * The p-value accuracy bounds per family, the truncation rule and the caps on ν, terms and x.
 * The size-to-parameter map and the validity conditions per family.
 * FOLLOWUP_SEED, R, the calibration size and the calibration acceptance quantile.
@@ -208,7 +235,7 @@ The rows above, pre-registered before the crate; the canaries failing at their r
 ## Pros and Cons of the Options
 
 ### A. Test set
-* A1, good: each family targets a known weakness class: bias, short-range correlation, linear structure over GF(2), lattice structure, collisions. Six of the eight families have exact nulls or χ² over exact cells; serial and birthday spacings are asymptotic.
+* A1, good: each family targets a known weakness class: bias, short-range correlation, linear structure over GF(2), lattice structure, collisions. Monobit, collision and the walks have exact nulls, and gap, rank and linear complexity are χ² over exact cells; serial, birthday spacings and block frequency are asymptotic.
 * A1, bad: there is no spectral test, so periodic structure is caught only indirectly (serial, walks).
 * A2, good: adds the spectral test, and exercises `ferro-fidelity-fft` as a consumer.
 * A2, bad: the spectral test's null has a history of errors; it adds an FFT dependency to the battery.
@@ -261,7 +288,6 @@ Literature (bibliographic details recalled; checked at registration):
 * I. N. Kovalenko, "Distribution of the linear rank of a random matrix", Theory Probab. Appl. 17, 1972.
 * I. J. Good, "The serial test for sampling numbers and other tests for randomness", Proc. Cambridge Philos. Soc. 49, 1953.
 * W. Feller, *An Introduction to Probability Theory and Its Applications*, vol. 1, 3rd ed., Wiley 1968, ch. III.
-* M. Matsumoto and T. Nishimura, on the linear-complexity and rank tests (exact reference to be fixed at registration).
 * J. K. Salmon, M. A. Moraes, R. O. Dror and D. E. Shaw, "Parallel random numbers: as easy as 1, 2, 3", Proc. SC'11, 2011 (reduced-round Philox and Crush-resistance).
 
 Clean room (ADR-0004; AGENTS.md rule 7): written from the papers and publication text above. No source code of TestU01, PractRand, Dieharder (GPL; never opened) or the NIST STS was read, and none is to be read for the steps of this ADR; the NIST SP 800-22 worked examples are data printed in the publication.

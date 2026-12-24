@@ -225,8 +225,9 @@ Added 2026-12-23: PractRand could not be run at 9.3, and the founder decided to 
 (questionnaire of 2026-12-23). **Founder decisions (2026-12-23, recorded in ADR-0017):** the core
 set of eight families (A1); the suspicious window [1e-10, 1e-4) with one re-run on a pre-registered
 fresh key (D1); progressive sizes, an informational hosted-CI job up to 2^34 bytes and a manual run
-up to 2^40 bytes per release (E1); p-values as double-double finite sums from the existing `exp`,
-`ln_gamma` and `erfc` (B1); an internal L3 crate with `publish = false` (F1). **Status: designed
+up to 2^40 bytes per release (E1); p-values from the existing double-double functions, no new
+special function (B1; refined in ADR-0017: log-space sums and series from `exp` and `ln`, even ν,
+`erfc` only in the NIST reference path); an internal L3 crate with `publish = false` (F1). **Status: designed
 (ADR-0017); 12.1 next.**
 
 | Sub-step | Content | Crate | Requirements |
