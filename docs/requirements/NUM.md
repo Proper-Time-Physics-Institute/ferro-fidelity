@@ -2367,15 +2367,19 @@ notes: >-
   1 - u1 < 2^-60 is -(v + v^2/2), within 3.0000204 u^2, rounded up
   (ADR-0016 amendment of 2026-12-23, ROADMAP 9.2, finding F-1).
   ROADMAP 9.3 (2026-12-23): in crates/ferro-fidelity-rng 112 of the 116
-  rows hold as registered on values (tests num042_philox.rs,
+  rows hold as registered: 103 on computed f64 and double-double values or
+  backend-independent integers, and the 9 f128 COUNT, SMALLEST and LARGEST
+  rows (numerator quantities) on numerators (tests num042_philox.rs,
   num042_uniform.rs, num042_integers.rs, num042_normals.rs): largest
   relative error of a normal output over the golden table 2.624 u (f64)
   and 2.812 u^2 (double-double); largest computed |z| within the tail
   bounds; the F-1 series bit for bit below 2^46 and, for
   2^46 <= m <= 2^61, the bound against astro-float (1.72 u^2). The f128
   rows TABLE, MEMBERSHIP, WORDS and STREAM-ORDER are checked by proxy
-  (numerators); on f128 values they are open until the nightly follow-up
-  job (founder decision 2026-12-23, a separate PR). Statistical batteries once,
+  (numerators) in the required jobs, and on f128 values, bit for bit, in
+  the informational job f128 rng on the pinned nightly
+  (num042_f128_values.rs, 9.3 follow-up; founder decision 2026-12-23).
+  Statistical batteries once,
   informational: docs/validation/rng-batteries-9.3.md.
 ```
 
