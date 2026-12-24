@@ -352,3 +352,91 @@ notes: >-
   root +- 2^-146 |root| at both precisions; landed with no table, the
   table follows in a later PR.
 ```
+
+### TST-007 — Tests read registered values through the shared vector harness
+
+```yaml
+id: TST-007
+title: "Every migrated crate reads registered vectors, golden tables and digest pins through ferro-fidelity-vectors: by id, fail closed, every group load with its count, every digest from the one shared set of primitives with the crate's named recipe"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Once a crate's migration (ROADMAP 3.2-3.4) is done, its tests SHALL read
+  tests/vectors/*.toml rows, golden tables and reproducibility-digest pins
+  only through ferro-fidelity-vectors: rows by id with a panic when absent,
+  every load of a group of rows with its expected count, every golden
+  table checked against its pin row (row count and SHA-256), and every
+  digest built from the harness's one shared set of primitives with the
+  crate's named recipe (ADR-0018 D2), checked against its digest row and,
+  where one exists, its run-count row. Every row the crate owns SHALL be
+  read by its tests or listed, with a reason, in the static check's
+  exception table. A migration SHALL change nothing under tests/vectors/,
+  no digest pin, and SHALL NOT delete a test or lower the executed
+  nextest count.
+acceptance: >-
+  Per migration PR: `git diff --exit-code <base> -- tests/vectors/` is
+  empty, every digest pin of the crate unchanged, no #[test] removed, the
+  executed nextest count not lower, and the static every-row-read check
+  (tools/, ADR-0018) enabled for the crate and passing. After ROADMAP 3.5:
+  a tools/trace.py check that no migrated crate's tests read
+  tests/vectors/ directly.
+source: >-
+  ADR-0018 (Decision Outcome, Migration, revision of 2026-12-23); ADR-0003;
+  TST-002.
+parent: TST-002
+related: [TST-001, TST-003, TST-004, API-012, DEP-018]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 3, vector harness); revised the same
+  day after a refuting check (one shared set of primitives with per-crate
+  recipes, not one framing; a static read check, not run-time tracking).
+  Stays draft until ROADMAP 3.4.
+```
+
+### TST-008 — The statistical battery is validated before any reported run
+
+```yaml
+id: TST-008
+title: "The in-house battery's null distributions, NIST worked examples, canaries and rule calibration are pre-registered and pass before any run on ferro-fidelity-rng is reported"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Before a battery run on ferro-fidelity-rng is reported, the battery SHALL
+  reproduce its registered null-distribution rows; SHALL match the NIST SP
+  800-22 worked examples' raw counts (number of ones, rank and block
+  counts, excursion) exactly, and their printed derived statistics and
+  p-values (chi2, erfc and series forms) only through a separate test-only
+  reference path of NIST's own formulas, never used for a verdict, the
+  examples lying below the validity gate that only the p-value and verdict
+  functions enforce; SHALL refuse parameters outside each family's
+  registered validity conditions and size map; SHALL make every
+  pre-registered canary generator (Philox4x64 at 1 to 4 rounds, a plain
+  counter, the low bits of a 32-bit linear congruential generator, RANDU,
+  a short-period generator; narrow outputs packed least significant bit
+  first) fail at or below its registered size, a canary not caught being a
+  reported finding whose size changes only by a golden change with its
+  reason; and SHALL meet the registered calibration criterion of its pass
+  rule (D1: failure below 1e-10, suspicious in [1e-10, 1e-4), the worse
+  class when the error interval straddles a threshold, one re-run on the
+  registered follow-up key of that judgement, indexed by input form,
+  parameter set, statistic, size and side) on Philox4x64-10 over R
+  registered keys: no failure, and the number of keys with a suspicious
+  first result at most the registered binomial quantile. Runs are
+  informational, not a merge gate: a hosted-CI job up to 2^34 bytes and a
+  manual run up to 2^40 bytes per release, reported under docs/validation/.
+acceptance: >-
+  Worked-example, validity, canary and calibration rows in
+  tests/vectors/battery.toml, registered before the crate; tests run each
+  canary to its registered size and require a failure verdict, and check
+  the calibration counts against the registered quantile; the report
+  records the commit, keys, sizes, the number of judgements, every
+  statistic with pR, pL, bound, class and verdict, and a SHA-256 of its
+  JSON companion.
+source: >-
+  ADR-0017 (founder decisions 2026-12-23: D1, E1); ADR-0016 (Q4).
+parent: null
+related: [NUM-044, NUM-045, TST-006]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12).
+```

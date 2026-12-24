@@ -39,6 +39,9 @@ missing_docs = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
+# `ff_rng_f128`: set by RUSTFLAGS only in the informational CI job `f128 rng`, which checks
+# ferro-fidelity-rng's f128 rows on f128 values (tests/num042_f128_values.rs, ROADMAP 9.3).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(ff_rng_f128)"] }
 
 [workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"

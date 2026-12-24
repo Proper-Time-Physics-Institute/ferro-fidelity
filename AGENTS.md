@@ -40,7 +40,10 @@ reuse lint
 ```
 CI runs these in `.github/workflows/ci.yml`, plus the MSRV build on Rust 1.85 and the f128 test on
 a pinned nightly (`cargo +nightly-2026-10-15 nextest run -p ferro-fidelity-real --features f128`),
-on GitHub-hosted runners only.
+and, informational (not a required check), ferro-fidelity-rng's f128 rows on f128 values on the
+same nightly (`RUSTFLAGS="--cfg ff_rng_f128" cargo +nightly-2026-10-15 nextest run -p
+ferro-fidelity-rng --features ferro-fidelity-real/f128 -E 'binary(num042_f128_values)'`), on
+GitHub-hosted runners only.
 
 ## Rules
 1. **No bare numeric literals in tests.** Load expected values by `id` from `tests/vectors/*.toml`,
