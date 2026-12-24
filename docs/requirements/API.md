@@ -624,3 +624,32 @@ notes: >-
   source scan of DEP-017's repository check finds no alloc, unsafe,
   unwrap, expect or panic! in library code.
 ```
+
+### API-013 — Battery API: word sources, registered batteries, reports, never panics
+
+```yaml
+id: API-013
+title: "The battery takes any word source, runs registered batteries at progressive sizes and returns a report of per-statistic records and verdicts, and never panics"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-battery SHALL expose a word-source trait, a battery built
+  from registered parameters, a run over a list of sizes that returns a
+  report with, per statistic, its value, pR = P[X >= x] and pL = P[X <= x]
+  as ln p with their error bounds, its class and its verdict, and the
+  first size at which anything fails; every
+  error SHALL be a value, and no input SHALL cause a panic.
+acceptance: >-
+  Tests drive the battery from ferro-fidelity-rng streams (raw words, f64
+  and double-double uniforms, below, normal variates through norm_cdf) and
+  from the canary sources, and check the report's fields against the
+  registered rows; error inputs return errors.
+source: >-
+  ADR-0017 (API sketch; founder decisions 2026-12-23).
+parent: null
+related: [API-011, TST-008, DEP-019]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 12). The crate is not published
+  (publish = false), so this API is internal tooling, not a semver surface.
+```
