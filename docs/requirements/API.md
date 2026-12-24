@@ -625,41 +625,51 @@ notes: >-
   unwrap, expect or panic! in library code.
 ```
 
-### API-012 — Vector harness API: lookup by id, typed getters, golden tables, digest framing
+### API-012 — Vector harness API: lookup by id, typed getters, golden tables, digest primitives and recipes
 
 ```yaml
 id: API-012
-title: "ferro-fidelity-vectors loads every vector file once, returns rows by id and groups by prefix with a stated count, parses values exactly, checks golden tables against their pins and provides the one reproducibility-digest framing"
+title: "ferro-fidelity-vectors loads each vector file lazily once per process, returns rows by id and groups by prefix with a stated count, parses values exactly, checks golden tables against their pins, and provides one shared set of digest primitives with a named recipe per crate"
 status: draft
 criticality: high
 verification: test
 statement: >-
-  ferro-fidelity-vectors SHALL provide: a set of every tests/vectors/*.toml
-  row indexed by id, loaded once per test binary; a row lookup that panics
-  naming the id when absent; a prefix lookup that panics unless exactly the
-  stated number of rows match; typed getters for value and tolerance
-  (integer, decimal-string integer, binary64, hex binary64, double word as
-  two binary64 words, f128 bit pattern) that parse exactly and panic,
-  naming file, id and field, on a missing field, a wrong type or a hex
-  mantissa wider than the target format; a reader of
-  ferro-fidelity-golden-csv/1 tables with a check of row count and
-  SHA-256 against a pin row; the reproducibility-digest framing of
-  ADR-0018 (names, little-endian u64 words and sizes, length-prefixed word
-  lists, reals as two binary64 words with NaN canonicalised and the sign of
-  zero kept, the SHA-256 read big-endian); the seeded test words of
-  ADR-0018; and a record of the ids read with an all-read assertion per
-  file.
+  ferro-fidelity-vectors SHALL provide: each tests/vectors/<file>.toml
+  parsed lazily, once per test process; a row lookup that panics naming
+  the file and id when absent; a prefix lookup that panics unless exactly
+  the stated number of rows match; typed getters for the value spellings
+  the files use (TOML integer and float, decimal-integer string of any
+  length, decimal real string returned as checked text) and for
+  tolerances, panicking with file, id and field on a missing field or a
+  wrong type; an exact parser of the binary64 hex spellings the tables use
+  that rejects any wider mantissa or other spelling; a reader of the
+  golden-table container for the format ids ferro-fidelity-golden-csv/1,
+  ferro-fidelity-dual-csv/1, ferro-fidelity-fft-csv/1 and
+  ferro-fidelity-rng-csv/1, with typed cells and a check of row count and
+  SHA-256 against a pin row, panicking on any other format id; the digest
+  primitives of ADR-0018 (raw bytes and text, u8, u32, u64, i128, u128, a
+  tag byte, a single binary64 word with NaN canonicalised and the sign of
+  zero kept, a double word, lists with no prefix or a u64 length prefix,
+  counted and uncounted names), writing to SHA-256 or to a byte buffer;
+  one named recipe per crate fixing that crate's framing choices; the
+  digest as a decimal big-endian integer, checked against a digest row
+  with or without a run-count row; SplitMix64; and SHA-256 counter-mode
+  test words.
 acceptance: >-
-  The crate's own tests (ROADMAP 3.1): every getter on every value
-  spelling present in the vector files; hex edge cases (signed zero,
-  subnormal, a too-wide mantissa rejected); every committed golden table
-  read and checked against its pin; the framing against a hand-computed
-  SHA-256 of a framed sample; negative controls (missing id, wrong type,
-  wrong count, wrong SHA-256) each panic with the named file, id and field.
+  The crate's own tests (ROADMAP 3.1c) against the pre-registered rows of
+  tests/vectors/vectors-harness.toml: every getter on every value spelling
+  present in the vector files; the hex edge cases; every committed golden
+  table read and checked against its pin; every primitive and recipe
+  against its framed-sample SHA-256; negative controls (missing id, wrong
+  type, wrong count, unknown format id, wrong SHA-256) each panic with the
+  named file, id and field. Each recipe reproduces its crate's current
+  digest pins (at the latest in that crate's migration).
 source: >-
-  ADR-0018 (API); ADR-0003; TST-006.
+  ADR-0018 (API, revision of 2026-12-23); ADR-0003; TST-006.
 related: [TST-007, DEP-018, NUM-006]
 notes: >-
-  New 2026-12-23 (design, ROADMAP step 3). The harness returns words, not
-  workspace types, so it depends on no workspace crate (DEP-018).
+  New 2026-12-23 (design, ROADMAP step 3); revised the same day after a
+  refuting check. The harness returns binary64 values, double words and
+  integers, not workspace types, so it depends on no workspace crate
+  (DEP-018).
 ```

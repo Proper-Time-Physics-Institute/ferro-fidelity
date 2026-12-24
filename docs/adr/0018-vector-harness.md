@@ -12,99 +12,141 @@ Related: [ADR-0001](0001-charter-scope-and-layering.md) (L3 row: "Test-vector ha
 ## Context and Problem Statement
 ROADMAP step 3 says the vector harness gets its own ADR later. The founder chose it as next work on 2026-12-23, after step 9. `tools/check_layers.py` already places `ferro-fidelity-vectors` at L3 and lists it as the only `TEST_SUPPORT` crate. No crate exists yet.
 
-Today every crate's tests read the vector files themselves. Each `tests/common/` module says it is "adapted from" another crate's and that "each crate's tests stand alone". A survey of main at 822b7a7 (11 crates, 17 vector files, 32 golden tables, 3,398 vector rows) finds:
+Today every crate's tests read the vector files themselves. Each `tests/common/` module says it is "adapted from" another crate's and that "each crate's tests stand alone". A survey of main at 822b7a7, crate by crate from the code (11 crates, 17 vector files, 3,398 vector rows, 32 golden tables, 42 digest rows), finds:
 
 | Helper | Copies | Differences between copies |
 |---|---:|---|
-| Parse a vector file once, find a row by `id`, panic if absent (`vector`) | 11 | 10 return an owned `toml::Table` by linear search; lsq returns `&'static` from a `BTreeMap`; error texts differ |
-| Rows by id prefix or suffix (`ids`, `ids_matching`) | 2 named helpers, plus inline `starts_with` filters in most crates | rng asserts non-empty; lsq does not; inline filters assert nothing |
-| Exact count rows, `tolerance.abs`, a numeric `value` (`count`, `abs_tol`, `Bound::load`) | 11 | integer-or-float handling differs; lsq accepts only `i32` integers |
-| Golden CSV reader (`ferro-fidelity-golden-csv/1`), its row count and SHA-256 pin (`golden`, `check_pin`) | 9 | the header-skip and blank-line rules are re-implemented each time |
-| Hex binary64 parser (`float.hex()` form) | 5 | spellings accepted differ |
-| Reproducibility digest `Hasher` (names, u64 words, sizes, reals as two binary64 words, canonical NaN, digest read big-endian) | 11 | none intended; the framing is re-typed each time and checked only by its own pins |
-| Seeded test words (SHA-256 counter mode) | 3 (fft, rng twice) | — |
+| Parse a vector file once, find a row by `id`, panic if absent | 11 `vector()` in `tests/common/`, 5 more `digest_vector()` in the `reproducibility_digest.rs` of fft, dual, ode, rng and lsq, and dual's `registered_sha` | 10 return an owned `toml::Table` by linear search; lsq returns `&'static` from a `BTreeMap`; error texts differ |
+| Rows by id prefix or suffix | 2 named helpers (rng `ids`, lsq `ids_matching`), plus inline `starts_with` filters in most crates | rng asserts non-empty; lsq and the inline filters assert nothing |
+| Exact count rows, `tolerance.abs`, a numeric `value` | 11 | integer-or-float handling differs; lsq accepts only `i32` integers |
+| Golden-table reader with its row-count and SHA-256 pin | 9 | four format ids (below); the header-skip rules are re-implemented each time |
+| Hex binary64 parser (`float.hex()` form) | 6 (dual, fft, lsq, rng and special `common/`, ode `num030_tableau.rs`) | spellings accepted differ |
+| Digest hasher | 11 | **eleven different framings** (table below) |
+| Digest decimal conversion (`decimal()`, SHA-256 read as a big-endian integer) | 11 | two spellings, the same function; each file has a `#[test] digest_decimal_conversion` |
+| SplitMix64 test inputs | 5 in test code (real twice, fixed, special, fft inline) | the same generator (Steele, Lea and Flood 2014); seeds and the conversions to f64 differ per crate |
+| SHA-256 counter-mode test words | 1 (rng) | — |
 
-The common modules total 8,233 lines. Most of that is crate-specific (exact measures in astro-float, reference solutions, problem tables); the loading code above is a smaller share, but it is the part every test depends on.
+**Digest framings, from each crate's `tests/reproducibility_digest.rs`.** All use SHA-256 over little-endian bytes, canonicalise a NaN binary64 to `f64::NAN.to_bits()` and keep the sign of zero, and all read the digest as a big-endian decimal. Beyond that they differ:
+
+| Crate | Run names | Reals | Integers and sizes | Other items | RUNS pin |
+|---|---|---|---|---|---|
+| fixed | UTF-8, counted | f64 as **one** word | `i128` (16 bytes); `Option<i128>` as a tag byte 0/1 then the value | wide product: `u8` sign, `u128` magnitude, `u32` fraction bits | yes |
+| oracle | UTF-8, counted | f64 as one word | `i128`; `u64` counts | rational: tag byte, then two `i128`; report: f64, tag byte, caller-hashed input, `u64` | yes |
+| real | `section`, UTF-8, not counted | `(hi, lo)` two words (f64: `lo = +0.0`); also single words | — | `bool` as one byte; ordering as one byte `<`, `=` or `>` | no |
+| special | section, not counted | `(hi, lo)` | — | — | no |
+| roots | section, not counted | `(hi, lo)` | `u32` counts | — | no |
+| quad | section, not counted | `(hi, lo)` | `u32` counts; **sizes as `u32`** | — | no |
+| lsq | UTF-8, counted | `(hi, lo)`; lists **without** a length prefix | `u32`, `u64`; sizes as `u64`; status codes as `u32` | — | yes |
+| ode | UTF-8, counted | `(hi, lo)` into a byte buffer flushed per run; lists without a prefix | `u32`; sizes as `u64`; `bool` as `u32` | — | yes |
+| dual | UTF-8, counted | `(hi, lo)`; a dual as value then derivatives, no prefix | sizes as `u64` | — | yes |
+| fft | UTF-8, counted | `(hi, lo)`; lists **with** a `u64` length prefix | sizes as `u64` | raw UTF-8 text (signal names, error `Debug` texts) | yes |
+| rng | UTF-8, counted | `(hi, lo)` | `u64` words; word lists with a `u64` length prefix; sizes as `u64` | raw UTF-8 text | yes |
+
+So the copies do not share "one framing": they share a set of building blocks, combined differently. 16 of the 42 digest rows (real 4, special 8, roots 2, quad 2) have no run-count pin.
+
+**Golden tables.** 26 of the 32 tables are `ferro-fidelity-golden-csv/1`; the others are `ferro-fidelity-dual-csv/1` (2: semicolon-separated hex lists in a cell), `ferro-fidelity-fft-csv/1` (1) and `ferro-fidelity-rng-csv/1` (3: space-separated 16-digit hex words in a cell). All 32 share one container: `#` header lines with `# format: <id>` on line 5, one comma-separated column line, comma-separated data rows with no quoting, no blank lines and LF endings, and each is pinned by a `*-ROWS` row (data-row count, SHA-256 in `source`); all 32 pins match today.
+
+**Values.** No TOML `value` is a hex string or an f128 bit pattern: values are 1,568 integers, 1,432 floats and 398 strings (84 decimal integers, 314 high-precision decimal reals). Hex appears in the CSV cells and inside the text of some `quantity` and `notes` fields (dual, fft, rng), which the dual and rng tests parse with their own code: binary64 as `[-]0x1.<13 hex>p<±e>` and zero as `0x0.0p+0` (113,950 times in table data) or `-0x0.0p+0` (in dual.toml's text fields); `0x0p+0`, subnormals, infinities and NaNs do not occur.
+
+The common modules total 8,233 lines. Most of that is crate-specific (exact measures in astro-float, reference solutions, problem tables); the loading and hashing code is a smaller share, but it is the part every test depends on.
 
 What the copies cost:
 * **Fail-closed behaviour is re-proven per crate.** A copy that skips a missing row, accepts an empty prefix set or reads `value` as the wrong type weakens every test that uses it, and nothing outside that crate would notice. Checkers have found such gaps twice in recent steps (9.1: a vacuous tail check; 9.3: a test that compared a value with itself).
-* **The digest framing is defined eleven times.** The rule "same encoding as ROOTS/QUAD/LSQ/ODE/DUAL/FFT" is stated in prose; a divergence in one copy changes only that crate's pins and is caught only if a reviewer reads the hasher.
+* **Each digest framing is written only once, in prose and code, and checked only by its own pins.** The prose "same encoding as ROOTS/QUAD/…" is in fact wrong for several crates (above); a reader cannot see a framing without reading the hasher.
 * **New crates start by copying.** Every new step adds another 300–1,300 lines of `common/`.
 
 What is not in question: the vector format (ADR-0003, `schema.json`), schema validation and duplicate-id rejection (`tools/trace.py --check`, TST-002), the literal lint (TST-001), the ratchet (TST-003, TST-004), the generators under `tools/vectors_gen/` (TST-006). The harness reads what those tools already guarantee; it does not replace any of them.
 
 ## Considered Options
 * **H0. Keep per-crate copies.** No migration risk, no new crate. Every cost above stays.
-* **H1. One shared test-support crate (`ferro-fidelity-vectors`) with the loading, golden-table and digest code; each crate migrates its `common/` to it.** Chosen.
+* **H1. One shared test-support crate (`ferro-fidelity-vectors`) with the loading, golden-table and digest code; each crate migrates to it.** Chosen.
 * **H2. A build script or macro that turns `tests/vectors/*.toml` into typed Rust constants at compile time.** Typed and fast, but it puts every expected value into generated code, which the literal lint, the ratchet's test scan and review would then have to understand; a value change would no longer be a one-line TOML diff. Rejected.
 * **H3. Move the loading into Python and have tests read a generated JSON.** Adds a build step between the registered rows and the tests; rejected for the same reason.
 
+For the digests, within H1:
+* **D1. One framing for every crate.** Would move at least 8 of the 11 crates' pins (sizes as `u32` in quad, unprefixed lists in lsq, ode and dual, single-word f64 in fixed and oracle, …). Contradicts founder decision V2 (keep the pins). Rejected.
+* **D2. One shared set of primitives; each crate's framing is a named recipe built from them.** Every pin stays; each framing becomes a short declaration instead of a hand-written hasher. Chosen.
+
 ## Decision Outcome
-H1. The harness is a library crate used only as a dev-dependency. It returns data, never judgments: it loads, parses, checks counts and hashes; each crate's tests still decide pass or fail against their requirement.
+H1 with D2. The harness is a library crate used only as a dev-dependency. It returns data, never judgments: it loads, parses, checks counts and pins and hashes; each crate's tests still decide pass or fail against their requirement.
 
 ### Crate
 * Name `ferro-fidelity-vectors`, layer L3, test support (already in `LAYERS` and `TEST_SUPPORT`). `publish = false` until a release decision (ADR-0006); founder decision V4.
-* **No workspace dependency.** Every workspace crate will dev-depend on it, and `check_layers.py` rejects cycles over all edges, dev edges included. So it must not depend on `ferro-fidelity-real` or any other workspace crate: it returns binary64 words, double words as `(hi, lo)` pairs of binary64, and f128 as its 128-bit pattern. Each crate converts these to its own types (`DoubleDouble::from_parts`, `f128::from_bits`) in one line.
+* **No workspace dependency, of any kind** (normal, build or dev). Every workspace crate will dev-depend on it, and `check_layers.py` rejects cycles over all edges, dev edges included. It returns binary64 values, double words as `(hi, lo)` pairs of binary64 and integers; each crate converts to its own types (`DoubleDouble::from_parts`) in one line.
 * Dependencies: `toml` and `sha2` (both already workspace dependencies, already used by every crate's tests). No `astro-float`: exact measures stay in each crate and in `ferro-fidelity-oracle`, which has its own ADR. No `serde` derive (founder decision V3).
 * `std`; not `no_std`, since it runs only in tests. Same MSRV and lints as the workspace, `unsafe` forbidden. It may panic: a missing or malformed row is a test failure, and the panic message names the file, the id and the field.
 
 ### API (API-012)
-Paths are found from the workspace root (`CARGO_MANIFEST_DIR` of the caller, passed in, or the crate's own manifest directory, two levels up).
+Paths are found from the workspace root (two levels above the harness's own manifest directory).
 
-* **`Vectors`**, the parsed set of every `tests/vectors/*.toml`, loaded once per test binary (`OnceLock`), indexed by `id`. Ids are unique across all files (TST-002, `trace.py --check`), so lookup is global; the file a row came from is kept for messages.
-  * `row(id) -> &Row`: panics if absent.
+* **`VectorFile::get(name)`**, one parsed `tests/vectors/<name>.toml`, loaded lazily and once per test process (`OnceLock` per file). Under nextest every test runs in its own process, so loading only the files a test asks for matters: the 17 files are 5.8 MB (least-squares.toml 2.9 MB), and parsing all of them costs 0.5–0.9 s per process in a debug build.
+  * `row(id) -> &Row`: panics, naming the file and id, if absent.
   * `rows_with_prefix(prefix, expected: usize) -> Vec<&Row>`: panics unless exactly `expected` rows match. There is no form without a count: every group load asserts its size (this closes the "empty prefix set passes" gap).
-  * `ids_in(file) -> Vec<&str>`: every id of one file, for the "every row loaded" check below.
-* **`Row`**, a thin view over the TOML table with typed getters that panic on the wrong type: `id`, `requirement`, `text(field)`, `value_f64`, `value_u64`, `value_i64`, `value_decimal_limbs` (big unsigned integers written as decimal strings), `value_hex_f64`, `value_dd_words`, `value_f128_bits`, `tol_abs`, `tol_rel`, `exact_count` (panics unless the tolerance is exactly 0 and the value is a non-negative integer), `unit`, `kind`. Integers in TOML and integers spelled as decimal strings both parse; a float where an integer is required panics.
-* **Hex floats.** One parser for the `float.hex()` form used by every generator (`[-]0x1.hhhhp±e`, `0x0p+0`, `-0x0p+0`, `inf`, `-inf`, `nan`), exact: it rejects a mantissa with more bits than the target format rather than rounding. f64, double word (two hex fields, as the files already spell it), f128 (113-bit mantissa).
-* **Golden tables.** `Golden::load(name)` reads `tests/vectors/golden/<name>.csv` in format `ferro-fidelity-golden-csv/1`: header comment lines, one column-name line, data rows. `Golden::check_pin(row_id)` asserts the data-row count equals the pin row's `exact_count` and the file's SHA-256 equals the hex after `sha256:` in its `source`. Columns by name, typed as above. An unknown format version panics.
-* **Digest framing (`ReproHasher`).** The encoding every existing digest set uses, written once: `name(&str)` (UTF-8 bytes, counts a run), `word(u64)`, `size(usize)` (as u64), `words(&[u64])` (length prefix, then the words), `real(hi: f64, lo: f64)` (the two binary64 bit patterns, NaN canonicalised to one pattern, zero sign kept), all little-endian; `finish() -> (digest_decimal: String, runs: u64)` with the SHA-256 read as a big-endian unsigned integer. `check(digest_id, runs_id)` compares both with their rows. Crates hash their own types through `real(hi, lo)`; for f64 `lo = +0.0`.
-* **Seeded test words.** `seeded(label, n)`: SHA-256 counter mode, `sha256(label || i as u64 LE)`, as `tools/vectors_gen/rng_model.py`'s `_seeded`.
-* **Coverage helper.** `Vectors::track()` records every id a test binary reads; `assert_all_read(file, except: &[&str])` lets a crate prove every row of its file is loaded (the property the 9.3 checker verified by instrumenting by hand).
+* **`Row`**, a thin view over the TOML table with typed getters that panic on the wrong type, for the spellings the files use: `id`, `requirement`, `text(field)`, `value_f64` (a TOML float, or an integer exactly representable in binary64), `value_u64`, `value_i64` (a TOML integer or a decimal-integer string), `value_decimal_uint` (a decimal-integer string of any length, as little-endian `u64` limbs), `value_decimal_real` (a decimal real string, syntax-checked and returned as text for the crate's own exact parser), `tol_abs`, `tol_rel`, `exact_count` (panics unless the tolerance is exactly 0 and the value a non-negative integer), `unit`, `kind`. A float where an integer is required panics. There is no hex or f128 getter on `Row`: no TOML value uses them (above).
+* **Hex binary64.** One exact parser, a free function `parse_hex_f64(&str)` usable on table cells and on hex found inside text fields (the structure around it in a `quantity` or `notes` text stays the crate's own parsing) for the `float.hex()` spellings the tables use: `[-]0x1.<hex>p<±e>` with at most 13 hex digits, `[-]0x0.0p+0`, and the subnormal form `[-]0x0.<hex>p-1022`. It rejects a mantissa wider than 52 bits, an exponent outside binary64 and any other spelling, rather than rounding. Infinities, NaNs and f128 are not accepted until a registered table uses them (an f128 form comes with the f128 nightly job of the RNG follow-up, when such data exists).
+* **Golden tables.** `Golden::load(name)` reads `tests/vectors/golden/<name>.csv` in the shared container (above) and accepts the four format ids in use, `ferro-fidelity-golden-csv/1`, `ferro-fidelity-dual-csv/1`, `ferro-fidelity-fft-csv/1` and `ferro-fidelity-rng-csv/1`; any other id panics. `Golden::check_pin(file, row_id)` asserts that the data-row count equals the pin row's `exact_count` and that the file's SHA-256 equals the hex after `sha256:` in its `source`. Columns by name; cells typed with `cell_u64`, `cell_i64`, `cell_hex_f64`, `cell_dd(hi_col, lo_col)`, `cell_decimal_real`, `cell_hex_f64_list(';')` (dual) and `cell_hex_words(' ')` (rng, 16-digit `u64` words). No table changes.
+* **Digest primitives.** A `Frame` writes to SHA-256 or to a byte buffer (ode flushes a buffer per run), with:
+  * `bytes(&[u8])` and `text(&str)`: raw, unframed;
+  * `u8`, `u32`, `u64`, `i128`, `u128`: little-endian;
+  * `tag(present: bool)`: one byte, 0 or 1;
+  * `f64(x)`: one binary64 word, NaN canonicalised, sign of zero kept;
+  * `dd(hi, lo)`: two such words;
+  * lists of `f64`, `dd` or `u64`, each with an explicit prefix choice: none, or a `u64` length;
+  * `run(name)`: the name's UTF-8 bytes, counting one run; `section(name)`: the same bytes, not counted.
+* **Recipes.** A `Recipe` fixes the choices that differ between crates: whether names count runs, the width of sizes (`u32` or `u64`), whether real lists carry a length prefix, and how `bool` is written (one byte or `u32`). The harness defines one named recipe per crate from the survey (`Recipe::FIXED`, `::ORACLE`, `::REAL`, `::SPECIAL`, `::ROOTS`, `::QUAD`, `::LSQ`, `::ODE`, `::DUAL`, `::FFT`, `::RNG`). These are the "named legacy modes" of founder decision V2: there is no default framing that some crates deviate from; every crate has its recipe. Composite items that only one crate hashes (fixed's wide product, oracle's rational and report, real's ordering byte, dual's value-and-derivatives) stay in that crate's test as a few lines of primitives.
+* **Finishing and checking.** `finish() -> Digest` gives the decimal digest (the SHA-256 read as a big-endian unsigned integer, one `decimal()` for all crates) and the run count. `Digest::check(digest_id)` compares the digest with its row; `Digest::check_with_runs(digest_id, runs_id)` also compares the run count. The 16 digest rows without a run-count pin use `check`. Adding run-count rows for real, special, roots and quad would be new vector rows, outside the migration (which changes no vector); it can be its own later change.
+* **Test inputs.** `SplitMix64` (Steele, Lea and Flood 2014: `new(seed)`, `next_u64`), the core that five test copies share; each crate keeps its own conversions to f64 and its seeds, so its frozen inputs do not change. `sha256_words(label, n)`: SHA-256 counter mode, `sha256(label || i as u64 LE)`, as rng's helper and `tools/vectors_gen/rng_model.py`'s `_seeded`. The oracle's library `SplitMix64` is library API and is not touched.
+
+### Every row read: a static check, not run-time tracking
+The first draft proposed run-time read tracking with an `assert_all_read`. That cannot work: each `tests/*.rs` is its own binary and nextest runs every test in its own process, so no process sees the reads of the others, and `reproducibility-digest.toml` is shared by all 11 crates. Instead, a Python check under `tools/` (with its own pytest tests) scans each migrated crate's test sources: a row counts as read when its id appears as a string literal passed to a harness lookup, or when it matches a literal prefix passed to `rows_with_prefix` (whose count the harness asserts at run time). Each crate owns its vector files and, in `reproducibility-digest.toml`, the ids with its prefix. Every owned row must be read or listed in the check's exception table with a reason. Like the ratchet, it is a heuristic, non-adversarial scan of ordinary syntax: an id built at run time does not count (and so must be listed), and a literal in a test that never runs would count, which the ratchet's gate rules already watch.
 
 ### What stays in each crate
-Exact error measures, reference solutions, problem definitions, tableaux, crate-specific table layouts and anything typed by the crate's own `Real`. The harness has no notion of ulps, LSBs or relative bounds; those are the oracle's (ADR-0014) or the crate's.
+Exact error measures, reference solutions, problem definitions, tableaux, the conversions of seeded words to its inputs, composite digest items, and anything typed by the crate's own `Real`. The harness has no notion of ulps, LSBs or relative bounds; those are the oracle's (ADR-0014) or the crate's.
+
+### Pre-registration (AGENTS.md rule 4, TST-002)
+The harness is a new crate, so it gets a vector file before its code: `tests/vectors/vectors-harness.toml`, with the expected bit patterns of the hex edge cases (normal, signed zero, smallest and largest subnormal, largest finite, too-wide mantissas rejected) and the SHA-256 digests of framed samples for every primitive and every recipe. The values come from a generator under `tools/vectors_gen/` (Python `float.fromhex` and `hashlib`), merged in an earlier PR than the rows (TST-006's order, the ratchet's `reject` class).
 
 ### Migration (no golden change)
-One crate per PR, in this order (smallest first, the digest-heavy ones once the hasher is proven): fixed, oracle, real, special, roots, quad, dual, fft, rng, ode, lsq. Each migration PR:
-1. replaces the crate's loading, golden-table, hex, seeded-word and hasher helpers with the harness and deletes them from `common/`;
-2. changes **no** row of any `tests/vectors/*.toml` and no golden CSV (the ratchet's `golden` class must report nothing; `ratchet.py static` is run against the base);
-3. keeps every digest pin bit-identical, which proves the shared hasher reproduces that crate's framing;
-4. keeps or raises the executed nextest count (no test is deleted; only helper code in `tests/common/`, which holds no `#[test]`, is removed);
-5. adds `assert_all_read` for the crate's vector file(s), with any intentionally unread ids listed and justified.
+One crate per PR (founder decision V5), in this order: fixed, oracle, real, special, roots, quad, dual, fft, rng, ode, lsq. Each migration PR:
+1. replaces the crate's loaders, golden-table readers, hex parsers, `decimal()` and hasher, in `tests/common/` and in `tests/reproducibility_digest.rs`, with the harness and that crate's recipe;
+2. changes nothing under `tests/vectors/`: `git diff --exit-code <base> -- tests/vectors/` is empty (the ratchet's `golden` class compares TOML values only, not CSV tables, so it is not enough on its own);
+3. keeps every digest pin bit-identical, which proves the recipe reproduces that crate's framing;
+4. deletes no `#[test]` (each `digest_decimal_conversion` stays, now exercising the harness's conversion) and keeps or raises the executed nextest count;
+5. turns on the static every-row-read check for the crate, with any unread ids listed and justified.
 
-A crate whose digest would change under the shared hasher has a framing difference. The migration stops and the difference is recorded; it is never "fixed" by changing a pin. If a real difference exists, the harness gains an explicit legacy mode for that crate rather than a golden change (founder decision V2).
+If a recipe cannot reproduce a crate's pins, the survey missed a framing detail: the migration stops, the detail is recorded, and the recipe (or a composite item in the crate) is extended. A pin is never changed in a migration (founder decision V2).
 
 ### trace.py, the literal lint and the ratchet
-* **trace.py.** Unchanged. Citations stay in the test files (`Verifies:` comments); the harness is not a test and cites nothing. `trace.py` gains one check: no crate other than the harness reads `tests/vectors/*.toml` directly once its migration is done (a list of migrated crates, extended per PR), so a new copy cannot creep back.
-* **Literal lint (TST-001).** The harness is library code under `crates/`, not test code; its few constants (the format version string, the SHA-256 output length) are named. The lint's scope does not change.
-* **Ratchet.** No change to its classes. The harness makes one weakening more visible, not less: a group load now states its expected count, so shrinking a group means editing a number in a test, which review sees. The ratchet's test-deletion and executed-count rules cover the migration (step 4 above).
+* **trace.py.** Citations stay in the test files (`Verifies:` comments); the harness is not a test and cites nothing. 3.5 adds one check: no migrated crate's tests read `tests/vectors/` directly (a list of migrated crates, extended per PR), so a new copy cannot creep back.
+* **Literal lint (TST-001).** The harness is library code under `crates/`, not test code; its few constants (format ids, the SHA-256 length) are named. Recipes hold widths and flags, not expected values. The lint's scope does not change.
+* **Ratchet.** No change to its classes. A group load now states its expected count, so shrinking a group means editing a number in a test, which review sees. The ratchet's test-deletion and executed-count rules cover the migration (item 4 above); item 2 covers the CSV tables.
 
 ### Requirements (draft, added with this ADR)
-* **TST-007** — every test reads registered values through the shared harness: rows by id, fail closed, every group load with its count, every golden table with its pin, every digest through the one framing.
-* **API-012** — the harness API above (`Vectors`, `Row`, `Golden`, `ReproHasher`, `seeded`, coverage tracking), panicking with file, id and field on any missing or malformed value.
-* **DEP-018** — `ferro-fidelity-vectors` is L3 test support, a dev-dependency only, with no workspace dependency and only `toml` and `sha2`.
+* **TST-007** — tests read registered values through the shared harness: rows by id, fail closed, every group load with its count, every golden table with its pin, every digest built from the one shared set of primitives with the crate's named recipe, and every owned row read (static check).
+* **API-012** — the harness API above (`VectorFile`, `Row`, `Golden`, the digest primitives and recipes, `Digest::check` with or without a run count, `SplitMix64`, `sha256_words`), panicking with file, id and field on any missing or malformed value.
+* **DEP-018** — `ferro-fidelity-vectors` is L3 test support: wherever a workspace crate depends on it, only as a dev-dependency; no workspace crate as its own normal, build or dev dependency; only `toml` and `sha2`.
 
 ### Sub-steps (ROADMAP step 3)
 | Sub-step | Content |
 |---|---|
-| 3.1 | The crate with its own unit tests: every getter on every value spelling found in the 17 files, hex-float edge cases (signed zero, subnormal, too many mantissa bits rejected), the golden-CSV reader on every committed table (pins checked), the hasher against a hand-computed SHA-256 of a framed sample, and negative controls (missing id, wrong type, wrong count, wrong SHA-256 each panic). No crate migrated. `check_layers` and DEP-018's repository check |
-| 3.2 | Migrate fixed, oracle, real (the small ones; real's digest proves the hasher on the L0 framing) |
-| 3.3 | Migrate special, roots, quad, dual |
-| 3.4 | Migrate fft, rng, ode, lsq (the large digest sets) |
+| 3.1a | Generator under `tools/vectors_gen/` for the harness's own rows (hex edge cases, framed samples per primitive and recipe), merged first |
+| 3.1b | Pre-registration: `tests/vectors/vectors-harness.toml` from that generator |
+| 3.1c | The crate with its own tests against 3.1b's rows: every `Row` getter on every value spelling the vector files use, every golden table loaded and pin-checked, every primitive and recipe, the 11 recipes each reproducing that crate's current pins (by feeding them from the crate's existing digest code in a test-only comparison, or at the latest at each migration), negative controls (missing id, wrong type, wrong count, unknown format id, wrong SHA-256 each panic); the static every-row-read check (enabled per crate later); `check_layers` and DEP-018's repository check. No crate migrated |
+| 3.2 | Migrate fixed, oracle and real, one PR per crate |
+| 3.3 | Migrate special, roots, quad and dual, one PR per crate |
+| 3.4 | Migrate fft, rng, ode and lsq, one PR per crate |
 | 3.5 | The `trace.py` check that no migrated crate reads vector files directly; TST-007 moves past draft only after 3.4 |
 
-Each of 3.2–3.4 is one PR per crate (founder decision V5).
-
 ### Consequences
-* Good: fail-closed lookup, group counts and the digest framing are written and tested once; new crates stop copying; the "every row loaded" property becomes a one-line assertion instead of a checker's manual instrumentation.
-* Good: the migration is self-verifying: unchanged digest pins prove the shared hasher reproduces each crate's framing bit for bit.
-* Bad: every crate's tests depend on one more crate, so a harness bug could affect all of them at once. Mitigated by the harness's own negative controls and by the digest pins, which would move if the hasher changed.
-* Bad: about eleven migration PRs of churn in test code, each touching TRACE.md.
+* Good: fail-closed lookup, group counts, golden-table pins and the digest building blocks are written and tested once; each crate's framing becomes a visible declaration; new crates stop copying.
+* Good: the migration is self-verifying: unchanged digest pins prove each recipe reproduces its crate's framing bit for bit.
+* Bad: eleven recipes instead of one framing. This is the honest state of the pins, now written down; a new crate picks an existing recipe or declares its own in the harness.
+* Bad: every crate's tests depend on one more crate, so a harness bug could affect all of them at once. Mitigated by the harness's own registered rows and negative controls, and by the digest pins, which would move if a primitive changed.
+* Bad: eleven migration PRs of churn in test code, each touching TRACE.md.
 * Neutral: no library crate changes; no public API of any numerical crate changes.
 
 ### Confirmation
-`tools/check_layers.py` (L3, test support, no cycle); a `tools/tests/test_repo_meta.py` check for DEP-018 (dependencies of the crate's Cargo.toml, and that it appears only under `[dev-dependencies]` elsewhere); the harness's own tests (3.1); per migration, unchanged digest pins, no ratchet `golden` finding and no fall in the executed nextest count; after 3.5, the `trace.py` check.
+`tools/check_layers.py` (L3, test support, no cycle); a `tools/tests/test_repo_meta.py` check for DEP-018; the harness's own tests against `vectors-harness.toml` (3.1c); per migration, unchanged digest pins, an empty `git diff` under `tests/vectors/`, no fall in the executed nextest count and the static every-row-read check; after 3.5, the `trace.py` check.
 
 ## Decision (founder, 2026-12-23)
 The founder took the recommended option on every question (questionnaire of 2026-12-23):
@@ -114,11 +156,13 @@ The founder took the recommended option on every question (questionnaire of 2026
 * **V4:** (a) publish = false; FerroAstro keeps its own loaders.
 * **V5:** (a) one PR per crate.
 
-The design above already follows these answers. In consequence: the first crate (3.1) holds the loader, the typed getters, hex floats, golden tables, the digest hasher, seeded words and read tracking; a framing difference found during migration gets a named legacy mode in the harness and never a pin change; rows are a thin view over the TOML table, with no `serde` derive; the crate has `publish = false`; and each of 3.2–3.4 is one PR per crate.
+The design above follows these answers. In consequence: the first crate (3.1c) holds the loader, the typed getters, hex floats, golden tables, the digest primitives and recipes, the test inputs and, as a static check under `tools/`, the every-row-read check (V1); since the survey shows eleven different framings, V2's named legacy mode is one named recipe per crate, built from the shared primitives, and no pin changes; rows are a thin view over the TOML table, with no `serde` derive (V3); the crate has `publish = false` (V4); and each of 3.2–3.4 is one PR per crate (V5).
+
+**Revision of 2026-12-23 (after a refuting check of 3b33154).** The first survey called the eleven digest hashers one framing; read from the code, they differ (sizes as `u32`, unprefixed lists, single-word f64, `i128`, tag bytes, raw text, 16 rows without a run-count pin). Six golden tables use other format ids, no TOML value is hex, and run-time read tracking cannot work under nextest. The design was corrected accordingly (D2 recipes, `check` with or without a run count, four format ids, `Row` getters for the spellings in use, per-file lazy loading, a static every-row-read check, a pre-registered vector file for the harness). The founder decisions are unchanged.
 
 ## Founder questions (decided 2026-12-23; see the Decision section above)
 **V1. Scope of the first crate.**
-* (a) Loader, typed getters, hex floats, golden tables, the digest hasher, seeded words and coverage tracking, as above. **Recommended**: every item has three or more copies today, and the hasher is the one whose divergence is hardest to see.
+* (a) Loader, typed getters, hex floats, golden tables, the digest hasher, seeded words and coverage tracking, as above. **Recommended**: the loader, the golden readers, the hex parsers and the hasher have six or more copies each, and the hasher is the one whose divergence is hardest to see. (Corrected 2026-12-23: the seeded-word helper has one copy; the shared one is SplitMix64, five copies.)
 * (b) Loader, getters and hex floats only; golden tables and the hasher later.
 * (c) Loader only.
 
