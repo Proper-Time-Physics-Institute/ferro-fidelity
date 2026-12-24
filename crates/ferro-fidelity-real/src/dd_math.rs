@@ -143,11 +143,15 @@ pub(crate) fn exp(x: Dd) -> Dd {
 /// double-word is `(x, 0)`; forming it through products would underflow to a signed zero
 /// (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
 ///
-/// The threshold is not observable between `2^-1072` and `2^-537`: there the full computation
-/// also returns `(x, 0)`, so moving it anywhere in that range (`2^-901`, say) changes no output.
-/// The row pins it from below (the full computation fails at `2^-1073` and `2^-1074`); the test
-/// `tiny_threshold_pinned_from_above` pins it from above, at arguments whose correctly rounded
-/// double-word has a non-zero trailing word.
+/// Below the threshold the full computation is not always right: measured on `x = ±2^e`, the
+/// leading word of `sinh` and `exp_m1` is wrong for `e <= -1069` and that of `tanh` for
+/// `e <= -1070`. From `2^-1068` to `2^-537` it gives the value of `(x, 0)`, but `sinh`, `tanh`,
+/// `asinh` and `atanh` of negative `x` (and `sinh` at `2^-537`) return the trailing word `−0.0`
+/// where this path returns `+0.0`. So a threshold moved within `(2^-1068, 2^-537]` changes no
+/// value, only the sign of a zero trailing word: `2^-1022` changes it at `−f64::MIN_POSITIVE` and
+/// is killed by the `dd` and `dd_elem2` reproducibility digests; `2^-901` has no digest input in
+/// range and survives. The test `tiny_threshold_pinned_from_above` pins it from above, at
+/// arguments whose correctly rounded double-word has a non-zero trailing word.
 const TINY: f64 = f64::from_bits(0x07b0_0000_0000_0000);
 
 /// Whether `x` is a non-zero argument below [`TINY`] in magnitude.

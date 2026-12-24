@@ -521,7 +521,9 @@ fn f64_is_the_double_double_result_rounded_once() {
 /// `carlson.rs`): where the integral converges but an argument is so far below the largest that
 /// it underflows to zero after the scaling by `4⁻ᵏ`, the kernel returns `+∞`; the result is NaN
 /// instead (outside the stated domains, no stated bound). Each case below reaches the guard
-/// (removing it turns every one into `+∞`), in double-double and in f64.
+/// (removing it turns every one into `+∞`), in double-double and in f64. The R_J cases have
+/// finite true values (checked with mpmath at 200 bits), so there the NaN replaces a wrong `+∞`,
+/// not a true overflow.
 ///
 /// Verifies: NUM-007
 #[test]
@@ -530,10 +532,12 @@ fn rd_rj_underflowed_arguments_give_nan_not_infinity() {
     let small = f64::from_bits(1 << 24); // lint: allow-literal(2^-1050, a subnormal)
     let (big, mid) = (2.0_f64.powi(1000), 2.0_f64.powi(100)); // lint: allow-literal(arguments 2^1000 and 2^100, far outside the stated domains)
     let rd_cases = [[big, big, sub], [0.0, big, sub], [small, mid, small]];
+    // True values finite (mpmath, 200 bits): log2 R_J = −491.7, −541.7 and −591.3.
+    let tiny = 2.0_f64.powi(-300); // lint: allow-literal(p = 2^-300, below the stated domain)
     let rj_cases = [
-        [0.0, sub, 1.0, sub],
-        [0.0, sub, 1.0, small],
-        [0.0, small, small, small],
+        [1.0, 1.0, big, tiny],
+        [1.0, mid, big, tiny],
+        [mid, mid, big, tiny],
     ];
     let dd = DoubleDouble::from_f64;
     for [x, y, z] in rd_cases {

@@ -6,8 +6,8 @@
 ROADMAP step 4.1b. [ADR-0008](../adr/0008-elementary-and-special-functions.md) (option B2) takes
 every f64 function beyond `+ − × ÷` from the pure-Rust `libm` crate, pinned to `=0.2.16`, instead
 of the platform's libm, and accepts the speed cost "pending measurement"; NUM-004 notes ask for
-the f64 cost against the `std` path. This page reports that measurement. It decides nothing: whether
-the cost is acceptable is the maintainer's call.
+the f64 cost against the `std` path. This page reports that measurement; the decision on it is recorded
+below (founder decision 2026-12-23: the cost is accepted).
 
 ## Method
 
@@ -130,6 +130,6 @@ On this machine and these inputs, the pinned `libm` path is within ±5 % of the 
 `sinh`, `tanh`, `atanh`, `cbrt`, `fma` and `hypot` (ratios 0.25 to 0.94); and slower for
 `exp_m1` (1.08), `exp2` (1.15), `acosh` (1.40), `ln` and `asinh` (1.43), `exp` and `cosh` (1.55),
 `log2` (1.96) and `powf` (3.61). A double-double `exp` costs about 240 ns per call, some 30 times
-the libm f64 `exp`. Whether this cost is acceptable for the reproducibility ADR-0008 buys is left
-to the maintainer; a rerun on a quiet machine, and on the consumers' other targets, would firm up
-the absolute numbers.
+the libm f64 `exp`. The cost is accepted for the reproducibility ADR-0008 buys (see Decision above);
+a rerun on a quiet machine, and on the consumers' other targets, would firm up the absolute
+numbers.

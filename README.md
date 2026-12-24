@@ -33,8 +33,8 @@ cycle; `tools/check_layers.py` enforces it. Out of scope: astrodynamics, Taylor 
 Park-2017 precession estimator; consumer-specific kernels and product code stay in the consumer's own repositories
 ([ADR-0001](docs/adr/0001-charter-scope-and-layering.md)). The roadmap is in
 [docs/governance/ROADMAP.md](docs/governance/ROADMAP.md). Package A, elementary and special
-functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed), is complete
-apart from the f64 benchmark of ROADMAP 4.1b; its bounds are pre-registered in
+functions ([ADR-0008](docs/adr/0008-elementary-and-special-functions.md), proposed), is complete,
+including the f64 benchmark decision of ROADMAP 4.1b; its bounds are pre-registered in
 `tests/vectors/elementary-functions.toml` and `tests/vectors/special-functions.toml`.
 
 Current work is package B, generic root finding in L2 (`ferro-fidelity-roots`: TOMS 748 by default, bisection,

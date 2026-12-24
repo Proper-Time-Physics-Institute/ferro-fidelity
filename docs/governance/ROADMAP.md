@@ -14,7 +14,7 @@ from 6.5, which ADR-0010 defers. Step 5, package B (generic root finding), on Fe
 requirement (issue #13), designed in [ADR-0009](../adr/0009-root-finding.md), is complete; it
 follows step 4, package A (maintainer's decision record of 2026-12-06, issue #2, and FerroAstro's
 consumer requirement, issue #3, designed in
-[ADR-0008](../adr/0008-elementary-and-special-functions.md)), which is complete apart from 4.1b. The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
+[ADR-0008](../adr/0008-elementary-and-special-functions.md)), which is complete (4.1b closed 2026-12-23). The packages come from FerroAstro's (unpublished) solvers scoping proposal of 2026-11-22,
 packages A–D, split as decided in the design review (revision 2, 2026-11-23). Package E (jets and the Taylor integrator, NUM-025
 there) stays in FerroAstro.
 
@@ -55,7 +55,7 @@ directly and committed mpmath golden tables (ADR-0008, option D1).
 | 4.5 | Golden-table generator (mpmath) under `tools/vectors_gen/`, merged before any table it produces | `tools/` | TST-006 |
 | 4.6 | New crate; Carlson's R_F, R_C, R_D, R_J, then Legendre's K, E, F, E(φ, k), Π. Status: first half (the crate, Carlson's integrals, their golden tables and digest set CARLSON) implemented; second half (Legendre's integrals, golden tables ellip_f, ellip_einc, ellip_pi and digest set LEGENDRE) implemented | `ferro-fidelity-special` | DEP-008, API-002, NUM-007, NUM-008 |
 | 4.7 | erf, erfc, then Φ and Φ⁻¹. Status: implemented (erf, erfc, norm_cdf, norm_inv; golden tables erf, erfc, ncdf, ncdf_inv and digest set ERF) | `ferro-fidelity-special` | NUM-009, NUM-010 |
-| 4.8 | ln Γ and Γ. Status: implemented (ln_gamma, ln_gamma_signed, gamma; coefficient generator tools/gamma_coeffs.py, golden tables lngamma and gamma and digest set GAMMA). Package A is complete apart from 4.1b | `ferro-fidelity-special` | NUM-011 |
+| 4.8 | ln Γ and Γ. Status: implemented (ln_gamma, ln_gamma_signed, gamma; coefficient generator tools/gamma_coeffs.py, golden tables lngamma and gamma and digest set GAMMA). Package A is complete (4.1b closed 2026-12-23) | `ferro-fidelity-special` | NUM-011 |
 
 ## Step 5 in detail (package B, ADR-0009)
 
