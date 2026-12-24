@@ -652,3 +652,36 @@ pytest pin check regenerate the tables. Calibrated and derived rows carry the SH
 `rng_model.py`, `rng_cli.py`, `rng_vectors.py`, `fft_model.py`, `fft_vectors.py`, `fft_cli.py`,
 `dual_model.py` (every vectors_gen module it imports, directly or not) and the bounds they read,
 which pytest checks.
+
+## The statistical-battery generator (ADR-0017, ROADMAP 12.1)
+
+```sh
+uv run python -m vectors_gen battery-verify          # every check below (~40 s)
+uv run python -m vectors_gen battery-canaries --small  # the canary probe at 2^16 bytes
+```
+
+[`battery_model.py`](battery_model.py) and [`battery_cli.py`](battery_cli.py) are the independent
+side of the in-house battery's evidence; ROADMAP 12.2 registers `tests/vectors/battery.toml` from
+them, and nothing they print is committed in 12.1.
+
+* **Nulls:** binomial, collision occupancy (Knuth 1997, section 3.3.2 I) and its convolution over
+  sub-runs, GF(2) rank (Kovalenko 1972), linear complexity (Rueppel 1986) and its seven NIST
+  classes for finite M, gap lengths (Knuth section 3.3.2 C), and a +-1 walk's final position and
+  maximum excursion (reflection principle), each against exhaustive enumeration at small
+  parameters (`battery-nulls`).
+* **Tails** (ADR-0017 B1): chi^2 with even nu, Poisson and binomial tails summed in log space with
+  the stop and drop rules, modelled at 256 bits against mpmath's incomplete gamma and exact sums,
+  with the stated bound on ln p from REAL-DD-EXP/LN/ADD/MUL-REL-ERR and SPECIAL-DD-LNGAMMA-ERR
+  (`battery-tails`).
+* **NIST SP 800-22 Rev. 1a worked examples** (the publication text only, pinned by SHA-256): raw
+  counts recomputed exactly, printed derived values through a test-only reference path of NIST's
+  formulas, exact-null values beside them (`battery-nist`).
+* **Sizes:** the size-to-parameter map, validity conditions, caps and cost model of every family at
+  every size 2^20..2^40 bytes, and the judgement count K (`battery-sizes`).
+* **Keys:** the run, calibration and follow-up seeds, and the calibration quantile
+  (`battery-keys`).
+* **Canaries:** Philox4x64 at 1-4 rounds, a counter, the low 16 bits of a 32-bit LCG, RANDU and a
+  short-period stream, packed LSB first, through a Python probe of the cheap families; the
+  Philox4x64-10 control must pass (`battery-canaries`).
+
+Clean room (ADR-0004): papers and publication text only; no battery source code was read.
