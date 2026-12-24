@@ -652,3 +652,25 @@ pytest pin check regenerate the tables. Calibrated and derived rows carry the SH
 `rng_model.py`, `rng_cli.py`, `rng_vectors.py`, `fft_model.py`, `fft_vectors.py`, `fft_cli.py`,
 `dual_model.py` (every vectors_gen module it imports, directly or not) and the bounds they read,
 which pytest checks.
+
+## The vector-harness generator model (ADR-0018, ROADMAP 3.1a)
+
+ROADMAP 3.1b registers `tests/vectors/vectors-harness.toml` from this model; this generator
+landed first (3.1a, TST-006). Modes (from `tools/`):
+
+```sh
+uv run python -m vectors_gen harness-parsers   # the parser edge cases and their outcomes
+uv run python -m vectors_gen harness-frames    # primitive and recipe sample digests, decimals
+uv run python -m vectors_gen harness-inputs    # SplitMix64 and SHA-256 counter-mode samples
+uv run python -m vectors_gen harness-verify    # all of the above plus the independent checks
+```
+
+`harness_model.py` holds the exact parsers of ADR-0018's API (`float.hex()` binary64, raw-bit
+binary64, hex `u64`/`u128`, decimal integers and reals, `;` value lists and space-separated
+words), the digest primitives (`Frame`), the eleven per-crate recipes and the test inputs
+(`SplitMix64`, `sha256_words`). `harness-verify` checks the `float.hex()` parser against
+`float.fromhex` on a seeded sweep, each recipe against the hasher in its crate's
+`tests/reproducibility_digest.rs`, SplitMix64 against the public-domain reference's outputs and the
+counter-mode words against `rng_model.py`'s seeded stream; `tools/tests/test_vectors_gen_harness.py`
+also reads every cell of the committed tables in the columns the new parsers handle. Only Python's
+`struct`, `hashlib` and `float.fromhex` are used.
