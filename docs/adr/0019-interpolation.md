@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-24
-decision-makers: PTPI founder (interpolation first, 2026-12-23; "Interpolation ADR" as next work, 2026-12-24, maintainer session questionnaires); ferro-fidelity maintainer
+decision-makers: PTPI founder (interpolation first, 2026-12-23; "Interpolation ADR" as next work and decisions A1, D1, E1, caller node order, no truncation estimate, 2026-12-24, maintainer session questionnaires); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -24,6 +24,15 @@ This ADR decides the scope, the error bounds and how each is established, the AP
 * **Reproducibility.** NUM-006: fixed operation order, no FMA, no CPU dispatch, digest set pinned on x86_64 and aarch64.
 * **No allocation, no panics.** Caller-owned buffers, errors as values, as in `lsq`, `fft` and `rng`.
 * **The consumer's needs, in order.** O2 needs Hermite interpolation with derivatives (time-stamped samples carrying values and their derivatives) and Lagrange interpolation; O3 and the Earth models need grid interpolation (bilinear) and cubic splines.
+
+## Decision (founder, 2026-12-24)
+The founder answered this ADR's questions in the maintainer session questionnaire of 2026-12-24. Answers as given:
+* **Scope:** "Full set (Recommended)", that is A1.
+* **Splines:** "Natural + clamped (Recommended)", that is D1.
+* **Outside range:** "Error unless opted in (Recommended)", that is E1.
+* **Nodes/error:** "Caller order, no estimate (Recommended)". This covers question 4 (a), the caller's node order for Hermite with the bound stated for that order, and question 5 (a), the classical remainder documented and checked on registered smooth functions only, with no a-posteriori estimate.
+
+B1 (first barycentric form) and F1 (no FMA) were not asked; they are this ADR's engineering choices, recorded under Pros and Cons.
 
 ## Considered Options
 
@@ -53,7 +62,7 @@ This ADR decides the scope, the error bounds and how each is established, the AP
 * **F1.** None (an empty `FMA_SITES` list, as in ADR-0012 and ADR-0015).
 
 ## Decision Outcome
-Proposed, pending the founder questions at the end: **A1, B1, C1, D1, E1, F1.**
+Chosen: **A1, B1, C1, D1, E1, F1**, with the caller's node order for Hermite and no truncation estimate (founder decisions 2026-12-24, below).
 
 ### Scope
 In scope (A1):
@@ -74,13 +83,13 @@ u is the unit roundoff (2^(−53) in f64), γₖ = ku/(1 − ku). Bounds are und
 ### Error bounds (NUM-046): what is cited, what is derived, what is calibrated
 Every cited statement below is recalled here and **checked against its source at registration (13.1)**, before any row rests on it, as ADR-0015 did for Higham's Theorem 24.2. A recalled constant that does not match its source is corrected in the row and in an amendment of this ADR.
 
-**1. Horner.** For p̂(x) computed by Horner's rule, |p(x) − p̂(x)| ≤ γ₂ₙ Σ |aᵢ||x|ⁱ (Higham 2002, §5.1, eq. (5.3)). The derivative scheme is a sequence of Horner evaluations of the deflated polynomials; its bound for the j-th derivative is derived at 13.1 in the same form, γ₂₍ₙ₋ⱼ₎ times the matching absolute sum, with the exact factor j! applied by repeated exact scaling where it is a power of two and by one rounded product otherwise (counted in the bound).
+**1. Horner.** For p̂(x) computed by Horner's rule, |p(x) − p̂(x)| ≤ γ₂ₙ Σ |aᵢ||x|ⁱ (Higham 2002, §5.1, eq. (5.3), p. 95; source check below). The derivative scheme is a sequence of Horner evaluations of the deflated polynomials; its bound for the j-th derivative is derived at 13.1 in the same form, γ₂₍ₙ₋ⱼ₎ times the matching absolute sum, with the exact factor j! applied by repeated exact scaling where it is a power of two and by one rounded product otherwise (counted in the bound).
 
-**2. Lagrange, barycentric (B1).** With weights wⱼ = 1/Πₖ≠ⱼ (xⱼ − xₖ) and ℓ(x) = Πⱼ (x − xⱼ), the first barycentric form p(x) = ℓ(x) Σⱼ wⱼ fⱼ/(x − xⱼ) is backward stable, and its forward error satisfies |p(x) − p̂(x)| ≤ γ₅ₙ₊₅ Σⱼ |ℓⱼ(x)||fⱼ| (Higham 2004, IMA J. Numer. Anal. 24, Theorem 3.1; recalled, entry check at 13.1). The weights are computed once per node set in a fixed order and their own rounding is inside that constant. The second (true) barycentric form (B2) is forward stable only for node sets with a small Lebesgue constant (same paper, §3.2); it is not used, because the consumer's nodes are arbitrary sample times. Neville (B3) is O(n²) per point with no better bound. At x = xⱼ exactly, the method returns fⱼ exactly (a registered behaviour row).
+**2. Lagrange, barycentric (B1).** With weights wⱼ = 1/Πₖ≠ⱼ (xⱼ − xₖ) and ℓ(x) = Πⱼ (x − xⱼ), the first barycentric form p(x) = ℓ(x) Σⱼ wⱼ fⱼ/(x − xⱼ) is backward stable, and its forward error satisfies |p(x) − p̂(x)| ≤ γ₅ₙ₊₅ Σⱼ |ℓⱼ(x)||fⱼ| (Higham 2004, IMA J. Numer. Anal. 24, 547–556; the exact constant γ₅ₙ₊₅ and its theorem number are still an entry check, source check below). The weights are computed once per node set in a fixed order and their own rounding is inside that constant. The second (true) barycentric form (B2) is forward stable only for node sets with a small Lebesgue constant (same paper, §3.2); it is not used, because the consumer's nodes are arbitrary sample times. Neville (B3) is O(n²) per point with no better bound. At x = xⱼ exactly, the method returns fⱼ exactly (a registered behaviour row).
 
 **3. Hermite, confluent Newton (C1).** The divided-difference table is built in the caller's node order with confluent entries f[xᵢ, …, xᵢ] = f⁽ʳ⁾(xᵢ)/r!, and evaluated by the nested Newton scheme. The forward error of divided differences depends on the node order and can exceed the conditioning of the problem (Higham 2002, §5.3, and the references there). No ordering-independent bound is claimed. The stated bound is derived at 13.1 for the computed table as a function of the node order and the data, in the form |c − ĉ| ≤ γ_K · (the table built from |·| of the data and |xᵢ − xⱼ| in the same order), with K the table depth; the evaluation then adds the Newton-form Horner bound. The row's registered value is that expression evaluated per registered case in mpmath. The factorials 1/r! are exact for r ≤ 2 and one rounded product above, counted in K.
 
-**4. Cubic splines (D1).** The second-derivative (moment) system is tridiagonal and strictly diagonally dominant for natural and clamped end conditions on strictly increasing knots, so Gaussian elimination without pivoting is stable for it (Higham 2002, §9.6, the tridiagonal results for diagonally dominant matrices; recalled, entry check at 13.1). The solve's backward error and the local cubic evaluation's Horner bound compose into the stated bound, derived at 13.1. Truncation, documented only: for a clamped cubic spline of f ∈ C⁴, ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞ with h the largest knot spacing (Hall 1968; de Boor, *A Practical Guide to Splines*, ch. V; recalled, entry check at 13.1). Natural splines lose this order near the ends unless f″ vanishes there, and the docs say so.
+**4. Cubic splines (D1).** The second-derivative (moment) system is tridiagonal and strictly diagonally dominant for natural and clamped end conditions on strictly increasing knots, so Gaussian elimination without pivoting is stable for it (Higham 2002, Theorem 9.12, and Higham 1990, SIAM J. Matrix Anal. Appl. 11(4), for diagonally dominant tridiagonal systems; source check below). The solve's backward error and the local cubic evaluation's Horner bound compose into the stated bound, derived at 13.1. Truncation, documented only: for a clamped cubic spline of f ∈ C⁴, ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞ with h the largest knot spacing (Hall and Meyer 1976, J. Approx. Theory 16(2), 105–122, where the constant is best possible; source check below). de Boor, *A Practical Guide to Splines*, ch. IV–V, is background for the end conditions only. Natural splines lose this order near the ends unless f″ vanishes there, and the docs say so.
 
 **5. Bilinear.** On a cell [x₀, x₁] × [y₀, y₁] with t = (x − x₀)/(x₁ − x₀) and s likewise, the value (1 − t)(1 − s)f₀₀ + t(1 − s)f₁₀ + (1 − t)s f₀₁ + t s f₁₁ is computed in a fixed order, and its rounding bound is derived directly at 13.1 (a few γ's times Σ|weights·f|, the weights' own rounding from t and s included). Truncation, documented only: |f − p| ≤ (h_x² ‖f_xx‖∞ + h_y² ‖f_yy‖∞)/8 for f ∈ C².
 
@@ -135,7 +144,22 @@ NUM-006's rules apply: round to nearest even; no fast-math or reassociation; eac
 * **Generator first.** `tools/vectors_gen/interp_vectors.py` computes the references with mpmath at ≥ 256 bits: exact polynomial values, interpolants built in exact rational arithmetic where the data are dyadic, and the bound expressions per case. It is committed first, as TST-006 requires; a `verify` subcommand regenerates the file byte for byte.
 * **Rows per method and backend:** known-answer values; the stated bound and the calibrated target (`-BOUND`, `-TARGET`); behaviour rows (exact node hits, the cell-search tie rule, every error variant, extrapolation off and on, ±0 and non-finite propagation); truncation rows on registered smooth functions (sin, exp, the Runge function on equispaced and Chebyshev nodes) that check the documented remainder holds where it applies; and the Dual rows above.
 * **Golden tables** use an existing ADR-0018 format id (`golden-csv/1`), so that the harness reads them unchanged.
-* **Entry checks at 13.1:** Higham 2002 eq. (5.3) and §9.6; Higham 2004 Theorem 3.1; Hall 1968 / de Boor ch. V. Each is checked against its source, with the page cited in the row; where the source cannot be read, the bound is derived here instead and labelled derived.
+* **Entry checks at 13.1:** every constant marked "entry check" in the source-check table below is checked against its primary source, with the page cited in the row. Where the primary source cannot be read, the bound is derived here instead and labelled derived.
+
+### Source checks (2026-12-24)
+Each cited constant, checked against what published statements could be read on 2026-12-24. "Confirmed" means the statement and constant were read in at least one published source that states them; "entry check" means it is still recalled and must be checked at 13.1. The primary texts of Higham 2002 and Higham 2004 could not be read (the author's eprint of the 2004 paper refused access), so every Higham item is confirmed at most through papers that quote it.
+
+| Item | Constant as used here | Status | Where read |
+|---|---|---|---|
+| Horner forward error | \|p − p̂\| ≤ γ₂ₙ Σ\|aᵢ\|\|x\|ⁱ | **Confirmed (secondary):** equation number, form and γ₂ₙ = 2nu/(1 − 2nu) | Higham 2002 eq. (5.3), §5.1, p. 95, as quoted by Rump, Bünger and Jeannerod 2014 and by arXiv:2101.09605; book text at 13.1 |
+| Horner derivatives | γ₂₍ₙ₋ⱼ₎ times the absolute sum, plus the j! product | **Derived** here; re-derived at 13.1 | — |
+| Barycentric, first form: backward stability | relative data perturbations of about 5nu | **Confirmed (secondary):** backward stable with perturbations "no greater than about 5nu"; the second form only forward stable | Higham 2004, as stated by Webb, Trefethen and Gonnet, SIAM J. Sci. Comput. 2012 (Oxford preprint 2011), §3 |
+| Barycentric, first form: forward bound | γ₅ₙ₊₅ Σ\|ℓⱼ(x)\|\|fⱼ\| | **Entry check:** the constant and theorem number are recalled; the 5n order agrees with the secondary statement above | Higham 2004 (primary) at 13.1 |
+| Tridiagonal solve without pivoting | stable for diagonally dominant tridiagonal matrices | **Confirmed (secondary):** theorem number and the diagonally dominant case; the theorem's exact constant is an **entry check** | Higham 2002, Theorem 9.12 (p. 175), as cited for the Thomas algorithm; Higham 1990, SIAM J. Matrix Anal. Appl. 11(4) (abstract) |
+| Clamped cubic spline truncation | ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞, best possible | **Confirmed:** constant, the clamped (and second-derivative-clamped) end conditions, h the largest spacing; the citation is Hall and Meyer 1976, not Hall 1968 as first drafted | Stated as Lemma 2 with that reference in arXiv:2507.05083 (2025); the same constant in university lecture notes |
+| Bilinear truncation | (h_x² ‖f_xx‖∞ + h_y² ‖f_yy‖∞)/8 | **Derived** here from the one-dimensional linear remainder h²/8 ‖f″‖∞ applied in each direction; re-derived at 13.1 | — |
+| Hermite divided differences, bilinear rounding, spline composition | as written above | **Derived** at 13.1 | — |
+
 
 ### Consequences
 * Good: unblocks FerroAstro O2 (Hermite and Lagrange) and the grid and spline uses of O3 and the Earth models, with stated bounds and one generic implementation for f64, double-double and `Dual`.
@@ -148,7 +172,7 @@ The 13.x sub-steps land in order; each is reviewed under ADR-0005. Registration 
 
 ## Pros and Cons of the Options
 * **A1** covers every use the port plan names for O2 and O3. A2 delays O3's grid and spline uses. A3 adds Chebyshev, which FerroAstro already evaluates for its ephemerides, so moving it is a separate decision.
-* **B1** is backward stable for any distinct nodes (Higham 2004); B2 is slightly cheaper but only forward stable for well-placed nodes; B3 costs O(n²) per point.
+* **B1** is backward stable for any distinct nodes (Higham 2004; confirmed through Webb, Trefethen and Gonnet); B2 is slightly cheaper but only forward stable for well-placed nodes; B3 costs O(n²) per point.
 * **C1** handles any multiplicity with one table and gives derivatives by the nested scheme. C2 needs a confluent Vandermonde-type solve, which is worse conditioned.
 * **D1** keeps the moment system strictly diagonally dominant, so it needs no pivoting and gets the stable tridiagonal result. D2's not-a-knot and periodic systems need pivoting or a cyclic solve, each with its own analysis.
 * **E1** makes extrapolation, whose error grows without bound, a visible choice. E2 is simpler but silent.
@@ -157,7 +181,7 @@ The 13.x sub-steps land in order; each is reviewed under ADR-0005. Registration 
 ## Amendment of ADR-0001 (proposed with this ADR)
 ADR-0001's L2 row gains "interpolation (polynomial evaluation, barycentric Lagrange, confluent Hermite, cubic splines, bilinear grids; ADR-0019)", with the crate `ferro-fidelity-interp`. The growth rule asks for a consumer requirement: FerroAstro files it as an issue labelled `consumer:ferroastro`, stated in mathematical terms, before 13.3 merges.
 
-## Founder questions
+## Founder questions (decided 2026-12-24; see Decision)
 1. **Scope of the first version (A).**
    * (a) **A1:** polynomials, barycentric Lagrange, confluent Hermite with derivatives, natural and clamped cubic splines, and bilinear grids. **Recommended:** it covers every O2 and O3 use the port plan names, with one ADR and one crate.
    * (b) **A2:** Hermite and Lagrange only now; splines and grids in a later ADR.

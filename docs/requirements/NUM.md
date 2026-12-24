@@ -2533,13 +2533,16 @@ acceptance: >-
   truncation rows on registered smooth functions check the documented
   remainder; exact node hits return the data exactly.
 source: >-
-  ADR-0019; Higham 2002 (eq. 5.3, section 9.6); Higham 2004 (IMA J. Numer.
-  Anal. 24, Theorem 3.1); Hall 1968 and de Boor (ch. V).
+  ADR-0019 (source-check table); Higham 2002 (eq. 5.3, Theorem 9.12);
+  Higham 2004 (IMA J. Numer. Anal. 24); Hall and Meyer 1976 (J. Approx.
+  Theory 16).
 parent: null
 related: [NUM-006, NUM-047, API-014]
 notes: >-
-  New 2026-12-24 (design, ROADMAP step 13). The cited constants are entry
-  checks at 13.1.
+  New 2026-12-24 (design, ROADMAP step 13; founder decisions 2026-12-24:
+  A1, D1, E1, caller node order, no truncation estimate). Constants still
+  marked "entry check" in ADR-0019 are checked against their primary
+  sources at 13.1.
 ```
 
 ### NUM-047 — Deterministic interpolation results on every target
