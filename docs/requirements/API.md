@@ -624,3 +624,42 @@ notes: >-
   source scan of DEP-017's repository check finds no alloc, unsafe,
   unwrap, expect or panic! in library code.
 ```
+
+### API-012 — Vector harness API: lookup by id, typed getters, golden tables, digest framing
+
+```yaml
+id: API-012
+title: "ferro-fidelity-vectors loads every vector file once, returns rows by id and groups by prefix with a stated count, parses values exactly, checks golden tables against their pins and provides the one reproducibility-digest framing"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-vectors SHALL provide: a set of every tests/vectors/*.toml
+  row indexed by id, loaded once per test binary; a row lookup that panics
+  naming the id when absent; a prefix lookup that panics unless exactly the
+  stated number of rows match; typed getters for value and tolerance
+  (integer, decimal-string integer, binary64, hex binary64, double word as
+  two binary64 words, f128 bit pattern) that parse exactly and panic,
+  naming file, id and field, on a missing field, a wrong type or a hex
+  mantissa wider than the target format; a reader of
+  ferro-fidelity-golden-csv/1 tables with a check of row count and
+  SHA-256 against a pin row; the reproducibility-digest framing of
+  ADR-0018 (names, little-endian u64 words and sizes, length-prefixed word
+  lists, reals as two binary64 words with NaN canonicalised and the sign of
+  zero kept, the SHA-256 read big-endian); the seeded test words of
+  ADR-0018; and a record of the ids read with an all-read assertion per
+  file.
+acceptance: >-
+  The crate's own tests (ROADMAP 3.1): every getter on every value
+  spelling present in the vector files; hex edge cases (signed zero,
+  subnormal, a too-wide mantissa rejected); every committed golden table
+  read and checked against its pin; the framing against a hand-computed
+  SHA-256 of a framed sample; negative controls (missing id, wrong type,
+  wrong count, wrong SHA-256) each panic with the named file, id and field.
+source: >-
+  ADR-0018 (API); ADR-0003; TST-006.
+related: [TST-007, DEP-018, NUM-006]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 3). The harness returns words, not
+  workspace types, so it depends on no workspace crate (DEP-018).
+```

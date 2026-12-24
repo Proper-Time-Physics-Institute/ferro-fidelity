@@ -352,3 +352,35 @@ notes: >-
   root +- 2^-146 |root| at both precisions; landed with no table, the
   table follows in a later PR.
 ```
+
+### TST-007 — Tests read registered values through the shared vector harness
+
+```yaml
+id: TST-007
+title: "Every test reads registered vectors, golden tables and digest pins through ferro-fidelity-vectors: by id, fail closed, every group load with its count"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  Once a crate's migration (ROADMAP 3.2-3.4) is done, its tests SHALL read
+  tests/vectors/*.toml rows, golden tables and reproducibility-digest pins
+  only through ferro-fidelity-vectors: rows by id with a panic when absent,
+  every load of a group of rows with its expected count, every golden
+  table checked against its pin row (row count and SHA-256), and every
+  digest hashed with the harness's one framing. A migration SHALL change no
+  vector value or tolerance and no digest pin, and SHALL NOT lower the
+  executed nextest count.
+acceptance: >-
+  Per migration PR: no ratchet golden finding, every digest pin of the
+  crate unchanged, the executed nextest count not lower, and an
+  assert_all_read check over the crate's vector files with any unread ids
+  listed and justified. After ROADMAP 3.5: a tools/trace.py check that no
+  migrated crate's tests read tests/vectors/ directly.
+source: >-
+  ADR-0018 (Decision Outcome, Migration); ADR-0003; TST-002.
+parent: TST-002
+related: [TST-001, TST-003, TST-004, API-012, DEP-018]
+notes: >-
+  New 2026-12-23 (design, ROADMAP step 3, vector harness). Stays draft
+  until ROADMAP 3.4.
+```
