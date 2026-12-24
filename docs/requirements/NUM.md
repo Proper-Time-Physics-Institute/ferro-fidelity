@@ -2555,9 +2555,12 @@ criticality: high
 verification: test
 statement: >-
   ferro-fidelity-interp SHALL follow NUM-006's reproducibility rules: a
-  fixed operation order per method, no FMA in this crate's source, no
-  CPU-feature dispatch; so that its results are bit-identical on every
-  supported target for the same inputs and pinned commit.
+  fixed operation order per method as ADR-0019 pins it (in particular,
+  spline and bilinear complements computed directly from the abscissa,
+  b = x_{i+1} - x and (1 - t) = (x1 - x)/(x1 - x0), never as h - a or
+  1 - t), no FMA in this crate's source, no CPU-feature dispatch; so that
+  its results are bit-identical on every supported target for the same
+  inputs and pinned commit.
 acceptance: >-
   Digest set INTERP hashes every method's outputs on the registered cases
   in f64 and double-double and matches digest vectors pinned when the set

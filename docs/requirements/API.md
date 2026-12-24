@@ -734,9 +734,13 @@ statement: >-
   panic or an allocation.
 acceptance: >-
   Tests cover every error variant (empty input, length mismatch, short
-  buffer, non-increasing knots or axes, duplicate nodes, non-finite nodes,
-  out of range, too many derivatives) and check that no output buffer is
-  written on error; the wasm32 builds without alloc succeed.
+  buffer, non-increasing knots or axes, duplicate nodes with +0 and -0
+  equal, zero multiplicity, non-finite nodes or abscissae under either
+  domain, span overflow, barycentric weight or intermediate range, out of
+  range, too many derivatives) and check that no output buffer is written
+  on error; a seeded no-panic property test of at least 1e5 random inputs
+  per entry point, including non-finite values and short buffers, returns
+  Ok or Err and never panics; the wasm32 builds without alloc succeed.
 source: >-
   ADR-0019 (API sketch).
 parent: null

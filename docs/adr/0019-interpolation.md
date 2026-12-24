@@ -20,7 +20,7 @@ This ADR decides the scope, the error bounds and how each is established, the AP
 
 ## Decision Drivers
 * **Stated accuracy.** Every method has a stated rounding-error bound, proved and cited or derived here and re-derived at registration, plus a calibrated target (the ADR-0012/0013/0015 convention). Truncation error depends on the unknown function; it is documented as the classical remainder and exercised on registered smooth functions, never claimed for caller data.
-* **Generic over `Real`.** f64, double-double, f128 and `Dual<R, N>`, so that the consumer's `Field` twins collapse into one generic item (FerroAstro ADR-0021, "`Field<T>` twins → one generic item").
+* **Generic over `Real`.** f64, double-double and `Dual<R, N>` with stated bounds; f128 runs through the same code with no stated bound yet (as in the other crates, f128 bounds are a later ADR). The consumer's `Field` twins then collapse into one generic item (FerroAstro ADR-0021, "`Field<T>` twins → one generic item").
 * **Reproducibility.** NUM-006: fixed operation order, no FMA, no CPU dispatch, digest set pinned on x86_64 and aarch64.
 * **No allocation, no panics.** Caller-owned buffers, errors as values, as in `lsq`, `fft` and `rng`.
 * **The consumer's needs, in order.** O2 needs Hermite interpolation with derivatives (time-stamped samples carrying values and their derivatives) and Lagrange interpolation; O3 and the Earth models need grid interpolation (bilinear) and cubic splines.
@@ -62,7 +62,7 @@ B1 (first barycentric form) and F1 (no FMA) were not asked; they are this ADR's 
 * **F1.** None (an empty `FMA_SITES` list, as in ADR-0012 and ADR-0015).
 
 ## Decision Outcome
-Chosen: **A1, B1, C1, D1, E1, F1**, with the caller's node order for Hermite and no truncation estimate (founder decisions 2026-12-24, below).
+Chosen: **A1, B1, C1, D1, E1, F1**, with the caller's node order for Hermite and no truncation estimate (founder decisions 2026-12-24, above). Engineering decision within A1 (refuting check of 2026-12-24): `Lagrange` does not support an abscissa or nodes that carry derivative parts. A derivative with respect to x comes from `Hermite`, which with every mᵢ = 1 builds the same interpolant and returns p′ from the Newton scheme, valid at and near nodes (Dual numbers, below). This removes no use the port plan names: O2's derivative of an interpolated value with respect to time is served by `Hermite`.
 
 ### Scope
 In scope (A1):
@@ -75,30 +75,68 @@ In scope (A1):
 Out of scope, for later ADRs: Chebyshev and Clenshaw (A3, unless the founder chooses it), not-a-knot and periodic splines (D2), tensor-product splines and bicubic interpolation, rational (Floater–Hormann) interpolation, multivariate scattered data, shape-preserving (monotone) interpolation, and least-squares fitting (`lsq`).
 
 ### Crate
-New L2 crate **`ferro-fidelity-interp`**, depending only on `ferro-fidelity-real` (DEP-020). `no_std` without alloc, no unsafe, both wasm32 builds. The name is pre-placed in `tools/check_layers.py`'s `LAYERS` at 13.3, when the crate lands.
+New L2 crate **`ferro-fidelity-interp`**, depending only on `ferro-fidelity-real` at run time and on `ferro-fidelity-dual` as a dev-dependency for the Dual rows (DEP-020). `no_std` without alloc, no unsafe, both wasm32 builds. 13.3 adds the name to `tools/check_layers.py`'s `LAYERS` in the PR that creates the crate.
 
 ### Notation
-u is the unit roundoff (2^(−53) in f64), γₖ = ku/(1 − ku). Bounds are under the standard model with no underflow or overflow; hypotheses at the edges are stated per method and registered as behaviour rows. Double-double does not satisfy the standard model with u = 2^(−106): its constants are derived at registration from the registered double-word operation bounds (REAL-DD-ADD-REL-ERR, REAL-DD-SUB-REL-ERR, REAL-DD-MUL-REL-ERR, REAL-DD-DIV-REL-ERR), as the double-double FFT constants were (ADR-0015).
+u is the unit roundoff (2^(−53) in f64), γₖ = ku/(1 − ku). **n** is the polynomial degree: Horner evaluates a polynomial with n + 1 coefficients a₀ … aₙ; Lagrange interpolates at n + 1 nodes x₀ … xₙ (Higham's convention); Hermite has N = Σ mᵢ conditions and degree N − 1; a spline has n + 1 knots and n intervals. Bounds are under the standard model with no underflow or overflow; the edges are stated per method (Validation and edges, below) and registered as behaviour rows. Double-double does not satisfy the standard model with u = 2^(−106): its constants are derived at registration from the registered double-word operation bounds (REAL-DD-ADD-REL-ERR, REAL-DD-SUB-REL-ERR, REAL-DD-MUL-REL-ERR, REAL-DD-DIV-REL-ERR), as the double-double FFT constants were (ADR-0015).
 
 ### Error bounds (NUM-046): what is cited, what is derived, what is calibrated
 Every cited statement below is recalled here and **checked against its source at registration (13.1)**, before any row rests on it, as ADR-0015 did for Higham's Theorem 24.2. A recalled constant that does not match its source is corrected in the row and in an amendment of this ADR.
 
-**1. Horner.** For p̂(x) computed by Horner's rule, |p(x) − p̂(x)| ≤ γ₂ₙ Σ |aᵢ||x|ⁱ (Higham 2002, §5.1, eq. (5.3), p. 95; source check below). The derivative scheme is a sequence of Horner evaluations of the deflated polynomials; its bound for the j-th derivative is derived at 13.1 in the same form, γ₂₍ₙ₋ⱼ₎ times the matching absolute sum, with the exact factor j! applied by repeated exact scaling where it is a power of two and by one rounded product otherwise (counted in the bound).
+**1. Horner.** For p̂(x) computed by Horner's rule, |p(x) − p̂(x)| ≤ γ₂ₙ Σ |aᵢ||x|ⁱ (Higham 2002, §5.1, eq. (5.3), p. 95; source check below). **Derivatives.** The synthetic-division scheme (Higham 2002, §5.2) computes yⱼ = p⁽ʲ⁾(x)/j! for j ≤ k by the updates yᵢ ← x·yᵢ + yᵢ₋₁ in a fixed order. Each outer pass applies at most one update, so at most 2 roundings, along any path from a coefficient to yⱼ, and a coefficient sees at most n passes. Hence |yⱼ − ŷⱼ| ≤ γ₂ₙ Σᵢ₌ⱼⁿ C(i, j)|aᵢ||x|ⁱ⁻ʲ, **uniform in j** (derived here; Higham 2002 §5.2 is believed to state the same γ₂ₙ, an entry check). The earlier draft's γ₂₍ₙ₋ⱼ₎ was false: with aₙ = 0.75·2⁻⁵², aₙ₋₁ = 1, x = 1 and j = n − 1, the error reaches 4u at n = 8 and 8u at n = 16. That case becomes a registered row. The output p⁽ʲ⁾ = j!·yⱼ multiplies by the exactly represented j! (exact in f64 for j ≤ 22), adding one rounding: γ₂ₙ₊₁. j! overflows f64 for j ≥ 171; `horner_derivs` returns `TooManyDerivatives` for k ≥ 171 (and for k > n the higher outputs are exact zeros).
 
-**2. Lagrange, barycentric (B1).** With weights wⱼ = 1/Πₖ≠ⱼ (xⱼ − xₖ) and ℓ(x) = Πⱼ (x − xⱼ), the first barycentric form p(x) = ℓ(x) Σⱼ wⱼ fⱼ/(x − xⱼ) is backward stable, and its forward error satisfies |p(x) − p̂(x)| ≤ γ₅ₙ₊₅ Σⱼ |ℓⱼ(x)||fⱼ| (Higham 2004, IMA J. Numer. Anal. 24, 547–556; the exact constant γ₅ₙ₊₅ and its theorem number are still an entry check, source check below). The weights are computed once per node set in a fixed order and their own rounding is inside that constant. The second (true) barycentric form (B2) is forward stable only for node sets with a small Lebesgue constant (same paper, §3.2); it is not used, because the consumer's nodes are arbitrary sample times. Neville (B3) is O(n²) per point with no better bound. At x = xⱼ exactly, the method returns fⱼ exactly (a registered behaviour row).
+**2. Lagrange, barycentric (B1).** With weights wⱼ = 1/Πₖ≠ⱼ (xⱼ − xₖ) and ℓ(x) = Πⱼ (x − xⱼ), the first barycentric form p(x) = ℓ(x) Σⱼ wⱼ fⱼ/(x − xⱼ) is backward stable, and its forward error satisfies |p(x) − p̂(x)| ≤ γ₅ₙ₊₅ Σⱼ |ℓⱼ(x)||fⱼ| over the n + 1 nodes (Higham 2004, IMA J. Numer. Anal. 24, 547–556; the exact constant γ₅ₙ₊₅ and its theorem number are still an entry check, source check below). The weights are computed once per node set in a fixed order, and their own rounding is inside that constant. The second (true) barycentric form (B2) is forward stable only for node sets with a small Lebesgue constant (same paper); it is not used, because the consumer's nodes are arbitrary sample times. Neville (B3) is O(n²) per point with no better bound. At x = xⱼ exactly (+0 and −0 equal), the method returns fⱼ exactly (a registered behaviour row).
 
-**3. Hermite, confluent Newton (C1).** The divided-difference table is built in the caller's node order with confluent entries f[xᵢ, …, xᵢ] = f⁽ʳ⁾(xᵢ)/r!, and evaluated by the nested Newton scheme. The forward error of divided differences depends on the node order and can exceed the conditioning of the problem (Higham 2002, §5.3, and the references there). No ordering-independent bound is claimed. The stated bound is derived at 13.1 for the computed table as a function of the node order and the data, in the form |c − ĉ| ≤ γ_K · (the table built from |·| of the data and |xᵢ − xⱼ| in the same order), with K the table depth; the evaluation then adds the Newton-form Horner bound. The row's registered value is that expression evaluated per registered case in mpmath. The factorials 1/r! are exact for r ≤ 2 and one rounded product above, counted in K.
+**3. Hermite, confluent Newton (C1).** The divided-difference table is built in the caller's node order. Confluent entries are f[xᵢ, …, xᵢ] = f⁽ʳ⁾(xᵢ)/r!, computed by **dividing by the exactly represented r!** (exact for r ≤ 22 in f64; r ≤ 2 adds no rounding, larger r one rounding; `TooManyDerivatives` for r ≥ 23 in f64, and the double-double limit is stated at 13.1). A non-confluent entry (c_b − c_a)/(x_k − x_i) takes **three roundings**: the node difference, the value difference and the division. The forward error of divided differences depends on the node order and can exceed the conditioning of the problem (Higham 2002, §5.3). No order-independent bound is claimed. **Bound (derived here, re-derived at 13.1):** let |T| be the table built in the same order from |data| with entries (|c_a| + |c_b|)/|x_k − x_i| (the absolute table **adds** the two entries). Then every computed coefficient of depth d satisfies |c − ĉ| ≤ γ₃d₊₁ · |T|, the +1 covering the confluent division. Compare Higham 2002 §5.3, which gives γ's of order 3n for divided differences (an entry check). The earlier draft's γ_K, with K the table depth, undercounted: two distinct nodes reach 2.85u against γ₁, and the confluent case (x₀, x₀, x₁) reaches 4.02u against γ₂. Both become registered rows. **Evaluation.** The nested Newton scheme q ← cₖ + (x − xₖ)·q takes three roundings per level (the difference, the product, the sum), and the derivative recurrences the same. So the evaluation adds γ₃₍N₋₁₎ applied to Σₖ |ĉₖ| Πᵢ<ₖ |x − xᵢ| and its derivative analogues: a Newton-form bound, not Horner's γ₂ₙ. The registered value of each row is the complete expression evaluated per case in mpmath.
 
-**4. Cubic splines (D1).** The second-derivative (moment) system is tridiagonal and strictly diagonally dominant for natural and clamped end conditions on strictly increasing knots, so Gaussian elimination without pivoting is stable for it (Higham 2002, Theorem 9.12, and Higham 1990, SIAM J. Matrix Anal. Appl. 11(4), for diagonally dominant tridiagonal systems; source check below). The solve's backward error and the local cubic evaluation's Horner bound compose into the stated bound, derived at 13.1. Truncation, documented only: for a clamped cubic spline of f ∈ C⁴, ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞ with h the largest knot spacing (Hall and Meyer 1976, J. Approx. Theory 16(2), 105–122, where the constant is best possible; source check below). de Boor, *A Practical Guide to Splines*, ch. IV–V, is background for the end conditions only. Natural splines lose this order near the ends unless f″ vanishes there, and the docs say so.
+**4. Cubic splines (D1).** Every rounding source is counted in the bound derived at 13.1:
+* the spacings hᵢ = xᵢ₊₁ − xᵢ (one rounding each);
+* the right-hand side: the divided differences dᵢ = (yᵢ₊₁ − yᵢ)/hᵢ (two roundings beyond hᵢ), 6(dᵢ − dᵢ₋₁) (the difference and the product by 6, two roundings), and the clamped end rows 6(d₀ − f′(x₀)) and 6(f′(xₙ) − dₙ₋₁);
+* the matrix: off-diagonals hᵢ, diagonals 2(hᵢ₋₁ + hᵢ) (one rounding; the factor 2 is exact);
+* the solve: Gaussian elimination without pivoting on this tridiagonal matrix A, stable because A is strictly diagonally dominant for natural and clamped end conditions on strictly increasing knots (Higham 2002, Theorem 9.12, and Higham 1990, SIAM J. Matrix Anal. Appl. 11(4); source check below);
+* the moment-to-polynomial conversion and the evaluation, below.
 
-**5. Bilinear.** On a cell [x₀, x₁] × [y₀, y₁] with t = (x − x₀)/(x₁ − x₀) and s likewise, the value (1 − t)(1 − s)f₀₀ + t(1 − s)f₁₀ + (1 − t)s f₀₁ + t s f₁₁ is computed in a fixed order, and its rounding bound is derived directly at 13.1 (a few γ's times Σ|weights·f|, the weights' own rounding from t and s included). Truncation, documented only: |f − p| ≤ (h_x² ‖f_xx‖∞ + h_y² ‖f_yy‖∞)/8 for f ∈ C².
+**Conditioning.** With D the diagonal of A, every row of D⁻¹A has off-diagonal sum at most 1/2: (hᵢ₋₁ + hᵢ)/(2(hᵢ₋₁ + hᵢ)) in the interior, and h/(2h) in the clamped end rows. So ‖I − D⁻¹A‖∞ ≤ 1/2 and ‖(D⁻¹A)⁻¹‖∞ ≤ 2, which bounds how the backward errors of the right-hand side and of the solve become forward errors in the moments M̂.
 
-**Cell search.** Splines and grids find the interval by bisection on the knot array, with a fixed tie rule: x equal to an interior knot uses the interval to its right, and the last knot uses the last interval. This is exact and deterministic, so it adds no rounding.
+**Evaluation.** On [xᵢ, xᵢ₊₁], with a = x − xᵢ and b = xᵢ₊₁ − x each computed **directly from x** (never b = h − a):
+* s = (Mᵢ b³ + Mᵢ₊₁ a³)/(6h) + (yᵢ/h − Mᵢ h/6) b + (yᵢ₊₁/h − Mᵢ₊₁ h/6) a;
+* s′ = (Mᵢ₊₁ a² − Mᵢ b²)/(2h) + dᵢ − (Mᵢ₊₁ − Mᵢ) h/6;
+* s″ = (Mᵢ b + Mᵢ₊₁ a)/h.
+
+Each formula is evaluated in a fixed order, and its bound is γₖ times the same formula with every term in absolute value (k counted at 13.1), plus the moment error ‖M̂ − M‖∞ propagated through the |·| coefficients of Mᵢ and Mᵢ₊₁. This gives three stated bounds, one each for s, s′ and s″.
+
+**Truncation, documented only:** for a clamped cubic spline of f ∈ C⁴, ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞, with h the largest knot spacing (Hall and Meyer 1976, J. Approx. Theory 16(2), 105–122; the constant is best possible; source check below). de Boor, *A Practical Guide to Splines*, ch. IV–V, is background for the end conditions only. Natural splines lose this order near the ends unless f″ vanishes there, and the docs say so.
+
+**5. Bilinear.** On a cell [x₀, x₁] × [y₀, y₁]:
+* the weights are formed in a pinned order (NUM-047), with each complement computed **directly**, never as 1 − t:
+  * hₓ = x₁ − x₀ and h_y = y₁ − y₀;
+  * t = (x − x₀)/hₓ and t̄ = (x₁ − x)/hₓ;
+  * s = (y − y₀)/h_y and s̄ = (y₁ − y)/h_y;
+* the value is t̄s̄·f₀₀ + ts̄·f₁₀ + t̄s·f₀₁ + ts·f₁₁, summed in that order.
+
+Each of t, t̄, s and s̄ carries a relative error of at most γ₃ (the difference, hₓ or h_y, and the division). Each weight carries at most γ₇ (two factors and their product), each term γ₈, and the three additions bring the total to |p − p̂| ≤ γ₁₁ Σ |wₖ fₖ|, with wₖ the exact weights (derived here, re-derived at 13.1).
+
+The earlier draft took 1 − t from the computed t, which fails. With x₀ = 0.10107761905709256, x₁ = 3.0033228968137826, x = 3.00332289681152, s = 0, f₀₀ = 10²⁰ and the other corners 0, the error reaches 2.4·10¹² u; the direct complement gives 2.3u. That case becomes a registered row.
+
+**Partials.** fₓ = (s̄(f₁₀ − f₀₀) + s(f₁₁ − f₀₁))/hₓ and f_y = (t̄(f₀₁ − f₀₀) + t(f₁₁ − f₁₀))/h_y, in that order. The bound is |f̂ₓ − fₓ| ≤ γ₉ (s̄(|f₁₀| + |f₀₀|) + s(|f₁₁| + |f₀₁|))/|hₓ|, and likewise for f_y (derived here, re-derived at 13.1).
+
+**Truncation, documented only, and only inside the cell:** |f − p| ≤ (hₓ² ‖f_xx‖∞ + h_y² ‖f_yy‖∞)/8 for f ∈ C².
+
+**Cell search.** Splines and grids find the interval by bisection on the knot array, with a fixed tie rule: x equal to an interior knot uses the interval to its right, and the last knot uses the last interval. This is exact and deterministic, so it adds no rounding. Under `Domain::Extrapolate`, x below the first knot uses the first interval or cell and x above the last uses the last one: a spline **continues its end cubic** (no linear or natural extension), the bilinear form continues its edge cell, and Lagrange and Hermite evaluate their polynomial directly. Outside the data the stated rounding bounds still hold for the formulas evaluated, but the truncation remainders do not.
 
 **Calibrated targets.** Per method, backend and registered case, the target is 4 × the error that a model observes, rounded up to two significant digits. The model is an mpmath replay of the exact operation order at 53 and 106 bits, with every base operation moved by its registered bound (sampled sign patterns, stated as lower bounds). This is the convention of ADR-0012, ADR-0013 and ADR-0015. Both the stated bound and the target are registered; a result above either fails.
 
 ### Dual numbers (ADR-0013)
-`Dual<R, N>` implements `Real`, so every method runs on dual data without change. All five methods are linear in the data f for fixed nodes and a fixed abscissa. When the nodes, knots, grid axes and x carry zero derivative parts, each derivative component of the output is therefore the same method applied to that component of the data. It is computed by the same operations, except where ADR-0013's zero-direction rule skips a term. Registered rows compare it with the value path applied to the derivative data, word by word, with zeros of either sign treated as equal. When x or the nodes carry derivatives (for example, the derivative of an interpolated value with respect to the evaluation time), the result follows ADR-0013's per-rule accuracy, and no composite bound is stated. Those cases are calibrated only, and the rows say so.
+`Dual<R, N>` implements `Real`, so every method runs on dual data. All five methods are linear in the data f for fixed nodes and a fixed abscissa. When the nodes, knots, grid axes and x carry zero derivative parts, each derivative component of the output is therefore the same method applied to that component of the data. It is computed by the same operations, except where ADR-0013's zero-direction rule skips a term. Registered rows compare it with the value path applied to the derivative data, word by word, with zeros of either sign treated as equal.
+
+**An abscissa or nodes that carry derivatives:**
+* **`Lagrange`: not supported.** Its exact-hit branch returns fⱼ at x = xⱼ, whose derivative part is 0. With nodes 0, 1, 2, 3, f = 1, 3, −2, 5 and x = Dual(1, 1), it returns 0 where −4.6667 is correct. Near a node, ℓ′g + ℓg′ cancels, giving a relative error of 2.2·10⁻³ at 1 + 2⁻⁴⁵.
+  * The API docs state the restriction. A registered behaviour row records the wrong result at a node, so the limitation stays visible.
+  * Derivatives with respect to x come from `Hermite` instead.
+* **`Hermite`:** the nested Newton scheme has no branch on x and no division by x − xᵢ. A Dual x therefore gives the derivative of the computed polynomial, and `eval` also returns p′ explicitly, at and near nodes alike.
+* **`horner`, `CubicSpline` and `bilinear`:** a Dual x has the same property, and the cell search compares value parts only.
+
+In all of these cases the result follows ADR-0013's per-rule accuracy. No composite bound is stated; the rows are calibrated only and say so.
 
 ### API (API-014; sketch, names may change in review, behaviour may not)
 ```rust
@@ -108,14 +146,14 @@ pub fn horner_derivs<T: Real>(coeffs: &[T], x: T, out: &mut [T]) -> Result<(), I
 pub struct Lagrange<'a, T: Real> { /* nodes, values, weights */ }
 impl<'a, T: Real> Lagrange<'a, T> {
     pub fn new(nodes: &'a [T], values: &'a [T], weights: &'a mut [T]) -> Result<Self, InterpError>;
-    pub fn eval(&self, x: T, range: Range) -> Result<T, InterpError>;
+    pub fn eval(&self, x: T, domain: Domain) -> Result<T, InterpError>; // x and nodes without derivative parts (Dual numbers)
 }
 
 pub struct Hermite<'a, T: Real> { /* nodes, multiplicities, Newton coefficients */ }
 impl<'a, T: Real> Hermite<'a, T> {
     /// `data` holds, per node in order, f, f', …, f^(m_i − 1).
     pub fn new(nodes: &'a [T], mult: &'a [usize], data: &[T], coeffs: &'a mut [T]) -> Result<Self, InterpError>;
-    pub fn eval(&self, x: T, out: &mut [T], range: Range) -> Result<(), InterpError>; // out[j] = p^(j)(x), j < out.len()
+    pub fn eval(&self, x: T, out: &mut [T], domain: Domain) -> Result<(), InterpError>; // out[j] = p^(j)(x), j < out.len()
 }
 
 pub enum End<T> { Natural, Clamped { left: T, right: T } }
@@ -123,26 +161,30 @@ pub fn spline_work_len(n: usize) -> Option<usize>;
 pub struct CubicSpline<'a, T: Real> { /* knots, values, moments */ }
 impl<'a, T: Real> CubicSpline<'a, T> {
     pub fn new(knots: &'a [T], values: &'a [T], end: End<T>, moments: &'a mut [T], work: &mut [T]) -> Result<Self, InterpError>;
-    pub fn eval(&self, x: T, range: Range) -> Result<[T; 3], InterpError>; // s, s', s''
+    pub fn eval(&self, x: T, domain: Domain) -> Result<[T; 3], InterpError>; // s, s', s''
 }
 
-pub fn bilinear<T: Real>(xs: &[T], ys: &[T], grid: &[T], x: T, y: T, range: Range) -> Result<[T; 3], InterpError>; // f, f_x, f_y
+pub fn bilinear<T: Real>(xs: &[T], ys: &[T], grid: &[T], x: T, y: T, domain: Domain) -> Result<[T; 3], InterpError>; // f, f_x, f_y
 
-pub enum Range { Inside, Extrapolate }          // E1: Inside is the documented default
+pub enum Domain { Inside, Extrapolate }         // E1: Inside is the documented default (not core::ops::Range)
 #[non_exhaustive]
-pub enum InterpError { Empty, LengthMismatch, BufferShort, NotIncreasing, DuplicateNode, NotFinite, OutOfRange, TooManyDerivatives }
+pub enum InterpError { Empty, LengthMismatch, BufferShort, NotIncreasing, DuplicateNode, ZeroMultiplicity, NotFinite, SpanOverflow, WeightRange, IntermediateRange, OutOfRange, TooManyDerivatives }
 ```
 * All validation happens before any write. Errors are values, and no input panics or allocates.
-* Nodes for Lagrange and Hermite must be distinct (`DuplicateNode`); Hermite expresses repetition through `mult`, never by repeating a node.
-* `OutOfRange` (E1) is returned for x outside [min node, max node], or outside the knot or grid range, unless `Range::Extrapolate` is passed.
-* Non-finite nodes, knots or axes are `NotFinite`. Non-finite data propagate by IEEE arithmetic.
+**Validation and edges** (API-014). Every check runs before any write, in a fixed order:
+* **Nodes must be distinct** (`DuplicateNode`), with +0 and −0 the same node. Hermite expresses repetition through `mult`, never by repeating a node. A multiplicity mᵢ = 0 is `ZeroMultiplicity`.
+* **Non-finite nodes, knots or axes** are `NotFinite`. So is a NaN or ±∞ x or y, under either `Domain`. A NaN would otherwise pass the `Inside` test, since every comparison with it is false, and ±∞ under `Extrapolate` would give NaN.
+* **Non-finite data** (values, derivatives, grid entries) propagate by IEEE arithmetic.
+* **Spans:** if any difference the method forms (max − min of the nodes, any hᵢ, hₓ or h_y) is not finite, the construction, or the bilinear call, returns `SpanOverflow`.
+* **Barycentric weights:** if any computed weight is ±∞ or 0 (overflow or underflow of the product of node differences), `Lagrange::new` returns `WeightRange`. If ℓ(x) or the sum is non-finite, or ℓ(x) underflows to 0 while x is not a node, `eval` returns `IntermediateRange` instead of a silently wrong value.
+* **Range (E1):** `OutOfRange` is returned for x outside [min node, max node], or outside the knot or grid range, unless `Domain::Extrapolate` is passed. The cell used outside the data is stated under "Cell search".
 
 ### Determinism (NUM-047)
 NUM-006's rules apply: round to nearest even; no fast-math or reassociation; each method's fixed operation order above (weights, tables and sums in index order); no FMA (F1, a source scan with an empty `FMA_SITES`); no CPU-feature dispatch. A digest set INTERP pins every method's outputs on the registered cases in f64 and double-double, also in the `digest (aarch64)` job.
 
 ### Evidence (pre-registered in `tests/vectors/interp.toml` before any Rust; TST-006)
 * **Generator first.** `tools/vectors_gen/interp_vectors.py` computes the references with mpmath at ≥ 256 bits: exact polynomial values, interpolants built in exact rational arithmetic where the data are dyadic, and the bound expressions per case. It is committed first, as TST-006 requires; a `verify` subcommand regenerates the file byte for byte.
-* **Rows per method and backend:** known-answer values; the stated bound and the calibrated target (`-BOUND`, `-TARGET`); behaviour rows (exact node hits, the cell-search tie rule, every error variant, extrapolation off and on, ±0 and non-finite propagation); truncation rows on registered smooth functions (sin, exp, the Runge function on equispaced and Chebyshev nodes) that check the documented remainder holds where it applies; and the Dual rows above.
+* **Rows per method and backend:** known-answer values; the stated bound and the calibrated target (`-BOUND`, `-TARGET`); behaviour rows (exact node hits, the cell-search tie rule and the end cells under `Extrapolate`, every error variant, ±0 nodes, NaN and ±∞ abscissae, span overflow and weight range, non-finite data propagation, the Lagrange Dual-x limitation); a no-panic property row (API-014: a seeded run of at least 10⁵ random inputs per entry point, including non-finite values and short buffers, returns `Ok` or `Err` and never panics); the refuting-check reproducers (Horner derivatives, the two divided-difference cases, the bilinear complement case); truncation rows on registered smooth functions (sin, exp, the Runge function on equispaced and Chebyshev nodes) that check the documented remainder holds where it applies; and the Dual rows above.
 * **Golden tables** use an existing ADR-0018 format id (`golden-csv/1`), so that the harness reads them unchanged.
 * **Entry checks at 13.1:** every constant marked "entry check" in the source-check table below is checked against its primary source, with the page cited in the row. Where the primary source cannot be read, the bound is derived here instead and labelled derived.
 
@@ -152,13 +194,15 @@ Each cited constant, checked against what published statements could be read on 
 | Item | Constant as used here | Status | Where read |
 |---|---|---|---|
 | Horner forward error | \|p − p̂\| ≤ γ₂ₙ Σ\|aᵢ\|\|x\|ⁱ | **Confirmed (secondary):** equation number, form and γ₂ₙ = 2nu/(1 − 2nu) | Higham 2002 eq. (5.3), §5.1, p. 95, as quoted by Rump, Bünger and Jeannerod 2014 and by arXiv:2101.09605; book text at 13.1 |
-| Horner derivatives | γ₂₍ₙ₋ⱼ₎ times the absolute sum, plus the j! product | **Derived** here; re-derived at 13.1 | — |
+| Horner derivatives | γ₂ₙ uniform in j for yⱼ = p⁽ʲ⁾/j!, γ₂ₙ₊₁ after the exact j! product | **Derived** here (the earlier γ₂₍ₙ₋ⱼ₎ was false, refuting check 2026-12-24); Higham 2002 §5.2 believed to agree, an **entry check** | — |
 | Barycentric, first form: backward stability | relative data perturbations of about 5nu | **Confirmed (secondary):** backward stable with perturbations "no greater than about 5nu"; the second form only forward stable | Higham 2004, as stated by Webb, Trefethen and Gonnet, SIAM J. Sci. Comput. 2012 (Oxford preprint 2011), §3 |
 | Barycentric, first form: forward bound | γ₅ₙ₊₅ Σ\|ℓⱼ(x)\|\|fⱼ\| | **Entry check:** the constant and theorem number are recalled; the 5n order agrees with the secondary statement above | Higham 2004 (primary) at 13.1 |
 | Tridiagonal solve without pivoting | stable for diagonally dominant tridiagonal matrices | **Confirmed (secondary):** theorem number and the diagonally dominant case; the theorem's exact constant is an **entry check** | Higham 2002, Theorem 9.12 (p. 175), as cited for the Thomas algorithm; Higham 1990, SIAM J. Matrix Anal. Appl. 11(4) (abstract) |
 | Clamped cubic spline truncation | ‖f − s‖∞ ≤ (5/384) h⁴ ‖f⁽⁴⁾‖∞, best possible | **Confirmed:** constant, the clamped (and second-derivative-clamped) end conditions, h the largest spacing; the citation is Hall and Meyer 1976, not Hall 1968 as first drafted | Stated as Lemma 2 with that reference in arXiv:2507.05083 (2025); the same constant in university lecture notes |
 | Bilinear truncation | (h_x² ‖f_xx‖∞ + h_y² ‖f_yy‖∞)/8 | **Derived** here from the one-dimensional linear remainder h²/8 ‖f″‖∞ applied in each direction; re-derived at 13.1 | — |
-| Hermite divided differences, bilinear rounding, spline composition | as written above | **Derived** at 13.1 | — |
+| Hermite divided differences | γ₃d₊₁ times the additive absolute table; Newton evaluation γ₃₍N₋₁₎ | **Derived** here (the earlier γ_K undercounted); Higham 2002 §5.3's order-3n constant an **entry check** | — |
+| Bilinear value and partials | γ₁₁ Σ\|wₖfₖ\|; γ₉ for each partial, with the direct complements | **Derived** here (the earlier 1 − t form failed); re-derived at 13.1 | — |
+| Spline moments and s, s′, s″ | the listed sources, ‖(D⁻¹A)⁻¹‖∞ ≤ 2 | **Derived** at 13.1 (the conditioning bound is elementary, from the row sums) | — |
 
 
 ### Consequences
@@ -183,18 +227,18 @@ ADR-0001's L2 row gains "interpolation (polynomial evaluation, barycentric Lagra
 
 ## Founder questions (decided 2026-12-24; see Decision)
 1. **Scope of the first version (A).**
-   * (a) **A1:** polynomials, barycentric Lagrange, confluent Hermite with derivatives, natural and clamped cubic splines, and bilinear grids. **Recommended:** it covers every O2 and O3 use the port plan names, with one ADR and one crate.
-   * (b) **A2:** Hermite and Lagrange only now; splines and grids in a later ADR.
-   * (c) **A3:** A1 plus Chebyshev series evaluation (Clenshaw), so FerroAstro could move its own Chebyshev code later.
+* (a) **A1:** polynomials, barycentric Lagrange, confluent Hermite with derivatives, natural and clamped cubic splines, and bilinear grids. **Recommended:** it covers every O2 and O3 use the port plan names, with one ADR and one crate.
+* (b) **A2:** Hermite and Lagrange only now; splines and grids in a later ADR.
+* (c) **A3:** A1 plus Chebyshev series evaluation (Clenshaw), so FerroAstro could move its own Chebyshev code later.
 2. **Spline end conditions (D).**
-   * (a) **D1:** natural and clamped only. **Recommended:** strictly diagonally dominant, no pivoting, a cited stability result.
-   * (b) **D2:** D1 plus not-a-knot and periodic. More coverage, but two more systems, each with its own analysis.
+* (a) **D1:** natural and clamped only. **Recommended:** strictly diagonally dominant, no pivoting, a cited stability result.
+* (b) **D2:** D1 plus not-a-knot and periodic. More coverage, but two more systems, each with its own analysis.
 3. **Outside the data range (E).**
-   * (a) **E1:** an error by default; the caller opts in to extrapolation. **Recommended:** extrapolation error is unbounded, so it should be a visible choice.
-   * (b) **E2:** always allowed, with the growth documented.
+* (a) **E1:** an error by default; the caller opts in to extrapolation. **Recommended:** extrapolation error is unbounded, so it should be a visible choice.
+* (b) **E2:** always allowed, with the growth documented.
 4. **Hermite node order and its bound (C1).**
-   * (a) Use the caller's node order, state the bound for that order, and document the advice to order nodes by distance from the evaluation point. **Recommended:** predictable, reproducible, and the bound is honest about its dependence.
-   * (b) Reorder the nodes internally (for example, by distance from the centre of the data), for a smaller typical error. The bound is still order-dependent, and results then depend on a hidden permutation.
+* (a) Use the caller's node order, state the bound for that order, and document the advice to order nodes by distance from the evaluation point. **Recommended:** predictable, reproducible, and the bound is honest about its dependence.
+* (b) Reorder the nodes internally (for example, by distance from the centre of the data), for a smaller typical error. The bound is still order-dependent, and results then depend on a hidden permutation.
 5. **Truncation error.**
-   * (a) Document the classical remainder and register checks on known smooth functions only; never claim it for caller data. **Recommended:** the remainder depends on derivatives of the unknown function.
-   * (b) Also provide an a-posteriori error estimate (for example, the difference between degree n and n − 1 interpolants). More API, and only a heuristic.
+* (a) Document the classical remainder and register checks on known smooth functions only; never claim it for caller data. **Recommended:** the remainder depends on derivatives of the unknown function.
+* (b) Also provide an a-posteriori error estimate (for example, the difference between degree n and n − 1 interpolants). More API, and only a heuristic.

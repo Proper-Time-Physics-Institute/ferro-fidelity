@@ -597,14 +597,15 @@ criticality: high
 verification: test
 statement: >-
   The crate ferro-fidelity-interp SHALL be placed in layer L2, SHALL depend
-  at run time only on ferro-fidelity-real among workspace crates, SHALL be
+  at run time only on ferro-fidelity-real among workspace crates (with
+  ferro-fidelity-dual allowed as a dev-dependency), SHALL be
   no_std without alloc with std and libm features matching
   ferro-fidelity-real's, and SHALL build for wasm32-unknown-unknown with
   both feature sets.
 acceptance: >-
   tools/check_layers.py places the crate at layer 2 and reports no
   finding; a tools/tests/test_repo_meta.py check reads its Cargo.toml and
-  finds exactly that dependency and those features; both AGENTS.md wasm32
+  finds exactly that run-time dependency and those features; both AGENTS.md wasm32
   build commands include the crate and pass.
 source: >-
   ADR-0019; ADR-0001 (layers, as amended by ADR-0019); DEP-005.
