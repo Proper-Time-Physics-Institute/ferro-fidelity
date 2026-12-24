@@ -2518,7 +2518,9 @@ criticality: high
 verification: test
 statement: >-
   ferro-fidelity-geom SHALL compute dot, cross, norm_sq, norm, normalize
-  and angle, and in f64 dot_accurate and cross_accurate, in a fixed
+  and angle, and in f64 dot_accurate and cross_accurate (which SHALL
+  check ADR-0020's range rule before any arithmetic and return
+  OutOfRange outside it, so no intermediate overflows), in a fixed
   operation order without FMA, and each SHALL meet the bound of ADR-0020's
   error-bound table in the exact form proved in the ROADMAP 14.1 error
   model, in the backend's units (u for f64, the registered double-double
@@ -2528,7 +2530,11 @@ acceptance: >-
   input families of tests/vectors/geom.toml (including near-parallel
   cross products, small and near-pi angles and the extremes of the
   hypot scaling), measured against the mpmath reference of the committed
-  generator, does not exceed the registered bound row.
+  generator, does not exceed the registered bound row; and range rows
+  for dot_accurate and cross_accurate return OutOfRange when an operand
+  exceeds 2^996 or fl(max|a_i| * max|b_j|) exceeds 2^996 (for example
+  a = b = (2^600, 0, 0)), and return a finite result at the boundary of
+  the rule.
 source: >-
   ADR-0020 (error bounds); Higham 2002 (Ch. 3); Ogita, Rump and Oishi 2005
   (Dot2); Dekker 1971 (TwoProduct).
