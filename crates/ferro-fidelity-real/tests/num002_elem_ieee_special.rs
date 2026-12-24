@@ -516,6 +516,61 @@ fn odd_functions_of_tiny_arguments_return_the_argument() {
     t.check("REAL-DD-ELEM-TINY-EXACT-MISMATCHES");
 }
 
+/// Pins the tiny-argument threshold of REAL-DD-ELEM-TINY-EXACT-MISMATCHES (`2^-900`) from
+/// above. At `x = ±2^e` with `e` in {-530, -500, -340, -300} for `exp_m1`, `ln_1p`, and `e` in
+/// {-340, -300} for `sin`, `tan`, `atan`, `atanh`, the exact value is `x + t` up to a term below
+/// `2^-50 |t|`, with `t` = `x²/2`, `−x²/2`, `−x³/6`, `x³/3`, `−x³/3`, `x³/3` respectively
+/// (the next Taylor term). The test asks for the leading word `x` exactly and a trailing word
+/// within `max(2^-50 |t|, 2^-1072)` of `t`, so it is non-zero with the sign of `t`. A threshold
+/// raised to or above one of these arguments returns `(x, 0)` there and fails. Between `2^-1068`
+/// and `2^-537` a moved threshold changes no value, only the sign of a zero trailing word (see
+/// `TINY` in `dd_math.rs`): `2^-1022` is killed by the reproducibility digests, `2^-901`
+/// survives. `asin`, `sinh`, `tanh` and `asinh` are not listed: at these arguments their
+/// trailing words are not near `t` (the difference is far inside their stated bounds).
+///
+/// Verifies: NUM-002, NUM-003
+#[test]
+fn tiny_threshold_pinned_from_above() {
+    /// (name, function, the trailing word `t` of `x`, the exponents `e`).
+    type Case = (&'static str, Unary, fn(f64) -> f64, &'static [i32]);
+    type Unary = fn(DoubleDouble) -> DoubleDouble;
+    const SQUARE: &[i32] = &[-530, -500, -340, -300]; // lint: allow-literal(exponents above the threshold with x^2/2 normal)
+    const CUBE: &[i32] = &[-340, -300]; // lint: allow-literal(exponents above the threshold with x^3/6 non-zero)
+    let cases: [Case; 6] = [
+        ("exp_m1", Real::exp_m1, |x| x * x / 2.0, SQUARE),
+        ("ln_1p", Real::ln_1p, |x| -(x * x / 2.0), SQUARE),
+        ("sin", Real::sin, |x| -(x * x * x / 6.0), CUBE), // lint: allow-literal(Taylor coefficient 1/6)
+        ("tan", Real::tan, |x| x * x * x / 3.0, CUBE), // lint: allow-literal(Taylor coefficient 1/3)
+        ("atan", Real::atan, |x| -(x * x * x / 3.0), CUBE), // lint: allow-literal(Taylor coefficient 1/3)
+        ("atanh", Real::atanh, |x| x * x * x / 3.0, CUBE), // lint: allow-literal(Taylor coefficient 1/3)
+    ];
+    let mut cases_run = 0;
+    for (name, f, trailing, exponents) in cases {
+        for &e in exponents {
+            let v = pow2(e);
+            for x in [v, -v] {
+                let want = (x, trailing(x));
+                assert_ne!(
+                    want.1, 0.0,
+                    "{name}({x:e}): the trailing word must be non-zero"
+                );
+                let got = f(DoubleDouble::from_f64(x)).to_parts();
+                let tol = (want.1.abs() * pow2(-50)).max(pow2(-1072)); // lint: allow-literal(a few ulps of t, at least 4 subnormal ulps)
+                assert!(
+                    got.0.to_bits() == want.0.to_bits() && (got.1 - want.1).abs() <= tol,
+                    "{name}({x:e}) = ({:e}, {:e}), want ({:e}, {:e})",
+                    got.0,
+                    got.1,
+                    want.0,
+                    want.1
+                );
+                cases_run += 1;
+            }
+        }
+    }
+    assert_eq!(cases_run, 32, "case count"); // lint: allow-literal(2 x (4 + 4 + 2 + 2 + 2 + 2) cases)
+}
+
 /// Oracle precision (bits) and rounding, as in `num002_dd_ieee_special.rs`.
 const P: usize = 384;
 const RM: RoundingMode = RoundingMode::ToEven;

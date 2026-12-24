@@ -501,7 +501,11 @@ def _bound_note(n: int, b: str) -> str:
     c = fm.constants(b)
     text = f" Constants: u = {short(c.u)}, mu = {short(c.mu)}, eta = {short(c.eta)}"
     if fm.is_pow2(n):
-        return text + "; Theorem 24.2 (Higham 2002, as ADR-0015 recalls it; book check open)."
+        return text + (
+            "; Theorem 24.2 (Higham 2002, 2nd ed.), checked against its restatement in Brisebarre "
+            "et al., ACM TOMS 46(2), 2020, Theorem 3 (HAL hal-01949458; ADR-0015, closure of "
+            "the entry check, 2026-12-22)."
+        )
     return text + (
         f", kappa = {short(c.kappa)}, sigma = {short(c.sigma)}, G_n <= {short(fm.g_n_upper(n))}, "
         f"beta <= {short(fm.beta_bound(n, b))}, m = {fm.conv_len(n)}; the complete Bluestein "

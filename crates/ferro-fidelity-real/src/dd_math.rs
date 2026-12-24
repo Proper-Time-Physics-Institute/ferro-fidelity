@@ -137,8 +137,21 @@ pub(crate) fn exp(x: Dd) -> Dd {
 
 /// Below this magnitude (`2^-900`, the lower end of the stated domains of the odd functions),
 /// `sin`, `tan`, `asin`, `atan`, `sinh`, `tanh`, `asinh`, `atanh`, `exp_m1` and `ln_1p` return the
-/// argument: each equals `x(1 + d)` with `|d| <= x² < 2^-1800`, and forming it through products
-/// would underflow to a signed zero (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+/// argument. The exact value differs from `x` by `|f(x) − x| <= |x|³ < 2^-2700` for the eight odd
+/// functions and by `|f(x) − x| < x² < 2^-1800` for `exp_m1` and `ln_1p` (a relative deviation
+/// of about `|x|/2`). Either is far below half the smallest subnormal, so the correctly rounded
+/// double-word is `(x, 0)`; forming it through products would underflow to a signed zero
+/// (issue #85, row REAL-DD-ELEM-TINY-EXACT-MISMATCHES).
+///
+/// Below the threshold the full computation is not always right: measured on `x = ±2^e`, the
+/// leading word of `sinh` and `exp_m1` is wrong for `e <= -1069` and that of `tanh` for
+/// `e <= -1070`. From `2^-1068` to `2^-537` it gives the value of `(x, 0)`, but `sinh`, `tanh`,
+/// `asinh` and `atanh` of negative `x` (and `sinh` at `2^-537`) return the trailing word `−0.0`
+/// where this path returns `+0.0`. So a threshold moved within `(2^-1068, 2^-537]` changes no
+/// value, only the sign of a zero trailing word: `2^-1022` changes it at `−f64::MIN_POSITIVE` and
+/// is killed by the `dd` and `dd_elem2` reproducibility digests; `2^-901` has no digest input in
+/// range and survives. The test `tiny_threshold_pinned_from_above` pins it from above, at
+/// arguments whose correctly rounded double-word has a non-zero trailing word.
 const TINY: f64 = f64::from_bits(0x07b0_0000_0000_0000);
 
 /// Whether `x` is a non-zero argument below [`TINY`] in magnitude.
