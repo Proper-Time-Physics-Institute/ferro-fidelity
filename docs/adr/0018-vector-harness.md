@@ -1,7 +1,7 @@
 ---
 status: proposed
 date: 2026-12-23
-decision-makers: PTPI founder (the vector harness as next work, questionnaire of 2026-12-23; the open questions below); ferro-fidelity maintainer
+decision-makers: PTPI founder (the vector harness as next work and the answers to V1–V5, questionnaires of 2026-12-23); ferro-fidelity maintainer
 ---
 <!-- SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -43,9 +43,9 @@ What is not in question: the vector format (ADR-0003, `schema.json`), schema val
 H1. The harness is a library crate used only as a dev-dependency. It returns data, never judgments: it loads, parses, checks counts and hashes; each crate's tests still decide pass or fail against their requirement.
 
 ### Crate
-* Name `ferro-fidelity-vectors`, layer L3, test support (already in `LAYERS` and `TEST_SUPPORT`). `publish = false` until a release decision (ADR-0006); see question V4.
+* Name `ferro-fidelity-vectors`, layer L3, test support (already in `LAYERS` and `TEST_SUPPORT`). `publish = false` until a release decision (ADR-0006); founder decision V4.
 * **No workspace dependency.** Every workspace crate will dev-depend on it, and `check_layers.py` rejects cycles over all edges, dev edges included. So it must not depend on `ferro-fidelity-real` or any other workspace crate: it returns binary64 words, double words as `(hi, lo)` pairs of binary64, and f128 as its 128-bit pattern. Each crate converts these to its own types (`DoubleDouble::from_parts`, `f128::from_bits`) in one line.
-* Dependencies: `toml` and `sha2` (both already workspace dependencies, already used by every crate's tests). No `astro-float`: exact measures stay in each crate and in `ferro-fidelity-oracle`, which has its own ADR. No `serde` derive (question V3).
+* Dependencies: `toml` and `sha2` (both already workspace dependencies, already used by every crate's tests). No `astro-float`: exact measures stay in each crate and in `ferro-fidelity-oracle`, which has its own ADR. No `serde` derive (founder decision V3).
 * `std`; not `no_std`, since it runs only in tests. Same MSRV and lints as the workspace, `unsafe` forbidden. It may panic: a missing or malformed row is a test failure, and the panic message names the file, the id and the field.
 
 ### API (API-012)
@@ -73,7 +73,7 @@ One crate per PR, in this order (smallest first, the digest-heavy ones once the 
 4. keeps or raises the executed nextest count (no test is deleted; only helper code in `tests/common/`, which holds no `#[test]`, is removed);
 5. adds `assert_all_read` for the crate's vector file(s), with any intentionally unread ids listed and justified.
 
-A crate whose digest would change under the shared hasher has a framing difference. The migration stops and the difference is recorded; it is never "fixed" by changing a pin. If a real difference exists, the harness gains an explicit legacy mode for that crate rather than a golden change (question V2).
+A crate whose digest would change under the shared hasher has a framing difference. The migration stops and the difference is recorded; it is never "fixed" by changing a pin. If a real difference exists, the harness gains an explicit legacy mode for that crate rather than a golden change (founder decision V2).
 
 ### trace.py, the literal lint and the ratchet
 * **trace.py.** Unchanged. Citations stay in the test files (`Verifies:` comments); the harness is not a test and cites nothing. `trace.py` gains one check: no crate other than the harness reads `tests/vectors/*.toml` directly once its migration is done (a list of migrated crates, extended per PR), so a new copy cannot creep back.
@@ -94,7 +94,7 @@ A crate whose digest would change under the shared hasher has a framing differen
 | 3.4 | Migrate fft, rng, ode, lsq (the large digest sets) |
 | 3.5 | The `trace.py` check that no migrated crate reads vector files directly; TST-007 moves past draft only after 3.4 |
 
-Each of 3.2–3.4 may be split into one PR per crate.
+Each of 3.2–3.4 is one PR per crate (founder decision V5).
 
 ### Consequences
 * Good: fail-closed lookup, group counts and the digest framing are written and tested once; new crates stop copying; the "every row loaded" property becomes a one-line assertion instead of a checker's manual instrumentation.
@@ -106,7 +106,17 @@ Each of 3.2–3.4 may be split into one PR per crate.
 ### Confirmation
 `tools/check_layers.py` (L3, test support, no cycle); a `tools/tests/test_repo_meta.py` check for DEP-018 (dependencies of the crate's Cargo.toml, and that it appears only under `[dev-dependencies]` elsewhere); the harness's own tests (3.1); per migration, unchanged digest pins, no ratchet `golden` finding and no fall in the executed nextest count; after 3.5, the `trace.py` check.
 
-## Founder questions
+## Decision (founder, 2026-12-23)
+The founder took the recommended option on every question (questionnaire of 2026-12-23):
+* **V1:** (a) everything shared.
+* **V2:** (a) keep the pins, with a named legacy mode.
+* **V3:** (a) thin typed getters.
+* **V4:** (a) publish = false; FerroAstro keeps its own loaders.
+* **V5:** (a) one PR per crate.
+
+The design above already follows these answers. In consequence: the first crate (3.1) holds the loader, the typed getters, hex floats, golden tables, the digest hasher, seeded words and read tracking; a framing difference found during migration gets a named legacy mode in the harness and never a pin change; rows are a thin view over the TOML table, with no `serde` derive; the crate has `publish = false`; and each of 3.2–3.4 is one PR per crate.
+
+## Founder questions (decided 2026-12-23; see the Decision section above)
 **V1. Scope of the first crate.**
 * (a) Loader, typed getters, hex floats, golden tables, the digest hasher, seeded words and coverage tracking, as above. **Recommended**: every item has three or more copies today, and the hasher is the one whose divergence is hardest to see.
 * (b) Loader, getters and hex floats only; golden tables and the hasher later.
