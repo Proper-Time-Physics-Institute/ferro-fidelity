@@ -223,6 +223,33 @@ def _slow(case: tuple[str, tuple[object, ...]]) -> bool:
     return args[0] == 1 << 16 or args[0] == Fraction(1 << 17)
 
 
+#: The seven tail cases pytest deselects for time; CI runs them in `battery-tails`.
+SLOW_CASE_IDS = {
+    "chi2-right(65536, Fraction(66622, 1))",
+    "chi2-left(65536, Fraction(66622, 1))",
+    "poisson-right(Fraction(131072, 1), 133072)",
+    "poisson-left(Fraction(131072, 1), 133072)",
+    "chi2-left(65536, Fraction(4, 1))",
+    "chi2-left(65536, Fraction(1, 1048576))",
+    "poisson-right(Fraction(131072, 1), 0)",
+}
+
+
+def _case_id(c: tuple[str, tuple[object, ...]]) -> str:
+    return f"{c[0]}({', '.join(repr(a) for a in c[1])})"
+
+
+# Verifies: NUM-044
+def test_tail_case_counts_are_pinned() -> None:
+    cases = bm.perturb_cases()
+    assert len(cases) == 104
+    assert len({_case_id(c) for c in cases}) == 104
+    assert {_case_id(c) for c in cases if _slow(c)} == SLOW_CASE_IDS
+    assert len(SLOW_CASE_IDS) == 7
+    assert len(bm.PATTERNS) == 5
+    assert set(bm.PATTERNS) == {"plus", "minus", "alternate", "hash0", "hash1"}
+
+
 # Verifies: NUM-044
 @pytest.mark.parametrize(
     "case", [c for c in bm.perturb_cases() if not _slow(c)], ids=lambda c: f"{c[0]}{c[1]}"

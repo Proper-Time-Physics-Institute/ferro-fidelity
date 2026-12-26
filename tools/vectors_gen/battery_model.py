@@ -615,6 +615,8 @@ class Ops:
         if k > mpf(2) ** LNGAMMA_CAP:
             raise ValueError("ln Gamma argument above its registered domain")
         v = mpmath.loggamma(k)
+        # SPECIAL-DD-LNGAMMA-ERR's registered form; here k = j + 1 > 4097, so |ln Gamma(k)| > 1
+        # and the max(1, .) never binds (kept so the term reads as the row states it).
         b = DD_LNGAMMA * max(mpf(1), abs(v)) * u2()
         # The perturbation is formed independently of the bound term b, from the registered
         # form of SPECIAL-DD-LNGAMMA-ERR (error over max(1, |ln Gamma|)).
