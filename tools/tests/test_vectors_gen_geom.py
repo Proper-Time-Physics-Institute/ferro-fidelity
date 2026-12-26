@@ -8,7 +8,10 @@ leading term; every bound against the binary64 model and the perturbed model (ev
 full registered bound, five sign patterns) on the registered families, with the family sizes and the
 measured operations asserted; the conventions checked exactly; Dot2 against exact rationals and its
 range rule; the thresholds; the source entry checks. Planted errors in the algorithms and in the
-bounds are caught. No numeric literal is an expected value (TST-001).
+bounds are caught (the full mutant run is ``tools/geom_mutants.py``). The bounds' expected values
+come from the registered rows and the note: the headline constants, the thresholds and the family
+sizes are written out here as the note states them (marked literals), so that a joint change of a
+closed form and its leading term, or of a family size, fails (TST-001).
 """
 
 from __future__ import annotations
@@ -183,9 +186,27 @@ def small_report() -> gm.Report:
 def test_every_bound_holds_on_both_models(small_report: gm.Report) -> None:
     assert small_report.found == []
     assert set(small_report.cases) == {f"{bk}:{op}" for bk, op in gm.all_combinations()}
+    # the pytest family sizes, written out (the note's registered families; not read from the model)
+    small = {
+        "vector": 12,
+        "angle": 12,
+        "then": 8,
+        "apply": 8,
+        "from_matrix": 8,
+        "from_axis_angle": 8,
+        "to_axis_angle": 8,
+        "euler": 12,
+        "between": 8,
+        "triad": 6,
+        "kinematics": 8,
+        "between_threshold": 16,
+        "e1_region": 8,
+    }
+    assert {op: sizes[1] for op, sizes in gm.FAMILY_SIZES.items()} == small
     for bk in gm.PARAMS:
-        models = len(gm.sign_patterns("x")) + (1 if bk == "F64" else 0)
-        size = {op: sizes[1] for op, sizes in gm.FAMILY_SIZES.items()}
+        models = 5 + (1 if bk == "F64" else 0)  # five sign patterns, plus binary64 for F64
+        assert models == len(gm.sign_patterns("x")) + (1 if bk == "F64" else 0)
+        size = small
         # measurements actually made (not the family sizes): one per case and model, or a fixed
         # number per case; none may be skipped
         exact = {
@@ -279,6 +300,63 @@ def test_planted_behaviour_errors_are_caught(monkeypatch: pytest.MonkeyPatch) ->
     assert any("TRIAD" in f for f in gm.behaviour_findings())
 
 
+#: The headline constants of the note (sections 3 and 6), in units of each backend's eps, written
+#: out to ten digits: delta_max, c_S (Shepperd at eta = 0), c_E (Euler beta and the outer
+#: numerator, per class), c_d (between's branch-test excess), then, apply, from_axis_angle and
+#: from_euler.
+HEADLINE = {
+    "F64": {
+        "delta_max": "18.0",
+        "c_S": "19.23205081",
+        "c_E_beta_tb": "61.49713853",
+        "c_E_beta_proper": "60.18499947",
+        "c_E_outer_tb": "45.61797891",
+        "c_E_outer_proper": "28.28427125",
+        "c_d": "23.0",
+        "then": "17.0",
+        "apply": "51.14602679",
+        "from_axis_angle": "21.16552506",
+        "from_euler": "42.48528137",
+    },
+    "DD": {
+        "delta_max": "10.32",
+        "c_S": "15.97705081",
+        "c_E_beta_tb": "58.07402902",
+        "c_E_beta_proper": "57.52629567",
+        "c_E_outer_tb": "28.44630029",
+        "c_E_outer_proper": "17.42311109",
+        "c_d": "15.32",
+        "then": "13.16",
+        "apply": "35.78602679",
+        "from_axis_angle": "45.95286212",
+        "from_euler": "134.9316016",
+    },
+}
+
+
+# Verifies: TST-006, NUM-050, NUM-051
+@pytest.mark.parametrize("backend", sorted(gm.PARAMS))
+def test_headline_constants(backend: str) -> None:
+    with mp.workprec(gm.REF_BITS):
+        p = gm.PARAMS[backend]
+        got = {
+            "delta_max": gm.thresholds(p).delta_max,
+            "c_S": gm.bound_from_matrix(p, mpf(0)),
+            "c_E_beta_tb": gm.bound_to_euler_beta(p, proper=False),
+            "c_E_beta_proper": gm.bound_to_euler_beta(p, proper=True),
+            "c_E_outer_tb": gm.outer_numer(p, proper=False),
+            "c_E_outer_proper": gm.outer_numer(p, proper=True),
+            "c_d": gm.between_errors(p)[0],
+            "then": gm.bound_then(p),
+            "apply": gm.bound_apply(p),
+            "from_axis_angle": gm.bound_from_axis_angle(p),
+            "from_euler": gm.bound_from_euler(p),
+        }
+        assert set(got) == set(HEADLINE[backend])
+        for k, v in HEADLINE[backend].items():
+            assert abs(got[k] / p.eps / mpf(v) - 1) < mpf(10) ** -8, (backend, k)
+
+
 # Verifies: TST-006, NUM-050, NUM-051
 def test_closed_forms_at_a_coarse_precision() -> None:
     # at eps = 2^-8 the higher-order terms matter: each closed form recomputed here from its
@@ -355,8 +433,21 @@ def test_source_checks() -> None:
 
 # Verifies: TST-006
 def test_cli_modes_run(capsys: pytest.CaptureFixture[str]) -> None:
-    for cmd in ("geom-bounds", "geom-conventions", "geom-sources"):
+    # geom-verify --small runs geom-bounds, geom-conventions, geom-dot2, geom-model and geom-sources
+    for cmd in ("geom-dot2", "geom-verify"):
         assert geom_cli.run(argparse.Namespace(cmd=cmd, small=True), "0" * 64) == []
     out = capsys.readouterr().out
+    assert "GEOM-DOT2" in out
+    assert "GEOM-MODEL F64 between_anti" in out
+    assert "geom-verify: no finding" in out
     assert "GEOM-BOUNDS F64" in out
     assert "GEOM-BOUNDS DD" in out
+
+
+# Verifies: TST-006
+def test_cli_reports_an_unmeasured_operation(monkeypatch: pytest.MonkeyPatch) -> None:
+    empty = gm.Report({}, [], {}, {}, {})
+    monkeypatch.setattr(gm, "model_findings", lambda small: empty)
+    _, found = geom_cli.model_lines(small=True)
+    assert len(found) == len(gm.expected_operations())
+    assert all("never measured" in f for f in found)

@@ -12,7 +12,8 @@ from them (:mod:`vectors_gen.geom_model` holds the model,
   Shepperd at every pivot, ``inverse``, the twelve Euler sequences and their gimbal-lock rule,
   kinematics, the canonical sign, the reflection refused by E1), and the behaviour per backend
   (NotOrthonormal, ZeroVector, NonFinite, the antiparallel ``between`` of e_i and -e_i, TRIAD's
-  Parallel either side of tau_T, Shepperd's tie rule).
+  Parallel, Shepperd's tie rule), with every threshold (tau_O, tau_B, tau_E, tau_T) probed at half
+  and twice its value and from_matrix's NonFinite guard.
 * ``geom-dot2``: Dot2 and the compensated cross product in exact binary64 against exact rationals,
   and the range rule.
 * ``geom-model [--small]``: every bound against the binary64 model and the perturbed model (every

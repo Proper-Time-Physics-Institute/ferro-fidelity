@@ -2029,6 +2029,70 @@ def convention_findings() -> list[str]:  # noqa: PLR0912, PLR0915 - one check pe
     return found
 
 
+def _threshold_findings(bk: str, p: Params, th: Thresholds, rng: random.Random) -> list[str]:  # noqa: PLR0912 - one rule per threshold
+    """Check each threshold decides on the right side within a factor 2, and the NonFinite guard."""
+    found: list[str] = []
+    ars: list[tuple[str, Arith]] = [("exact", EX)] + (
+        [("binary64", Binary64())] if bk == "F64" else []
+    )
+    for an, ar in ars:
+        one, zero = ar.c(1), ar.c(0)
+        # E1: max|M^T M - I| = tau_O / 2 accepted, 2 tau_O refused (diag(s, 1, 1), s^2 - 1 = x)
+        for x, refuse in ((th.tau_o / 2, False), (2 * th.tau_o, True)):
+            sx = ar.c(rnd(p, mpmath.sqrt(1 + x)))
+            mat = ((sx, zero, zero), (zero, one, zero), (zero, zero, one))
+            try:
+                from_matrix(ar, mat, th.tau_o)
+                if refuse:
+                    found.append(f"GEOM-THRESHOLD {bk} {an}: E1 accepted |M^T M - I| = 2 tau_O")
+            except GeomError as exc:
+                if not refuse or exc.kind != "NotOrthonormal":
+                    found.append(
+                        f"GEOM-THRESHOLD {bk} {an}: E1 at {mpmath.nstr(x, 3)} gave {exc.kind}"
+                    )
+        # from_matrix's NonFinite guard: a NaN or infinite entry is refused as NonFinite before any
+        # arithmetic (without the guard an infinity would reach E1 and come back NotOrthonormal)
+        for bad in (math.nan, math.inf):
+            x = ar.c(bad)
+            try:
+                from_matrix(ar, ((x, zero, zero), (zero, one, zero), (zero, zero, one)), th.tau_o)
+                found.append(f"GEOM-THRESHOLD {bk} {an}: from_matrix accepted a {bad} entry")
+            except GeomError as exc:
+                if exc.kind != "NonFinite":
+                    found.append(f"GEOM-THRESHOLD {bk} {an}: from_matrix {bad} gave {exc.kind}")
+        # between: 1 + u.v = tau_B / 2 takes the antiparallel branch, 2 tau_B the main one
+        u0 = _rand_unit(rng)
+        for c, want_anti in ((th.tau_b / 2, True), (2 * th.tau_b, False)):
+            v0 = _tilt(u0, mpmath.acos(c - 1), rng)
+            _, anti = between(ar, _ip(ar, p, u0), _ip(ar, p, v0), th.tau_b)
+            if anti != want_anti:
+                found.append(f"GEOM-THRESHOLD {bk} {an}: between at 1 + u.v = {mpmath.nstr(c, 3)}")
+        # TRIAD: sin(phi) = tau_T / 2 refused, 2 tau_T accepted
+        u1 = _rand_unit(rng)
+        for phi, refuse in ((th.tau_t / 2, True), (2 * th.tau_t, False)):
+            a1, a2 = _ip(ar, p, u1), _ip(ar, p, _tilt(u1, phi, rng))
+            try:
+                triad(ar, a1, a2, a1, a2, th.tau_t)
+                if refuse:
+                    found.append(f"GEOM-THRESHOLD {bk} {an}: TRIAD accepted sin(phi) = tau_T / 2")
+            except GeomError as exc:
+                if refuse and exc.kind == "Parallel":
+                    continue
+                found.append(
+                    f"GEOM-THRESHOLD {bk} {an}: TRIAD at {mpmath.nstr(phi, 3)} gave {exc.kind}"
+                )
+        # to_euler: |cos beta| (Tait-Bryan) or |sin beta| (proper) = tau_E / 2 is degenerate,
+        # 2 tau_E is not
+        for seq in ("XYZ", "ZXZ"):
+            proper = seq_parts(seq)[4]
+            for x, want_deg in ((th.tau_e / 2, True), (2 * th.tau_e, False)):
+                beta = mpmath.asin(x) if proper else mpmath.acos(x)
+                q = renormalize(ar, _ip(ar, p, from_euler(EX, seq, mpf("0.3"), beta, mpf("0.2"))))
+                if to_euler(ar, q, seq, th.tau_e)[3] != want_deg:
+                    found.append(f"GEOM-THRESHOLD {bk} {an}: to_euler {seq} at {mpmath.nstr(x, 3)}")
+    return found
+
+
 def behaviour_findings() -> list[str]:  # noqa: PLR0912 - one check per behaviour
     """Check the errors and branch rules per backend: each refusal and tie rule must fire."""
     found: list[str] = []
@@ -2097,6 +2161,7 @@ def behaviour_findings() -> list[str]:  # noqa: PLR0912 - one check per behaviou
                                 f"GEOM-BEHAVIOUR {bk} {an}: TRIAD at phi {mpmath.nstr(phi, 3)} "
                                 f"gave {exc.kind}"
                             )
+            found += _threshold_findings(bk, p, th, rng)
             # Shepperd's tie rule: rotations by pi about (1, 1, 0)/sqrt2 and (0, 1, 1)/sqrt2 tie two
             # candidates; the first wins (pivots 1 and 2)
             r2 = 1 / mpmath.sqrt(2)

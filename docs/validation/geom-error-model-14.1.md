@@ -102,7 +102,10 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
 8. **Shepperd kernel (Lemma S)**, for M = R + E with max|Eᵢⱼ| ≤ η. The candidates are
    t₀ = 1 + tr M and tₖ = 1 + 2Mₖₖ − tr M, with exact values 4qₖ² of R plus at most 3η (t₀) or 5η
    (tₖ). Their rounding: tr̂ is within 3γ₂(1 + η); t₀ then within e₀ = 3γ₂(1 + η) + ε(4 + 3η + tr̂ err);
-   tₖ = (1 + 2Mₖₖ) − tr̂ within e₁ = ε(3 + 2η) + 3γ₂(1 + η) + ε(4 + 5η + …). Δt = max(e₀, e₁) + 5η.
+   tₖ = (1 + 2Mₖₖ) − tr̂ within e₁ = a_k + T + ε(4 + 5η + a_k + T), where a_k = ε(3 + 2η) bounds
+   the rounding of 1 + 2Mₖₖ and T = 3γ₂(1 + η) that of tr̂ (the third term is the subtraction's
+   rounding of a result of magnitude ≤ 4 + 5η plus the two operand errors); likewise
+   e₀ = T + ε(4 + 3η + T). Δt = max(e₀, e₁) + 5η.
    The four exact candidates sum to 4, so the largest is ≥ 1; the chosen one's exact value is
    ≥ 1 − 2Δt. q̂ₖ = ½√t̂ₖ has relative error κ = max(√(1 + Δt/t_min)(1 + r) − 1,
    1 − √(1 − Δt/t_min)(1 − r)). The other three are (Mₐ_b ± M_bₐ)/(4q̂ₖ), whose exact numerators
@@ -155,7 +158,8 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
     **‖fl(apply(q, u)) − v‖ ≤ √(2(τ_B + c_d)) + 2|a'·u| + B_apply**, which is O(√ε). In this
     branch the result is not close to the minimal rotation; only the image of u is bounded. The
     bound needs c_d = e_c: with ρ_d in its place, measured errors near the threshold exceed it
-    (ratio 1.04, f64, family `between_threshold`; the test `test_antiparallel_bound_needs_c_d`).
+    for f64 (ratio 1.04, family `between_threshold`; the test `test_antiparallel_bound_needs_c_d`);
+    for double-double the substitution stays below the bound (0.976 and 0.983).
 16. **TRIAD (Lemma T)**: t̂₁ within m; x̂ = t̂₁ × n(û₂) within E_x = m(1 + m) + m + √2γ₂(1 + m)² of
     u₁ × u₂ (length sin φ₁); t̂₂ within E₂ = chord(E_x / sin φ₁) + m; t̂₃ = t̂₁ × t̂₂ within
     E₃ = m(1 + E₂) + E₂ + √2γ₂(1 + m)(1 + E₂). Each frame is within E = √(m² + E₂² + E₃²)
@@ -225,9 +229,11 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
   bound is attained to 0.92 near its threshold. The TRIAD bound is loose (a worst-case
   composition), which is safe. These are the five registered sign patterns; the refuting check's
   extra random patterns reached up to 0.99 (DD `to_matrix`) and never exceeded a bound.
-* Planted errors are caught (tests and the mutant runs of 14.1): the mutants of the model (bound
-  constants, operation order, signs, branch rules, refusals, the tie rule, the higher-order terms
-  of the closed forms, Dot2) all fail a test.
+* Planted errors are caught: `tools/geom_mutants.py` (committed; bytecode off, the model restored
+  in a `finally` block) runs 41 mutants of the model (bound constants, operation order, signs,
+  branch rules, refusals and the NonFinite guard, every threshold multiplied and divided by 2, the
+  tie rule, the higher-order terms of the closed forms, Dot2), and every one fails a test. The
+  thresholds are probed at half and twice their value (`geom-conventions`).
 
 ## 6. Leading terms (in units of each backend's ε)
 

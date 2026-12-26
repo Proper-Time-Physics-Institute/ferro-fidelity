@@ -661,6 +661,8 @@ per-backend constants built from the registered rows, every bound as the closed 
 the crate follows, and three arithmetics (the 256-bit reference, binary64 with correctly rounded
 functions, and the perturbed model that moves every operation by its full registered bound).
 Nothing is written to `tests/vectors/` yet; ROADMAP 14.2 registers `geom.toml` from these modes.
+`uv run python geom_mutants.py` (from `tools/`) runs the mutant set against the tests; every mutant
+must fail them.
 
 ```sh
 uv run python -m vectors_gen geom-bounds        # every closed form and threshold per backend
@@ -668,5 +670,5 @@ uv run python -m vectors_gen geom-conventions   # the conventions, checked exact
 uv run python -m vectors_gen geom-dot2          # Dot2 and cross_accurate against exact rationals
 uv run python -m vectors_gen geom-model [--small]
 uv run python -m vectors_gen geom-sources       # ADR-0020's source entry checks and their outcome
-uv run python -m vectors_gen geom-verify [--small]   # all of the above, about 15 s
+uv run python -m vectors_gen geom-verify [--small]   # all of the above, about 20 s
 ```
