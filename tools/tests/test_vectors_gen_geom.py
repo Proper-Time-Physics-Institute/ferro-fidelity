@@ -104,11 +104,27 @@ def test_a_changed_closed_form_is_caught(monkeypatch: pytest.MonkeyPatch) -> Non
 # Verifies: TST-006, NUM-050, NUM-051
 def test_thresholds() -> None:
     with mp.workprec(gm.REF_BITS):
+        # the registered values of the note's section 4, written out independently of the model:
+        # F64 tau_O = 1024 u = 2^-43, tau_B = 64 u = 2^-47; DD from the largest of its add, sub and
+        # mul rows (read from the vector file) times 2^10 and 2^6; tau_E = tau_T = 2^-26 and 2^-52
+        dd_eps = (
+            max(
+                mpf(t.numerator) / t.denominator
+                for t in (
+                    _row_value(r)[1]
+                    for r in ("REAL-DD-ADD-REL-ERR", "REAL-DD-SUB-REL-ERR", "REAL-DD-MUL-REL-ERR")
+                )
+            )
+            * mpf(2) ** -106
+        )
+        want = {
+            "F64": (mpf(2) ** -43, mpf(2) ** -47, mpf(2) ** -26),
+            "DD": (dd_eps * 2**10, dd_eps * 2**6, mpf(2) ** -52),
+        }
         for bk, p in gm.PARAMS.items():
             th = gm.thresholds(p)
-            assert th.tau_o == gm.TAU_O_EPS * p.eps
-            assert th.tau_b == gm.TAU_B_EPS * p.eps
-            assert th.tau_e == th.tau_t == mpf(2) ** -gm.TAU_E_EXP[bk]
+            assert (th.tau_o, th.tau_b, th.tau_e) == want[bk], bk
+            assert th.tau_t == th.tau_e
             # tau_E is a power of two within a factor 2 of sqrt(eps)
             assert mpmath.sqrt(p.eps) / 2 <= th.tau_e <= 2 * mpmath.sqrt(p.eps)
             # tau_B exceeds the dot-product excess, so the main branch has cos(phi / 2) > 0
@@ -166,19 +182,124 @@ def small_report() -> gm.Report:
 # Verifies: TST-006, NUM-050, NUM-051
 def test_every_bound_holds_on_both_models(small_report: gm.Report) -> None:
     assert small_report.found == []
-    assert small_report.cases == {
-        f"{bk}:{op}": sizes[1]
-        for bk, op in gm.all_combinations()
-        for sizes in [gm.FAMILY_SIZES[op]]
-    }
+    assert set(small_report.cases) == {f"{bk}:{op}" for bk, op in gm.all_combinations()}
+    for bk in gm.PARAMS:
+        models = len(gm.sign_patterns("x")) + (1 if bk == "F64" else 0)
+        size = {op: sizes[1] for op, sizes in gm.FAMILY_SIZES.items()}
+        # measurements actually made (not the family sizes): one per case and model, or a fixed
+        # number per case; none may be skipped
+        exact = {
+            "dot": size["vector"],
+            "angle": size["angle"],
+            "then": size["then"],
+            "apply": size["apply"],
+            "to_matrix": 9 * size["apply"],
+            "from_matrix": size["from_matrix"],
+            "from_axis_angle": size["from_axis_angle"],
+            "to_axis_angle": size["to_axis_angle"],
+            "from_euler": len(gm.SEQUENCES) * size["euler"],
+            "to_euler_beta": len(gm.SEQUENCES) * size["euler"],
+            "triad": size["triad"],
+            "rate": size["kinematics"],
+            "angular_velocity": size["kinematics"],
+            "eta_of_tau_o": size["e1_region"],
+            "from_matrix_e1": size["e1_region"],
+        }
+        for op, n in exact.items():
+            assert small_report.counts[bk, op] == n * models, (bk, op)
+        # every Shepperd pivot met equally often (the from_matrix family cycles through them)
+        for k in range(4):
+            assert small_report.counts[bk, f"pivot{k}"] == size["from_matrix"] // 4 * models, (
+                bk,
+                k,
+            )
+        # both between branches and the outer Euler angles measured
+        for op in ("between", "between_anti", "to_euler_outer"):
+            assert small_report.counts[bk, op] >= 2 * models, (bk, op)
     for bk in gm.PARAMS:
         measured = {op for (b, _, op) in small_report.worst if b == bk}
         assert measured == gm.expected_operations(), bk
-        models = {m for (b, m, _) in small_report.worst if b == bk}
+        model_names = {m for (b, m, _) in small_report.worst if b == bk}
         expected_models = {name for name, _ in gm.sign_patterns("x")} | (
             {"binary64"} if bk == "F64" else set()
         )
-        assert models == expected_models, bk
+        assert model_names == expected_models, bk
+
+
+# Verifies: TST-006, NUM-051
+def test_antiparallel_bound_needs_c_d(small_report: gm.Report) -> None:
+    # near the threshold the antiparallel errors stay within the bound built with c_d (the
+    # branch-test excess) but exceed the same bound built with the to_matrix diagonal rounding,
+    # the quantity the 14.1 draft also called c_d (refuting check, p4)
+    for bk in gm.PARAMS:
+        anti = max(
+            v for (b, _, o), v in small_report.worst.items() if b == bk and o == "between_anti"
+        )
+        assert anti <= 1, bk
+    assert small_report.extra["F64:anti_vs_rho_d"] > 1
+
+
+# Verifies: TST-006, NUM-050, NUM-051
+def test_behaviour() -> None:
+    assert gm.behaviour_findings() == []
+
+
+# Verifies: TST-006, NUM-051
+def test_planted_behaviour_errors_are_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    # orthogonal choosing the largest component: between(e_x, -e_x) fails
+    real_norm = gm.normalize
+
+    def largest(ar, a):  # type: ignore[no-untyped-def]
+        u = real_norm(ar, a)
+        mags = [abs(gm._mpf(c)) for c in u]
+        k = mags.index(max(mags))
+        e = tuple(ar.c(1 if i == k else 0) for i in range(3))
+        return real_norm(ar, gm.cross(ar, u, e))
+
+    monkeypatch.setattr(gm, "orthogonal", largest)
+    assert any("between(e_" in f for f in gm.behaviour_findings())
+    monkeypatch.undo()
+    # Shepperd's tie rule changed to the last largest candidate
+    real_pivot = gm.shepperd_pivot
+
+    def last(ar, m):  # type: ignore[no-untyped-def]
+        _, t = real_pivot(ar, m)
+        tv = [gm._mpf(x) for x in t]
+        return 3 - tv[::-1].index(max(tv)), t
+
+    monkeypatch.setattr(gm, "shepperd_pivot", last)
+    assert any("tie" in f for f in gm.behaviour_findings())
+    monkeypatch.undo()
+    # E1's NotOrthonormal check and TRIAD's Parallel check removed
+    real_from = gm.from_matrix
+    monkeypatch.setattr(gm, "from_matrix", lambda ar, m, tau_o: gm.shepperd(ar, m))
+    assert any("non-orthonormal" in f for f in gm.behaviour_findings())
+    monkeypatch.setattr(gm, "from_matrix", real_from)
+    monkeypatch.setattr(gm, "norm", lambda ar, a: ar.c(1))
+    assert any("TRIAD" in f for f in gm.behaviour_findings())
+
+
+# Verifies: TST-006, NUM-050, NUM-051
+def test_closed_forms_at_a_coarse_precision() -> None:
+    # at eps = 2^-8 the higher-order terms matter: each closed form recomputed here from its
+    # statement in the note (Lemma A's D / (1 - D), the outer angles' D / (rho - D), Lemma C's
+    # chord,
+    # angular_velocity's |dq| / (1 - |dq|))
+    with mp.workprec(gm.REF_BITS):
+        c = mpf(2) ** -8
+        p = gm.Params("F64", eps=c, eps_div=c, h=2 * c, s=c, a=2 * c, r=c, rows=())
+        g2, g3, g4 = (n * c / (1 - n * c) for n in (2, 3, 4))
+        nu = (1 + p.h) ** 2 - 1
+        d = mpmath.sqrt((mpmath.sqrt(2) * g2 + nu * (1 + mpmath.sqrt(2) * g2)) ** 2 + g3**2)
+        assert gm.bound_angle(p) == d / (1 - d) + p.a
+        t = mpf(1) / 2
+        assert abs(gm.chord(t) - 2 * mpmath.sin(mpmath.asin(t) / 2)) < mpf(2) ** -200
+        dd, do = gm.bound_to_matrix(p)
+        for proper, dnum in ((False, mpmath.sqrt(dd**2 + do**2)), (True, mpmath.sqrt(2) * do)):
+            rho = mpf(1) / 4
+            assert gm.bound_to_euler_outer(p, proper, rho) == dnum / (rho - dnum) + p.a
+        dq = c
+        assert gm.bound_angular_velocity(p, dq) == 2 * mpmath.sqrt(3) * g4 + 2 * dq / (1 - dq)
 
 
 # Verifies: TST-006, NUM-050, NUM-051

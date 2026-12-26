@@ -59,8 +59,11 @@ y is at most asin t, so ‖y/‖y‖ − x/‖x‖‖ ≤ chord(t) = √(2 − 2
 
 **Lemma A (atan2 of a perturbed point).** If ‖(ŷ, x̂) − (y, x)‖ ≤ D·ρ with ρ = ‖(y, x)‖ and D < 1,
 the segment between the points stays at distance ≥ ρ(1 − D) from the origin, and |∇ atan2| = 1/dist,
-so the angle moves by at most D/(1 − D). With y ≥ 0 on the segment (all uses below) atan2 is
-continuous there. ∎
+so the angle moves by at most D/(1 − D). When y ≥ 0 on the segment (the middle Euler angle β of a
+proper sequence, `angle`, `to_axis_angle`) or x > 0 on it (β of a Tait–Bryan sequence) atan2 is
+continuous there and the bound is on the angle itself. Otherwise (the outer Euler angles α and γ,
+whose point can cross the negative x-axis) the bound holds **modulo 2π**: the error is the
+distance on the circle, and α = π − 10⁻¹⁷ may come back as −π + 10⁻¹⁷. ∎
 
 **Lemma Q (quaternion distance).** For unit p and any a, b, d(a ⊗ p, b ⊗ p) = d(a, b) (‖p‖ = 1 makes
 right multiplication an isometry), so errors of a composition chain add (triangle inequality).
@@ -87,12 +90,13 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
    **d ≤ chord(2γ₄) + m.** It holds whatever the inputs' norms, because the direction of q_b ⊗ q_a
    is n(q_b) ⊗ n(q_a). A chain of n compositions: d ≤ n(chord(2γ₄) + m) (Lemma Q).
 6. **to_matrix**: Mᵢᵢ = 1 − 2(qⱼ² + qₖ²): with t = qⱼ² + qₖ² ≤ 1 + δ_max, the rounding is
-   c_d = 2γ₂(1 + δ_max) + ε(1 + 2δ_max + 2γ₂(1 + δ_max)). Mᵢⱼ = 2(qᵢqⱼ ∓ q₀qₖ): with
-   2(|qᵢqⱼ| + |q₀qₖ|) ≤ ‖q‖², c_o = γ₂(1 + δ_max). The formula on a stored q = σu (σ² = 1 + δ,
+   ρ_d = 2γ₂(1 + δ_max) + ε(1 + 2δ_max + 2γ₂(1 + δ_max)). Mᵢⱼ = 2(qᵢqⱼ ∓ q₀qₖ): with
+   2(|qᵢqⱼ| + |q₀qₖ|) ≤ ‖q‖², ρ_o = γ₂(1 + δ_max). (ρ_d, ρ_o name the rounding of `to_matrix`; c_d
+   is ADR-0020's name for the excess of `between`'s branch test, item 14.) The formula on a stored q = σu (σ² = 1 + δ,
    u unit) is **exactly M = R + δ(R − I)** (R the rotation of u), so against R the diagonal moves
    by ≤ 2|δ| and the off-diagonal by ≤ |δ| (the ADR's "3|δ_q|" is replaced by these).
 7. **apply**: per component, Lemma D gives γ₃‖M̂ᵢ‖‖v‖, plus the row's rounding
-   DM = √(c_d² + 2c_o²), and ‖Mᵢ‖ ≤ 1 + 2δ_max; the δ part is δ(R − I)v with ‖R − I‖₂ ≤ 2.
+   DM = √(ρ_d² + 2ρ_o²), and ‖Mᵢ‖ ≤ 1 + 2δ_max; the δ part is δ(R − I)v with ‖R − I‖₂ ≤ 2.
    **‖fl − Rv‖ ≤ (√3(γ₃(1 + 2δ_max + DM) + DM) + 2δ_max)‖v‖**, so c_q = 2 exactly (the ADR's
    first-order estimate was 3).
 8. **Shepperd kernel (Lemma S)**, for M = R + E with max|Eᵢⱼ| ≤ η. The candidates are
@@ -121,29 +125,37 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
 12. **from_euler**: three axis quaternions (ĉ, ŝeᵢ), each within √2s of a unit quaternion
     (direction error chord(√2s), Lemma C), and two `then`s. **d ≤ 3 chord(√2s) + 2(chord(2γ₄) + m)**
     (Lemma Q).
-13. **to_euler**: from `to_matrix`, the entries are within e_d = c_d + 2δ_max (diagonal) and
-    e_o = c_o + δ_max (off-diagonal) of R. Tait–Bryan: β = atan2(pM_{ik}, hypot(M_{ii}, M_{ij}))
+13. **to_euler**: from `to_matrix`, the entries are within e_d = ρ_d + 2δ_max (diagonal) and
+    e_o = ρ_o + δ_max (off-diagonal) of R. Tait–Bryan: β = atan2(pM_{ik}, hypot(M_{ii}, M_{ij}))
     with (y, x) = (sin β, cos β) on the unit circle: Δy ≤ e_o,
     Δx ≤ √(e_d² + e_o²) + h(1 + √(e_d² + e_o²)); proper Euler: β = atan2(hypot(M_{ij}, M_{im}),
     M_{ii}) with Δy ≤ √2e_o + h(1 + √2e_o), Δx ≤ e_d. **β: D_β/(1 − D_β) + a**, uniform in β. The
     outer angles are atan2 of two entries of a vector of length |cos β| (Tait–Bryan: one diagonal and
     one off-diagonal, D = √(e_d² + e_o²)) or |sin β| (proper: two off-diagonals, D = √2e_o):
-    **α, γ: D/(ρ − D) + a, ρ = |cos β| or |sin β|.** Below τ_E the gimbal-lock rule applies; the
+    **α, γ: D/(ρ − D) + a modulo 2π, ρ = |cos β| or |sin β|** (Lemma A: the rows of 14.2 compare
+    α and γ on the circle). Below τ_E the gimbal-lock rule applies; the
     composite-angle identity of ADR-0020 is checked exactly for all twelve sequences at both
     singular values. The degenerate round trip, O(τ_E) + O(ε), is not a proved bound in this scope
     (section 7).
 14. **between** (main branch): û, v̂ by Lemma N; |fl(û·v̂) − u·v| ≤ 2m + m² + γ₃(1 + m)²;
     e_c = that + ε(2 + that) for ĉ = 1 + fl(û·v̂); e_w = 2m + m² + √2γ₂(1 + m)² for ŵ = û × v̂.
     The exact raw vector (1 + cos φ, sin φ n) has length 2cos(φ/2). **d ≤ chord(√(e_c² + e_w²) /
-    (2 cos(φ/2))) + m.** The branch test uses ĉ, so the true 1 + u·v can exceed τ_B by c_d = e_c.
-15. **between** (antiparallel branch, ĉ < τ_B, so 1 + u·v < τ_B + e_c): `orthogonal` normalises û
-    again (ũ within e_u = m + chord(m) of u) and forms ũ × e_k, which is **exact** (each component
-    is ±ũⱼ or 0), so the axis before normalisation is exactly orthogonal to ũ; its normalisation and
-    the C1 renormalisation leave its direction within chord(m). The rotation by π about a unit axis a
-    maps u to 2(a·u)a − u, and |a·u| ≤ e_u + chord(m), while ‖−u − v‖ = 2cos(φ/2) ≤ √(2(τ_B + e_c)).
-    With the rounding of `apply` itself (item 7, the #111 review's omitted term):
-    **‖fl(apply(q, u)) − v‖ ≤ √(2(τ_B + e_c)) + 2(e_u + chord(m)) + B_apply**, which is O(√ε).
-    In this branch the result is not close to the minimal rotation; only the image of u is bounded.
+    (2 cos(φ/2))) + m.** The branch test uses ĉ, so the true 1 + u·v can exceed τ_B by
+    **c_d = e_c** (ADR-0020's c_d; not the `to_matrix` rounding ρ_d of item 6).
+15. **between** (antiparallel branch, ĉ < τ_B, so 1 + u·v < τ_B + c_d): `orthogonal` normalises
+    û again, so ũ is within e_u = m + chord(m) of u, and forms x̂ = ũ × e_k. In IEEE arithmetic
+    that product is exact (each component is ±ũⱼ or 0); under the model of section 1 each
+    component carries a relative error ≤ γ₂, so x̂·ũ = Σxᵢθᵢũᵢ with x·ũ = 0 gives
+    |n(x̂)·ũ| ≤ γ₂‖ũ‖/(1 − γ₂). The two normalisations of the axis (in `orthogonal`, then C1 on
+    (0, a)) divide every component by a common computed norm, which does not move the direction,
+    and multiply each by its own (1 + δᵢ), |δᵢ| ≤ ε_d, which moves it by at most chord(ε_d) each.
+    So the stored axis a' satisfies |a'·u| ≤ (γ₂/(1 − γ₂) + 2 chord(ε_d))(1 + m) + e_u. The
+    rotation by π about a unit a' maps u to 2(a'·u)a' − u, and ‖−u − v‖ = 2cos(φ/2) ≤
+    √(2(τ_B + c_d)). With the rounding of `apply` itself (item 7, the #111 review's omitted term):
+    **‖fl(apply(q, u)) − v‖ ≤ √(2(τ_B + c_d)) + 2|a'·u| + B_apply**, which is O(√ε). In this
+    branch the result is not close to the minimal rotation; only the image of u is bounded. The
+    bound needs c_d = e_c: with ρ_d in its place, measured errors near the threshold exceed it
+    (ratio 1.04, f64, family `between_threshold`; the test `test_antiparallel_bound_needs_c_d`).
 16. **TRIAD (Lemma T)**: t̂₁ within m; x̂ = t̂₁ × n(û₂) within E_x = m(1 + m) + m + √2γ₂(1 + m)² of
     u₁ × u₂ (length sin φ₁); t̂₂ within E₂ = chord(E_x / sin φ₁) + m; t̂₃ = t̂₁ × t̂₂ within
     E₃ = m(1 + E₂) + E₂ + √2γ₂(1 + m)(1 + E₂). Each frame is within E = √(m² + E₂² + E₃²)
@@ -179,9 +191,16 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
   the gimbal-lock composite angle α + σγ for all twelve at both singular values; TRIAD maps u₁ to
   v₁ and reproduces the rotation; the kinematics by exact differentiation; the canonical sign
   (+0 zeros, q₀ = 0 flip); a reflection refused as `Improper`.
+* `geom-conventions` also checks the behaviour per backend: NotOrthonormal for a matrix outside
+  E1, ZeroVector and NonFinite, `between(eᵢ, −eᵢ)` through the antiparallel branch, TRIAD's
+  `Parallel` below τ_T and acceptance above it, and Shepperd's tie rule (the first largest
+  candidate).
 * `geom-model`: every bound against two models on registered input families (`FAMILY_SIZES`:
-  near-parallel and near-antiparallel pairs, small and near-π angles, each Shepperd pivot, every
-  Euler sequence near gimbal lock, near-parallel TRIAD pairs, raw quaternions off the unit sphere):
+  near-parallel and near-antiparallel pairs, 1 + u·v within c_d of τ_B (both branches), small and
+  near-π angles, each Shepperd pivot, matrices inside the E1 region checked against their polar
+  factor, every Euler sequence near gimbal lock, near-parallel TRIAD pairs, raw quaternions off the
+  unit sphere). The tests assert how many measurements each operation and each Shepperd pivot
+  received, not only the family sizes:
   binary64 (Python floats, no FMA, correctly rounded functions) and the perturbed model (every
   operation at its full registered bound, five sign patterns). Largest measured error / bound
   (full run):
@@ -190,21 +209,25 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
 |---|---|---|---|---|---|---|
 | dot | 0.9999 | 0.9998 | | to_matrix | 0.9494 | 0.8031 |
 | cross (component) | 1.0000 | 1.0000 | | apply | 0.6966 | 0.6124 |
-| cross (norm) | 0.7071 | 0.7055 | | from_matrix | 0.4451 | 0.3295 |
+| cross (norm) | 0.7071 | 0.7055 | | from_matrix | 0.4414 | 0.3341 |
 | norm_sq | 0.9999 | 1.0000 | | from_axis_angle | 0.4386 | 0.8321 |
 | norm | 0.9999 | 1.0000 | | to_axis_angle | 0.7304 | 0.9348 |
 | normalize | 0.9999 | 1.0000 | | from_euler | 0.2783 | 0.6098 |
 | angle | 0.6134 | 0.8758 | | to_euler β | 0.4314 | 0.6315 |
 | then | 0.5448 | 0.4311 | | to_euler α, γ | 0.4512 | 0.6284 |
-| then, 8-chain | 0.0834 | 0.1328 | | between | 0.5333 | 0.4440 |
-| δ_max | 1.0000 | 1.0000 | | between, antiparallel | < 10⁻³ | < 10⁻³ |
+| then, 8-chain | 0.0834 | 0.1328 | | between | 0.5659 | 0.4972 |
+| δ_max | 1.0000 | 1.0000 | | between, antiparallel | 0.9245 | 0.9168 |
+| η of an E1-region input / η(τ_O) | 0.1238 | 0.1416 | | from_matrix, E1 region | 0.0143 | 0.0182 |
 | quaternion_rate | 0.4983 | 0.4992 | | TRIAD | 0.0189 | 0.0203 |
 | angular_velocity | 0.9998 | 1.0000 | | Dot2 (f64) | 0.9835 | — |
 
-  The bounds the adversary attains (ratio ≈ 1) have no slack in their proofs; the TRIAD and
-  antiparallel bounds are loose (worst-case composition, and the τ_B term), which is safe.
-* Planted errors are caught (tests and the mutant run of 14.1): 22 mutants of the model (bound
-  constants, operation order, signs, branch rules, Dot2) all fail a test.
+  The bounds the adversary attains (ratio ≈ 1) have no slack in their proofs; the antiparallel
+  bound is attained to 0.92 near its threshold. The TRIAD bound is loose (a worst-case
+  composition), which is safe. These are the five registered sign patterns; the refuting check's
+  extra random patterns reached up to 0.99 (DD `to_matrix`) and never exceeded a bound.
+* Planted errors are caught (tests and the mutant runs of 14.1): the mutants of the model (bound
+  constants, operation order, signs, branch rules, refusals, the tie rule, the higher-order terms
+  of the closed forms, Dot2) all fail a test.
 
 ## 6. Leading terms (in units of each backend's ε)
 
@@ -224,7 +247,7 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
 | from_euler (d) | 42.49 | 134.93 |
 | to_euler β, Tait–Bryan / proper | 61.50 / 60.19 | 58.07 / 57.53 |
 | to_euler outer numerator D, Tait–Bryan / proper | 45.62 / 28.28 | 28.45 / 17.42 |
-| between excess c_d | 23 | 15.32 |
+| between branch-test excess c_d (= e_c) | 23 | 15.32 |
 | quaternion_rate (× ‖q‖‖ω‖) | 4 | 4 |
 | angular_velocity at δ = 0 (× ‖q‖‖q̇‖) | 13.86 | 13.86 |
 | δ_max | 18 | 10.32 |
@@ -236,6 +259,8 @@ unit quaternion of the reference rotation (ADR-0020). δ = ‖q‖² − 1 of a 
 * The degenerate `to_euler` round trip is O(τ_E) + O(ε) and is checked, not proved; 14.2 registers
   it as an engineering row.
 * The TRIAD bound is a worst-case composition and measured ≤ 2 % of it; it is safe, not tight.
+* The from_matrix bound at η(τ_O) is measured at ≤ 2 % on the E1-region family: the η(τ_O) of
+  item 9 is a worst case over all directions of E, and the polar factor absorbs most of E.
 * `Dual` derivative parts keep engineering tolerances (ADR-0020); 14.2 registers them.
 * f128 has no stated bound in this scope.
 

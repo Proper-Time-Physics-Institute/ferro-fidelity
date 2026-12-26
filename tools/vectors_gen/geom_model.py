@@ -289,34 +289,37 @@ def bound_then(p: Params) -> mpf:
 
 
 def to_matrix_entry_errors(p: Params) -> tuple[mpf, mpf]:
-    """Return (c_d, c_o): the rounding of a diagonal and an off-diagonal entry, |q|^2 <= 1 + dm."""
+    """Return (rho_d, rho_o): the rounding of a diagonal and an off-diagonal entry, |q|^2 <= 1 + dm.
+
+    Not c_d: in ADR-0020, c_d is the excess of between's branch test (:func:`between_errors`).
+    """
     dm = delta_max(p)
     g2 = gamma(2, p.eps)
-    c_d = 2 * g2 * (1 + dm) + p.eps * (1 + 2 * dm + 2 * g2 * (1 + dm))
-    c_o = g2 * (1 + dm)
-    return c_d, c_o
+    rho_d = 2 * g2 * (1 + dm) + p.eps * (1 + 2 * dm + 2 * g2 * (1 + dm))
+    rho_o = g2 * (1 + dm)
+    return rho_d, rho_o
 
 
 def bound_to_matrix(p: Params) -> tuple[mpf, mpf]:
     """Per-entry error of to_matrix against the exact matrix R of the stored rotation.
 
     M (the formula on the stored q, q.q = 1 + delta) equals R + delta (R - I): diagonal entries move
-    by at most 2|delta|, off-diagonal by |delta|; plus the rounding (c_d, c_o).
+    by at most 2|delta|, off-diagonal by |delta|; plus the rounding (rho_d, rho_o).
     """
     dm = delta_max(p)
-    c_d, c_o = to_matrix_entry_errors(p)
-    return c_d + 2 * dm, c_o + dm
+    rho_d, rho_o = to_matrix_entry_errors(p)
+    return rho_d + 2 * dm, rho_o + dm
 
 
 def bound_apply(p: Params) -> mpf:
     """||fl(apply(q, v)) - R v|| <= B ||v||.
 
-    B = sqrt3 (g3 (1 + 2 dm + DM) + DM) + 2 dm, DM = sqrt(c_d^2 + 2 c_o^2) (a row's rounding);
+    B = sqrt3 (g3 (1 + 2 dm + DM) + DM) + 2 dm, DM = sqrt(rho_d^2 + 2 rho_o^2) (a row's rounding);
     the 2 dm is ||delta (R - I)||_2 <= 2|delta| (c_q = 2).
     """
     dm = delta_max(p)
-    c_d, c_o = to_matrix_entry_errors(p)
-    dmr = mpmath.sqrt(c_d**2 + 2 * c_o**2)
+    rho_d, rho_o = to_matrix_entry_errors(p)
+    dmr = mpmath.sqrt(rho_d**2 + 2 * rho_o**2)
     g3 = gamma(3, p.eps)
     return mpmath.sqrt(3) * (g3 * (1 + 2 * dm + dmr) + dmr) + 2 * dm
 
@@ -439,16 +442,31 @@ def bound_between(p: Params, cos_half: mpf) -> mpf:
 def bound_between_anti(p: Params) -> mpf:
     """Bound the antiparallel branch's image ||fl(apply(q, u_n)) - v_n||.
 
-    The bound is sqrt(2 (tau_B + e_c)) + 2 (e_u + chord(m)) + B_apply.
-
-    e_u = m + chord(m) bounds ||normalize(u^) - u_n||; the axis is exactly orthogonal to that vector
-    before its normalisation; B_apply is the apply-rounding term (#111 review).
+    The bound is sqrt(2 (tau_B + c_d)) + 2 |a'.u_n| + B_apply, with c_d = e_c (the branch-test
+    excess, :func:`between_errors`) and |a'.u_n| <= (g2 / (1 - g2) + 2 chord(eps_d)) (1 + m) + e_u:
+    u~ = normalize(u^) is within e_u = m + chord(m) of u_n; x = u~ x e_k is computed with relative
+    error <= gamma_2 per component, so |n(x^).u~| <= g2 / (1 - g2) ||u~||; the two normalisations of
+    the axis (orthogonal's, then C1's) scale its components by (1 + d_i), |d_i| <= eps_d, around a
+    common factor, so the direction moves by at most 2 chord(eps_d). B_apply is the rounding of
+    apply (#111 review).
     """
     th = thresholds(p)
-    e_c, _ = between_errors(p)
+    c_d, _ = between_errors(p)
     m = m_norm(p)
+    g2 = gamma(2, p.eps)
     e_u = m + chord(m)
-    return mpmath.sqrt(2 * (th.tau_b + e_c)) + 2 * (e_u + chord(m)) + bound_apply(p)
+    a_dot = (g2 / (1 - g2) + 2 * chord(p.eps_div)) * (1 + m) + e_u
+    return mpmath.sqrt(2 * (th.tau_b + c_d)) + 2 * a_dot + bound_apply(p)
+
+
+def bound_between_anti_with(p: Params, excess: mpf) -> mpf:
+    """Return the antiparallel bound with ``excess`` in place of c_d (evidence only, 14.1 check)."""
+    th = thresholds(p)
+    return (
+        bound_between_anti(p)
+        - mpmath.sqrt(2 * (th.tau_b + between_errors(p)[0]))
+        + mpmath.sqrt(2 * (th.tau_b + excess))
+    )
 
 
 def triad_eta(p: Params, sin1: mpf, sin2: mpf) -> mpf:
@@ -510,10 +528,12 @@ def first_order(p: Params) -> dict[str, mpf]:
         "to_euler_outer_tb": mpmath.sqrt(ed_m**2 + eo_m**2),
         "to_euler_outer_proper": r2 * eo_m,
         "between_anti": mpmath.sqrt(2 * (th.tau_b + 2 * m + 5 * e))
-        + 6 * m
+        + 4 * m
+        + 4 * e
+        + 4 * ed
         + r3 * (3 + mpmath.sqrt(33)) * e
         + 2 * dm,
-        "between_anti_linear": 6 * m + r3 * (3 + mpmath.sqrt(33)) * e + 2 * dm,
+        "between_anti_linear": 4 * m + 4 * e + 4 * ed + r3 * (3 + mpmath.sqrt(33)) * e + 2 * dm,
         "triad_right_angles": _triad_first(p),
         "norm": 2 * h,
         "normalize": m,
@@ -688,6 +708,8 @@ def expected_operations() -> set[str]:
         "between",
         "between_anti",
         "triad",
+        "eta_of_tau_o",
+        "from_matrix_e1",
         "rate",
         "angular_velocity",
     }
@@ -989,13 +1011,21 @@ def apply_inverse(ar: Arith, q: Q4, v: V3) -> V3:
     return (dot(ar, cols[0], v), dot(ar, cols[1], v), dot(ar, cols[2], v))
 
 
-def shepperd(ar: Arith, m: M3) -> Q4:
-    """Shepperd's method: the largest of 1 + tr M and 1 + 2 M_kk - tr M (first on a tie)."""
+def shepperd_pivot(ar: Arith, m: M3) -> tuple[int, list[Num]]:
+    """Return the pivot (the first largest candidate) and the four candidates of Shepperd's method.
+
+    t_0 = 1 + tr M and t_k = (1 + 2 M_kk) - tr M, tr M = (M_00 + M_11) + M_22.
+    """
     one = ar.c(1)
     tr = ar.add(ar.add(m[0][0], m[1][1]), m[2][2])
     t = [ar.add(one, tr)] + [ar.sub(ar.add(one, 2 * m[k][k]), tr) for k in range(3)]
     tv = [_mpf(x) for x in t]
-    k = tv.index(max(tv))
+    return tv.index(max(tv)), t
+
+
+def shepperd(ar: Arith, m: M3) -> Q4:
+    """Shepperd's method: the largest of 1 + tr M and 1 + 2 M_kk - tr M (first on a tie)."""
+    k, t = shepperd_pivot(ar, m)
     qk = ar.sqrt(t[k]) / 2
     f = 4 * qk
     if k == 0:
@@ -1388,6 +1418,8 @@ FAMILY_SIZES: dict[str, tuple[int, int]] = {
     "between": (40, 8),
     "triad": (24, 6),
     "kinematics": (40, 8),
+    "between_threshold": (60, 16),
+    "e1_region": (24, 8),
 }
 
 
@@ -1398,11 +1430,18 @@ class Report:
     worst: dict[tuple[str, str, str], float]
     found: list[str]
     cases: dict[str, int]
+    #: how many measurements each (backend, operation) received (summed over the models), and the
+    #: Shepperd pivots met by the from_matrix family ("pivot0" .. "pivot3")
+    counts: dict[tuple[str, str], int]
+    #: ratios that are evidence, not bounds (no finding): see :func:`_run_family`
+    extra: dict[str, float]
 
 
 def _record(rep: Report, key: tuple[str, str, str], err: mpf, bnd: mpf, what: str) -> None:
     ratio = float(err / bnd) if bnd > 0 else (0.0 if err == 0 else math.inf)
     rep.worst[key] = max(rep.worst.get(key, 0.0), ratio)
+    ck = (key[0], key[2])
+    rep.counts[ck] = rep.counts.get(ck, 0) + 1
     if err > bnd:
         rep.found.append(
             f"GEOM {key[0]} {key[1]} {key[2]}: {what}: error {mpmath.nstr(err, 6)} > bound "
@@ -1447,7 +1486,7 @@ def _ip(ar: Arith, p: Params, v: Sequence[Num]) -> tuple[Num, ...]:
 def model_findings(small: bool = False) -> Report:
     """Every bound against both models on the registered families (the note, section 5)."""
     with mp.workprec(REF_BITS):
-        rep = Report({}, [], {})
+        rep = Report({}, [], {}, {}, {})
         for bk, p in PARAMS.items():
             th = thresholds(p)
             idx = 1 if small else 0
@@ -1612,6 +1651,9 @@ def _run_family(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one family per br
             for mname, mk in _models(p, f"{bk}:{op}:{t}"):
                 ar = mk()
                 mi = tuple(tuple(ar.c(rnd(p, x)) for x in row) for row in mex)
+                piv, _ = shepperd_pivot(ar, _m3(mi))
+                pk = (bk, f"pivot{piv}")
+                rep.counts[pk] = rep.counts.get(pk, 0) + 1
                 eta = max(abs(rnd(p, mex[r][c]) - mex[r][c]) for r in range(3) for c in range(3))
                 try:
                     qh = from_matrix(ar, _m3(mi), th.tau_o)
@@ -1795,6 +1837,58 @@ def _run_family(  # noqa: PLR0912, PLR0913, PLR0915, PLR0917 - one family per br
                 _record(
                     rep, (bk, mname, "triad"), qdist(qh, qe), bound_triad(p, s1, s2), f"case {t}"
                 )
+        elif op == "between_threshold":
+            # 1 + u.v within c_d of tau_B: both branches, at the threshold that decides them
+            c_d = between_errors(p)[0]
+            target = th.tau_b + mpf(rng.uniform(-1, 1)) * c_d
+            u0 = _rand_unit(rng)
+            v0 = _tilt(u0, mpmath.acos(target - 1), rng)
+            alt = bound_between_anti_with(p, to_matrix_entry_errors(p)[0])
+            for mname, mk in _models(p, f"{bk}:{op}:{t}"):
+                ar = mk()
+                ue, ve = normalize(EX, rv(p, u0)), normalize(EX, rv(p, v0))
+                q, anti = between(ar, _ip(ar, p, u0), _ip(ar, p, v0), th.tau_b)
+                if anti:
+                    err = vdist(apply(ar, q, _ip(ar, p, ue)), ve)
+                    _record(
+                        rep, (bk, mname, "between_anti"), err, bound_between_anti(p), f"case {t}"
+                    )
+                    # evidence that the bound needs c_d = e_c: with the to_matrix diagonal rounding
+                    # in its place the same errors exceed it (the 14.1 refuting check, p4)
+                    ekey = f"{bk}:anti_vs_rho_d"
+                    rep.extra[ekey] = max(rep.extra.get(ekey, 0.0), float(err / alt))
+                else:
+                    cexact = 1 + dot(EX, ue, ve)
+                    exact = unit_q((cexact, *cross(EX, ue, ve)))
+                    bnd = bound_between(p, mpmath.sqrt(cexact / 2))
+                    _record(rep, (bk, mname, "between"), qdist(q, exact), bnd, f"case {t}")
+        elif op == "e1_region":
+            # inputs inside the E1 region but not rotations: R + E with |M^T M - I| up to ~tau_O,
+            # checked against the polar factor U (the rotation they are within eta(tau_O) of)
+            rm0 = rot_matrix(_rand_rot(rng))
+            e0 = [[mpf(rng.uniform(-1, 1)) for _ in range(3)] for _ in range(3)]
+            scale = th.tau_o / 3
+            for _ in range(60):
+                mm = _m3([[rm0[i][j] + scale * e0[i][j] for j in range(3)] for i in range(3)])
+                mr = _m3([[rnd(p, x) for x in row] for row in mm])
+                try:
+                    from_matrix(EX, mr, th.tau_o)
+                    break
+                except GeomError:
+                    scale /= 2
+            u_pol = polar_factor(mr)
+            eta = max(abs(mr[i][j] - u_pol[i][j]) for i in range(3) for j in range(3))
+            q_u = shepperd(EX, u_pol)
+            for mname, mk in _models(p, f"{bk}:{op}:{t}"):
+                ar = mk()
+                _record(rep, (bk, mname, "eta_of_tau_o"), eta, eta_of_tau_o(p), f"case {t}")
+                try:
+                    qh = from_matrix(ar, _m3([[ar.c(x) for x in row] for row in mr]), th.tau_o)
+                except GeomError as exc:
+                    rep.found.append(f"GEOM {bk} {mname} e1_region: case {t} refused ({exc.kind})")
+                    continue
+                bnd = bound_from_matrix(p, eta_of_tau_o(p))
+                _record(rep, (bk, mname, "from_matrix_e1"), qdist(qh, q_u), bnd, f"case {t}")
         elif op == "kinematics":
             q0 = _rand_rot(rng)
             scale = 1 + mpf(rng.uniform(-1, 1)) * mpf(10) ** -rng.randint(10, 14)
@@ -1933,6 +2027,94 @@ def convention_findings() -> list[str]:  # noqa: PLR0912, PLR0915 - one check pe
             if exc.kind != "Improper":
                 found.append(f"GEOM-CONV reflection: {exc.kind}")
     return found
+
+
+def behaviour_findings() -> list[str]:  # noqa: PLR0912 - one check per behaviour
+    """Check the errors and branch rules per backend: each refusal and tie rule must fire."""
+    found: list[str] = []
+    with mp.workprec(REF_BITS):
+        rng = random.Random("geom-14.1:behaviour")  # noqa: S311 - not security
+        for bk, p in PARAMS.items():
+            th = thresholds(p)
+            ars: list[tuple[str, Arith]] = [("exact", EX)] + (
+                [("binary64", Binary64())] if bk == "F64" else []
+            )
+            for an, ar in ars:
+                one, zero = ar.c(1), ar.c(0)
+                # NotOrthonormal: a scaled axis, |M^T M - I| = 8 tau_O, det within tau_O of 1 or not
+                big = ar.c(1 + 4 * th.tau_o) if an == "exact" else ar.c(float(1 + 4 * th.tau_o))
+                bad = ((big, zero, zero), (zero, one, zero), (zero, zero, one))
+                if _mpf(big) != 1:
+                    try:
+                        from_matrix(ar, bad, th.tau_o)
+                        found.append(f"GEOM-BEHAVIOUR {bk} {an}: non-orthonormal input accepted")
+                    except GeomError as exc:
+                        if exc.kind != "NotOrthonormal":
+                            found.append(
+                                f"GEOM-BEHAVIOUR {bk} {an}: non-orthonormal gave {exc.kind}"
+                            )
+                # ZeroVector and NonFinite
+                for vec, kind in (
+                    ((zero, zero, zero), "ZeroVector"),
+                    ((ar.c(math.nan), zero, one), "NonFinite"),
+                ):
+                    try:
+                        normalize(ar, vec)
+                        found.append(f"GEOM-BEHAVIOUR {bk} {an}: normalize accepted {kind} input")
+                    except GeomError as exc:
+                        if exc.kind != kind:
+                            found.append(
+                                f"GEOM-BEHAVIOUR {bk} {an}: normalize gave {exc.kind} not {kind}"
+                            )
+                # between(e_i, -e_i): the antiparallel branch, about the smallest-component axis
+                for i in range(3):
+                    e = tuple(one if j == i else zero for j in range(3))
+                    ne = tuple(-one if j == i else zero for j in range(3))
+                    try:
+                        q, anti = between(ar, e, ne, th.tau_b)
+                    except GeomError as exc:
+                        found.append(
+                            f"GEOM-BEHAVIOUR {bk} {an}: between(e_{i}, -e_{i}) gave {exc.kind}"
+                        )
+                        continue
+                    img = rotate(q, tuple(_mpf(x) for x in e))
+                    if not anti or vdist(img, tuple(_mpf(x) for x in ne)) > 16 * p.eps:
+                        found.append(f"GEOM-BEHAVIOUR {bk} {an}: between(e_{i}, -e_{i}) wrong")
+                # TRIAD Parallel: refused far below tau_T, accepted far above it
+                u1 = _rand_unit(rng)
+                for phi, refuse in ((th.tau_t / 64, True), (th.tau_t * 64, False)):
+                    u2 = _tilt(u1, phi, rng)
+                    a1, a2 = _ip(ar, p, u1), _ip(ar, p, u2)
+                    try:
+                        triad(ar, a1, a2, a1, a2, th.tau_t)
+                        if refuse:
+                            found.append(
+                                f"GEOM-BEHAVIOUR {bk} {an}: TRIAD at phi = tau_T/64 accepted"
+                            )
+                    except GeomError as exc:
+                        if not refuse or exc.kind != "Parallel":
+                            found.append(
+                                f"GEOM-BEHAVIOUR {bk} {an}: TRIAD at phi {mpmath.nstr(phi, 3)} "
+                                f"gave {exc.kind}"
+                            )
+            # Shepperd's tie rule: rotations by pi about (1, 1, 0)/sqrt2 and (0, 1, 1)/sqrt2 tie two
+            # candidates; the first wins (pivots 1 and 2)
+            r2 = 1 / mpmath.sqrt(2)
+            for axis, want in (((r2, r2, mpf(0)), 1), ((mpf(0), r2, r2), 2), ((r2, mpf(0), r2), 1)):
+                k, _ = shepperd_pivot(EX, rot_matrix(_axis_rot(axis, mpmath.pi)))
+                if k != want:
+                    found.append(
+                        f"GEOM-BEHAVIOUR {bk}: Shepperd tie about {axis} chose pivot {k}, "
+                        f"not {want}"
+                    )
+    return found
+
+
+def polar_factor(m: M3) -> M3:
+    """Return the orthogonal polar factor U = M (M^T M)^(-1/2) at the reference precision."""
+    a = mpmath.matrix([[m[i][j] for j in range(3)] for i in range(3)])
+    u = a * mpmath.inverse(mpmath.sqrtm(a.T * a))
+    return _m3([[u[i, j] for j in range(3)] for i in range(3)])
 
 
 def _elem(axis: int, th: mpf) -> M3:
