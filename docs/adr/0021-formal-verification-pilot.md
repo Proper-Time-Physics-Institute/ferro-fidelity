@@ -61,6 +61,19 @@ papers as text, Muller et al.'s *Handbook of Floating-Point Arithmetic*, and the
 transformation papers already cited in ADR-0002 and `eft.rs`. Prusti, Creusot and hax are
 noted as alternatives, not piloted.
 
+### Tool trade-offs
+Kani and Verus are both piloted because they trade the same things in opposite directions.
+- **Kani** is a bounded model checker. It needs little specification, models floating point
+  bit-precisely, and runs on the unchanged shipped code. But its proofs hold only within the
+  stated bounds (loop unwinding, input ranges), and its cost can blow up, especially on
+  floating-point arithmetic.
+- **Verus** is deductive and unbounded, so a proved property holds for every input. But it needs
+  heavy specification (pre- and postconditions, loop invariants), supports floating point only
+  minimally, and accepts only a restricted subset of Rust, so code must be written or copied in
+  its style.
+- **Lean** is the only one of the three that proves error-bound theorems. It works on a model
+  of the code, not on the code itself, so it needs a link to the Rust (section 3 below; Q1).
+
 ## Considered Options
 - **P1: pilot all three tools on overlapping targets** (the founder's request), then recommend.
 - P2: pilot one tool at a time, Kani first. Cheaper, but the comparison the founder asked
@@ -68,7 +81,21 @@ noted as alternatives, not piloted.
 - P3: adopt a single tool everywhere now. Premature: no measurement exists.
 
 ## Decision Outcome
-Chosen: **P1**, with the targets, measures and plan below.
+Chosen: **P1**, with the targets, measures and plan below, and the founder's answers to Q1 to Q5 (Q1 a, Q2 a, Q3 a, Q4 a, Q5 a).
+
+### Decision (founder, 2026-12-26)
+The founder answered the five questions on 2026-12-26. The answers as given:
+- **Q1, the Rust-to-Lean link:** "Shared spec + Kani (Recommended)". The founder first asked
+  "Why Kani and Veris. What are the trade-offs"; after the trade-offs above were explained,
+  the founder chose this option. The Lean proof is about a model function, and a Kani harness
+  proves the Rust equals that model bit for bit.
+- **Q2 and Q4:** "Separate crate; info CI (Recommended)". Verus code lives in the unpublished
+  `verify/verus-pilot/` crate, with an equivalence check against the shipped code, and the
+  proof jobs are informational on GitHub-hosted runners.
+- **Q3:** "Hand to w7:p9 (Recommended)". The T2 Lean proof goes to the workflow_user session's
+  Lean lane, with the packet sent by herdr.
+- **Q5:** "ff + FerroAstro (Recommended)". The report recommends per layer for both
+  ferro-fidelity and FerroAstro, with cost estimates.
 
 ### 1. Pilot targets
 Three small targets, each attempted by more than one tool where the tool can express it, so
@@ -166,7 +193,7 @@ steps 3, 12, 13 and 14. It touches no crate's public API.
   as `eft.rs` cites.
 - Not read: Flocq (LGPL-3.0), or any GPL or LGPL source.
 
-### Founder questions
+### Founder questions (decided 2026-12-26; see Decision)
 1. **Q1, the Rust-to-Lean link for T2.**
    - (a) Shared spec: the Lean proof is about a model function, and a Kani harness proves the
      Rust equals the model bit for bit. *Recommended:* it uses two pilot tools together and
