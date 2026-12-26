@@ -684,8 +684,9 @@ notes: >-
   integers, not workspace types, so it depends on no workspace crate
   (DEP-018). ROADMAP 3.1a (2026-12-24): the generator's model fixes the
   exact spellings (lowercase hex, signed exponents, no leading zeros)
-  and makes each recipe refuse items its crate never hashes (ADR-0018
-  amendment of 2026-12-24).
+  and makes each recipe refuse items its crate never hashes and each
+  primitive refuse a value outside its Rust type (ADR-0018 amendment of
+  2026-12-24).
 ```
 
 ### API-013 — Battery API: word sources, registered batteries, reports, never panics

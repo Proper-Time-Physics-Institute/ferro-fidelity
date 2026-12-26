@@ -91,7 +91,7 @@ def _ref_hex_f64(s: str) -> bool:
         return False
     if body.startswith("0x0."):
         return exp == "-1022" and int(frac, 16) != 0
-    if not _unsigned_no_lz(exp[1:]):
+    if not _unsigned_no_lz(exp[1:]) or exp == "-0":
         return False
     e = int(exp)
     return -1022 <= e <= 1023  # lint: allow-literal(binary64 exponent range, IEEE 754)
@@ -104,8 +104,7 @@ def _ref_raw_f64(s: str) -> bool:
 def _ref_dec_int(s: str, kind: str) -> bool:
     lo, hi = hm.INT_RANGES[kind]
     body = s.removeprefix("-")
-    limit = 20 if kind != "i128" else 40  # lint: allow-literal(the amendment's length limits)
-    if len(s) > limit or not _unsigned_no_lz(body) or s == "-0":
+    if not _unsigned_no_lz(body) or s == "-0":
         return False
     return lo <= int(s) <= hi
 
@@ -123,13 +122,13 @@ def _ref_dec_real(s: str) -> bool:
 
 def _ref_value_list(s: str) -> bool:
     items = s.split(";")
-    return bool(s) and all(
+    return all(
         1 <= len(i.split(":")) <= 2 and all(_ref_hex_f64(p) for p in i.split(":")) for i in items
     )
 
 
 def _ref_words(s: str) -> bool:
-    return bool(s) and all(_hex_digits(w, 16, 16) for w in s.split(" "))
+    return all(_hex_digits(w, 16, 16) for w in s.split(" "))
 
 
 REFERENCE = {
@@ -151,6 +150,7 @@ AMENDMENT_REJECTS = (
     ("hex_f64", "0x1.8P+1"),
     ("hex_f64", "0x1.0p0"),
     ("hex_f64", "0x1.0p+01"),
+    ("hex_f64", "0x1.0p-0"),
     ("hex_f64", "0x0.0p-1022"),
     ("raw_f64", "f64:7FF0000000000000"),
     ("hex_u64", "A"),
@@ -358,6 +358,8 @@ def test_primitives_against_struct() -> None:
     assert frame("f64", (payload,)) == sha(struct.pack("<d", math.nan))
     negative_nan = hm.CANONICAL_NAN | 1 << 63 | 1
     assert frame("f64", (negative_nan,)) == sha(struct.pack("<Q", hm.CANONICAL_NAN))
+    for inf in (math.inf, -math.inf):
+        assert frame("f64", (_bits(inf),)) == sha(struct.pack("<d", inf))
     pair = hm.Frame()
     pair.dd(_bits(1.0), _bits(-(2.0**-54)))
     assert pair.finish()[0] == sha(struct.pack("<dd", 1.0, -(2.0**-54)))
@@ -394,6 +396,37 @@ def test_recipe_bytes_and_refusals() -> None:
         fixed.u64_list([])
     with pytest.raises(hm.RecipeError):
         hm.Frame().name("no recipe")
+    xs = [(_bits(1.0), _bits(2.0**-60)), (_bits(-3.0), _bits(0.0))]
+    body = struct.pack("<dddd", 1.0, 2.0**-60, -3.0, 0.0)
+    for name, prefix in (("FFT", struct.pack("<Q", len(xs))), ("LSQ", b"")):
+        lst = hm.Frame(hm.RECIPE_BY_NAME[name])
+        lst.dd_list(xs)
+        assert lst.finish()[0] == hashlib.sha256(prefix + body).hexdigest(), name
+    named = hm.Frame(hm.RECIPE_BY_NAME["FFT"])
+    named.name("\u00b5-run \u2212 \u00e9")
+    assert named.finish()[0] == hashlib.sha256("\u00b5-run \u2212 \u00e9".encode()).hexdigest()
+
+
+# Verifies: TST-006, API-012
+@pytest.mark.parametrize(
+    ("method", "value"),
+    [
+        ("u8", 1 << 8),
+        ("u8", -1),
+        ("u32", 1 << 32),
+        ("u64", 1 << 64),
+        ("u64", -1),
+        ("i128", 1 << 127),
+        ("i128", -(1 << 127) - 1),
+        ("u128", 1 << 128),
+        ("f64", 1 << 64),
+        ("f64", -1),
+        ("tag", 1),
+    ],
+)
+def test_primitives_refuse_values_outside_their_type(method: str, value: int) -> None:
+    with pytest.raises(hm.FrameRangeError):
+        getattr(hm.Frame(), method)(value)
 
 
 # Verifies: TST-006, API-012
@@ -415,6 +448,7 @@ def test_decimal_matches_the_crates_conversion_cases() -> None:
     cases = dict(hm.DECIMAL_CASES)
     assert hm.decimal(cases["ZERO"]) == str(0)
     assert hm.decimal(cases["ONE-SHIFTED"]) == str(1 << 8)
+    assert hm.decimal(cases["U32-MAX"]) == str((1 << 32) - 1)
     assert hm.decimal(cases["U64-MAX"]) == str(hm.MASK64)
     assert hm.decimal(cases["SHA256-EMPTY"]) == str(int(hashlib.sha256(b"").hexdigest(), 16))
 
@@ -426,11 +460,179 @@ def test_inputs_match_references(monkeypatch: pytest.MonkeyPatch) -> None:
     assert harness_cli.input_failures()
 
 
+#: The registered case ids (3.1b registers one row per id), by outcome.
+ACCEPTED_IDS = frozenset(
+    [
+        "HEX-ONE",
+        "HEX-SHORT",
+        "HEX-NEG",
+        "HEX-ZERO",
+        "HEX-NEG-ZERO",
+        "HEX-MIN-SUB",
+        "HEX-MAX-SUB",
+        "HEX-MIN-NORMAL",
+        "HEX-MAX",
+        "RAW-POS-INF",
+        "RAW-NEG-INF",
+        "RAW-QNAN",
+        "RAW-NAN-PAYLOAD",
+        "RAW-NEG-ZERO",
+        "U64-ONE-DIGIT",
+        "U64-SIXTEEN",
+        "U64-MAX",
+        "U128-ONE-DIGIT",
+        "U128-MAX",
+        "DEC-ZERO",
+        "DEC-U64-MAX",
+        "DEC-I64-MIN",
+        "DEC-I64-MAX",
+        "DEC-I128-MIN",
+        "REAL-PLAIN",
+        "REAL-INT",
+        "REAL-EXP-LOWER",
+        "REAL-EXP-UPPER",
+        "LIST-SINGLE",
+        "LIST-PAIRS",
+        "WORDS-TWO",
+    ]
+)
+REJECTED_IDS = frozenset(
+    [
+        "HEX-WIDE",
+        "HEX-EXP-HIGH",
+        "HEX-EXP-LOW",
+        "HEX-SUB-ZERO",
+        "HEX-INF",
+        "HEX-NAN",
+        "HEX-UPPER-P",
+        "HEX-UPPER-DIGIT",
+        "HEX-EXP-LEADING-ZERO",
+        "HEX-NO-SIGN",
+        "HEX-EXP-MINUS-ZERO",
+        "RAW-SHORT",
+        "RAW-UPPER",
+        "RAW-NO-TAG",
+        "U64-SEVENTEEN",
+        "U64-PREFIX",
+        "U64-EMPTY",
+        "U64-UPPER",
+        "U128-THIRTY-THREE",
+        "DEC-U64-OVER",
+        "DEC-U64-NEG",
+        "DEC-LEADING-ZERO",
+        "DEC-NEG-ZERO",
+        "DEC-PLUS",
+        "DEC-I128-OVER",
+        "REAL-EXP-UNSIGNED",
+        "REAL-NEG-ZERO",
+        "REAL-INT-LEADING-ZERO",
+        "REAL-NO-INT-PART",
+        "REAL-HEX",
+        "REAL-INF",
+        "LIST-EMPTY",
+        "LIST-TRIPLE",
+        "WORDS-SHORT",
+        "WORDS-DOUBLE-SPACE",
+    ]
+)
+#: The recipes as this test reads ADR-0018's survey table: (names count runs, size bytes, list
+#: length prefix, bool bytes); independent of the model's table.
+EXPECTED_RECIPES: dict[str, tuple[bool, int | None, bool | None, int | None]] = {
+    "FIXED": (True, None, None, None),
+    "ORACLE": (True, None, None, None),
+    "REAL": (False, None, None, 1),
+    "SPECIAL": (False, None, None, None),
+    "ROOTS": (False, None, None, None),
+    "QUAD": (False, 4, None, None),
+    "LSQ": (True, 8, False, None),
+    "ODE": (True, 8, False, 4),
+    "DUAL": (True, 8, False, None),
+    "FFT": (True, 8, True, None),
+    "RNG": (True, 8, True, None),
+}
+
+
 # Verifies: TST-006, API-012
-def test_samples_are_deterministic() -> None:
-    assert hm.primitive_samples() == hm.primitive_samples()
-    assert hm.recipe_samples() == hm.recipe_samples()
-    assert len(hm.recipe_samples()) == len(hm.RECIPES)
+def test_case_and_recipe_counts_and_ids_are_pinned() -> None:
+    accepted = {c.name for c in hm.PARSER_CASES if c.accept}
+    rejected = {c.name for c in hm.PARSER_CASES if not c.accept}
+    assert accepted == ACCEPTED_IDS
+    assert rejected == REJECTED_IDS
+    assert len(hm.PARSER_CASES) == len(ACCEPTED_IDS) + len(REJECTED_IDS)
+    got = {
+        r.name: (r.names_count_runs, r.size_bytes, r.list_prefix, r.bool_bytes) for r in hm.RECIPES
+    }
+    assert got == EXPECTED_RECIPES
+    assert len(hm.RECIPES) == len(EXPECTED_RECIPES)
+
+
+def _canonical(bits: int) -> bytes:
+    x = struct.unpack("<d", struct.pack("<Q", bits))[0]
+    return struct.pack("<d", math.nan) if math.isnan(x) else struct.pack("<Q", bits)
+
+
+def _expected_primitive_bytes() -> dict[str, bytes]:
+    """Build each primitive sample's bytes with struct, from the amendment's sample scripts."""
+    i128 = (0, 1, -1, -(1 << 127), (1 << 127) - 1)
+    return {
+        "BYTES": b"" + b"\x00" + b"\xff\x01",
+        "TEXT": b"" + b"run" + "\u00b5s \u2212 \u00e9".encode("utf-8"),
+        "U8": struct.pack("<BBB", 0, 1, 0xFF),
+        "U32": struct.pack("<III", 0, 1, 0xFFFF_FFFF),
+        "U64": struct.pack("<QQQ", 0, 1, hm.MASK64),
+        "I128": b"".join(v.to_bytes(16, "little", signed=True) for v in i128),
+        "U128": b"".join(v.to_bytes(16, "little") for v in (0, 1, hm.MASK128)),
+        "TAG": struct.pack("<BB", 0, 1),
+        "F64": b"".join(_canonical(b) for b in hm.SAMPLE_F64),
+        "DD": b"".join(_canonical(b) + _canonical(b ^ 1 << 63) for b in hm.SAMPLE_F64),
+    }
+
+
+# Verifies: TST-006, API-012
+def test_primitive_sample_digests_equal_struct_built_bytes() -> None:
+    samples = hm.primitive_samples()
+    expected = _expected_primitive_bytes()
+    assert set(samples) == set(expected)
+    for name, b in expected.items():
+        sha, dec, runs = samples[name]
+        assert sha == hashlib.sha256(b).hexdigest(), name
+        assert dec == str(int.from_bytes(hashlib.sha256(b).digest(), "big")), name
+        assert runs == 0
+    # the sample values cover both infinities, which pass through unchanged
+    assert _bits(math.inf) in hm.SAMPLE_F64
+    assert _bits(-math.inf) in hm.SAMPLE_F64
+
+
+def _expected_recipe_bytes(choice: tuple[bool, int | None, bool | None, int | None]) -> bytes:
+    """Build the recipe script's bytes with struct, from the test's own recipe table."""
+    _, size_bytes, prefix, bool_bytes = choice
+    one, nan_neg, neg_zero, pay = (_bits(1.0), hm.SAMPLE_F64[6], _bits(-0.0), hm.SAMPLE_F64[5])
+    b = b"first" + _canonical(one) + _canonical(nan_neg) + _canonical(neg_zero)
+    b += struct.pack("<IQ", 7, hm.MASK64) + (-1).to_bytes(16, "little", signed=True) + b"\x01"
+    if size_bytes is not None:
+        b += struct.pack("<I" if size_bytes == 4 else "<Q", 3)
+    if bool_bytes is not None:
+        fmt = "<BB" if bool_bytes == 1 else "<II"
+        b += struct.pack(fmt, 1, 0)
+    if prefix is not None:
+
+        def head(n: int) -> bytes:
+            return struct.pack("<Q", n) if prefix else b""
+
+        b += head(2) + _canonical(one) + _canonical(0) + _canonical(pay) + _canonical(neg_zero)
+        b += head(2) + struct.pack("<QQ", 1, hm.MASK64)
+        b += head(0)
+    return b + b"second" + b"Err(EmptyRange)"
+
+
+# Verifies: TST-006, API-012
+def test_recipe_sample_digests_equal_struct_built_bytes() -> None:
+    samples = hm.recipe_samples()
+    assert set(samples) == set(EXPECTED_RECIPES)
+    for name, choice in EXPECTED_RECIPES.items():
+        sha, _, runs = samples[name]
+        assert sha == hashlib.sha256(_expected_recipe_bytes(choice)).hexdigest(), name
+        assert runs == (2 if choice[0] else 0), name
 
 
 # Verifies: TST-006, API-012

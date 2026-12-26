@@ -18,9 +18,9 @@ DEP-018). This module is the Python model that ROADMAP 3.1b registers its rows f
   canonicalised to Rust's ``f64::NAN.to_bits()``, the sign of zero kept, the digest read as a
   big-endian decimal (:func:`decimal`).
 * **Recipes.** :data:`RECIPES`, one per crate (``Recipe::FIXED`` ... ``::RNG``, the "named legacy
-  modes" of founder decision V2), from the survey of each crate's
-  ``tests/reproducibility_digest.rs`` at 822b7a7 (ADR-0018, Context). A choice a crate never
-  makes is ``None``, and a frame refuses it, so a recipe cannot hash an item its crate does not.
+  modes" of founder decision V2), from each crate's ``tests/reproducibility_digest.rs``
+  (ADR-0018's survey at 822b7a7, rechecked at 034397c). A choice a crate never makes is
+  ``None``, and a frame refuses it, so a recipe cannot hash an item its crate does not.
   Recipes whose choices coincide (fixed and oracle; lsq and dual; fft and rng) hash the same
   bytes; they stay separate names because each crate's composite items differ.
 * **Samples.** :func:`primitive_samples` and :func:`recipe_samples`: fixed call scripts, one per
@@ -48,8 +48,6 @@ EXP_BIAS = 1023
 MANT_BITS = 52
 MANT_DIGITS = 13
 EXP_MAX_FIELD = 0x7FF
-#: Longest decimal-integer spelling the tables use (``-9223372036854775808`` is 20 characters).
-DECIMAL_INT_MAX_LEN = 20
 
 
 class RejectedError(ValueError):
@@ -80,6 +78,8 @@ def parse_hex_f64(s: str) -> int:
     """
     sign = 0
     m = _HEX_NORMAL.fullmatch(s)
+    if m and m[3] + m[4] == "-0":
+        raise RejectedError(f"a zero exponent is spelled p+0: {s!r}")
     if m:
         sign = 1 if m[1] else 0
         exp = int(m[4]) * (-1 if m[3] == "-" else 1)
@@ -133,12 +133,10 @@ INT_RANGES = {
 def parse_decimal_int(s: str, kind: str) -> int:
     """Return a decimal integer of type ``kind`` (``u64``, ``i64`` or ``i128``).
 
-    The spelling is ``-?(0|[1-9][0-9]*)``; ``u64`` and ``i64`` cells are at most 20 characters
-    (the widest value of either type), ``i128`` at most 40.
+    The spelling is ``-?(0|[1-9][0-9]*)`` without ``-0``; the type's range bounds the length.
     """
     lo, hi = INT_RANGES[kind]
-    limit = DECIMAL_INT_MAX_LEN if kind != "i128" else 2 * DECIMAL_INT_MAX_LEN
-    if not _DEC_INT.fullmatch(s) or len(s) > limit or s == "-0":
+    if not _DEC_INT.fullmatch(s) or s == "-0":
         raise RejectedError(f"not a decimal integer: {s!r}")
     v = int(s)
     if not lo <= v <= hi:
@@ -161,8 +159,6 @@ def check_decimal_real(s: str) -> str:
 
 def parse_value_list(s: str) -> list[tuple[int, int]]:
     """Return the ``(hi, lo)`` bit patterns of a ``;`` list; a single value has ``lo = +0.0``."""
-    if not s:
-        raise RejectedError("empty value list")
     out = []
     for item in s.split(";"):
         parts = item.split(":")
@@ -178,7 +174,7 @@ def parse_value_list(s: str) -> list[tuple[int, int]]:
 def parse_hex_words(s: str) -> list[int]:
     """Return the words of a single-space-separated list of 16-digit hex ``u64`` words."""
     words = s.split(" ")
-    if not s or any(len(w) != 16 for w in words):
+    if any(len(w) != 16 for w in words):
         raise RejectedError(f"not a list of 16-digit hex words: {s!r}")
     return [parse_hex_u64(w) for w in words]
 
@@ -246,6 +242,7 @@ PARSER_CASES: tuple[ParserCase, ...] = (
     _no("HEX-UPPER-DIGIT", "hex_f64", "0x1.Ap+1", "an uppercase hex digit"),
     _no("HEX-EXP-LEADING-ZERO", "hex_f64", "0x1.0p+01", "exponent with a leading zero"),
     _no("HEX-NO-SIGN", "hex_f64", "0x1.0p0", "exponent without a sign"),
+    _no("HEX-EXP-MINUS-ZERO", "hex_f64", "0x1.0p-0", "a zero exponent is p+0, never p-0"),
     # raw bits
     _ok("RAW-POS-INF", "raw_f64", "f64:7ff0000000000000", "+inf, kept"),
     _ok("RAW-NEG-INF", "raw_f64", "f64:fff0000000000000", "-inf, kept"),
@@ -350,7 +347,7 @@ class Recipe:
     source: str
 
 
-#: One recipe per crate, from each ``crates/<crate>/tests/reproducibility_digest.rs`` at 822b7a7.
+#: One recipe per crate, from each ``crates/<crate>/tests/reproducibility_digest.rs`` (034397c).
 RECIPES: tuple[Recipe, ...] = (
     Recipe("FIXED", True, None, None, None, "Hasher::name counts; raw i128, opt, f64, product"),
     Recipe("ORACLE", True, None, None, None, "Hasher::name counts; f64, int i128, count u64"),
@@ -369,6 +366,16 @@ RECIPE_BY_NAME = {r.name: r for r in RECIPES}
 
 class RecipeError(ValueError):
     """A frame asked to hash an item its recipe does not define."""
+
+
+class FrameRangeError(ValueError):
+    """A primitive given a value outside its type (Rust's type would not hold it)."""
+
+
+def _in_range(v: int, lo: int, hi: int, what: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        raise FrameRangeError(f"{v!r} is not a {what}")
+    return v
 
 
 class Frame:
@@ -402,30 +409,34 @@ class Frame:
 
     def u8(self, v: int) -> None:
         """Write one byte."""
-        self.buf += struct.pack("<B", v)
+        self.buf += struct.pack("<B", _in_range(v, 0, 0xFF, "u8"))
 
     def u32(self, v: int) -> None:
         """Write a little-endian ``u32``."""
-        self.buf += struct.pack("<I", v)
+        self.buf += struct.pack("<I", _in_range(v, 0, 0xFFFF_FFFF, "u32"))
 
     def u64(self, v: int) -> None:
         """Write a little-endian ``u64``."""
-        self.buf += struct.pack("<Q", v)
+        self.buf += struct.pack("<Q", _in_range(v, 0, MASK64, "u64"))
 
     def i128(self, v: int) -> None:
         """Write a little-endian two's-complement ``i128``."""
-        self.buf += (v & MASK128).to_bytes(16, "little")
+        v = _in_range(v, -(1 << 127), (1 << 127) - 1, "i128")
+        self.buf += v.to_bytes(16, "little", signed=True)
 
     def u128(self, v: int) -> None:
         """Write a little-endian ``u128``."""
-        self.buf += v.to_bytes(16, "little")
+        self.buf += _in_range(v, 0, MASK128, "u128").to_bytes(16, "little")
 
     def tag(self, present: bool) -> None:
         """Write one byte, 0 or 1."""
+        if not isinstance(present, bool):
+            raise FrameRangeError(f"{present!r} is not a bool")
         self.u8(int(present))
 
     def f64(self, bits: int) -> None:
         """Write one binary64 word given by its bits; any NaN becomes the canonical NaN."""
+        bits = _in_range(bits, 0, MASK64, "binary64 bit pattern")
         is_nan = (bits >> MANT_BITS) & EXP_MAX_FIELD == EXP_MAX_FIELD and bits & ((1 << 52) - 1)
         self.u64(CANONICAL_NAN if is_nan else bits)
 
@@ -491,10 +502,12 @@ def decimal(b: bytes) -> str:
     return str(int.from_bytes(b, "big"))
 
 
-#: The byte strings of each crate's ``digest_decimal_conversion`` test, plus a 32-byte digest.
+#: The byte strings of the crates' ``digest_decimal_conversion`` tests (the u32 case is real's
+#: only), plus a 32-byte digest.
 DECIMAL_CASES: tuple[tuple[str, bytes], ...] = (
     ("ZERO", bytes(2)),
     ("ONE-SHIFTED", bytes([1, 0])),
+    ("U32-MAX", bytes([0xFF] * 4)),
     ("U64-MAX", bytes([0xFF] * 8)),
     ("SHA256-EMPTY", hashlib.sha256(b"").digest()),
 )
