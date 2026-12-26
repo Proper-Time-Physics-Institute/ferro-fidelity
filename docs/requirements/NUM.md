@@ -2486,7 +2486,10 @@ notes: >-
   accumulated per operation from the registered rows and checked by
   rerunning the 104 tail cases with each operation moved by its full
   bound (all 104 in CI, step battery-tails; 97 in pytest) and each kind
-  of operation alone against its own part of the bound.
+  of operation alone against its own part of the bound. The statistic's own
+  error (the amplification (x/2 + nu/2) eps_x for chi2) is not yet in
+  any computed bound: ln_p_bound takes it and a test checks the
+  amplification against mpmath, but 12.2 supplies eps_x per family.
 ```
 
 ### NUM-045 — Deterministic battery results on every target

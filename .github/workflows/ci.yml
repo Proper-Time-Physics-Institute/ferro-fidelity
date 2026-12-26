@@ -194,11 +194,12 @@ jobs:
       - name: Run the reproducibility digest test
         run: cargo test -p ferro-fidelity-real -p ferro-fidelity-fixed -p ferro-fidelity-special -p ferro-fidelity-roots -p ferro-fidelity-quad -p ferro-fidelity-lsq -p ferro-fidelity-ode -p ferro-fidelity-dual -p ferro-fidelity-fft -p ferro-fidelity-rng -p ferro-fidelity-oracle --test reproducibility_digest -- --nocapture
 
-  # Timeout 30 minutes (15 until ROADMAP 10.2, 20 until ROADMAP 12.1): the whole job took about
-  # 13.3 minutes at PR #113's 5d5ce84 (pytest about 9.4 of them, the gauss_legendre regeneration
-  # 1.6, dual-verify 1.0, rng-vectors-verify 0.8), and 12.1 adds battery-tails (about 3.7 minutes
-  # locally), so about 17 minutes; 30 minutes keeps a margin of about 1.7x. The full ODE vector
-  # check runs in its own job (ode-generator), not here.
+  # Timeout 30 minutes (15 until ROADMAP 10.2, 20 until ROADMAP 12.1). Measured on PR #113: at
+  # 5d5ce84, before battery-tails, the job took 13.3 minutes (pytest 9.4); at e2ab5ed, with it,
+  # 12.5 minutes (pytest 7.0, the gauss_legendre regeneration 1.2, dual-verify 0.6,
+  # rng-vectors-verify 0.5, battery-tails 2.8). Runs on the same runner type varied by about
+  # 1.4x, so 30 minutes keeps a margin of at least 1.7x over the slower one with battery-tails
+  # added. The full ODE vector check runs in its own job (ode-generator), not here.
   python:
     name: python (ruff, mypy, pytest, trace, layers)
     runs-on: ubuntu-24.04

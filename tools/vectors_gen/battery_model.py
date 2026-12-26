@@ -501,8 +501,9 @@ CONV_POWERS = (2, 3, 4, 8, 37)
 
 
 #: Kinds of error term in the stated bound on ln p (Tail.parts): one per registered operation bound
-#: ("sum" is the additions of the final sum), and the truncation and dropped-mass bounds.
-KINDS = ("ln", "exp", "add", "mul", "lngamma", "sum", "remainder", "dropped")
+#: ("sub" is the subtraction of ln t_max from each term, "sum" the additions of the final sum; both
+#: are REAL-DD-ADD-REL-ERR), and the truncation and dropped-mass bounds.
+KINDS = ("ln", "exp", "add", "sub", "mul", "lngamma", "sum", "remainder", "dropped")
 #: Second-order allowance: the first-order bound is multiplied by 1 + 2^-40, plus 2^-200.
 SLACK_REL_EXP, SLACK_ABS_EXP = 40, 200
 
@@ -708,7 +709,7 @@ def _sum_logspace(
     for x in lns:
         # The subtraction of ln t_max: its error relative to |d| <= 77 (the errors of ln t_max
         # itself cancel when it is added back; only the rounding of each step remains).
-        dv = (x.v - top.v) * (1 + ops.delta(DD_ADD, "add"))
+        dv = (x.v - top.v) * (1 + ops.delta(DD_ADD, "sub"))
         if dv < -EXP_SPAN:
             continue
         if not EXP_DOMAIN[0] <= dv <= EXP_DOMAIN[1]:
@@ -725,7 +726,7 @@ def _sum_logspace(
     for t, x, dabs in kept:
         w = t / s
         rel = _plus(
-            rel, _scale(x.e, w), {"add": w * dabs * DD_ADD * u2(), "exp": w * DD_EXP * u2()}
+            rel, _scale(x.e, w), {"sub": w * dabs * DD_ADD * u2(), "exp": w * DD_EXP * u2()}
         )
     rel = _plus(rel, {"sum": max(len(kept) - 1, 0) * DD_ADD * u2()})
     t_minus_1 = s - 1
@@ -860,6 +861,16 @@ def ln_p_bound(t: Tail, stat_sensitivity: mpf | None = None) -> mpf:
     return t.err + (mpf(0) if stat_sensitivity is None else stat_sensitivity)
 
 
+def chi2_sensitivity(nu: int, x: Fraction, eps_x_u2: mpf) -> mpf:
+    """Return the amplified statistic error (x/2 + nu/2) eps_x of ADR-0017 B1, in u^2.
+
+    eps_x_u2 is the statistic's relative error in u^2. |d ln Q / d ln x| and |d ln P / d ln x|
+    are at most x/2 + nu/2 for the chi^2 tails with even nu (the generator checks it on its grid).
+    12.2 supplies eps_x per family; 12.1 passes it only in the tests.
+    """
+    return (to_mp(x) / 2 + mpf(nu) / 2) * eps_x_u2
+
+
 TAIL_FUNCS: dict[str, Callable[..., Tail]] = {
     "chi2-right": chi2_right,
     "chi2-left": chi2_left,
@@ -878,8 +889,10 @@ def perturbed_failures(cases: Sequence[tuple[str, tuple[object, ...]]]) -> list[
             base = TAIL_FUNCS[name](*args)
             for pattern in PATTERNS:
                 t = TAIL_FUNCS[name](*args, ops=Ops(pattern))
+                # |t - base| <= |t - exact| + |base - exact| <= t.err + base's truncation and
+                # dropped mass (base's arithmetic is exact at REF_BITS bits, so only those remain).
                 err = abs(t.ln_p - base.ln_p) / u2()
-                allowed = max(t.err, base.err) + (base.remainder + base.dropped) / u2()
+                allowed = t.err + (base.remainder + base.dropped) / u2()
                 if err > allowed:
                     found.append(
                         f"{name}{args} {pattern}: error {mpmath.nstr(err, 4)} u^2 above the "

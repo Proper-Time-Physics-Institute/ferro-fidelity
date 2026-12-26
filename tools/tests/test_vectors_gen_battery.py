@@ -30,6 +30,7 @@ the observed snapshot of F-6.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import math
 import tomllib
@@ -280,6 +281,7 @@ def test_understated_bound_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
 #: and the additions of a 190-term sum (sum).
 LN_GAMMA_N = 1000  # n = 10^4 and k = n - 10: both ln n! and ln k! by ln Gamma (above 4096)
 KIND_CASES = {
+    "sub": ("binomial-right", (1000, 500)),
     "mul": ("binomial-right", (1000, 900)),
     "ln": ("chi2-left", (2, Fraction(1, 1 << 19))),
     "lngamma": ("binomial-right", (10 * LN_GAMMA_N, 10 * LN_GAMMA_N - 10)),
@@ -305,6 +307,88 @@ def test_each_operation_kind_is_bounded_by_its_own_part(kind: str) -> None:
     assert part > 0
     assert max(devs) <= part * (1 + mpf(2) ** -30) + allowance
     assert max(devs) >= part / 10
+
+
+#: The first 16 signs of each pattern (+1 / -1), and the seeded patterns' seeds.
+PATTERN_SIGNS = {
+    "plus": [1] * 16,
+    "minus": [-1] * 16,
+    "alternate": [1, -1] * 8,
+    "hash0": [1, 1, -1, -1, -1, 1, 1, 1, -1, -1, -1, -1, -1, 1, -1, 1],
+    "hash1": [-1, 1, 1, 1, -1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, -1],
+}
+PATTERN_SEEDS = {"hash0": 0, "hash1": 1}
+
+
+# Verifies: NUM-044
+@pytest.mark.parametrize("pattern", list(PATTERN_SIGNS))
+def test_pattern_signs_and_size_are_pinned(pattern: str) -> None:
+    with mp.workprec(bm.REF_BITS):
+        ops = bm.Ops(pattern)
+        deltas = [ops.delta(bm.DD_LN, "ln") for _ in range(16)]
+        unit = bm.DD_LN * bm.u2()
+        assert [1 if d > 0 else -1 for d in deltas] == PATTERN_SIGNS[pattern]
+        assert all(abs(d) == unit for d in deltas)
+        if pattern in PATTERN_SEEDS:
+            # The seeded sign: the low bit of the first byte of SHA-256("<seed>:<i>"), i from 1.
+            seed = PATTERN_SEEDS[pattern]
+            want = [
+                1 if hashlib.sha256(f"{seed}:{i}".encode()).digest()[0] & 1 else -1
+                for i in range(1, 17)
+            ]
+            assert want == PATTERN_SIGNS[pattern]
+
+
+# Verifies: NUM-044
+def test_each_operation_is_moved_by_exactly_its_registered_bound() -> None:
+    with mp.workprec(bm.REF_BITS):
+        u2 = bm.u2()
+        for sign, pattern in ((1, "plus"), (-1, "minus")):
+            for bound, kind in (
+                (bm.DD_LN, "ln"),
+                (bm.DD_EXP, "exp"),
+                (bm.DD_ADD, "add"),
+                (bm.DD_ADD, "sub"),
+                (bm.DD_ADD, "sum"),
+                (bm.DD_MUL, "mul"),
+                (bm.DD_LNGAMMA, "lngamma"),
+            ):
+                assert bm.Ops(pattern, only=kind).delta(bound, kind) == sign * bound * u2
+                assert (
+                    bm.Ops(pattern, only="ln").delta(bound, kind)
+                    == (kind == "ln") * sign * bound * u2
+                )
+            ops = bm.Ops(pattern)
+            assert ops.ln(3).v == mpmath.log(3) * (1 + sign * bm.DD_LN * u2)
+            x, y = bm.Val(mpf(5), {}), bm.Val(mpf(2), {})
+            assert ops.add(x, y).v == 7 * (1 + sign * bm.DD_ADD * u2)
+            assert ops.mul(9, y).v == 18 * (1 + sign * bm.DD_MUL * u2)
+            arg = 5 * LN_GAMMA_N  # an argument above the recurrence limit
+            g = mpmath.loggamma(arg)
+            assert ops.lngamma(arg).v == g + sign * bm.DD_LNGAMMA * u2 * g
+
+
+# Verifies: NUM-044
+def test_statistic_sensitivity_enters_the_bound_and_covers_the_tails() -> None:
+    with mp.workprec(bm.REF_BITS):
+        eps = mpf(2) ** -80
+        for nu, x in (
+            (2, Fraction(1, 8)),
+            (4, Fraction(10)),
+            (16, Fraction(3)),
+            (64, Fraction(90)),
+        ):
+            xv = bm.to_mp(x)
+            sens = bm.chi2_sensitivity(nu, x, eps / bm.u2())
+            for side in ("right", "left"):
+                moved = abs(
+                    mpmath.log(bm.chi2_ref(nu, x * (1 + Fraction(1, 1 << 80)), side))
+                    - mpmath.log(bm.chi2_ref(nu, x, side))
+                )
+                assert moved <= sens * bm.u2() * (1 + mpf(2) ** -20)
+            t = bm.chi2_right(nu, x)
+            assert bm.ln_p_bound(t, sens) == t.err + sens
+            assert sens == (xv / 2 + mpf(nu) / 2) * eps / bm.u2()
 
 
 # Verifies: NUM-044
@@ -394,6 +478,8 @@ def test_judgement_counts_and_size_rules_are_pinned() -> None:
     assert per_size == {"words": 32, "f64": 32, "dd": 32, "normal": 16, "below": 4}
     assert bm.judgements(bm.CI_SIZE_EXPS) == 480
     assert bm.judgements(bm.SIZE_EXPS) == 672
+    assert bm.judgements(bm.CI_SIZE_EXPS, bm.FORMS) == 1740  # lint: allow-literal(registered K)
+    assert bm.judgements(bm.SIZE_EXPS, bm.FORMS) == 2436  # lint: allow-literal(registered K)
     assert bm.judgements(bm.SIZE_EXPS, bm.FORMS) == len(bm.SIZE_EXPS) * sum(per_size.values())
     assert bm.statistics("walk") == 2
     assert [
