@@ -642,3 +642,39 @@ related: [DEP-017, API-016]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 14). ADR-0019 uses DEP-020.
 ```
+
+### DEP-023 — Verification tools stay out of the run-time graph and pass the licence audit
+
+```yaml
+id: DEP-023
+title: "Kani, Verus, Lean and their libraries are never run-time dependencies of a published crate, and every tool and library used passes the permissive-licence audit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  The tools and libraries of the formal-verification pilot (Kani and its
+  CBMC and SAT back ends, Verus with vstd and Z3, Lean 4 with Mathlib,
+  Charon and Aeneas) SHALL NOT be run-time or build dependencies of any
+  published ferro-fidelity crate; Kani harnesses SHALL compile only under
+  cfg(kani), with cfg(kani) declared in the workspace check-cfg list;
+  Verus code SHALL live in an unpublished crate excluded from the Cargo
+  workspace; Lean sources
+  SHALL live under proofs/lean/; and every tool and library used SHALL be
+  recorded with its licence, all permissive (no GPL, LGPL or AGPL, and no
+  Flocq), before its first use.
+acceptance: >-
+  cargo deny check passes with the published crates' dependency graphs
+  unchanged by the pilot; a tools/tests/test_repo_meta.py check finds the
+  Verus crate unpublished and every Kani harness under cfg(kani); the
+  licence table in docs/validation/formal-verification-pilot.md lists
+  each tool and library with its licence and the commit or version
+  checked.
+source: >-
+  ADR-0021; ADR-0004 (clean room); AGENTS.md rule 6.
+parent: DEP-005
+related: [TST-009, TST-010]
+notes: >-
+  New 2026-12-26 (design, ROADMAP step 15). The CBMC licence (BSD-style
+  with an attribution clause) and the Charon and Aeneas licences are entry
+  checks at 15.1.
+```
