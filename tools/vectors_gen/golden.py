@@ -70,6 +70,7 @@ from vectors_gen import (
     fft_cli,
     fft_vectors,
     fixed_point,
+    harness_cli,
     kronrod_rust,
     lsq_appendix,
     lsq_figures,
@@ -967,6 +968,7 @@ def build_parser() -> argparse.ArgumentParser:
     dual_cli.add_parsers(sub)
     fft_cli.add_parsers(sub)
     rng_cli.add_parsers(sub)
+    harness_cli.add_parsers(sub)
     rust = sub.add_parser(
         "rust-kronrod", help="write the Rust double-word Kronrod tables from the reference table"
     )
@@ -1178,7 +1180,7 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
 
 
 def _prefixed_command(args: argparse.Namespace) -> list[str]:
-    """Run an ``lsq-*``, ``ode-*``, ``dual-*``, ``fft-*`` or ``rng-*`` mode; return the findings."""
+    """Run an ``lsq-*``, ``ode-*``, ``dual-*``, ``fft-*``, ``rng-*`` or ``harness-*`` mode."""
     if args.cmd.startswith("ode-"):
         check_mpmath()
         return ode_cli.run(args, source_sha256())
@@ -1191,6 +1193,8 @@ def _prefixed_command(args: argparse.Namespace) -> list[str]:
     if args.cmd.startswith("rng-"):
         check_mpmath()
         return rng_cli.run(args, source_sha256())
+    if args.cmd.startswith("harness-"):
+        return harness_cli.run(args, source_sha256())
     return _lsq_command(args)
 
 
@@ -1232,6 +1236,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "rng-verify); tests/vectors/rng.toml, rng_uniforms.csv, rng_integers.csv and "
                 "rng_normals.csv by mode rng-vectors (ROADMAP 9.2)"
             )
+            print(
+                "vector-harness parser edge cases, digest primitives and recipes (ADR-0018, "
+                "ROADMAP 3.1a; modes harness-parsers, harness-frames, harness-inputs, "
+                "harness-verify); tests/vectors/vectors-harness.toml in ROADMAP 3.1b"
+            )
             return 0
         if args.cmd == "generate":
             text = generate(_params(args))
@@ -1244,7 +1253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             findings = closed_form_findings(verbose=True)
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
-        elif args.cmd.startswith(("lsq-", "ode-", "dual-", "fft-", "rng-")):
+        elif args.cmd.startswith(("lsq-", "ode-", "dual-", "fft-", "rng-", "harness-")):
             findings = _prefixed_command(args)
         else:
             findings = [f for p in args.paths for f in check_any(p)]
