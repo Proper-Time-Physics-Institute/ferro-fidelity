@@ -439,6 +439,11 @@ parent: null
 related: [NUM-044, NUM-045, TST-006]
 notes: >-
   New 2026-12-23 (design, ROADMAP step 12).
+  ROADMAP 12.1 (2026-12-24): exhaustive-enumeration checks, the NIST
+  worked examples (raw counts exact, printed values via the reference
+  path; findings F-4, F-5), the size map, the seeds and calibration
+  criterion, and the canaries caught at 2^20 bytes by a Python probe
+  (F-6) are in tools/vectors_gen/battery_model.py.
 ```
 
 ### TST-009 — The formal-verification pilot attempts each registered target with each named tool and reports comparable measures
