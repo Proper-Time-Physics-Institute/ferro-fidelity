@@ -454,8 +454,14 @@ def null_failures() -> list[str]:  # noqa: PLR0912
         if formula != gf2_rank_exhaustive(rows, cols):
             found.append(f"rank {rows}x{cols}: product formula != enumeration")
     for n in SMALL_LC:
-        if [lc_count(n, lc) for lc in range(n + 1)] != lc_exhaustive(n):
+        counts = lc_exhaustive(n)
+        if [lc_count(n, lc) for lc in range(n + 1)] != counts:
             found.append(f"linear complexity n={n}: Rueppel != Berlekamp-Massey enumeration")
+        classes = [Fraction(0)] * (len(LC_BOUNDS) + 1)
+        for lc, c in enumerate(counts):
+            classes[lc_class(n, lc)] += Fraction(c, 1 << n)
+        if lc_class_probs(n) != classes:
+            found.append(f"linear complexity n={n}: class probabilities != enumeration")
     for d, a, n in SMALL_GAP:
         if gap_probs(Fraction(a, d), n) != first_gap_exhaustive(d, a, n):
             found.append(f"gap d={d} a={a} t={n}: gap_probs != enumeration (with the tail cell)")
@@ -494,13 +500,21 @@ CONV_POWERS = (2, 3, 4, 8, 37)
 # --- Tails: the B1 log-space construction modelled at REF_BITS bits -------------------------------
 
 
+#: Kinds of error term in the stated bound on ln p (Tail.parts): one per registered operation bound
+#: ("sum" is the additions of the final sum), and the truncation and dropped-mass bounds.
+KINDS = ("ln", "exp", "add", "mul", "lngamma", "sum", "remainder", "dropped")
+#: Second-order allowance: the first-order bound is multiplied by 1 + 2^-40, plus 2^-200.
+SLACK_REL_EXP, SLACK_ABS_EXP = 40, 200
+
+
 @dataclass
 class Tail:
     """The result of one B1 tail: ln p, the terms summed and the stated error bound.
 
-    err is the stated absolute error bound of ln p in units of u^2, accumulated operation by
-    operation from the registered double-double bounds (:class:`Ops`); remainder and dropped
-    are the truncation and dropped-mass bounds relative to the sum, already included in err.
+    parts holds each kind's contribution to the bound on ln p, in units of u^2 (KINDS); err is
+    their sum times 1 + 2^-40, plus 2^-200 (in u^2 units). remainder and dropped are the
+    truncation and dropped-mass bounds relative to the sum (also parts["remainder"] and
+    parts["dropped"]).
     """
 
     ln_p: mpf
@@ -509,14 +523,31 @@ class Tail:
     dropped: mpf
     err: mpf
     dropped_terms: int = 0
+    parts: dict[str, mpf] | None = None
+
+
+def _zero() -> dict[str, mpf]:
+    return {}
+
+
+def _plus(*es: dict[str, mpf]) -> dict[str, mpf]:
+    out: dict[str, mpf] = {}
+    for e in es:
+        for k, v in e.items():
+            out[k] = out.get(k, mpf(0)) + v
+    return out
+
+
+def _scale(e: dict[str, mpf], c: mpf | int) -> dict[str, mpf]:
+    return {k: c * v for k, v in e.items()}
 
 
 @dataclass
 class Val:
-    """A computed value and the bound on its absolute error (both mpf; error absolute)."""
+    """A computed value and the bound on its absolute error, split by kind (KINDS)."""
 
     v: mpf
-    e: mpf
+    e: dict[str, mpf]
 
 
 def _hash_sign(seed: int, i: int) -> int:
@@ -530,20 +561,23 @@ PATTERNS = ("plus", "minus", "alternate", "hash0", "hash1")
 class Ops:
     """The arithmetic of the B1 model at REF_BITS bits, with the error bound carried along.
 
-    Each operation returns a :class:`Val` whose error grows by that operation's registered bound:
-    ln, exp, add and integer multiplication relative to their result (REAL-DD-LN/EXP/ADD/MUL-
-    REL-ERR), ln Gamma absolute over max(1, |ln Gamma|) (SPECIAL-DD-LNGAMMA-ERR). With a pattern,
-    each result is also moved by its full bound, with sign +, -, alternating or seeded (the
-    perturbed runs of the M2 check); without one the arithmetic is exact at REF_BITS bits.
+    Each operation returns a :class:`Val` whose error grows by that operation's registered bound,
+    under the operation's kind: ln, exp, add and integer multiplication relative to their result
+    (REAL-DD-LN/EXP/ADD/MUL-REL-ERR), ln Gamma absolute over max(1, |ln Gamma|)
+    (SPECIAL-DD-LNGAMMA-ERR). With a pattern, each result is also moved by its full bound, with
+    sign +, -, alternating or seeded; with only, just the operations of that kind are moved (the
+    per-operation check). Without a pattern the arithmetic is exact at REF_BITS bits.
     """
 
-    def __init__(self, pattern: str | None = None) -> None:
+    def __init__(self, pattern: str | None = None, only: str | None = None) -> None:
         """Create the exact arithmetic, or the one perturbed by a pattern of PATTERNS."""
         self.pattern = pattern
+        self.only = only
         self.count = 0
 
-    def _delta(self, bound: float) -> mpf:
-        if self.pattern is None:
+    def delta(self, bound: float, kind: str) -> mpf:
+        """Return the signed relative perturbation of one operation (0 when exact)."""
+        if self.pattern is None or (self.only is not None and kind != self.only):
             return mpf(0)
         self.count += 1
         if self.pattern == "plus":
@@ -559,28 +593,22 @@ class Ops:
     @staticmethod
     def exact(x: Fraction | int) -> Val:
         """Return an exact input (an integer or the dyadic statistic)."""
-        return Val(to_mp(Fraction(x)), mpf(0))
+        return Val(to_mp(Fraction(x)), _zero())
 
     def ln(self, x: Fraction | int) -> Val:
         """Ln of an exact positive argument inside REAL-DD-LN-REL-ERR's domain."""
         v = _ln(x)
-        return Val(v * (1 + self._delta(DD_LN)), abs(v) * DD_LN * u2())
+        return Val(v * (1 + self.delta(DD_LN, "ln")), {"ln": abs(v) * DD_LN * u2()})
 
     def add(self, x: Val, y: Val, sign: int = 1) -> Val:
         """Return x + sign y."""
-        v = (x.v + sign * y.v) * (1 + self._delta(DD_ADD))
-        return Val(v, x.e + y.e + abs(v) * DD_ADD * u2())
+        v = (x.v + sign * y.v) * (1 + self.delta(DD_ADD, "add"))
+        return Val(v, _plus(x.e, y.e, {"add": abs(v) * DD_ADD * u2()}))
 
     def mul(self, k: int, x: Val) -> Val:
         """Return k x for an exact integer k."""
-        v = k * x.v * (1 + self._delta(DD_MUL))
-        return Val(v, abs(k) * x.e + abs(v) * DD_MUL * u2())
-
-    def exp_rel(self, x: Val) -> tuple[mpf, mpf]:
-        """Exp of x, with its relative error bound (first order: x's error plus DD_EXP u^2)."""
-        if not EXP_DOMAIN[0] <= x.v <= EXP_DOMAIN[1]:
-            raise ValueError("exp argument outside REAL-DD-EXP-REL-ERR's domain")
-        return mpmath.exp(x.v) * (1 + self._delta(DD_EXP)), x.e + DD_EXP * u2()
+        v = k * x.v * (1 + self.delta(DD_MUL, "mul"))
+        return Val(v, _plus(_scale(x.e, abs(k)), {"mul": abs(v) * DD_MUL * u2()}))
 
     def lngamma(self, k: int) -> Val:
         """Ln Gamma(k), k a positive integer inside SPECIAL-DD-LNGAMMA-ERR's domain."""
@@ -588,14 +616,16 @@ class Ops:
             raise ValueError("ln Gamma argument above its registered domain")
         v = mpmath.loggamma(k)
         b = DD_LNGAMMA * max(mpf(1), abs(v)) * u2()
-        d = self._delta(DD_LNGAMMA)
-        return Val(v + (b if d > 0 else -b if d < 0 else 0), b)
+        # The perturbation is formed independently of the bound term b, from the registered
+        # form of SPECIAL-DD-LNGAMMA-ERR (error over max(1, |ln Gamma|)).
+        moved = v + self.delta(DD_LNGAMMA, "lngamma") * max(mpf(1), abs(v))
+        return Val(moved, {"lngamma": b})
 
     def ln_factorial(self, k: int) -> Val:
         """Ln k!: the ln recurrence up to LNFACT_RECURRENCE_LIMIT, ln Gamma(k + 1) above it."""
         if k > LNFACT_RECURRENCE_LIMIT:
             return self.lngamma(k + 1)
-        acc = Val(mpf(0), mpf(0))
+        acc = Val(mpf(0), _zero())
         for j in range(2, k + 1):
             acc = self.add(acc, self.ln(j))
         return acc
@@ -672,29 +702,46 @@ def _sum_logspace(
         else:
             ln_s = mpmath.log(mpmath.exp(ln_s) + mpmath.exp(nxt.v - ln_max))
     top = max(lns, key=lambda x: x.v)
-    s = mpf(0)
-    rel = mpf(0)
-    kept = 0
+    kept: list[tuple[mpf, Val, mpf]] = []
     for x in lns:
-        d = ops.add(x, top, -1)
-        if d.v < -EXP_SPAN:
+        # The subtraction of ln t_max: its error relative to |d| <= 77 (the errors of ln t_max
+        # itself cancel when it is added back; only the rounding of each step remains).
+        dv = (x.v - top.v) * (1 + ops.delta(DD_ADD, "add"))
+        if dv < -EXP_SPAN:
             continue
-        t, t_rel = ops.exp_rel(d)
-        s = (s + t) * (1 + ops._delta(DD_ADD)) if kept else t
-        rel = max(rel, t_rel)
-        kept += 1
-    rel += max(kept - 1, 0) * DD_ADD * u2()
-    dropped_terms = len(lns) - kept
+        if not EXP_DOMAIN[0] <= dv <= EXP_DOMAIN[1]:
+            raise ValueError("exp argument outside REAL-DD-EXP-REL-ERR's domain")
+        kept.append((mpmath.exp(dv) * (1 + ops.delta(DD_EXP, "exp")), x, abs(dv)))
+    s = kept[0][0]
+    for t, _, _ in kept[1:]:
+        s = (s + t) * (1 + ops.delta(DD_ADD, "sum"))
+    dropped_terms = len(lns) - len(kept)
     dropped = dropped_terms * mpmath.exp(-EXP_SPAN) / s
+    # ln S - ln S_exact <= sum_j w_j |eps_j| (to first order) with w_j = t_j / S: each term's
+    # ln error, its subtraction's rounding and its exp; then the J - 1 additions of the sum.
+    rel: dict[str, mpf] = {}
+    for t, x, dabs in kept:
+        w = t / s
+        rel = _plus(
+            rel, _scale(x.e, w), {"add": w * dabs * DD_ADD * u2(), "exp": w * DD_EXP * u2()}
+        )
+    rel = _plus(rel, {"sum": max(len(kept) - 1, 0) * DD_ADD * u2()})
     t_minus_1 = s - 1
     if t_minus_1 < mpf(2) ** -60:
-        ln_s_v = Val(t_minus_1 - t_minus_1**2 / 2, rel + 2 * DD_ADD * u2() * abs(t_minus_1))
+        ln_s = Val(t_minus_1 - t_minus_1**2 / 2, _plus(rel, {"add": 2 * DD_ADD * u2() * t_minus_1}))
     else:
-        v = mpmath.log(s) * (1 + ops._delta(DD_LN))
-        ln_s_v = Val(v, rel + abs(v) * DD_LN * u2())
-    out = ops.add(top, ln_s_v)
-    err = (out.e + remainder + dropped) * (1 + mpf(2) ** -40) + mpf(2) ** -200
-    return Tail(min(out.v, mpf(0)), len(lns), remainder, dropped, err / u2(), dropped_terms)
+        v = mpmath.log(s) * (1 + ops.delta(DD_LN, "ln"))
+        ln_s = Val(v, _plus(rel, {"ln": abs(v) * DD_LN * u2()}))
+    out_v = (top.v + ln_s.v) * (1 + ops.delta(DD_ADD, "add"))
+    parts = _plus(ln_s.e, {"add": abs(out_v) * DD_ADD * u2()})
+    parts = {k: v / u2() for k, v in parts.items()}
+    parts["remainder"] = remainder / u2()
+    parts["dropped"] = dropped / u2()
+    err = (
+        mpmath.fsum(parts.values()) * (1 + mpf(2) ** -SLACK_REL_EXP)
+        + mpf(2) ** -SLACK_ABS_EXP / u2()
+    )
+    return Tail(min(out_v, mpf(0)), len(lns), remainder, dropped, err, dropped_terms, parts)
 
 
 def chi2_right(nu: int, x: Fraction, ops: Ops | None = None) -> Tail:
@@ -703,12 +750,12 @@ def chi2_right(nu: int, x: Fraction, ops: Ops | None = None) -> Tail:
     _check_chi2(nu, x)
     a = x / 2
     if a == 0:
-        return Tail(mpf(0), 1, mpf(0), mpf(0), mpf(0))
+        return Tail(mpf(0), 1, mpf(0), mpf(0), mpf(0), 0, {})
     ln_a = ops.ln(a)
     av = to_mp(a)
     return _sum_logspace(
         ops,
-        Val(-av, mpf(0)),
+        Val(-av, _zero()),
         lambda j, t: ops.add(ops.add(t, ln_a), ops.ln(j + 1), -1),
         nu // 2,
         lambda j: av / (j + 1),
@@ -725,7 +772,7 @@ def chi2_left(nu: int, x: Fraction, ops: Ops | None = None) -> Tail:
     ln_a = ops.ln(a)
     h = nu // 2
     av = to_mp(a)
-    first = ops.add(ops.add(Val(-av, mpf(0)), ops.mul(h, ln_a)), ops.ln_factorial(h), -1)
+    first = ops.add(ops.add(Val(-av, _zero()), ops.mul(h, ln_a)), ops.ln_factorial(h), -1)
     return _sum_logspace(
         ops,
         first,
@@ -744,7 +791,7 @@ def _check_chi2(nu: int, x: Fraction) -> None:
 
 def _poisson_first(ops: Ops, lam: Fraction, k: int) -> tuple[Val, mpf]:
     ln_l = ops.ln(lam)
-    first = ops.add(ops.add(Val(-to_mp(lam), mpf(0)), ops.mul(k, ln_l)), ops.ln_factorial(k), -1)
+    first = ops.add(ops.add(Val(-to_mp(lam), _zero()), ops.mul(k, ln_l)), ops.ln_factorial(k), -1)
     return first, to_mp(lam)
 
 
@@ -1332,7 +1379,7 @@ def validity_failures(p: Params) -> list[str]:
     v = p.values
     if p.family == "birthday":
         lam_total = v["runs"] * v["lambda_run"]
-        if v["n"] > BIRTHDAY_SORT_CAP or v["d"] > 64 or lam_total > 1 << 20:
+        if v["n"] > BIRTHDAY_SORT_CAP or v["d"] > 64 or lam_total > 1 << 17:
             out.append(f"{tag}: birthday parameters outside the caps")
         if Fraction(v["n"] ** 3, 4 << v["d"]) != v["lambda_run"]:
             out.append(f"{tag}: lambda per run != n^3 / (4 2^d)")

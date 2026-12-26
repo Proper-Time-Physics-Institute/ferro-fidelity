@@ -15,11 +15,16 @@ Independent checks of the battery model:
   value (finding F-5).
 * Every progressive size satisfies its validity conditions with even nu, and the calibration
   quantile is the exact binomial quantile.
-* The seeds are disjoint, LSB-first packing round-trips, and at 2^16 bytes every canary fails
-  while Philox4x64-10 does not.
+* The seeds are disjoint, LSB-first packing round-trips, and at 2^16 and 2^20 bytes every canary
+  fails while Philox4x64-10 does not.
+* The stated bound on ln p: each kind of operation, moved alone by its full registered bound,
+  moves ln p by at most that kind's part of the bound and by at least a tenth of it; and the
+  bound's formula (slack, remainder, dropped mass) is pinned.
 
-No numeric literal is an expected value (TST-001): expected values come from the cited sources'
-data or from independent computations.
+Expected values come from the cited sources' data or from independent computations, with three
+exceptions: the judgement counts, the size rules and the calibration figures are the registered
+parameters 12.2 will register (pinned here as literals), and the canary families at 2^20 bytes are
+the observed snapshot of F-6.
 """
 
 from __future__ import annotations
@@ -38,6 +43,7 @@ from mpmath import mp, mpf
 from vectors_gen import battery_cli, golden
 from vectors_gen import battery_model as bm
 
+_LC_PROBS = bm.lc_class_probs
 VECTORS = Path(__file__).resolve().parents[2] / "tests" / "vectors"
 
 
@@ -92,6 +98,25 @@ def test_planted_wrong_null_is_caught(
     ],
 )
 def test_planted_wrong_gap_or_binomial_is_caught(
+    name: str, wrong: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bm, name, wrong)
+    assert bm.null_failures()
+
+
+# Verifies: TST-008
+@pytest.mark.parametrize(
+    ("name", "wrong"),
+    [
+        ("walk_joint", lambda length: {(0, 0): 1 << length}),
+        ("single_walk_max_tail", lambda n, z: Fraction(0)),
+        (
+            "lc_class_probs",
+            lambda m: [_LC_PROBS(m)[1], _LC_PROBS(m)[0], *_LC_PROBS(m)[2:]],
+        ),
+    ],
+)
+def test_planted_wrong_walk_or_lc_class_is_caught(
     name: str, wrong: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(bm, name, wrong)
@@ -222,6 +247,54 @@ def test_understated_bound_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+#: One case per kind of operation, chosen so that the kind enters ln p directly (it dominates its
+#: own part of the bound): the start term's n ln 2 (mul), ln a of a one-term series (ln), the two
+#: ln Gamma of ln n! - ln k! (lngamma), the final addition of a one-term sum (add), its exp (exp),
+#: and the additions of a 190-term sum (sum).
+LN_GAMMA_N = 1000  # n = 10^4 and k = n - 10: both ln n! and ln k! by ln Gamma (above 4096)
+KIND_CASES = {
+    "mul": ("binomial-right", (1000, 900)),
+    "ln": ("chi2-left", (2, Fraction(1, 1 << 19))),
+    "lngamma": ("binomial-right", (10 * LN_GAMMA_N, 10 * LN_GAMMA_N - 10)),
+    "add": ("chi2-right", (2, Fraction(1000))),
+    "exp": ("chi2-right", (2, Fraction(1000))),
+    "sum": ("binomial-right", (1000, 500)),
+}
+
+
+# Verifies: NUM-044
+@pytest.mark.parametrize("kind", list(KIND_CASES))
+def test_each_operation_kind_is_bounded_by_its_own_part(kind: str) -> None:
+    name, args = KIND_CASES[kind]
+    f = bm.TAIL_FUNCS[name]
+    with mp.workprec(bm.REF_BITS):
+        base = f(*args)
+        assert base.parts is not None
+        part = base.parts[kind]
+        allowance = (base.remainder + base.dropped) / bm.u2()
+        devs = [
+            abs(f(*args, ops=bm.Ops(p, only=kind)).ln_p - base.ln_p) / bm.u2() for p in bm.PATTERNS
+        ]
+    assert part > 0
+    assert max(devs) <= part * (1 + mpf(2) ** -30) + allowance
+    assert max(devs) >= part / 10
+
+
+# Verifies: NUM-044
+def test_bound_formula_is_pinned() -> None:
+    with mp.workprec(bm.REF_BITS):
+        for name, args in (("binomial-right", (1000, 0)), ("poisson-right", (Fraction(8), 3))):
+            t = bm.TAIL_FUNCS[name](*args)
+            assert t.parts is not None
+            assert t.parts["remainder"] == t.remainder / bm.u2()
+            assert t.parts["dropped"] == t.dropped / bm.u2()
+            want = mpmath.fsum(t.parts.values()) * (1 + mpf(2) ** -40) + mpf(2) ** -200 / bm.u2()
+            assert t.err == want
+            assert bm.ln_p_bound(t) == t.err
+        assert bm.poisson_right(Fraction(8), 3).remainder > 0
+        assert bm.binomial_right(1000, 0).dropped > 0
+
+
 # Verifies: NUM-044
 def test_dropped_mass_path_runs() -> None:
     # Summing Binomial(1000, 1/2) upwards from 0 starts at terms far below e^-77 of the largest:
@@ -333,6 +406,22 @@ def test_merge_cells_reaches_odd_cells_of_at_least_five() -> None:
     # A distribution already valid but with an even number of cells is merged once more.
     even = [Fraction(1, 4)] * 4
     assert len(bm.merge_cells(even, 100)) == 3
+
+
+# Verifies: TST-008
+def test_calibration_and_size_parameters_are_pinned() -> None:
+    assert bm.CAL_KEYS == 128
+    assert bm.CAL_SIZE_EXP == 24
+    assert Fraction(1, 1000) == bm.CAL_LEVEL
+    k_c, _, q = bm.calibration()
+    assert (k_c, q) == (580, 17)
+    assert bm.WALK_LENGTH == 1 << 10
+    assert bm.LC_BLOCK == 1 << 10
+    assert bm.LC_SIZE_CAP_EXP == 30
+    assert (bm.COLLISION_N, bm.COLLISION_K, bm.COLLISION_RUNS_CAP) == (1 << 14, 1 << 20, 1 << 10)
+    assert bm.BLOCK_COUNT == 64
+    assert bm.SERIAL_M == (3, 8, 16)
+    assert (Fraction(1, 8), 16) == (bm.GAP_P, bm.GAP_T)
 
 
 # Verifies: TST-008

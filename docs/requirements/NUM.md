@@ -2484,7 +2484,9 @@ notes: >-
   chi2 over exact cells) and F-3 (chi2 left tail at x = 0) are in the
   ADR-0017 amendment of 2026-12-24. The stated bound on ln p is
   accumulated per operation from the registered rows and checked by
-  rerunning every tail case with each operation moved by its full bound.
+  rerunning the 104 tail cases with each operation moved by its full
+  bound (all 104 in CI, step battery-tails; 97 in pytest) and each kind
+  of operation alone against its own part of the bound.
 ```
 
 ### NUM-045 — Deterministic battery results on every target

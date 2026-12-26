@@ -231,6 +231,11 @@ jobs:
         run: (cd tools && uv run python -m vectors_gen dual-verify)
       - name: vectors_gen rng-vectors-verify (TST-006; regenerates tests/vectors/rng.toml and its tables)
         run: (cd tools && uv run python -m vectors_gen rng-vectors-verify)
+      # NUM-044, TST-008, ROADMAP 12.1: the B1 tails of the battery model (ADR-0017) against mpmath,
+      # and all 104 tail cases rerun with every operation moved by its registered bound (pytest
+      # deselects the 7 largest; about four minutes).
+      - name: vectors_gen battery-tails (NUM-044; all 104 perturbed tail cases)
+        run: (cd tools && uv run python -m vectors_gen battery-tails)
       - name: check_layers.py (DEP-005)
         run: (cd tools && uv run python check_layers.py)
       - name: trace.py --check (AGENTS.md)
