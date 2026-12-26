@@ -716,3 +716,71 @@ notes: >-
   New 2026-12-23 (design, ROADMAP step 12). The crate is not published
   (publish = false), so this API is internal tooling, not a semver surface.
 ```
+
+### API-014 — Interpolation API: caller-owned buffers, explicit range policy, never panics or allocates
+
+```yaml
+id: API-014
+title: "ferro-fidelity-interp takes caller-owned buffers, validates before writing, makes extrapolation explicit, and never panics or allocates"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL expose polynomial evaluation with
+  derivatives, a barycentric Lagrange interpolant, a confluent Hermite
+  interpolant returning the value and derivatives, natural and clamped
+  cubic splines returning the value and first and second derivatives, and
+  bilinear grid interpolation returning the value and both first partials;
+  all storage SHALL be caller-owned; every input SHALL be validated before
+  any write; evaluation outside the data range SHALL be an error unless the
+  caller opts in; every error SHALL be a value, and no input SHALL cause a
+  panic or an allocation.
+acceptance: >-
+  Tests cover every error variant (empty input, length mismatch, short
+  buffer, non-increasing knots or axes, duplicate nodes with +0 and -0
+  equal, zero multiplicity, non-finite nodes or abscissae under either
+  domain, span overflow, barycentric weight or intermediate range, out of
+  range, too many derivatives) and check that no output buffer is written
+  on error; a seeded no-panic property test of at least 1e5 random inputs
+  per entry point, including non-finite values and short buffers, returns
+  Ok or Err and never panics; the wasm32 builds without alloc succeed.
+source: >-
+  ADR-0019 (API sketch).
+parent: null
+related: [API-010, API-011, NUM-046, DEP-020]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13).
+```
+
+### API-016 — Geometry API: Copy values, errors as values, one documented convention
+
+```yaml
+id: API-016
+title: "Vec3, Mat3 and Rotation are Copy, generic over Real, no_std without alloc, never panic, return errors as values and document one rotation convention"
+status: draft
+criticality: medium
+verification: test
+statement: >-
+  ferro-fidelity-geom SHALL expose Vec3, Mat3 and Rotation as Copy types
+  generic over Real (so f64, double-double and Dual work), without alloc
+  or unsafe; every fallible constructor SHALL return a Result with the
+  non-exhaustive GeomError; no input SHALL cause a panic; and the crate
+  documentation SHALL state the rotation convention, the composition
+  order of then, the canonical sign and the gimbal-lock and antiparallel
+  rules of ADR-0020; the kinematics functions SHALL act on raw quaternion
+  4-tuples, never normalised or canonicalised.
+acceptance: >-
+  Tests instantiate every operation with f64, the double-double backend
+  and Dual; behaviour rows of tests/vectors/geom.toml check each GeomError
+  (zero, non-finite, non-orthonormal, improper (a reflection such as
+  diag(1, 1, -1)), parallel, out of range) and the degenerate flags, and
+  that the kinematics return their raw input sign; a property test over arbitrary bit patterns finds no
+  panic; a doc test shows a.then(b).apply(v) = b.apply(a.apply(v)).
+source: >-
+  ADR-0020 (API, conventions); FerroAstro ADR-0021 D-10 (the request).
+parent: null
+related: [API-011, NUM-050, NUM-051, DEP-022]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
+  B1, C1, E1). ADR-0019 uses API-014.
+```

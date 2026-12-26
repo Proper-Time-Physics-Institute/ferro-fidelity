@@ -2507,3 +2507,177 @@ notes: >-
   New 2026-12-23 (design, ROADMAP step 12). The pins are regression pins
   set when the set lands (ROADMAP 12.4).
 ```
+
+### NUM-046 — Interpolation: stated rounding bounds per method, checked against the oracle
+
+```yaml
+id: NUM-046
+title: "Every ferro-fidelity-interp method states its rounding-error bound and calibrated target per backend, and computed results stay within both on the registered cases"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL state, for polynomial evaluation (with
+  derivatives), barycentric Lagrange interpolation, confluent Hermite
+  interpolation (with derivatives), natural and clamped cubic splines and
+  bilinear grid interpolation, a rounding-error bound per backend (cited and
+  checked against its source at registration, or derived in ADR-0019 and
+  re-derived at registration) and a calibrated target; on every registered
+  case the computed result SHALL be within both. Truncation error SHALL be
+  documented as the classical remainder and SHALL NOT be claimed for
+  caller data.
+acceptance: >-
+  For each method, backend (f64, double-double) and registered case,
+  tests load the -BOUND and -TARGET rows of tests/vectors/interp.toml and
+  check the measured error against an mpmath reference at >= 256 bits;
+  truncation rows on registered smooth functions check the documented
+  remainder; exact node hits return the data exactly.
+source: >-
+  ADR-0019 (source-check table); Higham 2002 (eq. 5.3, Theorem 9.12);
+  Higham 2004 (IMA J. Numer. Anal. 24); Hall and Meyer 1976 (J. Approx.
+  Theory 16).
+parent: null
+related: [NUM-006, NUM-047, API-014]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13; founder decisions 2026-12-24:
+  A1, D1, E1, caller node order, no truncation estimate). Constants still
+  marked "entry check" in ADR-0019 are checked against their primary
+  sources at 13.1.
+```
+
+### NUM-047 — Deterministic interpolation results on every target
+
+```yaml
+id: NUM-047
+title: "Interpolation results are bit-identical on every supported target for the same inputs and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-interp SHALL follow NUM-006's reproducibility rules: a
+  fixed operation order per method as ADR-0019 pins it (in particular,
+  spline and bilinear complements computed directly from the abscissa,
+  b = x_{i+1} - x and (1 - t) = (x1 - x)/(x1 - x0), never as h - a or
+  1 - t), no FMA in this crate's source, no CPU-feature dispatch; so that
+  its results are bit-identical on every supported target for the same
+  inputs and pinned commit.
+acceptance: >-
+  Digest set INTERP hashes every method's outputs on the registered cases
+  in f64 and double-double and matches digest vectors pinned when the set
+  lands, natively on x86_64 Linux and in the digest (aarch64) job; a source
+  scan finds no mul_add or fma call (empty FMA_SITES).
+source: >-
+  NUM-006; ADR-0019.
+parent: null
+related: [NUM-006, NUM-046]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 13). The pins are regression pins
+  set when the set lands (ROADMAP 13.4).
+```
+
+### NUM-050 — Stated error bounds of the 3D vector operations
+
+```yaml
+id: NUM-050
+title: "Every Vec3 operation in f64 and double-double meets the error bound derived in the ROADMAP 14.1 error model, including the absolute bound of the cross product and the uniform absolute bound of the angle"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-geom SHALL compute dot, cross, norm_sq, norm, normalize
+  and angle, and in f64 dot_accurate and cross_accurate (which SHALL
+  check ADR-0020's range rule before any arithmetic and return
+  OutOfRange outside it, so no intermediate overflows), in a fixed
+  operation order without FMA, and each SHALL meet the bound of ADR-0020's
+  error-bound table in the exact form proved in the ROADMAP 14.1 error
+  model, in the backend's units (u for f64, the registered double-double
+  bounds for double-double), under the stated no-overflow hypotheses.
+acceptance: >-
+  For each operation and backend, the largest error over the registered
+  input families of tests/vectors/geom.toml (including near-parallel
+  cross products, small and near-pi angles and the extremes of the
+  hypot scaling), measured against the mpmath reference of the committed
+  generator, does not exceed the registered bound row; and range rows
+  for dot_accurate and cross_accurate return OutOfRange when an operand
+  exceeds 2^996 or fl(max|a_i| * max|b_j|) exceeds 2^996 (for example
+  a = b = (2^600, 0, 0)), and return a finite result at the boundary of
+  the rule.
+source: >-
+  ADR-0020 (error bounds); Higham 2002 (Ch. 3); Ogita, Rump and Oishi 2005
+  (Dot2); Dekker 1971 (TwoProduct).
+parent: null
+related: [NUM-006, NUM-051, NUM-052, API-016]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
+  A1, D3). ADR-0019 (interpolation) uses NUM-046 and NUM-047.
+```
+
+### NUM-051 — Stated error bounds of the rotations
+
+```yaml
+id: NUM-051
+title: "Every Rotation operation in f64 and double-double meets its ADR-0020 bound, and every stored quaternion is unit within the registered tolerance"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-geom SHALL implement then, inverse, apply,
+  apply_inverse, to_matrix, from_matrix (Shepperd 1978), from_axis_angle,
+  to_axis_angle, angle, from_euler and to_euler for the twelve sequences,
+  between, from_vector_pairs (TRIAD) and the quaternion kinematics, each
+  meeting the bound of ADR-0020's error-bound table in the exact form
+  proved in the ROADMAP 14.1 error model; every Rotation value SHALL
+  satisfy |q.q - 1| <= the registered delta_max and the canonical sign
+  of ADR-0020 (q0 > 0, or the first non-zero vector component positive
+  when q0 = 0, every zero stored as +0.0); every quaternion error SHALL be
+  measured modulo sign, d(q', q) = min(|q' - q|, |q' + q|); and
+  from_matrix SHALL reject a matrix whose determinant is not within the
+  registered tolerance of +1 (a reflection is not a rotation).
+acceptance: >-
+  Bound rows of tests/vectors/geom.toml for each operation and backend
+  over the registered families (each of Shepperd's four pivots, every
+  Euler sequence including near gimbal lock with the outer-angle bounds
+  in 1/|cos beta| or 1/|sin beta|, antiparallel between, near-parallel
+  TRIAD pairs, rotations near pi on both sides of the canonical-sign
+  switch, and composition chains against the accumulated bound
+  n(2 gamma_4 + 2h + eps)) are met in d against the generator's mpmath
+  reference; reflection rows (for example diag(1, 1, -1)) return
+  Improper; a property test evaluates q.q exactly and checks delta_max
+  and the canonical sign after every constructor, composition and
+  inverse.
+source: >-
+  ADR-0020; Shepperd 1978; Shuster 1993; Black 1964; Shuster and Oh 1981;
+  Markley and Crassidis 2014.
+parent: null
+related: [NUM-006, NUM-050, NUM-052, API-016]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14). Dual derivative parts carry no
+  proved bound in this scope; their rows use engineering tolerances.
+```
+
+### NUM-052 — Deterministic geometry results on every target
+
+```yaml
+id: NUM-052
+title: "ferro-fidelity-geom results are bit-identical on every supported target for the same inputs and pinned commit"
+status: draft
+criticality: high
+verification: test
+statement: >-
+  ferro-fidelity-geom SHALL follow NUM-006's reproducibility rules: a
+  fixed operation order, no FMA in this crate's source (FMA_SITES empty),
+  no target-dependent dispatch; so that its results are bit-identical on
+  every supported target for the same inputs, backend and pinned commit.
+acceptance: >-
+  Digest set GEOM hashes the outputs of every operation on the registered
+  families in f64 and double-double and matches digest vectors pinned
+  when the set lands, natively on x86_64 Linux and in the digest (aarch64)
+  job; a source scan finds no mul_add or fma call in the crate.
+source: >-
+  NUM-006; ADR-0020.
+parent: null
+related: [NUM-006, NUM-050, NUM-051]
+notes: >-
+  New 2026-12-24 (design, ROADMAP step 14). The pins are regression pins
+  set when the set lands (ROADMAP 14.4).
+```
