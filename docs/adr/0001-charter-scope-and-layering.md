@@ -100,3 +100,12 @@ truncated Taylor arithmetic and the Taylor-series integrator, which stay with th
 
 ## More Information
 * Roadmap from FerroAstro's solvers proposal packages A–D: `docs/governance/ROADMAP.md`.
+
+## Amendment 2026-12-24 (proposed with ADR-0019): interpolation at L2
+Founder decision of 2026-12-23 (interpolation first, for FerroAstro's Orekit port lane, FerroAstro
+ADR-0021 §7). **In scope at L2**: generic interpolation stated in mathematical terms: polynomial
+evaluation with derivatives, barycentric Lagrange, confluent Hermite, cubic splines and bilinear
+interpolation on rectilinear grids. Planned crate: `ferro-fidelity-interp` (L2), designed in
+[ADR-0019](0019-interpolation.md); ROADMAP step 13. The growth rule is unchanged: FerroAstro files
+the requirement as a `consumer:ferroastro` issue, and each method lands with a requirement and a
+pre-registered vector file. This amendment takes effect with ADR-0019.
