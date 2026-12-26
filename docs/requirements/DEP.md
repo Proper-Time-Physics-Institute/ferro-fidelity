@@ -656,7 +656,9 @@ statement: >-
   CBMC and SAT back ends, Verus with vstd and Z3, Lean 4 with Mathlib,
   Charon and Aeneas) SHALL NOT be run-time or build dependencies of any
   published ferro-fidelity crate; Kani harnesses SHALL compile only under
-  cfg(kani); Verus code SHALL live in an unpublished crate; Lean sources
+  cfg(kani), with cfg(kani) declared in the workspace check-cfg list;
+  Verus code SHALL live in an unpublished crate excluded from the Cargo
+  workspace; Lean sources
   SHALL live under proofs/lean/; and every tool and library used SHALL be
   recorded with its licence, all permissive (no GPL, LGPL or AGPL, and no
   Flocq), before its first use.

@@ -37,8 +37,9 @@ so that its three results can be compared and turned into a per-layer recommenda
   function's semantics, and adds no run-time dependency (DEP-023).
 - Clean room (AGENTS.md rule 7, ADR-0004): permissive tools and libraries only; no GPL or LGPL
   source is read or linked.
-- Lean builds run only as `workflow_user`, and the Lean lane belongs to the workflow_user session
-  (w7:p9). This session (w7:pA) plans and reviews the Lean target but never runs Lean.
+- Lean proofs are built only in the Lean-lane session, under the host account reserved for Lean
+  builds. The maintainer session plans, states and reviews the Lean target but never builds
+  Lean on this host.
 - CI cost: proof jobs are informational at first and run on GitHub-hosted runners only
   (ferro-fidelity is public).
 
@@ -48,7 +49,7 @@ so that its three results can be compared and turned into a per-layer recommenda
 |---|---|---|---|
 | Kind | Bounded model checker over Rust MIR, through CBMC; bit-precise | Deductive verifier for annotated Rust, discharged by an SMT solver | Interactive theorem prover with a proof library |
 | Proves for our code | Absence of panics, overflow, out-of-bounds and `unwrap` failure on every input within stated bounds; functional properties against a reference spec written in Rust; bit-level floating-point facts, since CBMC models IEEE 754 binary32/64 bit-precisely | Functional correctness of integer, array and control-flow code against `requires`/`ensures` specs, unbounded (loop invariants); floating point is limited (no rounding model to reason about error bounds) | Any mathematical statement, including the rounding-error bounds of L1 and L2 (γₙ-style bounds, the exactness of 2Sum, Fast2Sum and 2Prod, double-double bounds), given an IEEE binary64 model |
-| Ties to the Rust code | Directly: harnesses are `#[kani::proof]` functions next to the code, compiled with the real crate | Directly, but only for code written inside `verus!{}` with its own annotations; checking the shipped crate means either annotating it or keeping a verified shadow copy | Indirectly. Three ways, ranked in the pilot: (a) translation of the Rust into Lean by Charon and Aeneas; (b) a shared specification, the Lean proof about a model function plus a Kani harness proving the Rust equals that model bit for bit on the same inputs; (c) hand transcription, reviewed (weakest) |
+| Ties to the Rust code | Directly: harnesses are `#[kani::proof]` functions next to the code, compiled with the real crate. Inline assembly is not supported, so any path through it (for example `libm::fma`, below) needs a soft build or a stub | Directly, but only for code written inside `verus!{}` with its own annotations; checking the shipped crate means either annotating it or keeping a verified copy | Indirectly. The founder chose (Q1) the **shared specification**: the Lean proof is about a model, and Kani proves the Rust agrees with a Rust transcription of that model (section 3). Charon/Aeneas translation is used only for T1 (integer code); it has no floating-point support. Hand transcription alone is not used |
 | Bounded or not | Bounded (loops unrolled to a stated depth; small fixed-size code is complete) | Unbounded | Unbounded |
 | Licence | Apache-2.0 OR MIT. Back end CBMC: a BSD-style licence with an attribution clause, entry check at 15.1; SAT solvers (CaDiCaL, MiniSat: MIT) | MIT; `vstd` MIT; solver Z3 MIT | Lean 4 Apache-2.0; Mathlib Apache-2.0; Charon and Aeneas Apache-2.0 (entry check at 15.1) |
 | Toolchain and pinning | `kani-verifier` crate at a pinned version, which brings its own pinned nightly Rust; GitHub action pinned by SHA | A pinned release binary (SHA-256 recorded), with its own pinned Rust toolchain and Z3 | `lean-toolchain` file, `lake-manifest.json` pinning Mathlib by commit, Charon/Aeneas pinned by commit |
@@ -64,7 +65,8 @@ noted as alternatives, not piloted.
 ### Tool trade-offs
 Kani and Verus are both piloted because they trade the same things in opposite directions.
 - **Kani** is a bounded model checker. It needs little specification, models floating point
-  bit-precisely, and runs on the unchanged shipped code. But its proofs hold only within the
+  bit-precisely, and runs on the shipped code (except through inline assembly, which it does not
+  support). But its proofs hold only within the
   stated bounds (loop unwinding, input ranges), and its cost can blow up, especially on
   floating-point arithmetic.
 - **Verus** is deductive and unbounded, so a proved property holds for every input. But it needs
@@ -90,10 +92,11 @@ The founder answered the five questions on 2026-12-26. The answers as given:
   the founder chose this option. The Lean proof is about a model function, and a Kani harness
   proves the Rust equals that model bit for bit.
 - **Q2 and Q4:** "Separate crate; info CI (Recommended)". Verus code lives in the unpublished
-  `verify/verus-pilot/` crate, with an equivalence check against the shipped code, and the
+  `verify/verus-pilot/` crate, with a Kani equivalence proof against the shipped code, and the
   proof jobs are informational on GitHub-hosted runners.
-- **Q3:** "Hand to w7:p9 (Recommended)". The T2 Lean proof goes to the workflow_user session's
-  Lean lane, with the packet sent by herdr.
+- **Q3:** "Hand to [the Lean-lane session] (Recommended)". The Lean proofs go to the Lean-lane
+  session, with the hand-off packet sent to it by the maintainer session. (The option named that
+  session by an internal label, replaced here in brackets.)
 - **Q5:** "ff + FerroAstro (Recommended)". The report recommends per layer for both
   ferro-fidelity and FerroAstro, with cost estimates.
 
@@ -103,48 +106,104 @@ the results compare.
 
 | Target | Code | Property | Kani | Verus | Lean |
 |---|---|---|---|---|---|
-| **T1, the 256-bit counter** | `ferro-fidelity-rng`: `counter_add` and `Stream::at` (`stream.rs`) | `counter_add(c, n)` read as a 256-bit integer equals (c + n) mod 2²⁵⁶; never panics; `Stream::at(k, c, w)` is in the same logical state as `Stream::new(k, c)` advanced by w words | yes (complete: four words, no unbounded loop) | yes (unbounded spec) | yes, via Charon/Aeneas (option a) |
-| **T2, error-free transformations** | `ferro-fidelity-real`: `two_sum`, `fast_two_sum`, `two_prod` (`eft.rs`) | s = RN(a + b) and s + t = a + b exactly for all finite a, b without overflow; the same for Fast2Sum under its exponent precondition; p + e = a·b for 2Prod barring overflow and underflow of e | yes, bit-precise (measured; may need f32 analogues if f64 does not finish) | expected not expressible (records why) | yes: the main proof, on the IEEE model; tied to Rust by option (b) or (a) |
-| **T3, fixed point and Lemire** | `ferro-fidelity-fixed` exact arithmetic (`exact.rs`), `lemire_threshold` and `below` (`integer.rs`) | no panic or overflow on any input; each operation equals its mathematical definition in a wider integer type, with the stated rounding and saturation; Lemire's result is uniform-unbiased by construction (the rejection threshold is (−s) mod s) | yes (all three) | Lemire only | not attempted |
+| **T1, the 256-bit counter** | `ferro-fidelity-rng` `stream.rs`: `counter_add`, `Stream::at` | (i) `counter_add(c, n)`, read as a 256-bit integer, equals (c + n) mod 2²⁵⁶ and never panics; (ii) `Stream::at(k, c, w)` equals (`PartialEq`, which compares the logical state and ignores the block cache) `Stream::new(k, c)` advanced by w words | (i) complete: four words, no unbounded loop. (ii) bounded: w ≤ 8 words, with the Philox refill stubbed, which is sound because equality ignores the cache. For all w, (ii) follows inductively from (i) and the one-word step, which Kani proves for symbolic state | (i) and (ii), unbounded (induction on w), in the pilot crate | (i) and (ii) on the Aeneas translation of `counter_add` and the stepping logic; the files are generated by the maintainer session (a Rust-side step), checked by a Lean build in the Lean-lane session |
+| **T2, error-free transformations** | `ferro-fidelity-real` `eft.rs`: `two_sum`, `fast_two_sum`, `two_prod` | s = RN(a + b) and s + t = a + b exactly for finite a, b whose sum does not overflow; the same for Fast2Sum under its exponent precondition; for 2Prod, p = RN(a·b) and p + e = a·b exactly, barring overflow and underflow of e. `two_prod` computes e with `fma`, a single rounding of a·b − p | the link only (section 3): native ops equal the transcribed model; and the EFT identities themselves, bit-precise, as a measured cross-check (f32 analogues if f64 does not finish) | records that rounding is not expressible | the main proof, on the IEEE model with RN(+), RN(×) and fma as single-rounding primitives |
+| **T3, fixed point and Lemire** | `ferro-fidelity-fixed` `exact.rs`: `shr_round`, `div_round`, `rescale`, `fit`, `wrap` (all within u128/i128); `ferro-fidelity-rng` `integer.rs`: `lemire_threshold`, `below` | no panic or overflow on any input; each named function equals its definition computed in a reference of wider width (u128 inputs need a 256-bit reference written in the harness, as two u128 halves); `lemire_threshold(s)` = 2⁶⁴ mod s (= (−s) mod s); `below` terminates its loop iteration with a value in [0, s), and the uniformity lemma (each value in [0, s) is hit by exactly ⌊2⁶⁴/s⌋ accepted products) | all except the uniformity lemma at 64 bits; `below` with a stubbed stream and an unwind bound of 2 iterations; the uniformity lemma exhaustively on u8 and u16 analogues of the same code | Lemire: the threshold and the uniformity lemma at 64 bits, unbounded | not attempted |
 
 T1 compares all three tools on the same integer property. T2 compares Kani and Lean on the
-same floating-point property. T3 measures Kani at a scale nearer a whole crate.
+same floating-point property. T3 measures Kani at a scale nearer a whole crate, and compares Kani
+(small analogues) with Verus (full width) on the uniformity lemma.
+
+**FMA in `two_prod`.** `two_prod` calls `f64_math::fma`, which calls `libm::fma` from the pinned
+`libm` 0.2.16. With its `arch` feature that path uses run-time CPU detection and inline assembly
+on x86_64 (`vfmadd213sd`) and aarch64 (`fmadd`). Kani does not support inline assembly. Two
+routes were weighed:
+- **Chosen: build `libm` with its `force-soft-floats` feature under `cfg(kani)` only.** Kani then
+  checks the correctly rounded soft-float `fma` path, that is real Rust code from the same pinned
+  crate. What is proved: `two_prod`'s exactness, given the soft path. What is not proved: that the
+  hardware instruction the shipped build uses agrees with the soft path. That agreement rests on
+  IEEE 754 requiring fma to be correctly rounded, and on the existing cross-platform digests,
+  which already compare x86_64 and aarch64 bit for bit. The cost is SAT effort: a soft 64-bit fma
+  is large for a bit-precise checker. If it does not finish within the job's time limit, that is a
+  recorded result, and the route falls back to the stub below for `two_prod` only.
+- Rejected as the primary route: `kani::stub(fma, model)`. A stub replaces the shipped code, so
+  the result would be an assumption about `fma`, not a proof about it.
 
 ### 2. What each attempt records
 For every tool and target: the property as stated; whether it was proved, partly proved (with
 which bound or which precondition), or not expressible; the proof effort (person-hours and
 lines of harness, spec or proof, counted separately from the code); the wall-clock and CPU
-time of a cold and a cached run on the CI runner; peak memory; anything the tool found (a bug,
+time on the CI runner, cold and cached as defined per tool below; peak memory; anything the tool found (a bug,
 an unstated precondition, a misleading doc); and the maintenance cost, meaning what has to
-change when the code changes. A planted mutant in each target, for example a dropped carry,
-a swapped operand or an off-by-one threshold, must make the proof fail. Otherwise the proof
-is vacuous.
+change when the code changes.
 
-### 3. The Lean lane hand-off
-The Lean work runs in the workflow_user session (w7:p9), which builds Lean as
-`workflow_user`; this session writes the target's statement, reviews the proof and integrates
-the result. The hand-off packet is the T2 statement, the IEEE model's required facts with
-their sources, the pinned `lean-toolchain` and Mathlib commit, and the location
-`proofs/lean/` in this repository. GitHub-hosted CI may build the Lean project, because the
-"only as workflow_user" rule is about this host's accounts, not about CI runners. Until the
-hand-off is accepted, 15.4 is blocked, not skipped.
+**Cold and cached.** Kani has no proof cache: cold means a fresh runner with the toolchain
+installed from scratch, cached means the toolchain restored from the Actions cache; the proof
+itself always reruns. Verus: cold is a full verification, cached is the same run with the
+toolchain cached (Verus also reruns its proofs). Lean: cold builds Mathlib from source, cached
+uses the published Mathlib cache and rebuilds only `proofs/lean/`.
+
+**Planted mutants.** Every (tool, target) pair has at least one planted mutant, committed as a
+reproducible patch under `verify/mutants/` (for example a dropped carry, a swapped operand, an
+off-by-one threshold, a wrong rounding direction). "Fails" means: Kani reports a failed check or
+a counterexample; Verus reports a failed `ensures` or assertion; Lean fails to build. A Lean proof
+is about the model, so only the Kani link of section 3 can catch a mutant of the Rust code; the
+Lean mutant is a mutant of the transcribed model, and both the Lean build and the Kani link
+must then fail.
+
+### 3. The Rust-to-Lean link and the Lean hand-off
+The founder chose the shared specification (Q1). For T2 it has three parts:
+1. **The model, in Lean.** The Lean-lane session writes an IEEE 754 binary64 model at the bit
+   level: the encoding, RN(+), RN(−), RN(×) and fma as single-rounding primitives, each defined
+   on the sign, exponent and significand fields. The EFT theorems are proved about this model.
+2. **The transcription, in Rust.** The maintainer session transcribes the model's bit-level
+   definitions of RN(+), RN(×) and fma as Rust integer code (`u64` and `u128` arithmetic on the
+   fields), line for line, in a `#[cfg(kani)]` module. The Lean-lane session reviews the
+   transcription against the Lean source, and a refuting check reviews it again; the review is
+   recorded in the pilot report.
+3. **The link, in Kani.** Kani proves the transcription equals the native `f64` operation
+   (`+`, `*`, and the soft-float `fma` above) bit for bit on all finite inputs whose results do
+   not overflow. Inputs or results that are NaN are assumed away, because NaN payloads are not
+   deterministic across platforms. This validates the model itself against the real operations.
+   The EFT result then carries over: the Rust `two_sum`, `fast_two_sum` and `two_prod` are
+   compositions of those operations, so the Lean theorem about the model's composition applies to
+   them.
+
+The link is therefore not "Rust equals a model of `two_sum`", which would be nearly a tautology,
+but "each native operation equals the bit-level model the theorem is about".
+
+**Hand-off packet** to the Lean-lane session: the T1 and T2 statements; the list of model
+primitives (encoding, RN(+), RN(−), RN(×), fma, all as single-rounding primitives); the required
+facts with their sources (section References); the pinned `lean-toolchain` and Mathlib commit;
+for T1, the Aeneas files generated by the maintainer session with the Charon/Aeneas commits that
+produced them; and the location `proofs/lean/` in this repository. GitHub-hosted CI may build the
+Lean project; the host-account rule concerns builds on this host only. Until the hand-off is
+accepted, 15.4 is blocked, not skipped.
 
 ### 4. Where proofs live
 - Kani harnesses: `#[cfg(kani)]` modules inside each crate, so they compile against the real
-  code and are invisible to normal builds.
+  code and are invisible to normal builds. `cfg(kani)` is added to the workspace `check-cfg`
+  list in `Cargo.toml`, so `clippy -D warnings` stays clean.
 - Verus: a separate unpublished crate `verify/verus-pilot/` holding the annotated copy of each
-  target, plus a Kani or test check that the copy and the shipped function agree bit for bit
-  on random and edge inputs. The pilot measures whether annotating the shipped crate in place
-  is workable.
-- Lean: `proofs/lean/` (a Lake project), with the model, the statements and, for option (a), the
-  generated Aeneas files and the pinned Charon/Aeneas commits that produced them.
+  target. It is excluded from the Cargo workspace (`exclude` in the root `Cargo.toml`). A Kani
+  equivalence proof, not random tests, shows the copy and the shipped function agree for T1
+  and Lemire on all inputs (within the T1 bound for `Stream::at`). The pilot measures whether
+  annotating the shipped crate in place would be workable.
+- Lean: `proofs/lean/` (a Lake project), with the model, the statements, and for T1 the generated
+  Aeneas files and the pinned Charon/Aeneas commits that produced them.
+- Mutant patches: `verify/mutants/`.
+- REUSE: `REUSE.toml` covers `proofs/lean/`, `verify/` and any generated files (Apache-2.0,
+  with the generator named for generated files).
 
 ### 5. CI plan
 One informational workflow, `formal.yml`, on `ubuntu-24.04` GitHub-hosted runners, never a
-required check during the pilot. Three jobs:
-- `kani`: the pinned action, harnesses selected by name;
-- `verus`: the pinned release binary, its SHA-256 checked before use;
-- `lean`: elan with the pinned toolchain, `lake exe cache get`, then `lake build`.
+required check during the pilot, triggered by `pull_request` and `push` only. Three jobs, each
+with a `timeout-minutes` limit:
+- `kani`: the pinned action, harnesses selected by name. `cargo kani setup` downloads its
+  bundle without a published hash; recording and checking that hash is a 15.1 item.
+- `verus`: the pinned release binary, its SHA-256 checked before use.
+- `lean`: the elan installer pinned by SHA (or its SHA-256 checked), the pinned toolchain,
+  `lake exe cache get`, then `lake build`.
 
 Each job records its time and result in the pilot report. Every action is pinned by SHA, with
 `permissions: contents: read` and `persist-credentials: false`. Making any job required is a
@@ -164,7 +223,9 @@ is then a founder decision, with its own ADR per repository.
   (AGENTS.md rule 5) gets a first proof-based check; T2 is the first machine-checked statement
   about ff's floating-point core.
 - Bad: three new toolchains to pin and audit; the Lean target depends on another session's
-  capacity; bit-precise f64 checking may be too slow, which is itself a pilot result.
+  capacity; bit-precise f64 checking, above all the soft-float fma, may be too slow, which is
+  itself a pilot result; the hardware fma path is covered by IEEE 754 and the digests, not by a
+  proof.
 - Neutral: no shipped behaviour changes, no vector or golden value changes, no run-time
   dependency is added.
 
@@ -205,8 +266,8 @@ steps 3, 12, 13 and 14. It touches no crate's public API.
      the shipped code. *Recommended:* it leaves shipped crates untouched.
    - (b) Annotate the shipped crate in place behind a feature.
 3. **Q3, the Lean hand-off.**
-   - (a) The workflow_user session (w7:p9) takes the T2 proof as a Lean-lane item, and I send
-     the packet by herdr. *Recommended.*
+   - (a) The Lean-lane session takes the Lean proofs as a Lean-lane item, and the maintainer
+     session sends the packet. *Recommended.*
    - (b) Defer the Lean target until that session has capacity, and run Kani and Verus now.
 4. **Q4, the pilot's CI.**
    - (a) Informational jobs on GitHub-hosted runners, never required during the pilot.

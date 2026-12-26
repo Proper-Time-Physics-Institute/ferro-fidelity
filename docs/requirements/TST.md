@@ -463,11 +463,15 @@ statement: >-
   proof fail; and SHALL end its report with a per-layer recommendation for
   ferro-fidelity and FerroAstro naming the tool, if any, and the property
   class (no-panic, functional and bit-exact, or error-bound), with a cost
-  estimate for the whole code base.
+  estimate for the whole code base. For every (tool, target) pair at
+  least one planted mutant SHALL be committed as a reproducible patch and
+  SHALL make that tool's check fail (Kani: a failed check or
+  counterexample; Verus: a failed ensures or assertion; Lean: a failed
+  build).
 acceptance: >-
   docs/validation/formal-verification-pilot.md contains one row per
   (tool, target) pair of ADR-0021's target table with every field above,
-  the planted mutant and its failing proof run for each proof, and the
+  the committed mutant patch and its failing run for each pair, and the
   recommendation section; a refuting check of each pilot PR re-runs the
   planted mutants.
 source: >-
@@ -475,8 +479,10 @@ source: >-
 parent: null
 related: [TST-010, DEP-023]
 notes: >-
-  New 2026-12-26 (design, ROADMAP step 15). The Lean target is built in
-  the workflow_user session's Lean lane (ADR-0021, section 3).
+  New 2026-12-26 (design, ROADMAP step 15). The Lean targets (T1 on the
+  Aeneas translation, T2 on the bit-level IEEE model) are built in the
+  Lean-lane session; the Rust link for T2 is the shared specification
+  (ADR-0021 section 3, founder decision Q1).
 ```
 
 ### TST-010 — Proof jobs are pinned, hosted and informational during the pilot
@@ -489,7 +495,8 @@ criticality: medium
 verification: test
 statement: >-
   During the formal-verification pilot, the proof jobs (kani, verus,
-  lean) SHALL run in one workflow on GitHub-hosted runners only, SHALL pin
+  lean) SHALL run in one workflow on GitHub-hosted runners only, triggered
+  by pull_request and push only, each with a timeout-minutes limit, SHALL pin
   every tool by version and SHA-256 or commit and every action by commit
   SHA, SHALL use read-only contents permission and no persisted
   credentials, and SHALL NOT be required status checks; making any of them
