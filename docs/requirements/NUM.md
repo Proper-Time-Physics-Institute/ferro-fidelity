@@ -2609,7 +2609,11 @@ parent: null
 related: [NUM-006, NUM-051, NUM-052, API-016]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
-  A1, D3). ADR-0019 (interpolation) uses NUM-046 and NUM-047.
+  A1, D3). ADR-0019 (interpolation) uses NUM-046 and NUM-047. ROADMAP 14.1
+  (2026-12-26): every bound's proof and closed form in
+  docs/validation/geom-error-model-14.1.md, evaluated by the generator
+  (tools/vectors_gen/geom_model.py, mode geom-bounds); the bound rows of
+  14.2 register those closed forms.
 ```
 
 ### NUM-051 — Stated error bounds of the rotations
@@ -2653,6 +2657,11 @@ related: [NUM-006, NUM-050, NUM-052, API-016]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 14). Dual derivative parts carry no
   proved bound in this scope; their rows use engineering tolerances.
+  ROADMAP 14.1 (2026-12-26): every bound's proof and closed form, and the
+  thresholds tau_O, tau_B, tau_E, tau_T and delta_max, in
+  docs/validation/geom-error-model-14.1.md and the generator
+  (tools/vectors_gen/geom_model.py); quaternion errors are measured modulo
+  sign; c_q = 2 exactly (M = R + delta (R - I)).
 ```
 
 ### NUM-052 — Deterministic geometry results on every target

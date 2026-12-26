@@ -652,3 +652,21 @@ pytest pin check regenerate the tables. Calibrated and derived rows carry the SH
 `rng_model.py`, `rng_cli.py`, `rng_vectors.py`, `fft_model.py`, `fft_vectors.py`, `fft_cli.py`,
 `dual_model.py` (every vectors_gen module it imports, directly or not) and the bounds they read,
 which pytest checks.
+
+## The geometry error model (ADR-0020, ROADMAP 14.1)
+
+`geom_model.py` and `geom_cli.py` hold the error model of the 3D vectors and rotations: the
+per-backend constants built from the registered rows, every bound as the closed form proved in
+`docs/validation/geom-error-model-14.1.md`, the thresholds, the algorithms in the operation order
+the crate follows, and three arithmetics (the 256-bit reference, binary64 with correctly rounded
+functions, and the perturbed model that moves every operation by its full registered bound).
+Nothing is written to `tests/vectors/` yet; ROADMAP 14.2 registers `geom.toml` from these modes.
+
+```sh
+uv run python -m vectors_gen geom-bounds        # every closed form and threshold per backend
+uv run python -m vectors_gen geom-conventions   # the conventions, checked exactly
+uv run python -m vectors_gen geom-dot2          # Dot2 and cross_accurate against exact rationals
+uv run python -m vectors_gen geom-model [--small]
+uv run python -m vectors_gen geom-sources       # ADR-0020's source entry checks and their outcome
+uv run python -m vectors_gen geom-verify [--small]   # all of the above, about 15 s
+```
