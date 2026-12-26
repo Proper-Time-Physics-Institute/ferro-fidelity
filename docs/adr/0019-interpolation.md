@@ -222,6 +222,38 @@ The 13.x sub-steps land in order; each is reviewed under ADR-0005. Registration 
 * **E1** makes extrapolation, whose error grows without bound, a visible choice. E2 is simpler but silent.
 * **F1** is the repository rule (NUM-006).
 
+## Amendment (ROADMAP 13.1, 2026-12-26)
+Engineering amendment at registration, within the founder decisions of 2026-12-24 (none changes). The generator is `tools/vectors_gen/interp_vectors.py` with the `interp-*` modes (ROADMAP 13.1).
+
+**Entry checks.** The primary texts of Higham 2002 and Higham 2004 still could not be read. As this ADR's Evidence section allows, every constant marked "entry check" is therefore **derived here** (below) and **proved per registered case**: each method runs on outward-rounded intervals in which every operation carries its registered relative error interval [1 − e, 1 + e] (f64: e = u; double-double: the REAL-DD-ADD/SUB/MUL/DIV-REL-ERR rows). The enclosure contains every result the standard model allows, so a stated bound at or above the enclosure's error holds for that case. Every registered case passes; the calibration model's errors and the correctly rounded result also stay within the stated bounds.
+
+| Constant | Resolution |
+|---|---|
+| Horner γ₂ₙ (Higham 2002 eq. 5.3) | derived (one product and one sum per step; aₙ sees 2n roundings) and enclosure-proved |
+| Horner derivatives γ₂ₙ uniform in j (§5.2) | derived (at most two roundings per pass on any path) and enclosure-proved |
+| Barycentric γ₅ₙ₊₅ (Higham 2004) | derived: weights 2n (n differences, n − 1 products, one division), each term +3, the sum n, ℓ(x) 2n + 1, the final product 1 |
+| Tridiagonal solve (Theorem 9.12) | re-derived for the pinned order: \|ΔA\| ≤ γ₄\|L̂\|\|Û\|, and \|L̂\|\|Û\| = L̂Û ≤ \|Â\|/(1 − γ₁) for the positive moment matrix |
+| Divided differences, order 3n (§5.3) | derived: three roundings per level, one per confluent division: γ₃d₊₁ |
+
+**Pinned orders and counts (re-derived).**
+* **Horner.** y ← x·y + aᵢ (product, then sum). In the derivative scheme the first write of each yⱼ is a copy of yⱼ₋₁ (no rounding). The output j!·yⱼ is exact for j ≤ 2 and one rounded product for j ≥ 3. Bound: j!·γ₂ₙ·Sⱼ for j ≤ 2 and j!·γ₂ₙ₊₁·Sⱼ for j ≥ 3, with Sⱼ = Σᵢ C(i, j)|aᵢ||x|ⁱ⁻ʲ. `horner` and `horner_derivs` give the same value bits.
+* **Lagrange.** Each weight's product starts from its first difference; a single node has w = 1 with no operation. At a node the result is fⱼ with bound 0 (a registered case).
+* **Hermite.** Coefficient bound γ₃d₊₁|T|_d. Value and derivatives: p⁽ʲ⁾ is bounded by j!·Σₖ γ_{Pₖ (+1 for j ≥ 3)} |T|ₖ e_{k−j}(|x − z₀|, …, |x − z_{k−1}|), with Pₖ = 3k + 1 + evalₖ, evalₖ = 3k + 1 for k < N − 1 and 3(N − 1) for the top coefficient. This is the composition of §3's two statements, path by path.
+* **Spline moments.** With exact A and r: |Â − A| ≤ γ₂|A| (spacings and the diagonal sums); |r̂ − r| ≤ γ₅ρ, ρᵢ = 6(|dᵢ| + |dᵢ₋₁|) (clamped ends: 6(|d₀| + |f′₀|) and its mirror); the solve gives (Â + ΔA₁)M̂ = r̂ with |ΔA₁| ≤ γ₄|L̂||Û|. Hence (A + ΔA)M̂ = r + Δr with |ΔA| ≤ η|A|, η = γ₂ + γ₄(1 + γ₂)/(1 − γ₁), and with ‖(I − |N|)⁻¹‖∞ ≤ 2 and row sums of |A| at most 3/2 of the diagonal: ‖M̂ − M‖∞ ≤ δM = (2R + 3η‖M‖∞)/(1 − 3η), R = maxᵢ γ₅ρᵢ/Dᵢᵢ.
+* **Spline evaluation.** Per-term counts: s: 12, 8 and 7 (the cubic term, the b term, the a term); s′: 9, 5 and 5; s″: 5. The bound is these γ's times the terms in absolute value, with |Mᵢ| replaced by |Mᵢ| + δM, plus δM times the moments' absolute coefficients.
+* **Bilinear.** Value γ₁₁ (as stated); the partials count 8, not the 9 stated in §5. The rows use γ₈; γ₉ remains a valid, looser bound.
+* **Double-double.** e is the largest registered operation bound (the division row, 9.8 u²). No intermediate may fall below 2⁻⁹⁶⁰ (as in ADR-0015).
+
+**Underflow edge** (review of #110). Every stated bound assumes no intermediate result below the normal binary64 range (2⁻⁹⁶⁰ for double-double); the model counts such results, and the registered bound cases have none. The behaviour row BILINEAR-UNDERFLOW-EDGE records what happens otherwise: with xs = [−2⁶⁰⁰, 2⁻⁶⁰⁰], (x, y) = (0, 0) and f₀₀ = 2⁷⁰⁰, the complement t̄ underflows to 0, the computed value is 0 where the exact value is 2⁻⁵⁰⁰, and γ₁₁Σ|wₖfₖ| does not hold.
+
+**Validation order.** Pinned as Empty, LengthMismatch, NotFinite (nodes, axes, abscissae), ZeroMultiplicity, TooManyDerivatives, DuplicateNode or NotIncreasing, SpanOverflow, WeightRange, OutOfRange, then, at evaluation, IntermediateRange. `BufferShort` concerns caller buffers only and is registered with the crate (13.2, 13.3).
+
+**Reproducer rows.** HORNER-DERIV-REPRO-8 and -16; HERMITE-DD-REPRO-2NODES and HERMITE-DD-REPRO-CONFLUENT (a seeded search of 4000 draws: 2.63u and 3.45u, beyond the withdrawn γ₁ and γ₂); BILINEAR-COMPLEMENT-REPRO; SPLINE-COMPLEMENT-REPRO (new: the same data on a spline, where b = h − a would miss the bound by many decades); the LAGRANGE-DUAL-AT-NODE behaviour row.
+
+**Truncation.** On uniform knots x⁴ gives the clamped spline error h⁴f⁽⁴⁾/384 (the cubic Hermite term), a fifth of the 5/384 bound; the best-possible constant is cited (Hall and Meyer 1976), not pinned by a row.
+
+**References** (AGENTS.md rule 7): Higham 2002 (the standard model, Lemma 3.1 and the γₖ notation; the bounds of §5.1–5.3 and Theorem 9.12 re-derived, not copied); Higham 2004 (forms only); Hall and Meyer 1976; Joldes, Muller and Popescu 2017 through the registered REAL-DD-* rows; mpmath's interval arithmetic. No GPL, LGPL, Hipparchus or Orekit source was read.
+
 ## Amendment of ADR-0001 (proposed with this ADR)
 ADR-0001's L2 row gains "interpolation (polynomial evaluation, barycentric Lagrange, confluent Hermite, cubic splines, bilinear grids; ADR-0019)", with the crate `ferro-fidelity-interp`. The growth rule asks for a consumer requirement: FerroAstro files it as an issue labelled `consumer:ferroastro`, stated in mathematical terms, before 13.3 merges.
 

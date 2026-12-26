@@ -2531,7 +2531,11 @@ acceptance: >-
   tests load the -BOUND and -TARGET rows of tests/vectors/interp.toml and
   check the measured error against an mpmath reference at >= 256 bits;
   truncation rows on registered smooth functions check the documented
-  remainder; exact node hits return the data exactly.
+  remainder; exact node hits return the data exactly. The refuting-check
+  reproducers are registered rows: HORNER-DERIV-REPRO-8, HORNER-DERIV-REPRO-16,
+  HERMITE-DD-REPRO-2NODES, HERMITE-DD-REPRO-CONFLUENT, BILINEAR-COMPLEMENT-REPRO,
+  SPLINE-COMPLEMENT-REPRO and the behaviour row LAGRANGE-DUAL-AT-NODE; the
+  underflow edge is the behaviour row BILINEAR-UNDERFLOW-EDGE.
 source: >-
   ADR-0019 (source-check table); Higham 2002 (eq. 5.3, Theorem 9.12);
   Higham 2004 (IMA J. Numer. Anal. 24); Hall and Meyer 1976 (J. Approx.
@@ -2565,7 +2569,9 @@ acceptance: >-
   Digest set INTERP hashes every method's outputs on the registered cases
   in f64 and double-double and matches digest vectors pinned when the set
   lands, natively on x86_64 Linux and in the digest (aarch64) job; a source
-  scan finds no mul_add or fma call (empty FMA_SITES).
+  scan finds no mul_add or fma call (empty FMA_SITES). The pinned complement
+  orders are checked by the rows BILINEAR-COMPLEMENT-REPRO and
+  SPLINE-COMPLEMENT-REPRO, which the withdrawn orders fail.
 source: >-
   NUM-006; ADR-0019.
 parent: null
