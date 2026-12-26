@@ -35,6 +35,7 @@ there) stays in FerroAstro.
 | 12 | In-house statistical test battery for `ferro-fidelity-rng`, replacing PractRand (founder decision 2026-12-23, "Write our own"). Designed in [ADR-0017](../adr/0017-rng-statistical-battery.md) (sub-steps 12.1–12.5 below; founder decisions 2026-12-23: A1, D1, E1, B1, F1) | L3 | `ferro-fidelity-battery` | step 9 |
 | 13 | Interpolation: polynomial evaluation with derivatives, barycentric Lagrange, confluent Hermite with derivatives, natural and clamped cubic splines, bilinear grids; generic over `Real` (f64, double-double, `Dual`), stated rounding bounds, no FMA. Requested by FerroAstro for its Orekit port lane (FerroAstro ADR-0021 §7, phase O1; founder decision 2026-12-23, "Both, interpolation first"). Designed in [ADR-0019](../adr/0019-interpolation.md) (sub-steps 13.1–13.5 below; founder decisions 2026-12-24: A1, D1, E1, caller node order, no truncation estimate) | L2 | `ferro-fidelity-interp` | steps 1, 11 (`ferro-fidelity-dual` as a dev-dependency for the Dual rows) |
 | 14 | 3D vectors and rotations, generic over `Real` (f64, double-double, `Dual`), for FerroAstro's Orekit port lane (FerroAstro ADR-0021 D-10; founder decision 2026-12-23, "Both, interpolation first": interpolation is step 13, ADR-0019; this step is designed in parallel, 2026-12-24). Designed in [ADR-0020](../adr/0020-vectors-and-rotations.md) (sub-steps 14.1–14.5 below; founder decisions 2026-12-24: A1, B1, C1, D3, E1) | L2 | `ferro-fidelity-geom` | step 1, step 4 (the ADR-0008 bounds of `hypot`, `sin_cos`, `atan2` and `sqrt`); steps 11 and 3 for the tests only (`ferro-fidelity-dual` and `ferro-fidelity-oracle` as dev-dependencies) |
+| 15 | Formal-verification pilot of Kani, Verus and Lean on three registered targets (the RNG 256-bit counter, the error-free transformations of `ferro-fidelity-real`, fixed-point exact arithmetic and Lemire), with a report that recommends a tool per layer for ferro-fidelity and FerroAstro (founder decision 2026-12-26, "Do a pilot of Kani, LEAN, and Verus to find how to do formal verification of the entire code base"). Designed in [ADR-0021](../adr/0021-formal-verification-pilot.md) (sub-steps 15.1–15.5 below). Status: designed; 15.1 next | — (proof harnesses; no published crate) | `verify/verus-pilot` (unpublished), `proofs/lean/` | steps 2, 9 and 1 (the targets) |
 
 Step 6 may use the root finder of step 5 for its turning-point search: same-layer dependencies
 are allowed (maintainer decision of 2026-11-30; DEP-005), provided the graph stays acyclic.
@@ -295,3 +296,18 @@ Added 2026-12-24: the second of the two ferro-fidelity requests from FerroAstro'
 | 14.3 | New L2 crate `ferro-fidelity-geom`: `Vec3`, `Mat3`, `Rotation`, the representations, TRIAD and minimal rotation, kinematics, `GeomError`; tests against the registered rows; ADR-0001's L2 row and `tools/check_layers.py` updated | `ferro-fidelity-geom` | NUM-050, NUM-051, API-016, DEP-022 |
 | 14.4 | Digest set GEOM, also in the `digest (aarch64)` job | `ferro-fidelity-geom` | NUM-052 |
 | 14.5 | Hand-off to FerroAstro: a release note naming the commit FerroAstro pins (FerroAstro ADR-0017) for its O3 phase | — | API-016 |
+
+## Step 15 in detail (formal-verification pilot, ADR-0021)
+
+Added 2026-12-26 on the founder's decision of that day. The pilot runs in parallel with steps 3,
+12, 13 and 14. It changes no published crate's behaviour or dependency graph (DEP-023), and its CI
+jobs are informational on GitHub-hosted runners (TST-010). **Status: designed (ADR-0021); 15.1
+next.** The Lean sub-step is built in the workflow_user session's Lean lane (ADR-0021 section 3).
+
+| Sub-step | Content | Where | Requirements |
+|---|---|---|---|
+| 15.1 | Tool pinning and licence audit: Kani (with CBMC and its SAT back ends), Verus (with vstd and Z3), Lean 4 with Mathlib, Charon and Aeneas; versions, SHA-256 or commits, licences recorded; the informational `formal.yml` workflow skeleton | `docs/validation/formal-verification-pilot.md`, `.github/workflows/formal.yml` | DEP-023, TST-010 |
+| 15.2 | Kani: T1 (counter_add, Stream::at), T2 (two_sum, fast_two_sum, two_prod, bit-precise; f32 analogues if f64 does not finish), T3 (fixed-point exact arithmetic, lemire_threshold, below), each with a planted mutant that fails | `#[cfg(kani)]` modules in rng, real, fixed | TST-009 |
+| 15.3 | Verus: T1 and Lemire in an unpublished annotated crate, with a bit-for-bit equivalence check against the shipped functions; T2 recorded as expressible or not | `verify/verus-pilot/` | TST-009, DEP-023 |
+| 15.4 | Lean (workflow_user lane): an IEEE binary64 model written from IEEE 754-2019 and the cited texts; the exactness of 2Sum, Fast2Sum and 2Prod; the link to the Rust by the founder-chosen route (ADR-0021 Q1); T1 via Charon/Aeneas if the pilot reaches it | `proofs/lean/` | TST-009 |
+| 15.5 | Pilot report: every (tool, target) row with outcome, effort, run time, memory, findings, maintenance cost and planted mutant; the per-layer recommendation for ferro-fidelity and FerroAstro with a cost estimate; adoption then goes to the founder | `docs/validation/formal-verification-pilot.md` | TST-009 |
