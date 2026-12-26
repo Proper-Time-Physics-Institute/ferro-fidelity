@@ -35,7 +35,7 @@ import hashlib
 import itertools
 import math
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fractions import Fraction
 
 import mpmath
@@ -307,18 +307,16 @@ def gap_probs(p: Fraction, t: int) -> list[Fraction]:
     return [p * q**r for r in range(t)] + [q**t]
 
 
-def first_gap_exhaustive(d: int, a: int, n: int) -> list[Fraction]:
-    """P(the first visit to the a-symbol set is preceded by exactly r others), alphabet size d.
+def first_gap_exhaustive(d: int, a: int, t: int) -> list[Fraction]:
+    """Enumerate all d^t strings: P(first a-symbol after exactly r others), r < t, and P(none).
 
-    Enumerates all d^n strings; returns r = 0..n-1 (strings with no visit are not counted).
+    The last cell, no visit among the first t symbols, is the gap test's tail cell r >= t.
     """
-    counts = [0] * n
-    for s in itertools.product(range(d), repeat=n):
-        for r, x in enumerate(s):
-            if x < a:
-                counts[r] += 1
-                break
-    return [Fraction(c, d**n) for c in counts]
+    counts = [0] * (t + 1)
+    for s in itertools.product(range(d), repeat=t):
+        r = next((i for i, x in enumerate(s) if x < a), t)
+        counts[r] += 1
+    return [Fraction(c, d**t) for c in counts]
 
 
 def walk_joint(length: int) -> dict[tuple[int, int], int]:
@@ -445,10 +443,12 @@ def null_failures() -> list[str]:  # noqa: PLR0912
     for n, k in SMALL_COLLISION:
         if collision_pmf(n, k) != collision_exhaustive(n, k):
             found.append(f"collision n={n} k={k}: recurrence != enumeration")
-        two = convolve_power(collision_pmf(n, k), 2)
-        brute = convolve(collision_exhaustive(n, k), collision_exhaustive(n, k))
-        if two != brute or sum(two.values()) != 1:
-            found.append(f"collision n={n} k={k}: convolution of 2 sub-runs wrong")
+        one = collision_exhaustive(n, k)
+        brute = {0: Fraction(1)}
+        for r in range(1, max(CONV_POWERS) + 1):
+            brute = convolve(brute, one)
+            if r in CONV_POWERS and convolve_power(collision_pmf(n, k), r) != brute:
+                found.append(f"collision n={n} k={k}: sum of {r} sub-runs wrong")
     for rows, cols in SMALL_RANK:
         formula = [gf2_rank_prob(rows, cols, r) for r in range(min(rows, cols) + 1)]
         if formula != gf2_rank_exhaustive(rows, cols):
@@ -457,10 +457,8 @@ def null_failures() -> list[str]:  # noqa: PLR0912
         if [lc_count(n, lc) for lc in range(n + 1)] != lc_exhaustive(n):
             found.append(f"linear complexity n={n}: Rueppel != Berlekamp-Massey enumeration")
     for d, a, n in SMALL_GAP:
-        p = Fraction(a, d)
-        want = [p * (1 - p) ** r for r in range(n)]
-        if first_gap_exhaustive(d, a, n) != want:
-            found.append(f"gap d={d} a={a} n={n}: geometric != enumeration")
+        if gap_probs(Fraction(a, d), n) != first_gap_exhaustive(d, a, n):
+            found.append(f"gap d={d} a={a} t={n}: gap_probs != enumeration (with the tail cell)")
     for length in SMALL_WALK:
         if walk_joint(length) != walk_exhaustive(length):
             found.append(f"walk length={length}: recurrence != enumeration")
@@ -490,25 +488,123 @@ SMALL_RANK = ((1, 1), (2, 2), (2, 3), (3, 3), (3, 4), (4, 4))
 SMALL_LC = (1, 2, 3, 5, 8, 10, 13, 16)
 SMALL_GAP = ((2, 1, 8), (4, 1, 7), (5, 2, 6), (8, 3, 5))
 SMALL_WALK = (1, 2, 3, 6, 10, 14)
+#: Sub-run counts at which convolve_power is checked against repeated convolution.
+CONV_POWERS = (2, 3, 4, 8, 37)
 
 # --- Tails: the B1 log-space construction modelled at REF_BITS bits -------------------------------
 
 
 @dataclass
 class Tail:
-    """The result of one B1 tail: ln p, the number of terms summed, and the bounds used."""
+    """The result of one B1 tail: ln p, the terms summed and the stated error bound.
+
+    err is the stated absolute error bound of ln p in units of u^2, accumulated operation by
+    operation from the registered double-double bounds (:class:`Ops`); remainder and dropped
+    are the truncation and dropped-mass bounds relative to the sum, already included in err.
+    """
 
     ln_p: mpf
     terms: int
-    remainder: mpf  # registered remainder bound, relative to the sum
-    dropped: mpf  # bound on the dropped mass, relative to the sum
-    max_abs_ln_a: mpf = field(default_factory=lambda: mpf(0))  # largest |ln a| in a recurrence
+    remainder: mpf
+    dropped: mpf
+    err: mpf
+    dropped_terms: int = 0
+
+
+@dataclass
+class Val:
+    """A computed value and the bound on its absolute error (both mpf; error absolute)."""
+
+    v: mpf
+    e: mpf
+
+
+def _hash_sign(seed: int, i: int) -> int:
+    return 1 if hashlib.sha256(f"{seed}:{i}".encode()).digest()[0] & 1 else -1
+
+
+#: Perturbation patterns of the M2 check: every result moved by its full registered bound.
+PATTERNS = ("plus", "minus", "alternate", "hash0", "hash1")
+
+
+class Ops:
+    """The arithmetic of the B1 model at REF_BITS bits, with the error bound carried along.
+
+    Each operation returns a :class:`Val` whose error grows by that operation's registered bound:
+    ln, exp, add and integer multiplication relative to their result (REAL-DD-LN/EXP/ADD/MUL-
+    REL-ERR), ln Gamma absolute over max(1, |ln Gamma|) (SPECIAL-DD-LNGAMMA-ERR). With a pattern,
+    each result is also moved by its full bound, with sign +, -, alternating or seeded (the
+    perturbed runs of the M2 check); without one the arithmetic is exact at REF_BITS bits.
+    """
+
+    def __init__(self, pattern: str | None = None) -> None:
+        """Create the exact arithmetic, or the one perturbed by a pattern of PATTERNS."""
+        self.pattern = pattern
+        self.count = 0
+
+    def _delta(self, bound: float) -> mpf:
+        if self.pattern is None:
+            return mpf(0)
+        self.count += 1
+        if self.pattern == "plus":
+            s = 1
+        elif self.pattern == "minus":
+            s = -1
+        elif self.pattern == "alternate":
+            s = 1 if self.count % 2 else -1
+        else:
+            s = _hash_sign(int(self.pattern[4:]), self.count)
+        return s * bound * u2()
+
+    @staticmethod
+    def exact(x: Fraction | int) -> Val:
+        """Return an exact input (an integer or the dyadic statistic)."""
+        return Val(to_mp(Fraction(x)), mpf(0))
+
+    def ln(self, x: Fraction | int) -> Val:
+        """Ln of an exact positive argument inside REAL-DD-LN-REL-ERR's domain."""
+        v = _ln(x)
+        return Val(v * (1 + self._delta(DD_LN)), abs(v) * DD_LN * u2())
+
+    def add(self, x: Val, y: Val, sign: int = 1) -> Val:
+        """Return x + sign y."""
+        v = (x.v + sign * y.v) * (1 + self._delta(DD_ADD))
+        return Val(v, x.e + y.e + abs(v) * DD_ADD * u2())
+
+    def mul(self, k: int, x: Val) -> Val:
+        """Return k x for an exact integer k."""
+        v = k * x.v * (1 + self._delta(DD_MUL))
+        return Val(v, abs(k) * x.e + abs(v) * DD_MUL * u2())
+
+    def exp_rel(self, x: Val) -> tuple[mpf, mpf]:
+        """Exp of x, with its relative error bound (first order: x's error plus DD_EXP u^2)."""
+        if not EXP_DOMAIN[0] <= x.v <= EXP_DOMAIN[1]:
+            raise ValueError("exp argument outside REAL-DD-EXP-REL-ERR's domain")
+        return mpmath.exp(x.v) * (1 + self._delta(DD_EXP)), x.e + DD_EXP * u2()
+
+    def lngamma(self, k: int) -> Val:
+        """Ln Gamma(k), k a positive integer inside SPECIAL-DD-LNGAMMA-ERR's domain."""
+        if k > mpf(2) ** LNGAMMA_CAP:
+            raise ValueError("ln Gamma argument above its registered domain")
+        v = mpmath.loggamma(k)
+        b = DD_LNGAMMA * max(mpf(1), abs(v)) * u2()
+        d = self._delta(DD_LNGAMMA)
+        return Val(v + (b if d > 0 else -b if d < 0 else 0), b)
+
+    def ln_factorial(self, k: int) -> Val:
+        """Ln k!: the ln recurrence up to LNFACT_RECURRENCE_LIMIT, ln Gamma(k + 1) above it."""
+        if k > LNFACT_RECURRENCE_LIMIT:
+            return self.lngamma(k + 1)
+        acc = Val(mpf(0), mpf(0))
+        for j in range(2, k + 1):
+            acc = self.add(acc, self.ln(j))
+        return acc
 
 
 def _ln(x: Fraction | int | mpf) -> mpf:
     """Ln at the working precision, refusing arguments outside the registered ln domain."""
     q = Fraction(x) if isinstance(x, Fraction | int) else None
-    v = mpf(x.numerator) / x.denominator if isinstance(x, Fraction) else mpf(x)
+    v = to_mp(q) if q is not None else mpf(x)
     if v <= 0:
         raise ValueError("ln of a non-positive value")
     _m, e = mpmath.frexp(v)
@@ -519,88 +615,124 @@ def _ln(x: Fraction | int | mpf) -> mpf:
 
 
 def ln_factorial(k: int) -> mpf:
-    """Ln k!: the recurrence below LNFACT_RECURRENCE_LIMIT, ln Gamma(k + 1) above it."""
-    if k <= LNFACT_RECURRENCE_LIMIT:
-        return mpmath.fsum(_ln(j) for j in range(2, k + 1))
-    if k + 1 > mpf(2) ** LNGAMMA_CAP:
-        raise ValueError("ln Gamma argument above its registered domain")
-    return mpmath.loggamma(k + 1)
+    """Ln k! in exact arithmetic (the reference side of :meth:`Ops.ln_factorial`)."""
+    return Ops().ln_factorial(k).v
+
+
+def _stop(cur: mpf, ln_max: mpf, ln_s: mpf, r: mpf) -> bool:
+    """Test the stop rule in log space: ln t_j + ln(r / (1 - r)) <= -110 ln 2 + ln S.
+
+    It needs r < 1. ln(1 - r) is taken as -r when r < 2^-60 (its error r^2/2 is below 2^-121),
+    so every ln argument stays in REAL-DD-LN-REL-ERR's domain; the comparison has slack 2^-10 in
+    ln, absorbing the test's own rounding (the stop point only moves the remainder bound, which
+    is computed and counted).
+    """
+    if r >= 1 or r <= 0:
+        return bool(r <= 0)
+    ln_1mr = -r if r < mpf(2) ** -60 else mpmath.log(1 - r)
+    lhs = cur - ln_max + mpmath.log(r) - ln_1mr
+    return bool(lhs <= -STOP_EXP * mpmath.log(2) + ln_s - mpf(2) ** -10)
 
 
 def _sum_logspace(
-    ln_first: mpf, ln_ratio: Callable[[int], mpf], count: int | None, ratio: Callable[[int], mpf]
+    ops: Ops,
+    first: Val,
+    step: Callable[[int, Val], Val],
+    count: int | None,
+    ratio: Callable[[int], mpf],
 ) -> Tail:
-    """Sum t_0, t_1, ... from ln t_0 and the log-ratios ln(t_{j+1}/t_j) (ADR-0017 B1).
+    """Sum t_0, t_1, ... from ln t_0 and a step ln t_{j+1} = step(j, ln t_j) (ADR-0017 B1).
 
     count is the number of terms of a finite sum, or None for a series. The sum stops at the
-    first j where the ratio is below 1, has not increased since the previous step and the
-    geometric remainder t_j r_j / (1 - r_j) is at most 2^-110 of the partial sum (finding F-1:
-    ADR-0017 states the rule for ratios of at most 1/2; it is sound for any non-increasing ratio
-    below 1, which the binomial tails need). Terms below e^-77 of the running largest are dropped;
-    their number times e^-77 bounds their mass.
+    first j with t_j r_j / (1 - r_j) <= 2^-110 of the partial sum, where r_j = t_{j+1}/t_j < 1.
+    That remainder bound needs r_i non-increasing for every i >= j; every B1 tail has that
+    property by construction (finding F-1), and nothing here tests it. Pass 1 forms the ln t_j
+    and decides the stop; pass 2 sums exp(ln t_j - ln t_max) over the terms within e^-77 of the
+    largest (the others are dropped, their number times e^-77 bounding their mass) and returns
+    ln t_max + ln S, clamped to <= 0.
     """
-    stop = mpf(2) ** -STOP_EXP
-    ln_max = cur = ln_first
-    s = mpf(1)  # partial sum in units of exp(ln_max)
-    terms, dropped, j = 1, 0, 0
+    lns = [first]
+    ln_max = first.v
+    ln_s = mpf(0)  # running ln of the partial sum in units of exp(ln_max), for the stop test
     remainder = mpf(0)
-    prev_r = ratio(0)
-    while count is None or terms < count:
-        if terms > TERM_CAP:
+    j = 0
+    while count is None or len(lns) < count:
+        if len(lns) > TERM_CAP:
             raise ValueError("term cap exceeded")
         r = ratio(j)
-        t_rel = mpmath.exp(cur - ln_max)
-        if r < 1 and r <= prev_r and t_rel * r / (1 - r) <= stop * s:
-            remainder = t_rel * r / (1 - r) / s
+        if _stop(lns[-1].v, ln_max, ln_s, r):
+            remainder = 2 * mpmath.exp(lns[-1].v - ln_max + mpmath.log(r) - mpmath.log1p(-r) - ln_s)
             break
-        prev_r = r
-        cur = cur + ln_ratio(j)
+        nxt = step(j, lns[-1])
+        lns.append(nxt)
         j += 1
-        terms += 1
-        if cur > ln_max:
-            s = s * mpmath.exp(ln_max - cur) + 1
-            ln_max = cur
-        elif cur - ln_max >= -EXP_SPAN:
-            s += mpmath.exp(cur - ln_max)
+        if nxt.v > ln_max:
+            ln_s = mpmath.log(mpmath.exp(ln_s + ln_max - nxt.v) + 1)
+            ln_max = nxt.v
         else:
-            dropped += 1
-    return Tail(ln_max + mpmath.log(s), terms, remainder, dropped * mpmath.exp(-EXP_SPAN) / s)
+            ln_s = mpmath.log(mpmath.exp(ln_s) + mpmath.exp(nxt.v - ln_max))
+    top = max(lns, key=lambda x: x.v)
+    s = mpf(0)
+    rel = mpf(0)
+    kept = 0
+    for x in lns:
+        d = ops.add(x, top, -1)
+        if d.v < -EXP_SPAN:
+            continue
+        t, t_rel = ops.exp_rel(d)
+        s = (s + t) * (1 + ops._delta(DD_ADD)) if kept else t
+        rel = max(rel, t_rel)
+        kept += 1
+    rel += max(kept - 1, 0) * DD_ADD * u2()
+    dropped_terms = len(lns) - kept
+    dropped = dropped_terms * mpmath.exp(-EXP_SPAN) / s
+    t_minus_1 = s - 1
+    if t_minus_1 < mpf(2) ** -60:
+        ln_s_v = Val(t_minus_1 - t_minus_1**2 / 2, rel + 2 * DD_ADD * u2() * abs(t_minus_1))
+    else:
+        v = mpmath.log(s) * (1 + ops._delta(DD_LN))
+        ln_s_v = Val(v, rel + abs(v) * DD_LN * u2())
+    out = ops.add(top, ln_s_v)
+    err = (out.e + remainder + dropped) * (1 + mpf(2) ** -40) + mpf(2) ** -200
+    return Tail(min(out.v, mpf(0)), len(lns), remainder, dropped, err / u2(), dropped_terms)
 
 
-def chi2_right(nu: int, x: Fraction) -> Tail:
+def chi2_right(nu: int, x: Fraction, ops: Ops | None = None) -> Tail:
     """Q(nu, x) = e^(-x/2) sum_{j<nu/2} (x/2)^j / j!, even nu (a finite sum)."""
+    ops = ops or Ops()
     _check_chi2(nu, x)
     a = x / 2
     if a == 0:
-        return Tail(mpf(0), 1, mpf(0), mpf(0))
-    ln_a = _ln(a)
-    t = _sum_logspace(
-        -mpf(a.numerator) / a.denominator,
-        lambda j: ln_a - _ln(j + 1),
+        return Tail(mpf(0), 1, mpf(0), mpf(0), mpf(0))
+    ln_a = ops.ln(a)
+    av = to_mp(a)
+    return _sum_logspace(
+        ops,
+        Val(-av, mpf(0)),
+        lambda j, t: ops.add(ops.add(t, ln_a), ops.ln(j + 1), -1),
         nu // 2,
-        lambda j: mpf(a.numerator) / a.denominator / (j + 1),
+        lambda j: av / (j + 1),
     )
-    t.max_abs_ln_a = abs(ln_a)
-    return t
 
 
-def chi2_left(nu: int, x: Fraction) -> Tail:
+def chi2_left(nu: int, x: Fraction, ops: Ops | None = None) -> Tail:
     """P(nu, x) = e^(-x/2) sum_{j>=0} (x/2)^(nu/2+j) / (nu/2 + j)!, even nu (a series)."""
+    ops = ops or Ops()
     _check_chi2(nu, x)
     a = x / 2
     if a == 0:
         raise ValueError("chi^2 left tail at x = 0 is 0: reported as below e^-600 (open point F-3)")
-    ln_a = _ln(a)
+    ln_a = ops.ln(a)
     h = nu // 2
-    av = mpf(a.numerator) / a.denominator
-    t = _sum_logspace(
-        -av + h * ln_a - ln_factorial(h),
-        lambda j: ln_a - _ln(h + j + 1),
+    av = to_mp(a)
+    first = ops.add(ops.add(Val(-av, mpf(0)), ops.mul(h, ln_a)), ops.ln_factorial(h), -1)
+    return _sum_logspace(
+        ops,
+        first,
+        lambda j, t: ops.add(ops.add(t, ln_a), ops.ln(h + j + 1), -1),
         None,
         lambda j: av / (h + j + 1),
     )
-    t.max_abs_ln_a = abs(ln_a)
-    return t
 
 
 def _check_chi2(nu: int, x: Fraction) -> None:
@@ -610,67 +742,101 @@ def _check_chi2(nu: int, x: Fraction) -> None:
         raise ValueError("chi^2 statistic outside [0, cap]")
 
 
-def poisson_left(lam: Fraction, k: int) -> Tail:
+def _poisson_first(ops: Ops, lam: Fraction, k: int) -> tuple[Val, mpf]:
+    ln_l = ops.ln(lam)
+    first = ops.add(ops.add(Val(-to_mp(lam), mpf(0)), ops.mul(k, ln_l)), ops.ln_factorial(k), -1)
+    return first, to_mp(lam)
+
+
+def poisson_left(lam: Fraction, k: int, ops: Ops | None = None) -> Tail:
     """P(X <= k) = sum_{j<=k} e^-lam lam^j / j!, summed from j = k downwards (a finite sum)."""
-    ln_l = _ln(lam)
-    lv = mpf(lam.numerator) / lam.denominator
-    t = _sum_logspace(
-        -lv + k * ln_l - ln_factorial(k),
-        lambda j: _ln(k - j) - ln_l,
+    ops = ops or Ops()
+    first, lv = _poisson_first(ops, lam, k)
+    ln_l = ops.ln(lam)
+    return _sum_logspace(
+        ops,
+        first,
+        lambda j, t: ops.add(ops.add(t, ops.ln(k - j)), ln_l, -1),
         k + 1,
         lambda j: (k - j) / lv,
     )
-    t.max_abs_ln_a = abs(ln_l)
-    return t
 
 
-def poisson_right(lam: Fraction, k: int) -> Tail:
+def poisson_right(lam: Fraction, k: int, ops: Ops | None = None) -> Tail:
     """P(X >= k) = sum_{j>=k} e^-lam lam^j / j! (a series)."""
-    ln_l = _ln(lam)
-    lv = mpf(lam.numerator) / lam.denominator
-    t = _sum_logspace(
-        -lv + k * ln_l - ln_factorial(k),
-        lambda j: ln_l - _ln(k + j + 1),
+    ops = ops or Ops()
+    first, lv = _poisson_first(ops, lam, k)
+    ln_l = ops.ln(lam)
+    return _sum_logspace(
+        ops,
+        first,
+        lambda j, t: ops.add(ops.add(t, ln_l), ops.ln(k + j + 1), -1),
         None,
         lambda j: lv / (k + j + 1),
     )
-    t.max_abs_ln_a = abs(ln_l)
-    return t
 
 
-def binomial_right(n: int, k: int) -> Tail:
+def binomial_right(n: int, k: int, ops: Ops | None = None) -> Tail:
     """P(X >= k) for X ~ Binomial(n, 1/2), summed from j = k upwards (finite, may stop early)."""
-    ln_first = ln_factorial(n) - ln_factorial(k) - ln_factorial(n - k) - n * mpmath.log(2)
+    ops = ops or Ops()
+    first = ops.add(
+        ops.add(ops.add(ops.ln_factorial(n), ops.ln_factorial(k), -1), ops.ln_factorial(n - k), -1),
+        ops.mul(n, ops.ln(2)),
+        -1,
+    )
     return _sum_logspace(
-        ln_first,
-        lambda j: _ln(n - k - j) - _ln(k + j + 1),
+        ops,
+        first,
+        lambda j, t: ops.add(ops.add(t, ops.ln(n - k - j)), ops.ln(k + j + 1), -1),
         n - k + 1,
         lambda j: mpf(n - k - j) / (k + j + 1),
     )
 
 
-def binomial_left(n: int, k: int) -> Tail:
+def binomial_left(n: int, k: int, ops: Ops | None = None) -> Tail:
     """P(X <= k) for X ~ Binomial(n, 1/2), by symmetry P(X >= n - k)."""
-    return binomial_right(n, n - k)
+    return binomial_right(n, n - k, ops)
 
 
 def ln_p_bound(t: Tail, stat_sensitivity: mpf | None = None) -> mpf:
-    """Stated absolute error bound of ln p (u^2), from the registered double-double bounds.
+    """Return the stated absolute error bound of ln p in u^2 (ADR-0017 B1; NUM-044).
 
-    Each term's ln comes from j recurrence steps, each adding one ln (|ln a| and ln(j + 1) times
-    DD_LN) and two additions (2 DD_ADD times the running |ln t|); one exp per term (DD_EXP);
-    J additions (J DD_ADD); the final ln of the sum (DD_LN, relative to |ln S| <= ln J); the
-    remainder and dropped-mass bounds; and the statistic's error amplified by the tail's
-    sensitivity (ADR-0017 B1). An engineering bound, as ADR-0008's are.
+    t.err carries every operation of the start term and the recurrence (ln, the integer
+    multiplications, ln k! by the recurrence or ln Gamma, the additions), the subtraction of
+    ln t_max, the exp of every kept term, the J - 1 additions of the sum, the final ln and the
+    addition of ln t_max, and the remainder and dropped-mass bounds; stat_sensitivity adds the
+    statistic's own error amplified by the tail (for chi^2, (x/2 + nu/2) eps_x). An engineering
+    bound, as ADR-0008's are.
     """
-    j = mpf(t.terms)
-    ln_j = mpmath.log(j + 1)
-    run = t.max_abs_ln_a + ln_j
-    lnt_max = abs(t.ln_p) + j * run
-    per_term = j * (run * DD_LN + 2 * DD_ADD * lnt_max)
-    total = per_term + DD_EXP + j * DD_ADD + DD_LN * ln_j
-    extra = mpf(0) if stat_sensitivity is None else stat_sensitivity
-    return total + (t.remainder + t.dropped) / u2() + extra
+    return t.err + (mpf(0) if stat_sensitivity is None else stat_sensitivity)
+
+
+TAIL_FUNCS: dict[str, Callable[..., Tail]] = {
+    "chi2-right": chi2_right,
+    "chi2-left": chi2_left,
+    "poisson-right": poisson_right,
+    "poisson-left": poisson_left,
+    "binomial-right": binomial_right,
+    "binomial-left": binomial_left,
+}
+
+
+def perturbed_failures(cases: Sequence[tuple[str, tuple[object, ...]]]) -> list[str]:
+    """M2: every case run with each operation moved by its full bound, error within the bound."""
+    found = []
+    with mp.workprec(REF_BITS):
+        for name, args in cases:
+            base = TAIL_FUNCS[name](*args)
+            for pattern in PATTERNS:
+                t = TAIL_FUNCS[name](*args, ops=Ops(pattern))
+                err = abs(t.ln_p - base.ln_p) / u2()
+                allowed = max(t.err, base.err) + (base.remainder + base.dropped) / u2()
+                if err > allowed:
+                    found.append(
+                        f"{name}{args} {pattern}: error {mpmath.nstr(err, 4)} u^2 above the "
+                        f"stated {mpmath.nstr(allowed, 4)}"
+                    )
+    return found
 
 
 def chi2_ref(nu: int, x: Fraction, side: str) -> mpf:
@@ -706,6 +872,31 @@ TAIL_GRID: list[tuple[str, int | Fraction, Fraction | int]] = [
     ("poisson", Fraction(1 << 17), (1 << 17) + 2000),
     *[("binomial", n, k) for n in (10, 100, 1000) for k in (0, n // 2, n // 2 + 3, (9 * n) // 10)],
 ]
+
+
+#: Cases of the review of 760d1b3 where the earlier bound was understated (bound.py), run with
+#: the grid through the perturbed arithmetic (M2).
+BOUND_CASES: list[tuple[str, tuple[object, ...]]] = [
+    ("binomial-right", (1 << 24, (9 << 24) // 10)),
+    ("binomial-right", (1 << 24, (1 << 23) + 6 * 2048)),
+    ("binomial-right", (1 << 30, (1 << 30) - 3)),
+    ("chi2-left", (65536, Fraction(4))),
+    ("chi2-left", (65536, Fraction(1, 1 << 20))),
+    ("chi2-left", (8192, Fraction(2, 3))),
+    ("poisson-right", (Fraction(1, 1 << 20), 5000)),
+    ("poisson-right", (Fraction(1 << 17), 0)),
+]
+
+
+def perturb_cases() -> list[tuple[str, tuple[object, ...]]]:
+    """Every TAIL_GRID case on both sides, then BOUND_CASES."""
+    out: list[tuple[str, tuple[object, ...]]] = []
+    for kind, par, stat in TAIL_GRID:
+        for side in ("right", "left"):
+            if kind == "chi2" and side == "left" and stat == 0:
+                continue
+            out.append((f"{kind}-{side}", (par, stat)))
+    return out + BOUND_CASES
 
 
 def tail_failures() -> tuple[list[str], list[tuple[str, str, mpf, int, mpf]]]:
@@ -1073,6 +1264,12 @@ def size_params(family: str, size_exp: int) -> Params:  # noqa: PLR0911
             len(cells_h) - 1,
             min(*cells_h, *cells_m) * walks,
         )
+    if family.startswith("below"):
+        cells = int(family[5:])
+        draws = words  # one word per draw, rejections aside (Lemire rejects < 2^-62 of words)
+        return Params(
+            family, size_exp, {"s": cells, "draws": draws}, size, cells - 1, Fraction(draws, cells)
+        )
     raise ValueError(family)
 
 
@@ -1102,6 +1299,23 @@ FAMILIES = (
 )
 
 
+#: below(s) cell counts of the below form (odd, so nu = s - 1 is even).
+BELOW_CELLS = (3, 1023)
+#: Families per input form (ADR-0017 G1). f64 and double-double uniforms are read through their
+#: 53- and 106-bit numerators packed LSB first, so they take every bit family; normal variates use
+#: only the top 32 bits of the probability-integral transform and only the coarse families;
+#: below(s) is judged by a chi^2 on its s cells.
+FORM_FAMILIES: dict[str, tuple[str, ...]] = {
+    "words": FAMILIES,
+    "f64": FAMILIES,
+    "dd": FAMILIES,
+    "normal": ("monobit", "block", "serial3", "serial8", "gap", "collision"),
+    "below": tuple(f"below{s}" for s in BELOW_CELLS),
+}
+#: The forms a run covers (CI and release alike); calibration runs all of them too.
+FORMS = tuple(FORM_FAMILIES)
+
+
 def statistics(family: str) -> int:
     """Return the number of judged statistics of a family (each judged on both sides)."""
     return {"serial3": 2, "serial8": 2, "serial16": 2, "walk": 2}.get(family, 1)
@@ -1128,6 +1342,8 @@ def validity_failures(p: Params) -> list[str]:
         out.append(f"{tag}: n < 100")
     if p.family == "block" and v["M"] < 20:
         out.append(f"{tag}: block length below 20")
+    if p.family == "walk" and (v["cells_H"] % 2 == 0 or v["cells_M"] % 2 == 0):
+        out.append(f"{tag}: an even number of H or M cells (odd nu)")
     return out
 
 
@@ -1152,7 +1368,7 @@ def cost(p: Params) -> tuple[int, int]:
 def size_lines() -> tuple[list[str], list[str]]:
     """Every family at every size: parameters, validity, cost; and the judgement counts."""
     lines, found = [], []
-    for fam in FAMILIES:
+    for fam in (*FAMILIES, *FORM_FAMILIES["below"]):
         for e in SIZE_EXPS:
             p = size_params(fam, e)
             found += validity_failures(p)
@@ -1165,21 +1381,37 @@ def size_lines() -> tuple[list[str], list[str]]:
                     f"min expected {float(p.min_expected) if p.min_expected else '-'} "
                     f"ops {ops:.3e} memory {mem}"
                 )
+    per_form = ", ".join(f"{f} {judgements_per_size(f)}" for f in FORMS)
     lines.append(
-        f"BATTERY-JUDGEMENTS per size {judgements_per_size()}; CI K = "
-        f"{judgements(CI_SIZE_EXPS)}; release K = {judgements(SIZE_EXPS)}"
+        f"BATTERY-JUDGEMENTS per size: {per_form}; CI K = {judgements(CI_SIZE_EXPS, FORMS)}; "
+        f"release K = {judgements(SIZE_EXPS, FORMS)} (raw words alone "
+        f"{judgements(CI_SIZE_EXPS)} and {judgements(SIZE_EXPS)})"
     )
     return lines, found
 
 
-def judgements_per_size() -> int:
-    """Judgements at one size for the raw-word input form: statistics x 2 sides."""
-    return sum(2 * statistics(f) for f in FAMILIES)
+def judgements_per_size(form: str = "words") -> int:
+    """Return the judgements at one size for one input form: statistics x 2 sides."""
+    return sum(2 * statistics(f) for f in FORM_FAMILIES[form])
 
 
-def judgements(size_exps: Sequence[int], forms: int = 1) -> int:
-    """K of ADR-0017 D1 over the given sizes and input forms."""
-    return judgements_per_size() * len(size_exps) * forms
+def judgements(size_exps: Sequence[int], forms: Sequence[str] = ("words",)) -> int:
+    """Return K of ADR-0017 D1 over the given sizes and input forms."""
+    return sum(judgements_per_size(f) for f in forms) * len(size_exps)
+
+
+def followup_index(form: str, family: str, statistic: int, size_exp: int, side: int) -> int:
+    """Return the registered index i of Key::from_seed(FOLLOWUP_SEED, i) for one judgement.
+
+    Judgements are ordered by size, then form (FORMS order), then family (FORM_FAMILIES order),
+    statistic and side (0 right, 1 left); the indices run over 0 .. judgements(SIZE_EXPS, FORMS).
+    """
+    i = SIZE_EXPS.index(size_exp) * judgements((20,), FORMS)
+    for f in FORMS[: FORMS.index(form)]:
+        i += judgements_per_size(f)
+    for fam in FORM_FAMILIES[form][: FORM_FAMILIES[form].index(family)]:
+        i += 2 * statistics(fam)
+    return i + 2 * statistic + side
 
 
 # --- Seeds, follow-up keys and calibration --------------------------------------------------------
@@ -1197,8 +1429,6 @@ FOLLOWUP_SEED = _seed("ferro-fidelity battery follow-up")
 CAL_KEYS = 128
 CAL_SIZE_EXP = 24
 CAL_LEVEL = Fraction(1, 1000)
-#: Input forms of a release run (ADR-0017 G1): raw words, f64, DD, below(s), normals.
-FORMS = 5
 
 
 def binomial_quantile(r: int, p: Fraction, level: Fraction) -> int:
@@ -1213,7 +1443,7 @@ def binomial_quantile(r: int, p: Fraction, level: Fraction) -> int:
 
 def calibration() -> tuple[int, Fraction, int]:
     """K_c, the per-key window probability min(1, K_c 10^-4) and the acceptance quantile."""
-    k_c = judgements(tuple(range(20, CAL_SIZE_EXP + 1)))
+    k_c = judgements(tuple(range(20, CAL_SIZE_EXP + 1)), FORMS)
     p = min(Fraction(1), k_c * Fraction(1, 10**4))
     return k_c, p, binomial_quantile(CAL_KEYS, p, CAL_LEVEL)
 

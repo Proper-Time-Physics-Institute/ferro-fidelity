@@ -2482,7 +2482,9 @@ notes: >-
   tails (tools/vectors_gen/battery_model.py, mode battery-verify); findings
   F-1 (stop rule for any non-increasing ratio below 1), F-2 (walk family
   chi2 over exact cells) and F-3 (chi2 left tail at x = 0) are in the
-  ADR-0017 amendment of 2026-12-24.
+  ADR-0017 amendment of 2026-12-24. The stated bound on ln p is
+  accumulated per operation from the registered rows and checked by
+  rerunning every tail case with each operation moved by its full bound.
 ```
 
 ### NUM-045 — Deterministic battery results on every target

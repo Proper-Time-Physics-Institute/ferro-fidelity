@@ -656,7 +656,7 @@ which pytest checks.
 ## The statistical-battery generator (ADR-0017, ROADMAP 12.1)
 
 ```sh
-uv run python -m vectors_gen battery-verify          # every check below (~40 s)
+uv run python -m vectors_gen battery-verify          # every check below (~4 min)
 uv run python -m vectors_gen battery-canaries --small  # the canary probe at 2^16 bytes
 ```
 
@@ -671,8 +671,9 @@ them, and nothing they print is committed in 12.1.
   parameters (`battery-nulls`).
 * **Tails** (ADR-0017 B1): chi^2 with even nu, Poisson and binomial tails summed in log space with
   the stop and drop rules, modelled at 256 bits against mpmath's incomplete gamma and exact sums,
-  with the stated bound on ln p from REAL-DD-EXP/LN/ADD/MUL-REL-ERR and SPECIAL-DD-LNGAMMA-ERR
-  (`battery-tails`).
+  with the stated bound on ln p accumulated operation by operation from REAL-DD-EXP/LN/ADD/MUL-
+  REL-ERR and SPECIAL-DD-LNGAMMA-ERR, and every case rerun with each operation moved by its full
+  bound (five sign patterns) within that bound (`battery-tails`).
 * **NIST SP 800-22 Rev. 1a worked examples** (the publication text only, pinned by SHA-256): raw
   counts recomputed exactly, printed derived values through a test-only reference path of NIST's
   formulas, exact-null values beside them (`battery-nist`).

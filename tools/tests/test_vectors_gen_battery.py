@@ -83,6 +83,39 @@ def test_planted_wrong_null_is_caught(
 
 
 # Verifies: TST-008
+@pytest.mark.parametrize(
+    ("name", "wrong"),
+    [
+        ("gap_probs", lambda p, t: [p * (1 - p) ** r for r in range(t)] + [(1 - p) ** (t + 1)]),
+        ("gap_probs", lambda p, t: [p * (1 - p) ** (r + 1) for r in range(t)] + [(1 - p) ** t]),
+        ("binomial_pmf", lambda n: [Fraction(math.comb(n, k), 1 << n) for k in range(n)] + [0]),
+    ],
+)
+def test_planted_wrong_gap_or_binomial_is_caught(
+    name: str, wrong: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(bm, name, wrong)
+    assert bm.null_failures()
+
+
+# Verifies: TST-008
+def test_planted_wrong_convolution_power_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    def wrong(a: dict[int, Fraction], r: int) -> dict[int, Fraction]:
+        result: dict[int, Fraction] = {0: Fraction(1)}
+        base = a
+        while r:
+            if r & 1:
+                result = bm.convolve(result, base)
+            r >>= 1
+            if r:
+                base = bm.convolve(base, a)  # base * a instead of base squared
+        return result
+
+    monkeypatch.setattr(bm, "convolve_power", wrong)
+    assert bm.null_failures()
+
+
+# Verifies: TST-008
 def test_rank_classes_3x3_by_direct_count() -> None:
     # Count the rank of every 3 x 3 binary matrix here, by determinant and row checks.
     def rank3(m: int) -> int:
@@ -158,6 +191,58 @@ def test_stated_bound_grows_with_terms() -> None:
     assert 0 < small < large
 
 
+def _slow(case: tuple[str, tuple[object, ...]]) -> bool:
+    # The nu = 2^16 chi^2 tails and the lambda = 2^17 Poisson tails (tens of thousands of terms)
+    # run in `battery-tails` only.
+    _, args = case
+    return args[0] == 1 << 16 or args[0] == Fraction(1 << 17)
+
+
+# Verifies: NUM-044
+@pytest.mark.parametrize(
+    "case", [c for c in bm.perturb_cases() if not _slow(c)], ids=lambda c: f"{c[0]}{c[1]}"
+)
+def test_perturbed_runs_stay_within_the_stated_bound(case: tuple[str, tuple[object, ...]]) -> None:
+    assert bm.perturbed_failures([case]) == []
+
+
+# Verifies: NUM-044
+def test_understated_bound_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A bound that keeps only the exp term of the old formula fails the perturbed runs.
+    real = bm._sum_logspace
+
+    def thin(*args: object, **kwargs: object) -> bm.Tail:
+        t = real(*args, **kwargs)  # type: ignore[arg-type]
+        t.err = mpf(bm.DD_EXP)
+        return t
+
+    monkeypatch.setattr(bm, "_sum_logspace", thin)
+    assert bm.perturbed_failures(
+        [("binomial-right", (1000, 560)), ("chi2-left", (16, Fraction(7)))]
+    )
+
+
+# Verifies: NUM-044
+def test_dropped_mass_path_runs() -> None:
+    # Summing Binomial(1000, 1/2) upwards from 0 starts at terms far below e^-77 of the largest:
+    # they are dropped, counted, and the tail still agrees with the exact sum.
+    with mp.workprec(bm.REF_BITS):
+        t = bm.binomial_right(1000, 0)
+        exact = bm.binomial_ref(1000, 0, "right")
+        err = abs(t.ln_p - mpmath.log(bm.to_mp(exact)))
+    assert t.dropped_terms > 0
+    assert t.dropped > 0
+    assert err <= t.remainder + t.dropped
+    assert bm.perturbed_failures([("binomial-right", (1000, 0))]) == []
+
+
+# Verifies: NUM-044
+def test_ln_p_is_clamped_to_zero() -> None:
+    with mp.workprec(bm.REF_BITS):
+        assert bm.poisson_left(Fraction(4), 400).ln_p <= 0
+        assert bm.binomial_left(100, 100).ln_p <= 0
+
+
 # Verifies: TST-008
 def test_nist_examples_reproduce_the_printed_values() -> None:
     _, found = bm.nist_lines()
@@ -204,6 +289,53 @@ def test_every_size_is_valid_with_even_nu() -> None:
 
 
 # Verifies: TST-008
+def test_judgement_counts_and_size_rules_are_pinned() -> None:
+    per_size = {f: bm.judgements_per_size(f) for f in bm.FORMS}
+    assert per_size == {"words": 32, "f64": 32, "dd": 32, "normal": 16, "below": 4}
+    assert bm.judgements(bm.CI_SIZE_EXPS) == 480
+    assert bm.judgements(bm.SIZE_EXPS) == 672
+    assert bm.judgements(bm.SIZE_EXPS, bm.FORMS) == len(bm.SIZE_EXPS) * sum(per_size.values())
+    assert bm.statistics("walk") == 2
+    assert [
+        bm.size_params("birthday", e).values["n"].bit_length() - 1 for e in (20, 25, 35, 40)
+    ] == [
+        12,
+        12,
+        22,
+        22,
+    ]
+    assert bm.size_params("collision", 40).values["runs"] == 1 << 10
+    assert bm.size_params("collision", 20).values["runs"] == (1 << 17) // (1 << 14)
+    for e in bm.SIZE_EXPS:
+        v = bm.size_params("walk", e).values
+        assert v["cells_H"] % 2 == 1
+        assert v["cells_M"] % 2 == 1
+    # Follow-up indices cover 0 .. K - 1 exactly once.
+    idx = [
+        bm.followup_index(form, fam, st, e, side)
+        for e in bm.SIZE_EXPS
+        for form in bm.FORMS
+        for fam in bm.FORM_FAMILIES[form]
+        for st in range(bm.statistics(fam))
+        for side in (0, 1)
+    ]
+    assert sorted(idx) == list(range(bm.judgements(bm.SIZE_EXPS, bm.FORMS)))
+
+
+# Verifies: TST-008
+def test_merge_cells_reaches_odd_cells_of_at_least_five() -> None:
+    probs = [Fraction(math.comb(10, k), 1 << 10) for k in range(11)]
+    for count in (40, 64, 200):
+        cells = bm.merge_cells(probs, count)
+        assert len(cells) % 2 == 1
+        assert min(cells) * count >= 5
+        assert sum(cells) == 1
+    # A distribution already valid but with an even number of cells is merged once more.
+    even = [Fraction(1, 4)] * 4
+    assert len(bm.merge_cells(even, 100)) == 3
+
+
+# Verifies: TST-008
 def test_calibration_quantile_is_the_exact_binomial_quantile() -> None:
     k_c, p, q = bm.calibration()
     assert p == min(Fraction(1), k_c * Fraction(1, 10**4))
@@ -239,6 +371,30 @@ def test_every_canary_fails_and_the_control_does_not() -> None:
     by_name = dict(zip(bm.CANARIES, lines, strict=True))
     assert "not caught" in by_name["philox-10"]
     assert all("-> fails" in line for name, line in by_name.items() if name != "philox-10")
+
+
+#: Families each canary is caught by at 2^20 bytes in the Python probe (F-6), as observed.
+CANARY_FAMILIES_2_20 = {
+    "philox-1": {"monobit", "serial3", "serial8", "rank32"},
+    "philox-2": {"monobit", "serial3", "serial8", "rank32"},
+    "philox-3": {"monobit", "serial3", "serial8", "rank32"},
+    "philox-4": {"rank32"},
+    "counter": {"monobit", "serial3", "serial8", "rank32"},
+    "lcg32-low16": {"rank32"},
+    "randu": {"serial3", "serial8"},
+    "short-period": {"serial3", "serial8", "rank32"},
+    "philox-10": set(),
+}
+
+
+# Verifies: TST-008
+def test_canaries_at_2_20_bytes_are_caught_by_the_observed_families() -> None:
+    lines, found = bm.canary_lines(20)
+    assert found == []
+    for name, line in zip(bm.CANARIES, lines, strict=True):
+        tail = line.split("-> ", 1)[1]
+        got = set(tail.removeprefix("fails ").split(", ")) if tail.startswith("fails") else set()
+        assert got == CANARY_FAMILIES_2_20[name], name
 
 
 # Verifies: TST-006

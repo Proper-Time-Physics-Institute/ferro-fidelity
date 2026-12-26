@@ -9,7 +9,8 @@ Nothing these modes write is committed in 12.1; ROADMAP 12.2 registers
   small parameters, and the registered class probabilities (rank, linear complexity) summing to 1.
 * ``battery-tails``: the B1 log-space tails (chi^2 with even nu, Poisson, binomial) against
   mpmath's regularized incomplete gamma and exact sums, with terms used and the stated bound on
-  ln p.
+  ln p; then every case rerun with each operation moved by its full registered bound (five sign
+  patterns), its error within the stated bound (about 4 min).
 * ``battery-nist``: the NIST SP 800-22 Rev. 1a worked examples: raw counts exactly, printed
   derived values through the reference path, exact-null values beside them.
 * ``battery-sizes``: the size-to-parameter map, validity conditions, caps and cost model at every
@@ -82,7 +83,14 @@ def tail_lines() -> tuple[list[str], list[str]]:
         for label, status, err, terms, bound in rows
     ]
     lines.append(f"BATTERY-TAIL bound rows read: {', '.join(bm.BOUND_ROWS)}")
-    return lines, found
+    cases = bm.perturb_cases()
+    perturbed = bm.perturbed_failures(cases)
+    lines.append(
+        f"BATTERY-TAIL perturbed: {len(cases)} cases x {len(bm.PATTERNS)} patterns "
+        f"({', '.join(bm.PATTERNS)}), every operation moved by its registered bound: "
+        + ("every error within the stated bound" if not perturbed else f"{len(perturbed)} over")
+    )
+    return lines, found + perturbed
 
 
 def key_lines() -> tuple[list[str], list[str]]:
