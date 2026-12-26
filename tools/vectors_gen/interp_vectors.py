@@ -29,7 +29,9 @@ derivations in the ADR-0019 amendment of 2026-12-26. Truncation rows use mpmath 
 References (AGENTS.md rule 7): N. J. Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd
 ed., SIAM 2002 (the standard model, Lemma 3.1 on products of (1 + delta), the gamma_k notation;
 the bounds of §5.1-5.3 and Theorem 9.12 are re-derived here, not copied); N. J. Higham 2004, IMA J.
-Numer. Anal. 24, 547-556 (barycentric forms; the gamma_{5n+5} bound re-derived here); C. A. Hall
+Numer. Anal. 24, 547-556 (barycentric forms; the gamma_{5n+5} bound re-derived here); N. J. Higham
+1990, SIAM J. Matrix Anal. Appl. 11(4) (tridiagonal elimination; the solve's backward error
+re-derived here); C. A. Hall
 and W. W. Meyer 1976, J. Approx. Theory 16, 105-122 (the 5/384 constant); M. Joldes, J.-M. Muller
 and V. Popescu 2017, ACM TOMS 44(2) (the double-word operation bounds, through the registered
 REAL-DD-* rows); mpmath's interval arithmetic for the enclosures. No GPL, LGPL, Hipparchus or
@@ -72,8 +74,10 @@ DD_ROWS = {
     "div": "REAL-DD-DIV-REL-ERR",
 }
 OPS = ("add", "sub", "mul", "div")
-#: Largest j with j! exactly representable in binary64 (ADR-0019 1. and 3.).
-EXACT_FACT_F64 = 22
+#: Largest j with j! exactly representable: binary64 (its odd part fits 53 bits) and double-double
+#: (106 bits) (ADR-0019 1. and 3.; the double-double limit stated at 13.1).
+EXACT_FACT = {"F64": 22, "DD": 36}
+EXACT_FACT_F64 = EXACT_FACT["F64"]
 #: Largest derivative order whose factorial is finite in binary64.
 MAX_FACT_F64 = 170
 #: Sign patterns of the calibration model (lower bounds: sampled, not enumerated).
@@ -156,6 +160,8 @@ def is_f64(q: Fraction) -> bool:
 class Arith(Protocol):
     """One arithmetic: the operations every method uses, in the method's fixed order."""
 
+    prec: int | None
+
     def c(self, q: Fraction) -> Val:  # noqa: D102 - an exact input
         ...
 
@@ -182,6 +188,9 @@ class Arith(Protocol):
 
 class Exact:
     """Exact rational arithmetic."""
+
+    #: Precision of the backend constants (j!); None: exact.
+    prec: int | None = None
 
     def c(self, q: Fraction) -> Fraction:  # noqa: D102
         return Fraction(q)
@@ -210,6 +219,7 @@ class Rounded(Exact):
 
     def __init__(self, p: int, floor: Fraction) -> None:
         self.p = p
+        self.prec = p
         self.floor = floor
         self.tiny = 0
 
@@ -234,6 +244,8 @@ class Rounded(Exact):
 
 class Native:
     """Python binary64 arithmetic (IEEE 754 round to nearest even, no FMA)."""
+
+    prec: int | None = 53
 
     def c(self, q: Fraction) -> float:  # noqa: D102
         return float(q)
@@ -282,7 +294,8 @@ class Signs:
 class Perturbed(Exact):
     """Every operation's exact result moved by sign x its registered bound (the model)."""
 
-    def __init__(self, bounds: dict[str, Fraction], pattern: str) -> None:
+    def __init__(self, bounds: dict[str, Fraction], pattern: str, prec: int | None = None) -> None:
+        self.prec = prec
         self.bounds = bounds
         self.signs = Signs(pattern)
 
@@ -317,7 +330,8 @@ class Interval:
     Use inside :func:`iv_prec` (mpmath's interval context has a global precision).
     """
 
-    def __init__(self, bounds: dict[str, Fraction]) -> None:
+    def __init__(self, bounds: dict[str, Fraction], prec: int | None = None) -> None:
+        self.prec = prec
         self.bounds = bounds
         self.factor: dict[str, Any] = {}
 
@@ -383,7 +397,19 @@ class iv_prec:  # noqa: N801 - used as a context manager
 
 def interval(backend: str) -> Interval:
     """Return an enclosure arithmetic for a backend (use inside ``iv_prec(IV_BITS)``)."""
-    return Interval(op_bounds(backend))
+    return Interval(op_bounds(backend), PREC[backend])
+
+
+def fact_const(A: Arith, j: int) -> Fraction:
+    """Return the backend constant j!: exact up to EXACT_FACT, else j! rounded to the backend.
+
+    For 23 <= j <= 170 (binary64) and 37 <= j (double-double) j! is not representable; the method
+    multiplies by its correctly rounded value (a constant, never a running product). That adds one
+    rounding to a path of at most 2n - j, so the stated gamma_{2n+1} still holds (amendment).
+    """
+    f = Fraction(math.factorial(j))
+    prec = getattr(A, "prec", None)
+    return f if prec is None else round_frac(f, prec)
 
 
 # --- the methods (each in its pinned operation order, ADR-0019 and the 2026-12-26 amendment) ----
@@ -422,7 +448,7 @@ def horner_derivs(A: Arith, coeffs: Sequence[Fraction], x: Fraction, k: int) -> 
         elif j == 2:
             out.append(A.pow2(y[j], 1))
         else:
-            out.append(A.mul(A.c(Fraction(math.factorial(j))), y[j]))
+            out.append(A.mul(A.c(fact_const(A, j)), y[j]))
     return out
 
 
@@ -527,7 +553,7 @@ def hermite_eval(
         elif j == 2:
             out.append(A.pow2(y[j], 1))
         else:
-            out.append(A.mul(A.c(Fraction(math.factorial(j))), y[j]))
+            out.append(A.mul(A.c(fact_const(A, j)), y[j]))
     return out
 
 
@@ -766,8 +792,30 @@ def hermite_abs_table(
 
 
 def table_count(d: int) -> int:
-    """Count roundings on a path into a depth-d coefficient: 3 a level, +1 for a d! division."""
+    """Return ADR-0019 §3's count for a depth-d coefficient: 3 a level, +1 for a d! division.
+
+    Valid but loose by one (the longest path has 3d roundings); the stated bounds use the exact
+    longest-path counts of :func:`table_counts` instead (amendment of 2026-12-26).
+    """
     return 3 * d + 1
+
+
+def table_counts(nodes: Sequence[Fraction], mult: Sequence[int]) -> list[int]:
+    """Return the longest rounding path into every Newton coefficient, by the table's recurrence.
+
+    Depth 0: 0. A confluent entry f^(d)/d!: 0 for d <= 2 (exact), 1 for d >= 3 (one division). A
+    non-confluent entry: 3 (node difference, value difference, division) plus the longer of its two
+    inputs. At most 3d for a depth-d coefficient.
+    """
+    z = expand(nodes, mult)
+    cnt = [0] * len(z)
+    for d in range(1, len(z)):
+        for i in range(len(z) - 1, d - 1, -1):
+            if z[i] == z[i - d]:
+                cnt[i] = 0 if d <= 2 else 1
+            else:
+                cnt[i] = 3 + max(cnt[i], cnt[i - 1])
+    return cnt
 
 
 def eval_count(k: int, nn: int) -> int:
@@ -796,17 +844,18 @@ def hermite_bound(  # noqa: PLR0913, PLR0917 - the method's own inputs
 ) -> list[Fraction]:
     """|p^(j) - computed| <= j! sum_k gamma_{P_k + o_j} |T|_k e_{k-j}(|x - z_0| .. |x - z_{k-1}|).
 
-    P_k = table_count(k) + eval_count(k, N); o_j = 1 for the rounded j! product (j >= 3).
+    P_k = table_counts()[k] + eval_count(k, N); o_j = 1 for the rounded j! product (j >= 3).
     """
     z = expand(nodes, mult)
     nn = len(z)
     tab = hermite_abs_table(nodes, mult, data)
+    tc = table_counts(nodes, mult)
     dist = [abs(x - zi) for zi in z]
     out = []
     for j in range(k + 1):
         tot = Fraction(0)
         for kk in range(j, nn):
-            cnt = table_count(kk) + eval_count(kk, nn) + (1 if j >= 3 else 0)
+            cnt = tc[kk] + eval_count(kk, nn) + (1 if j >= 3 else 0)
             tot += gamma(cnt, e) * tab[kk] * elementary(dist[:kk], kk - j)
         out.append(math.factorial(j) * tot)
     return out
@@ -815,9 +864,10 @@ def hermite_bound(  # noqa: PLR0913, PLR0917 - the method's own inputs
 def hermite_coeff_bound(
     nodes: Sequence[Fraction], mult: Sequence[int], data: Sequence[Fraction], e: Fraction
 ) -> list[Fraction]:
-    """Return gamma_{3d+1} |T|_d for every Newton coefficient c_d (ADR-0019 3.)."""
+    """Return gamma_{c_d} |T|_d per Newton coefficient; c_d its longest path (<= 3d)."""
     tab = hermite_abs_table(nodes, mult, data)
-    return [gamma(table_count(d), e) * t for d, t in enumerate(tab)]
+    tc = table_counts(nodes, mult)
+    return [gamma(c, e) * t for c, t in zip(tc, tab, strict=True)]
 
 
 @dataclass(frozen=True)
@@ -858,6 +908,24 @@ def spline_bound(
         big_r = max(big_r, g5 * rho / dii)
     norm_m = max((abs(v) for v in mom), default=Fraction(0))
     dm = Fraction(0) if not rows else (2 * big_r + 3 * eta * norm_m) / (1 - 3 * eta)
+    s, s1, s2 = spline_eval_bound(xs, ys, mom, dm, x, e)
+    return SplineBound(dm, s, s1, s2)
+
+
+def spline_eval_bound(  # noqa: PLR0913, PLR0917 - the evaluation's own inputs
+    xs: Sequence[Fraction],
+    ys: Sequence[Fraction],
+    mom: Sequence[Fraction],
+    dm: Fraction,
+    x: Fraction,
+    e: Fraction,
+) -> tuple[Fraction, Fraction, Fraction]:
+    """Return the bounds of s, s' and s'' given the exact moments and a moment error dm.
+
+    Per-term counts s (12, 8, 7), s' (9, 5, 5), s'' (5); |M_i| replaced by |M_i| + dm; plus dm times
+    the moments' |coefficients|. With dm = 0 (the moments given exactly) this is the evaluation
+    alone (the SPLINE-EVAL cases).
+    """
     i = cell(xs, x)
     hh = xs[i + 1] - xs[i]
     a, b = abs(x - xs[i]), abs(xs[i + 1] - x)
@@ -876,7 +944,7 @@ def spline_bound(
         + dm * ((a**2 + b**2) / (2 * hh) + hh / 3)
     )
     bs2 = gamma(5, e) * (m0 * b + m1 * a) / hh + dm * (a + b) / hh
-    return SplineBound(dm, bs, bs1, bs2)
+    return bs, bs1, bs2
 
 
 def bilinear_weights(
@@ -950,6 +1018,9 @@ def _horner_cases() -> list[Case]:
              {"coeffs": [dy(3, 2), dy(-1, 1), dy(5, 3), dy(1, 2)], "x": dy(3, 3), "k": 3}),
         Case("HORNER-SEEDED-8", "horner", BACKENDS,
              {"coeffs": rng_c, "x": seeded("horner-8-x", 1)[0], "k": 4}),
+        Case("HORNER-LEADING-8", "horner", BACKENDS,
+             {"coeffs": [Fraction(0)] * 8 + [Fraction(1)], "x": dy(3, 2), "k": 2},
+             "x^8: the leading coefficient's path has all 2n roundings"),
         Case("HORNER-CANCEL-5", "horner", BACKENDS,
              {"coeffs": cancel, "x": dy(1, 1) + dy(1, 10), "k": 5},
              "(x - 1/2)^5 expanded, near its root"),
@@ -999,6 +1070,18 @@ def _hermite_cases() -> list[Case]:
              {"nodes": [dy(0, 0), dy(1, 0), dy(2, 0), dy(3, 0)], "mult": [1, 1, 1, 1],
               "data": [dy(1, 0), dy(3, 0), dy(-2, 0), dy(5, 0)], "x": dy(1, 0), "k": 1},
              "Lagrange's Dual-at-node case: p'(1) = -14/3 from Hermite with every m_i = 1"),
+        Case("HERMITE-EVAL-C0", "hermite", BACKENDS,
+             {"nodes": [dy(3, 2)], "mult": [2], "data": [Fraction(1), Fraction(0)],
+              "x": dy(5, 1), "k": 0},
+             "f = 1, f' = 0: only c_0's evaluation path (the add, count 1)"),
+        Case("HERMITE-EVAL-TOP", "hermite", BACKENDS,
+             {"nodes": [dy(3, 2)], "mult": [2], "data": [Fraction(0), Fraction(1)],
+              "x": dy(5, 1), "k": 1},
+             "f = 0, f' = 1: only the top coefficient's path, 3 (N - 1)"),
+        Case("HERMITE-COEFFS-M4", "hermite-coeffs", BACKENDS,
+             {"nodes": [dy(3, 2)], "mult": [4],
+              "data": [Fraction(1), dy(-1, 1), dy(3, 2), dy(5, 1)], "x": dy(3, 2), "k": 0},
+             "one node of multiplicity 4: c_3, the third derivative over 3!, is one division"),
         hermite_repro_two_nodes(),
         hermite_repro_confluent(),
     ]  # fmt: skip
@@ -1036,7 +1119,7 @@ def _two_nodes(rng: random.Random) -> tuple[float, dict[str, Any]]:
 def hermite_repro_two_nodes() -> Case:
     """Return the two-node divided-difference case (the former gamma_K undercounted)."""
     inp = _search("two-nodes", SEARCH_DRAWS, _two_nodes)
-    return Case("HERMITE-DD-REPRO-2NODES", "hermite-coeffs", ("F64",), inp,
+    return Case("HERMITE-DD-REPRO-2NODES", "hermite-coeffs", BACKENDS, inp,
                 "refuting check of 008bf63: c1 = (f1 - f0)/(x1 - x0) beyond gamma_1")  # fmt: skip
 
 
@@ -1087,6 +1170,30 @@ def _spline_cases() -> list[Case]:
         Case("SPLINE-TIE-KNOT", "spline", BACKENDS,
              {"xs": xs, "ys": ys, "end": End(dy(1, 1), dy(-3, 2)), "x": dy(1, 0)},
              "x at an interior knot uses the interval to its right"),
+        Case("SPLINE-EVAL-M1-NEAR-X0", "spline-eval", BACKENDS,
+             {"xs": [dy(1, 1), dy(7, 2)], "ys": [Fraction(0), Fraction(0)],
+              "moments": [Fraction(0), Fraction(1)], "x": dy(33, 6)},
+             "given moments: the 7-count term of s, the 5-count t3 of s', the 5 of s''"),
+        Case("SPLINE-EVAL-M0-NEAR-X1", "spline-eval", BACKENDS,
+             {"xs": [dy(1, 1), dy(7, 2)], "ys": [Fraction(0), Fraction(0)],
+              "moments": [Fraction(1), Fraction(0)], "x": dy(111, 6)},
+             "given moments: the 8-count term of s"),
+        Case("SPLINE-EVAL-M1-EXTRAPOLATE", "spline-eval", BACKENDS,
+             {"xs": [dy(1, 1), dy(7, 2)], "ys": [Fraction(0), Fraction(0)],
+              "moments": [Fraction(0), Fraction(1)], "x": dy(19, 1)},
+             "given moments, x = x1 + 2h (Domain::Extrapolate): the 12 of s and the 9 of s'"),
+        Case("SPLINE-EVAL-VALUES", "spline-eval", BACKENDS,
+             {"xs": [dy(1, 1), dy(7, 2)], "ys": [dy(3, 2), dy(-5, 3)],
+              "moments": [Fraction(0), Fraction(0)], "x": dy(11, 4)},
+             "given zero moments: the 5-count data term of s'"),
+        Case("SPLINE-MOMENTS-ALT-CLAMPED-32", "spline-moments", BACKENDS,
+             {"xs": [Fraction(i) for i in range(33)],
+              "ys": [Fraction((-1) ** i) for i in range(33)], "end": End(Fraction(0), Fraction(0))},
+             "alternating data: the moment error reaches 3/4 of delta_M"),
+        Case("SPLINE-MOMENTS-QUAD-CLAMPED-32", "spline-moments", BACKENDS,
+             {"xs": [Fraction(i) for i in range(33)],
+              "ys": [Fraction(i * i) for i in range(33)], "end": End(Fraction(0), Fraction(64))},
+             "x^2 data: constant moments, the 3 eta ||M|| term dominant"),
         Case("SPLINE-COMPLEMENT-REPRO", "spline", ("F64",),
              {"xs": [Fraction(BILIN_REPRO["x0"]), Fraction(BILIN_REPRO["x1"])],
               "ys": [Fraction(BILIN_REPRO["f00"]), Fraction(0)], "end": End(),
@@ -1125,7 +1232,7 @@ def cases() -> list[Case]:
 # --- running a case ------------------------------------------------------------------------------
 
 
-def run(A: Arith, case: Case) -> list[Any]:
+def run(A: Arith, case: Case) -> list[Any]:  # noqa: PLR0911 - one return per method
     """Return the case's outputs under one arithmetic (value, then derivatives)."""
     p = case.inputs
     if case.method == "horner":
@@ -1140,6 +1247,11 @@ def run(A: Arith, case: Case) -> list[Any]:
         return hermite_eval(A, z, co, p["x"], p["k"])
     if case.method == "hermite-coeffs":
         return hermite_coeffs(A, p["nodes"], p["mult"], p["data"])
+    if case.method == "spline-moments":
+        return spline_moments(A, p["xs"], p["ys"], p["end"])
+    if case.method == "spline-eval":
+        given = [A.c(m) for m in p["moments"]]
+        return list(spline_eval(A, p["xs"], p["ys"], given, p["x"]))
     if case.method == "spline":
         mom = spline_moments(A, p["xs"], p["ys"], p["end"])
         return list(spline_eval(A, p["xs"], p["ys"], mom, p["x"]))
@@ -1148,7 +1260,7 @@ def run(A: Arith, case: Case) -> list[Any]:
     raise ValueError(f"unknown method {case.method}")
 
 
-def stated(case: Case, backend: str) -> list[Fraction]:
+def stated(case: Case, backend: str) -> list[Fraction]:  # noqa: PLR0911 - one per method
     """Return the stated bound of each output of a case on a backend."""
     p = case.inputs
     e = unit(backend)
@@ -1160,6 +1272,13 @@ def stated(case: Case, backend: str) -> list[Fraction]:
         return hermite_bound(p["nodes"], p["mult"], p["data"], p["x"], p["k"], e)
     if case.method == "hermite-coeffs":
         return hermite_coeff_bound(p["nodes"], p["mult"], p["data"], e)
+    if case.method == "spline-moments":
+        dm = spline_bound(p["xs"], p["ys"], p["end"], p["xs"][0], e).delta_m
+        natural = not p["end"].clamped
+        last = len(p["xs"]) - 1
+        return [Fraction(0) if natural and i in (0, last) else dm for i in range(last + 1)]
+    if case.method == "spline-eval":
+        return list(spline_eval_bound(p["xs"], p["ys"], p["moments"], Fraction(0), p["x"], e))
     if case.method == "spline":
         b = spline_bound(p["xs"], p["ys"], p["end"], p["x"], e)
         return [b.s, b.s1, b.s2]
@@ -1195,22 +1314,25 @@ class Outcome:
     target: list[Fraction]
     rounded: list[Fraction]
     tiny: int
+    #: Whether each correctly rounded result lies inside its enclosure.
+    inside: list[bool]
 
 
 def outcome(case: Case, backend: str) -> Outcome:
     """Run every arithmetic on one case and backend."""
     exact = [Exact().val(v) for v in run(Exact(), case)]
     with iv_prec(IV_BITS):
-        enc = [
-            Interval.err(v, ex) for v, ex in zip(run(interval(backend), case), exact, strict=True)
-        ]
+        boxes = [Interval.ends(v) for v in run(interval(backend), case)]
+    enc = [max(abs(lo - ex), abs(hi - ex)) for (lo, hi), ex in zip(boxes, exact, strict=True)]
     bounds = op_bounds(backend)
     model = [Fraction(0)] * len(exact)
     for pat in PATTERNS:
-        vals = run(Perturbed(bounds, pat), case)
+        vals = run(Perturbed(bounds, pat, PREC[backend]), case)
         model = [max(m, abs(v - ex)) for m, v, ex in zip(model, vals, exact, strict=True)]
     rnd_ar = Rounded(PREC[backend], FLOOR[backend])
-    rounded = [abs(v - ex) for v, ex in zip(run(rnd_ar, case), exact, strict=True)]
+    rnd_vals = run(rnd_ar, case)
+    rounded = [abs(v - ex) for v, ex in zip(rnd_vals, exact, strict=True)]
+    inside = [lo <= v <= hi for v, (lo, hi) in zip(rnd_vals, boxes, strict=True)]
     return Outcome(
         case,
         backend,
@@ -1221,6 +1343,7 @@ def outcome(case: Case, backend: str) -> Outcome:
         [round_up_2(TARGET_FACTOR * m) for m in model],
         rounded,
         rnd_ar.tiny,
+        inside,
     )
 
 
@@ -1273,10 +1396,10 @@ def validate(method: str, p: dict[str, Any]) -> str | None:  # noqa: PLR0911, PL
     if method == "horner":
         if not p["coeffs"]:
             return "Empty"
-        if p["k"] > MAX_FACT_F64:
-            return "TooManyDerivatives"
         if not _finite(p["x"]):
             return "NotFinite"
+        if p["k"] > MAX_FACT_F64:
+            return "TooManyDerivatives"
         return None
     if method in ("lagrange", "hermite"):
         nodes = p["nodes"]
@@ -1292,7 +1415,7 @@ def validate(method: str, p: dict[str, Any]) -> str | None:  # noqa: PLR0911, PL
         if method == "hermite":
             if any(m == 0 for m in p["mult"]):
                 return "ZeroMultiplicity"
-            if max(p["mult"]) - 1 > EXACT_FACT_F64:
+            if max(p["mult"]) - 1 > EXACT_FACT[p.get("backend", "F64")]:
                 return "TooManyDerivatives"
         if len({_f(v) for v in nodes}) != len(nodes):  # +0.0 == -0.0 as floats
             return "DuplicateNode"
@@ -1349,6 +1472,7 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("HORNER-K171", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": MAX_FACT_F64 + 1}),
     ("HORNER-K170", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": MAX_FACT_F64}),
     ("HORNER-X-NAN", "horner", {"coeffs": [1.0], "x": NAN, "k": 0}),
+    ("HORNER-X-NAN-K171", "horner", {"coeffs": [1.0], "x": NAN, "k": MAX_FACT_F64 + 1}),
     ("LAGRANGE-EMPTY", "lagrange", {"nodes": [], "values": [], "x": 0.0}),
     ("LAGRANGE-LENGTH", "lagrange", {"nodes": [0.0, 1.0], "values": [1.0], "x": 0.5}),
     ("LAGRANGE-NODE-NAN", "lagrange", {"nodes": [0.0, NAN], "values": [1.0, 2.0], "x": 0.5}),
@@ -1371,6 +1495,10 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
      {"nodes": [0.0, 1.0], "mult": [1, 0], "data": [1.0], "x": 0.5}),
     ("HERMITE-MULT-24", "hermite", {"nodes": [0.0], "mult": [24], "data": [1.0] * 24, "x": 0.0}),
     ("HERMITE-MULT-23", "hermite", {"nodes": [0.0], "mult": [23], "data": [1.0] * 23, "x": 0.0}),
+    ("HERMITE-MULT-37-DD", "hermite",
+     {"nodes": [0.0], "mult": [37], "data": [1.0] * 37, "x": 0.0, "backend": "DD"}),
+    ("HERMITE-MULT-38-DD", "hermite",
+     {"nodes": [0.0], "mult": [38], "data": [1.0] * 38, "x": 0.0, "backend": "DD"}),
     ("HERMITE-REPEATED-NODE", "hermite",
      {"nodes": [0.0, 0.0], "mult": [1, 1], "data": [1.0, 2.0], "x": 0.0}),
     ("HERMITE-DATA-LENGTH", "hermite",
@@ -1445,6 +1573,8 @@ class Truncation:
 
 class MpArith:
     """mpmath arithmetic at the working precision (the truncation interpolants)."""
+
+    prec: int | None = None
 
     def c(self, q: Val) -> Val:  # noqa: D102
         return mpf(q.numerator) / q.denominator if isinstance(q, Fraction) else mpf(q)
@@ -1616,6 +1746,8 @@ def outcome_findings(o: Outcome) -> list[str]:
             out.append(f"{tag} output {j}: model {float(mod):.3e} above the stated bound")
         if rnd > b:
             out.append(f"{tag} output {j}: rounded result {float(rnd):.3e} above the stated bound")
+    out += [f"{tag} output {j}: rounded result outside its enclosure"
+            for j, ok in enumerate(o.inside) if not ok]  # fmt: skip
     if o.tiny:
         out.append(f"{tag}: {o.tiny} rounded results below the backend floor (bounds not stated)")
     return out
@@ -1684,7 +1816,8 @@ ENTRY_CHECKS: tuple[tuple[str, str, str], ...] = (
      "the positive moment matrix, so <= |A_hat|/(1 - gamma_1)"),
     ("Divided differences, order-3n constant (Higham 2002 §5.3)",
      "derived here",
-     "three roundings per level and one per confluent division: gamma_{3d+1}; enclosure-proved"),
+     "three roundings per level, one per confluent division for r >= 3: the exact longest path "
+     "c_d <= 3d (gamma_{3d+1} valid, loose by one); enclosure-proved"),
 )  # fmt: skip
 
 

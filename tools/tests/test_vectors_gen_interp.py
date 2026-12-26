@@ -33,15 +33,19 @@ U53 = F(1, 2**53)
 # --- the registered ids (counts and names asserted) ----------------------------------------------
 
 CASE_IDS = (
-    "HORNER-DYADIC-3", "HORNER-SEEDED-8", "HORNER-CANCEL-5", "HORNER-DERIV-REPRO-8",
-    "HORNER-DERIV-REPRO-16", "LAGRANGE-EQUI-5", "LAGRANGE-CHEB-8", "LAGRANGE-CALLER-ORDER-4",
-    "LAGRANGE-NODE-HIT",
-    "HERMITE-M2-3", "HERMITE-MIXED-3", "HERMITE-DUAL-PRIME-4", "HERMITE-DD-REPRO-2NODES",
+    "HORNER-DYADIC-3", "HORNER-SEEDED-8", "HORNER-LEADING-8", "HORNER-CANCEL-5",
+    "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16", "LAGRANGE-EQUI-5", "LAGRANGE-CHEB-8",
+    "LAGRANGE-CALLER-ORDER-4", "LAGRANGE-NODE-HIT",
+    "HERMITE-M2-3", "HERMITE-MIXED-3", "HERMITE-DUAL-PRIME-4", "HERMITE-EVAL-C0",
+    "HERMITE-EVAL-TOP", "HERMITE-COEFFS-M4", "HERMITE-DD-REPRO-2NODES",
     "HERMITE-DD-REPRO-CONFLUENT", "SPLINE-NATURAL-6", "SPLINE-CLAMPED-6", "SPLINE-NATURAL-1",
-    "SPLINE-TIE-KNOT", "SPLINE-COMPLEMENT-REPRO", "BILINEAR-3X3", "BILINEAR-COMPLEMENT-REPRO",
+    "SPLINE-TIE-KNOT", "SPLINE-EVAL-M1-NEAR-X0", "SPLINE-EVAL-M0-NEAR-X1",
+    "SPLINE-EVAL-M1-EXTRAPOLATE", "SPLINE-EVAL-VALUES", "SPLINE-MOMENTS-ALT-CLAMPED-32",
+    "SPLINE-MOMENTS-QUAD-CLAMPED-32", "SPLINE-COMPLEMENT-REPRO", "BILINEAR-3X3",
+    "BILINEAR-COMPLEMENT-REPRO",
 )  # fmt: skip
 F64_ONLY = (
-    "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16", "HERMITE-DD-REPRO-2NODES",
+    "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16",
     "HERMITE-DD-REPRO-CONFLUENT", "SPLINE-COMPLEMENT-REPRO", "BILINEAR-COMPLEMENT-REPRO",
 )  # fmt: skip
 TRUNC_IDS = (
@@ -55,6 +59,7 @@ BEHAVIOUR = {
     "HORNER-K171": "TooManyDerivatives",  # 171! overflows binary64
     "HORNER-K170": None,
     "HORNER-X-NAN": "NotFinite",
+    "HORNER-X-NAN-K171": "NotFinite",  # NotFinite comes before TooManyDerivatives
     "LAGRANGE-EMPTY": "Empty",
     "LAGRANGE-LENGTH": "LengthMismatch",
     "LAGRANGE-NODE-NAN": "NotFinite",
@@ -69,6 +74,8 @@ BEHAVIOUR = {
     "HERMITE-ZERO-MULT": "ZeroMultiplicity",
     "HERMITE-MULT-24": "TooManyDerivatives",  # 23! is not exact in binary64
     "HERMITE-MULT-23": None,  # 22! is exact
+    "HERMITE-MULT-37-DD": None,  # 36! is exact in double-double
+    "HERMITE-MULT-38-DD": "TooManyDerivatives",  # 37! is not
     "HERMITE-REPEATED-NODE": "DuplicateNode",  # repetition goes through mult
     "HERMITE-DATA-LENGTH": "LengthMismatch",
     "SPLINE-ONE-KNOT": "Empty",
@@ -236,6 +243,26 @@ def test_spline_references() -> None:
 
 
 # Verifies: TST-006, NUM-046
+def test_spline_eval_and_moment_references() -> None:
+    """Given-moment cubics by a 4x4 solve; solved moments against the dense C2 solve."""
+    for c in iv.cases():
+        p = c.inputs
+        if c.method == "spline-eval":
+            (x0, x1), (y0, y1), (m0, m1) = p["xs"], p["ys"], p["moments"]
+            rows = [[x**i for i in range(4)] for x in (x0, x1)]
+            rows += [[F(0), F(0), F(2), 6 * x] for x in (x0, x1)]
+            co = solve(rows, [y0, y1, m0, m1])
+            assert exact_outputs(c) == poly_derivs(co, p["x"], 2), c.cid
+        if c.method == "spline-moments":
+            pieces = spline_pieces(p["xs"], p["ys"], p["end"])
+            want = [
+                poly_derivs(pc, xk, 2)[2]
+                for pc, xk in zip([*pieces, pieces[-1]], p["xs"], strict=True)
+            ]
+            assert exact_outputs(c) == want, c.cid
+
+
+# Verifies: TST-006, NUM-046
 def test_bilinear_references() -> None:
     """Bilinear value and partials against the expanded form."""
     for c in iv.cases():
@@ -329,7 +356,67 @@ def basis(nodes: Sequence[Fraction], x: Fraction) -> list[Fraction]:
     return out
 
 
-def recomputed_bound(c: iv.Case, backend: str) -> list[Fraction]:  # noqa: PLR0911, PLR0912, PLR0915
+def delta_m(
+    xs: Sequence[Fraction], ys: Sequence[Fraction], end: iv.End, e: Fraction
+) -> tuple[Fraction, list[Fraction]]:
+    """The amendment's delta_M, with the moments from the dense C2 solve."""
+    n = len(xs) - 1
+    h = [xs[i + 1] - xs[i] for i in range(n)]
+    dv = [(ys[i + 1] - ys[i]) / h[i] for i in range(n)]
+    eta = g(2, e) + g(4, e) * (1 + g(2, e)) / (1 - g(1, e))
+    r = F(0)
+    idx = range(n + 1) if end.clamped else range(1, n)
+    for i in idx:
+        if end.clamped and i == 0:
+            r = max(r, g(5, e) * 6 * (abs(dv[0]) + abs(end.left or F(0))) / (2 * h[0]))
+        elif end.clamped and i == n:
+            r = max(r, g(5, e) * 6 * (abs(dv[-1]) + abs(end.right or F(0))) / (2 * h[-1]))
+        else:
+            r = max(r, g(5, e) * 6 * (abs(dv[i]) + abs(dv[i - 1])) / (2 * (h[i - 1] + h[i])))
+    pieces = spline_pieces(xs, ys, end)
+    mom = [poly_derivs(pc, xk, 2)[2] for pc, xk in zip([*pieces, pieces[-1]], xs, strict=True)]
+    dm = (2 * r + 3 * eta * max(abs(v) for v in mom)) / (1 - 3 * eta) if len(idx) else F(0)
+    return dm, mom
+
+
+def eval_bound(  # noqa: PLR0913, PLR0917
+    xs: Sequence[Fraction],
+    ys: Sequence[Fraction],
+    mom: Sequence[Fraction],
+    dm: Fraction,
+    x: Fraction,
+    e: Fraction,
+) -> list[Fraction]:
+    """The amendment's s, s', s'' bounds (counts 12/8/7, 9/5/5, 5)."""
+    i = iv.cell(xs, x)
+    hh, a, b = xs[i + 1] - xs[i], abs(x - xs[i]), abs(xs[i + 1] - x)
+    m0, m1 = abs(mom[i]) + dm, abs(mom[i + 1]) + dm
+    bs = (
+        g(12, e) * (m0 * b**3 + m1 * a**3) / (6 * hh)
+        + g(8, e) * (abs(ys[i]) / hh + m0 * hh / 6) * b
+        + g(7, e) * (abs(ys[i + 1]) / hh + m1 * hh / 6) * a
+        + dm * ((a**3 + b**3) / (6 * hh) + hh * (a + b) / 6)
+    )
+    b1 = (
+        g(9, e) * (m1 * a**2 + m0 * b**2) / (2 * hh)
+        + g(5, e) * abs(ys[i + 1] - ys[i]) / hh
+        + g(5, e) * (m0 + m1) * hh / 6
+        + dm * ((a**2 + b**2) / (2 * hh) + hh / 3)
+    )
+    b2 = g(5, e) * (m0 * b + m1 * a) / hh + dm * (a + b) / hh
+    return [bs, b1, b2]
+
+
+def longest(z: Sequence[Fraction], i: int, d: int) -> int:
+    """Longest rounding path into table entry (i, d), recursively (amendment §3 counts)."""
+    if d == 0:
+        return 0
+    if z[i] == z[i - d]:
+        return 0 if d <= 2 else 1
+    return 3 + max(longest(z, i, d - 1), longest(z, i - 1, d - 1))
+
+
+def recomputed_bound(c: iv.Case, backend: str) -> list[Fraction]:  # noqa: PLR0911, PLR0912
     """The ADR-0019 amendment's bounds, typed again from its text."""
     e = iv.unit(backend)
     p = c.inputs
@@ -366,7 +453,7 @@ def recomputed_bound(c: iv.Case, backend: str) -> list[Fraction]:  # noqa: PLR09
                 else:
                     t[i] = (t[i] + t[i - 1]) / abs(z[i] - z[i - d])
         if c.method == "hermite-coeffs":
-            return [g(3 * d + 1, e) * t[d] for d in range(nn)]
+            return [g(longest(z, k, k), e) * t[k] for k in range(nn)]
         out = []
         for j in range(p["k"] + 1):
             tot = F(0)
@@ -380,48 +467,18 @@ def recomputed_bound(c: iv.Case, backend: str) -> list[Fraction]:  # noqa: PLR09
                         a * dd + (poly[i - 1] if i else F(0)) for i, a in enumerate([*poly, F(0)])
                     ]
                 coef = poly[j] if j < len(poly) else F(0)
-                tot += g(3 * k + 1 + ev + (j >= 3), e) * t[k] * coef
+                tot += g(longest(z, k, k) + ev + (j >= 3), e) * t[k] * coef
             out.append(math.factorial(j) * tot)
         return out
     if c.method == "spline":
-        xs, ys, end, x = p["xs"], p["ys"], p["end"], p["x"]
-        n = len(xs) - 1
-        h = [xs[i + 1] - xs[i] for i in range(n)]
-        dv = [(ys[i + 1] - ys[i]) / h[i] for i in range(n)]
-        eta = g(2, e) + g(4, e) * (1 + g(2, e)) / (1 - g(1, e))
-        r = F(0)
-        idx = range(n + 1) if end.clamped else range(1, n)
-        for i in idx:
-            if end.clamped and i == 0:
-                r = max(r, g(5, e) * 6 * (abs(dv[0]) + abs(end.left)) / (2 * h[0]))
-            elif end.clamped and i == n:
-                r = max(r, g(5, e) * 6 * (abs(dv[-1]) + abs(end.right)) / (2 * h[-1]))
-            else:
-                r = max(r, g(5, e) * 6 * (abs(dv[i]) + abs(dv[i - 1])) / (2 * (h[i - 1] + h[i])))
-        mom = [
-            poly_derivs(pc, xk, 2)[2]
-            for pc, xk in zip(
-                [*spline_pieces(xs, ys, end), spline_pieces(xs, ys, end)[-1]], xs, strict=True
-            )
-        ]
-        dm = (2 * r + 3 * eta * max(abs(v) for v in mom)) / (1 - 3 * eta) if len(idx) else F(0)
-        i = iv.cell(xs, x)
-        hh, a, b = xs[i + 1] - xs[i], abs(x - xs[i]), abs(xs[i + 1] - x)
-        m0, m1 = abs(mom[i]) + dm, abs(mom[i + 1]) + dm
-        bs = (
-            g(12, e) * (m0 * b**3 + m1 * a**3) / (6 * hh)
-            + g(8, e) * (abs(ys[i]) / hh + m0 * hh / 6) * b
-            + g(7, e) * (abs(ys[i + 1]) / hh + m1 * hh / 6) * a
-            + dm * ((a**3 + b**3) / (6 * hh) + hh * (a + b) / 6)
-        )
-        b1 = (
-            g(9, e) * (m1 * a**2 + m0 * b**2) / (2 * hh)
-            + g(5, e) * abs(ys[i + 1] - ys[i]) / hh
-            + g(5, e) * (m0 + m1) * hh / 6
-            + dm * ((a**2 + b**2) / (2 * hh) + hh / 3)
-        )
-        b2 = g(5, e) * (m0 * b + m1 * a) / hh + dm * (a + b) / hh
-        return [bs, b1, b2]
+        dm, mom = delta_m(p["xs"], p["ys"], p["end"], e)
+        return eval_bound(p["xs"], p["ys"], mom, dm, p["x"], e)
+    if c.method == "spline-eval":
+        return eval_bound(p["xs"], p["ys"], p["moments"], F(0), p["x"], e)
+    if c.method == "spline-moments":
+        dm, mom = delta_m(p["xs"], p["ys"], p["end"], e)
+        natural = not p["end"].clamped
+        return [F(0) if natural and k in (0, len(mom) - 1) else dm for k in range(len(mom))]
     xs, ys, gr, x, y = p["xs"], p["ys"], p["grid"], p["x"], p["y"]
     ix, iy = iv.cell(xs, x), iv.cell(ys, y)
     nx = len(xs)
@@ -447,8 +504,13 @@ def test_stated_bounds_match_their_formulas() -> None:
 # Verifies: TST-006, NUM-046
 def test_path_counts() -> None:
     """The divided-difference and Newton evaluation rounding counts."""
-    # Three roundings per level and one confluent division: 1, 4, 7, 10 for depths 0..3.
+    # ADR §3's 3d + 1 (valid, loose by one), and the exact longest paths the bounds use.
     assert [iv.table_count(d) for d in range(4)] == [3 * d + 1 for d in range(4)]
+    a, b = F(1, 4), F(3, 4)
+    assert iv.table_counts([a, b], [1, 1]) == [0, 3]  # one difference quotient
+    assert iv.table_counts([a, b], [2, 1]) == [0, 0, 6]  # f'(a) exact, then two levels
+    assert iv.table_counts([a], [4]) == [0, 0, 0, 1]  # the third derivative over 3! divides once
+    assert iv.table_counts([a, b, F(1)], [1, 1, 1]) == [0, 3, 6]
     # N = 3: c_0 and c_1 are added (1 + 3k), the top c_2 is not (3 (N - 1)).
     assert [iv.eval_count(k, 3) for k in range(3)] == [1, 4, 6]
 
@@ -510,6 +572,9 @@ def test_divided_difference_reproducers_beat_the_withdrawn_bound() -> None:
         tab = iv.hermite_abs_table(p["nodes"], p["mult"], p["data"])
         assert o.rounded[depth] > iv.gamma(depth, U53) * tab[depth], cid
         assert o.rounded[depth] <= o.bound[depth], cid
+        # The figures the ADR-0019 amendment quotes (seeded 4000-draw search), to two decimals.
+        figure = {"HERMITE-DD-REPRO-2NODES": "2.63", "HERMITE-DD-REPRO-CONFLUENT": "3.45"}[cid]
+        assert f"{float(o.rounded[depth] / (U53 * tab[depth])):.2f}" == figure, cid
 
 
 # Verifies: TST-006, NUM-046
@@ -617,7 +682,7 @@ def test_truncation_rows() -> None:
 def test_planted_false_bounds_are_caught(monkeypatch: pytest.MonkeyPatch) -> None:
     """The verifier rejects bounds that are too small."""
     cases = {c.cid: c for c in iv.cases()}
-    monkeypatch.setattr(iv, "table_count", lambda d: max(d, 0))
+    monkeypatch.setattr(iv, "table_counts", lambda nodes, mult: [0] * sum(mult))
     assert iv.outcome_findings(iv.outcome(cases["HERMITE-DD-REPRO-2NODES"], "F64"))
     monkeypatch.undo()
     real = iv.horner_bound
