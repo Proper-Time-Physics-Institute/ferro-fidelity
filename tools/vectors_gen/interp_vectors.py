@@ -78,6 +78,8 @@ OPS = ("add", "sub", "mul", "div")
 #: (106 bits) (ADR-0019 1. and 3.; the double-double limit stated at 13.1).
 EXACT_FACT = {"F64": 22, "DD": 36}
 EXACT_FACT_F64 = EXACT_FACT["F64"]
+#: Smallest positive normal binary64 value (validation floor of the weights).
+FLOOR_F64 = math.ldexp(1.0, -1022)
 #: Largest derivative order whose factorial is finite in binary64.
 MAX_FACT_F64 = 170
 #: Sign patterns of the calibration model (lower bounds: sampled, not enumerated).
@@ -1386,80 +1388,116 @@ def _f(q: Val) -> float:
     return float(q)
 
 
-def validate(method: str, p: dict[str, Any]) -> str | None:  # noqa: PLR0911, PLR0912
-    """Return the error variant ADR-0019 assigns to an input set, or None.
+#: The pinned validation order per method (ADR-0019 amendment of 2026-12-26); the first error wins.
+ORDER: dict[str, tuple[str, ...]] = {
+    "horner": ("Empty", "NotFinite", "TooManyDerivatives"),
+    "lagrange": ("Empty", "LengthMismatch", "NotFinite", "DuplicateNode", "SpanOverflow", "WeightRange", "OutOfRange", "IntermediateRange"),  # noqa: E501 - one line per method
+    "hermite": ("Empty", "LengthMismatch", "NotFinite", "ZeroMultiplicity", "TooManyDerivatives", "DuplicateNode", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
+    "spline": ("Empty", "LengthMismatch", "NotFinite", "NotIncreasing", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
+    "bilinear": ("Empty", "LengthMismatch", "NotFinite", "NotIncreasing", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
+}  # fmt: skip
 
-    Inputs are floats (non-finite allowed) or Fractions. Order: empty, length, finiteness of
-    nodes/axes and the abscissa, multiplicity, distinct/increasing, spans, weights, range.
-    """
+
+def _nodes(p: dict[str, Any]) -> list[float]:
+    return [_f(v) for v in p["nodes"]]
+
+
+def _axes(method: str, p: dict[str, Any]) -> list[list[Any]]:
+    return [p["xs"]] if method == "spline" else [p["xs"], p["ys"]]
+
+
+def _pts(method: str, p: dict[str, Any]) -> list[Any]:
+    return [p["x"]] if method == "spline" else [p["x"], p["y"]]
+
+
+def _weights_bad(nodes: list[float]) -> bool:
+    for j, xj in enumerate(nodes):
+        w = 1.0
+        for k, xk in enumerate(nodes):
+            if k != j:
+                w *= xj - xk
+        if abs(w) < FLOOR_F64 or not math.isfinite(w) or not math.isfinite(1.0 / w):
+            return True  # 0, subnormal (the no-underflow hypothesis) or inf
+    return False
+
+
+def _lagrange_intermediate(p: dict[str, Any]) -> bool:
+    nodes, x = _nodes(p), _f(p["x"])
+    if x in nodes:
+        return False
+    ell = 1.0
+    for v in nodes:
+        ell *= x - v
+    if ell == 0.0 or not math.isfinite(ell):
+        return True
+    tot = 0.0
+    for j, (xj, fj) in enumerate(zip(nodes, p["values"], strict=True)):
+        w = 1.0
+        for k, xk in enumerate(nodes):
+            if k != j:
+                w *= xj - xk
+        tot += (1.0 / w) * _f(fj) / (x - xj)
+    return not math.isfinite(tot) or not math.isfinite(ell * tot)  # the sum or the result
+
+
+def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, PLR0912
+    """Whether one check of the pinned order fires on an input set."""
     inside = p.get("domain", "Inside") == "Inside"
     if method == "horner":
-        if not p["coeffs"]:
-            return "Empty"
-        if not _finite(p["x"]):
-            return "NotFinite"
-        if p["k"] > MAX_FACT_F64:
-            return "TooManyDerivatives"
-        return None
+        if err == "Empty":
+            return not p["coeffs"]
+        if err == "NotFinite":
+            return not _finite(p["x"])
+        return bool(p["k"] > MAX_FACT_F64)
     if method in ("lagrange", "hermite"):
-        nodes = p["nodes"]
-        if not nodes:
-            return "Empty"
-        vals = p["values"] if method == "lagrange" else p["mult"]
-        if len(vals) != len(nodes):
-            return "LengthMismatch"
-        if method == "hermite" and len(p["data"]) != sum(p["mult"]):
-            return "LengthMismatch"
-        if not all(_finite(v) for v in nodes) or not _finite(p["x"]):
-            return "NotFinite"
-        if method == "hermite":
-            if any(m == 0 for m in p["mult"]):
-                return "ZeroMultiplicity"
-            if max(p["mult"]) - 1 > EXACT_FACT[p.get("backend", "F64")]:
-                return "TooManyDerivatives"
-        if len({_f(v) for v in nodes}) != len(nodes):  # +0.0 == -0.0 as floats
-            return "DuplicateNode"
-        span = max(_f(v) for v in nodes) - min(_f(v) for v in nodes)
-        if not math.isfinite(span):
-            return "SpanOverflow"
-        if method == "lagrange":
-            for j, xj in enumerate(nodes):
-                w = 1.0
-                for k, xk in enumerate(nodes):
-                    if k != j:
-                        w *= _f(xj) - _f(xk)
-                if w == 0.0 or not math.isfinite(w) or not math.isfinite(1.0 / w):
-                    return "WeightRange"
-        lo, hi = min(_f(v) for v in nodes), max(_f(v) for v in nodes)
-        if inside and not lo <= _f(p["x"]) <= hi:
-            return "OutOfRange"
-        if method == "lagrange" and _f(p["x"]) not in [_f(v) for v in nodes]:
-            ell = 1.0
-            for v in nodes:
-                ell *= _f(p["x"]) - _f(v)
-            if ell == 0.0 or not math.isfinite(ell):
-                return "IntermediateRange"
-        return None
-    if method in ("spline", "bilinear"):
-        axes = [p["xs"]] if method == "spline" else [p["xs"], p["ys"]]
-        if any(len(ax) < 2 for ax in axes):
-            return "Empty"
+        if err == "Empty":
+            return not p["nodes"]
+        if err == "LengthMismatch":
+            vals = p["values"] if method == "lagrange" else p["mult"]
+            return len(vals) != len(p["nodes"]) or (
+                method == "hermite" and len(p["data"]) != sum(p["mult"])
+            )
+        if err == "NotFinite":
+            return not all(_finite(v) for v in p["nodes"]) or not _finite(p["x"])
+        if err == "ZeroMultiplicity":
+            return any(m == 0 for m in p["mult"])
+        if err == "TooManyDerivatives":
+            return bool(max(p["mult"]) - 1 > EXACT_FACT[p.get("backend", "F64")])
+        nodes = _nodes(p)
+        if err == "DuplicateNode":
+            return len(set(nodes)) != len(nodes)  # +0.0 == -0.0 as floats
+        if err == "SpanOverflow":
+            return not math.isfinite(max(nodes) - min(nodes))
+        if err == "WeightRange":
+            return _weights_bad(nodes)
+        if err == "OutOfRange":
+            return inside and not min(nodes) <= _f(p["x"]) <= max(nodes)
+        return _lagrange_intermediate(p)
+    axes, pts = _axes(method, p), _pts(method, p)
+    if err == "Empty":
+        return any(len(ax) < 2 for ax in axes)
+    if err == "LengthMismatch":
         expect = len(p["xs"]) if method == "spline" else len(p["xs"]) * len(p["ys"])
-        if len(p["ys"] if method == "spline" else p["grid"]) != expect:
-            return "LengthMismatch"
-        pts = [p["x"]] if method == "spline" else [p["x"], p["y"]]
-        if not all(_finite(v) for ax in axes for v in ax) or not all(_finite(v) for v in pts):
-            return "NotFinite"
-        if any(_f(a) >= _f(b) for ax in axes for a, b in itertools.pairwise(ax)):
-            return "NotIncreasing"
-        if any(not math.isfinite(_f(ax[-1]) - _f(ax[0])) for ax in axes):
-            return "SpanOverflow"
-        if inside and any(
-            not _f(ax[0]) <= _f(v) <= _f(ax[-1]) for ax, v in zip(axes, pts, strict=True)
-        ):
-            return "OutOfRange"
-        return None
-    raise ValueError(f"unknown method {method}")
+        return len(p["ys"] if method == "spline" else p["grid"]) != expect
+    if err == "NotFinite":
+        return not all(_finite(v) for ax in axes for v in ax) or not all(_finite(v) for v in pts)
+    if err == "NotIncreasing":
+        return any(_f(a) >= _f(b) for ax in axes for a, b in itertools.pairwise(ax))
+    if err == "SpanOverflow":
+        return any(not math.isfinite(_f(ax[-1]) - _f(ax[0])) for ax in axes)
+    return inside and any(
+        not _f(ax[0]) <= _f(v) <= _f(ax[-1]) for ax, v in zip(axes, pts, strict=True)
+    )
+
+
+def validate(method: str, p: dict[str, Any]) -> str | None:
+    """Return the error variant ADR-0019 assigns to an input set, or None.
+
+    Inputs are floats (non-finite allowed) or Fractions; the checks run in :data:`ORDER`.
+    """
+    if method not in ORDER:
+        raise ValueError(f"unknown method {method}")
+    return next((err for err in ORDER[method] if _fails(method, err, p)), None)
 
 
 #: Behaviour inputs (ADR-0019 "Validation and edges"); their outcomes are registered in 13.2 and
@@ -1467,12 +1505,66 @@ def validate(method: str, p: dict[str, Any]) -> str | None:  # noqa: PLR0911, PL
 INF = math.inf
 NAN = math.nan
 TINY = math.ldexp(1.0, -1074)
+#: Finite values whose difference overflows binary64, and one above them (span edges).
+HUGE = 1.5e308  # lint: allow-literal(edge)
+HUGER = 1.7e308  # lint: allow-literal(edge)
 BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("HORNER-EMPTY", "horner", {"coeffs": [], "x": 0.5, "k": 0}),
-    ("HORNER-K171", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": MAX_FACT_F64 + 1}),
-    ("HORNER-K170", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": MAX_FACT_F64}),
+    ("HORNER-K171", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": 171}),
+    ("HORNER-K170", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": 170}),
     ("HORNER-X-NAN", "horner", {"coeffs": [1.0], "x": NAN, "k": 0}),
-    ("HORNER-X-NAN-K171", "horner", {"coeffs": [1.0], "x": NAN, "k": MAX_FACT_F64 + 1}),
+    ("HORNER-X-NAN-K171", "horner", {"coeffs": [1.0], "x": NAN, "k": 171}),
+    ("HORNER-EMPTY-X-NAN", "horner", {"coeffs": [], "x": NAN, "k": 0}),
+    ("LAGRANGE-EMPTY-LENGTH", "lagrange", {"nodes": [], "values": [1.0], "x": 0.0}),
+    ("LAGRANGE-LENGTH-NAN", "lagrange", {"nodes": [0.0, NAN], "values": [1.0], "x": 0.5}),
+    ("LAGRANGE-NAN-DUPLICATE", "lagrange", {"nodes": [0.0, 0.0], "values": [1.0, 2.0], "x": NAN}),
+    ("LAGRANGE-DUPLICATE-SPAN", "lagrange",
+     {"nodes": [-HUGE, HUGE, HUGE], "values": [1.0, 2.0, 3.0],
+      "x": 0.0}),
+    ("LAGRANGE-WEIGHT-OUT", "lagrange",
+     {"nodes": [0.0, math.ldexp(1.0, -600), math.ldexp(1.0, -599)], "values": [1.0, 2.0, 3.0],
+      "x": 1.0}),
+    ("LAGRANGE-OUT-ELL", "lagrange", {"nodes": [0.0, 0.5, 0.25], "values": [1.0, 2.0, 3.0],
+                                       "x": -TINY}),
+    ("LAGRANGE-SUM-OVERFLOW", "lagrange",
+     {"nodes": [0.0, 1.0], "values": [1e300, 1e300], "x": 1e-10}),
+    # The node difference 2^-1023 is subnormal while its reciprocal 2^1023 is finite, so only the
+    # no-underflow floor refuses it; x is a node, so nothing at evaluation intervenes.
+    ("LAGRANGE-WEIGHT-SUBNORMAL", "lagrange",
+     {"nodes": [0.0, math.ldexp(1.0, -1023)], "values": [1.0, 2.0], "x": 0.0}),
+    ("HERMITE-EMPTY-LENGTH", "hermite", {"nodes": [], "mult": [1], "data": [1.0], "x": 0.0}),
+    ("HERMITE-LENGTH-NAN", "hermite", {"nodes": [NAN], "mult": [1, 1], "data": [1.0], "x": 0.0}),
+    ("HERMITE-NAN-ZERO-MULT", "hermite",
+     {"nodes": [NAN, 1.0], "mult": [1, 0], "data": [1.0], "x": 0.5}),
+    ("HERMITE-ZERO-MULT-24", "hermite",
+     {"nodes": [0.0, 1.0], "mult": [24, 0], "data": [1.0] * 24, "x": 0.5}),
+    ("HERMITE-MULT-24-DUPLICATE", "hermite",
+     {"nodes": [0.0, 0.0], "mult": [24, 1], "data": [1.0] * 25, "x": 0.0}),
+    ("HERMITE-DUPLICATE-SPAN", "hermite",
+     {"nodes": [-HUGE, HUGE, HUGE], "mult": [1, 1, 1],
+      "data": [1.0, 2.0, 3.0], "x": 0.0}),
+    ("HERMITE-SPAN-OUT", "hermite",
+     {"nodes": [-HUGE, HUGE], "mult": [1, 1], "data": [1.0, 2.0],
+      "x": HUGER}),
+    ("SPLINE-EMPTY-LENGTH", "spline", {"xs": [0.0], "ys": [1.0, 2.0], "x": 0.0}),
+    ("SPLINE-LENGTH-NAN", "spline", {"xs": [0.0, NAN], "ys": [1.0], "x": 0.5}),
+    ("SPLINE-NAN-NOT-INCREASING", "spline", {"xs": [1.0, 0.0, NAN], "ys": [1.0] * 3, "x": 0.5}),
+    ("SPLINE-NOT-INCREASING-SPAN", "spline",
+     {"xs": [-HUGE, HUGE, HUGE], "ys": [1.0] * 3, "x": 0.0}),
+    ("SPLINE-SPAN-OUT", "spline",
+     {"xs": [-HUGE, HUGE], "ys": [1.0, 2.0], "x": HUGER}),
+    ("BILINEAR-EMPTY-LENGTH", "bilinear",
+     {"xs": [0.0], "ys": [0.0, 1.0], "grid": [1.0] * 3, "x": 0.0, "y": 0.5}),
+    ("BILINEAR-LENGTH-NAN", "bilinear",
+     {"xs": [0.0, 1.0], "ys": [0.0, 1.0], "grid": [1.0] * 3, "x": 0.5, "y": NAN}),
+    ("BILINEAR-NAN-NOT-INCREASING", "bilinear",
+     {"xs": [0.0, 1.0], "ys": [1.0, 0.0], "grid": [1.0] * 4, "x": NAN, "y": 0.5}),
+    ("BILINEAR-NOT-INCREASING-SPAN", "bilinear",
+     {"xs": [-HUGE, HUGE, HUGE], "ys": [0.0, 1.0], "grid": [1.0] * 6,
+      "x": 0.0, "y": 0.5}),
+    ("BILINEAR-SPAN-OUT", "bilinear",
+     {"xs": [-HUGE, HUGE], "ys": [0.0, 1.0], "grid": [1.0] * 4,
+      "x": 0.0, "y": 2.0}),
     ("LAGRANGE-EMPTY", "lagrange", {"nodes": [], "values": [], "x": 0.0}),
     ("LAGRANGE-LENGTH", "lagrange", {"nodes": [0.0, 1.0], "values": [1.0], "x": 0.5}),
     ("LAGRANGE-NODE-NAN", "lagrange", {"nodes": [0.0, NAN], "values": [1.0, 2.0], "x": 0.5}),
@@ -1482,12 +1574,16 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("LAGRANGE-SIGNED-ZERO-NODES", "lagrange",
      {"nodes": [0.0, -0.0], "values": [1.0, 2.0], "x": 0.0}),
     ("LAGRANGE-SPAN", "lagrange",
-     {"nodes": [-1.5e308, 1.5e308], "values": [1.0, 2.0], "x": 0.0}),  # lint: allow-literal(edge)
+     {"nodes": [-HUGE, HUGE], "values": [1.0, 2.0], "x": 0.0}),
     ("LAGRANGE-WEIGHT-RANGE", "lagrange",
      {"nodes": [0.0, math.ldexp(1.0, -600), math.ldexp(1.0, -599)], "values": [1.0, 2.0, 3.0],
       "x": math.ldexp(1.0, -601)}),
     ("LAGRANGE-ELL-UNDERFLOW", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [1.0, 2.0, 3.0], "x": TINY}),
+    # l(x) = TINY * (TINY - 0.5) * (TINY - 0.25) rounds to -0 while the sum stays finite (the
+    # value at the node 0 is 0), so only the l(x) = 0 check refuses it.
+    ("LAGRANGE-ELL-UNDERFLOW-SUM-FINITE", "lagrange",
+     {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": TINY}),
     ("LAGRANGE-OUT-OF-RANGE", "lagrange", {"nodes": [0.0, 1.0], "values": [1.0, 2.0], "x": 2.0}),
     ("LAGRANGE-EXTRAPOLATE", "lagrange",
      {"nodes": [0.0, 1.0], "values": [1.0, 2.0], "x": 2.0, "domain": "Extrapolate"}),
@@ -1516,7 +1612,7 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("BILINEAR-Y-OUT", "bilinear",
      {"xs": [0.0, 1.0], "ys": [0.0, 1.0], "grid": [1.0] * 4, "x": 0.5, "y": 1.5}),
     ("BILINEAR-SPAN", "bilinear",
-     {"xs": [-1.5e308, 1.5e308], "ys": [0.0, 1.0], "grid": [1.0] * 4,  # lint: allow-literal(edge)
+     {"xs": [-HUGE, HUGE], "ys": [0.0, 1.0], "grid": [1.0] * 4,
       "x": 0.0, "y": 0.5}),
     ("BILINEAR-Y-INF", "bilinear",
      {"xs": [0.0, 1.0], "ys": [0.0, 1.0], "grid": [1.0] * 4, "x": 0.5, "y": -INF}),

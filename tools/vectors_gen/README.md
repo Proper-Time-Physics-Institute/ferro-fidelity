@@ -661,7 +661,8 @@ uv run python -m vectors_gen interp-bounds         # bound, enclosure, model, ta
 uv run python -m vectors_gen interp-behaviour      # error variants, Dual limitation, underflow edge
 uv run python -m vectors_gen interp-truncation     # truncation rows and their remainders
 uv run python -m vectors_gen interp-entry-checks   # how each ADR-0019 entry check was resolved
-uv run python -m vectors_gen interp-verify         # every check (about 2 s)
+uv run python -m vectors_gen interp-verify         # every check (about 10 s of CPU)
+uv run python interp_mutants.py [behaviour|count]   # the mutation harness (about an hour)
 ```
 
 `interp_vectors.py` writes every ADR-0019 method once, in its pinned operation order, over an
@@ -670,6 +671,7 @@ binary64 value), on p-bit round to nearest (`Rounded`, equal to Python's binary6
 on the calibration model (every operation moved by its registered bound, sampled sign patterns),
 and on outward-rounded intervals with each operation's relative error interval. The interval
 enclosure contains every result the standard model allows, so a stated bound at or above it is
-proved for that case; 13.1 checks every derived bound that way, because the primary texts of the
+proved for that case, as long as no intermediate falls below the normal range (the bounds assume
+no underflow, and the model counts results below the floor); 13.1 checks every derived bound that way, because the primary texts of the
 cited Higham constants could not be read (ADR-0019 amendment of 2026-12-26). Nothing is written to
 `tests/vectors/` in 13.1; ROADMAP 13.2 registers `interp.toml` from these modes.

@@ -270,7 +270,7 @@ ADR as next work on 2026-12-24. **Founder decisions (2026-12-24, recorded in ADR
 set of polynomials, barycentric Lagrange, confluent Hermite, cubic splines and bilinear grids (A1);
 natural and clamped end conditions (D1); evaluation outside the data range is an error unless the
 caller opts in (E1); Hermite in the caller's node order with the bound for that order, and the
-truncation remainder documented only, with no estimate. **Status: designed (ADR-0019); 13.1 next.** Before 13.3 merges, FerroAstro files the consumer requirement as an issue labelled
+truncation remainder documented only, with no estimate. **Status: 13.1 implemented (the generator model, ADR-0019 amendment of 2026-12-26); 13.2 next.** Before 13.3 merges, FerroAstro files the consumer requirement as an issue labelled
 `consumer:ferroastro` (ADR-0001 growth rule).
 
 | Sub-step | Content | Crate | Requirements |

@@ -60,6 +60,33 @@ BEHAVIOUR = {
     "HORNER-K170": None,
     "HORNER-X-NAN": "NotFinite",
     "HORNER-X-NAN-K171": "NotFinite",  # NotFinite comes before TooManyDerivatives
+    # One row per adjacent pair of each method's pinned order (the first error wins):
+    "HORNER-EMPTY-X-NAN": "Empty",
+    "LAGRANGE-EMPTY-LENGTH": "Empty",
+    "LAGRANGE-LENGTH-NAN": "LengthMismatch",
+    "LAGRANGE-NAN-DUPLICATE": "NotFinite",
+    "LAGRANGE-DUPLICATE-SPAN": "DuplicateNode",
+    "LAGRANGE-WEIGHT-OUT": "WeightRange",
+    "LAGRANGE-OUT-ELL": "OutOfRange",
+    "LAGRANGE-SUM-OVERFLOW": "IntermediateRange",  # the sum is not finite
+    "LAGRANGE-WEIGHT-SUBNORMAL": "WeightRange",  # a subnormal product, finite reciprocal
+    "HERMITE-EMPTY-LENGTH": "Empty",
+    "HERMITE-LENGTH-NAN": "LengthMismatch",
+    "HERMITE-NAN-ZERO-MULT": "NotFinite",
+    "HERMITE-ZERO-MULT-24": "ZeroMultiplicity",
+    "HERMITE-MULT-24-DUPLICATE": "TooManyDerivatives",
+    "HERMITE-DUPLICATE-SPAN": "DuplicateNode",
+    "HERMITE-SPAN-OUT": "SpanOverflow",
+    "SPLINE-EMPTY-LENGTH": "Empty",
+    "SPLINE-LENGTH-NAN": "LengthMismatch",
+    "SPLINE-NAN-NOT-INCREASING": "NotFinite",
+    "SPLINE-NOT-INCREASING-SPAN": "NotIncreasing",
+    "SPLINE-SPAN-OUT": "SpanOverflow",
+    "BILINEAR-EMPTY-LENGTH": "Empty",
+    "BILINEAR-LENGTH-NAN": "LengthMismatch",
+    "BILINEAR-NAN-NOT-INCREASING": "NotFinite",
+    "BILINEAR-NOT-INCREASING-SPAN": "NotIncreasing",
+    "BILINEAR-SPAN-OUT": "SpanOverflow",
     "LAGRANGE-EMPTY": "Empty",
     "LAGRANGE-LENGTH": "LengthMismatch",
     "LAGRANGE-NODE-NAN": "NotFinite",
@@ -69,6 +96,7 @@ BEHAVIOUR = {
     "LAGRANGE-SPAN": "SpanOverflow",
     "LAGRANGE-WEIGHT-RANGE": "WeightRange",  # the product of differences underflows to 0
     "LAGRANGE-ELL-UNDERFLOW": "IntermediateRange",  # l(x) underflows while x is not a node
+    "LAGRANGE-ELL-UNDERFLOW-SUM-FINITE": "IntermediateRange",  # only the l(x) = 0 check fires
     "LAGRANGE-OUT-OF-RANGE": "OutOfRange",
     "LAGRANGE-EXTRAPOLATE": None,
     "HERMITE-ZERO-MULT": "ZeroMultiplicity",
@@ -609,6 +637,8 @@ def test_bilinear_complement_reproducer() -> None:
     former = abs(iv.former_bilinear_value(o.case) - o.exact[0])
     assert o.rounded[0] <= o.bound[0]
     assert former > 2**30 * o.bound[0]  # lint: allow-literal(nine decades past the bound)
+    # The figure ADR-0019 §5 quotes: the withdrawn order's error relative to |p|, in u.
+    assert f"{float(former / (U53 * abs(o.exact[0]))):.1e}" == "2.4e+12"
 
 
 # --- behaviour and edges -------------------------------------------------------------------------
@@ -618,6 +648,30 @@ def test_bilinear_complement_reproducer() -> None:
 def test_behaviour_outcomes_match_the_adr_table() -> None:
     """Every behaviour input gets the variant ADR-0019 assigns it."""
     assert dict(iv.behaviour()) == BEHAVIOUR
+
+
+# Verifies: TST-006, API-014
+def test_derivative_limits_are_literal() -> None:
+    """170! is the largest finite factorial; 22! and 36! the largest exact (53 and 106 bits)."""
+    assert iv.MAX_FACT_F64 == 170
+    assert iv.EXACT_FACT == {"F64": 22, "DD": 36}
+    assert math.isfinite(float(math.factorial(170)))
+    with pytest.raises(OverflowError):
+        float(math.factorial(171))
+
+    def odd_bits(j: int) -> int:
+        f = math.factorial(j)
+        return (f // (f & -f)).bit_length()
+
+    assert odd_bits(22) <= 53 < odd_bits(23)
+    assert odd_bits(36) <= 106 < odd_bits(37)
+    rows = {b: p for b, _, p in iv.BEHAVIOUR}
+    assert rows["HORNER-K170"]["k"] == 170
+    assert rows["HORNER-K171"]["k"] == 171
+    assert rows["HERMITE-MULT-23"]["mult"] == [23]
+    assert rows["HERMITE-MULT-24"]["mult"] == [24]
+    assert rows["HERMITE-MULT-37-DD"]["mult"] == [37]
+    assert rows["HERMITE-MULT-38-DD"]["mult"] == [38]
 
 
 # Verifies: TST-006, NUM-047
@@ -673,6 +727,64 @@ def test_truncation_rows() -> None:
         want = h**4 * math.factorial(4) / (2**7 * 3)
         x4 = rows["TRUNC-SPLINE-CLAMPED-X4-8"].observed
         assert abs(x4 - want) < want * mpf(2) ** -200
+
+
+# Verifies: TST-006, NUM-046
+def test_truncation_remainders_recomputed() -> None:
+    """Every claimed remainder retyped from its formula (bound constant and sample grid)."""
+    rows = {r.tid: r for r in iv.truncation_rows()}
+    with mp.workprec(iv.REF_BITS):
+
+        def grid(lo: mpf, hi: mpf, n: int) -> list[mpf]:
+            return [lo + (hi - lo) * mpf(i) / n for i in range(n + 1)]
+
+        def prod(z: Sequence[mpf], x: mpf) -> mpf:
+            out = mpf(1)
+            for v in z:
+                out *= x - v
+            return out
+
+        def lag(nodes: list[mpf], dmax: mpf) -> mpf:
+            pts = [
+                x for x in grid(min(nodes), max(nodes), iv.SAMPLES * len(nodes)) if x not in nodes
+            ]
+            return dmax / mpmath.factorial(len(nodes)) * max(abs(prod(nodes, x)) for x in pts)
+
+        want = {
+            "TRUNC-LAGRANGE-SIN-EQUI-8": lag([mpf(i) / 8 for i in range(9)], mpf(1)),
+            "TRUNC-LAGRANGE-EXP-CHEB-8": lag(
+                [mpmath.cos((2 * i + 1) * mpmath.pi / 18) for i in range(9)], mpmath.e
+            ),
+            "TRUNC-SPLINE-CLAMPED-SIN-8": mpf(5) / 384 * (mpf(1) / 4) ** 4,
+            "TRUNC-SPLINE-CLAMPED-X4-8": mpf(5) / 384 * (mpf(1) / 4) ** 4 * math.factorial(4),
+            "TRUNC-BILINEAR-SINCOS": ((mpf(1) / 2) ** 2 + (mpf(1) / 4) ** 2) / 8,
+        }
+        hn = [mpf(i) / 3 for i in range(4)]
+        z = [v for v in hn for _ in range(2)]
+        pts = [x for x in grid(hn[0], hn[-1], iv.SAMPLES * 4) if x not in hn]
+        want["TRUNC-HERMITE-SIN-M2-4"] = max(abs(prod(z, x)) for x in pts) / mpmath.factorial(8)
+        for tid, w in want.items():
+            assert abs(rows[tid].remainder - w) <= w * mpf(2) ** -200, tid
+    assert iv.SAMPLES == 64
+
+
+# Verifies: TST-006, NUM-046
+def test_calibration_patterns_pinned() -> None:
+    """The nine sign patterns of ADR-0019's model, and what each one moves."""
+    assert iv.PATTERNS == ("plus", "minus", "alt", "r0", "r1", "r2", "r3", "u0", "u1")
+    seqs = {}
+    for p in iv.PATTERNS:
+        sg = iv.Signs(p)
+        seqs[p] = [sg.next() for _ in range(64)]
+    assert set(seqs["plus"]) == {1}
+    assert set(seqs["minus"]) == {-1}
+    assert seqs["alt"] == [F(1) if i % 2 == 0 else F(-1) for i in range(64)]
+    for p in ("r0", "r1", "r2", "r3"):
+        assert set(seqs[p]) == {1, -1}, p
+    for p in ("u0", "u1"):
+        assert all(-1 <= v <= 1 for v in seqs[p])
+        assert any(abs(v) != 1 for v in seqs[p]), p
+    assert len({tuple(v) for v in seqs.values()}) == len(iv.PATTERNS)
 
 
 # --- planted false bounds are caught -------------------------------------------------------------
