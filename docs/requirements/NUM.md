@@ -2478,6 +2478,18 @@ notes: >-
   New 2026-12-23 (design, ROADMAP step 12). The NIST SP 800-22 worked
   examples are checked through a separate test-only reference path
   (TST-008), not through these nulls.
+  ROADMAP 12.1 (2026-12-24): the generator models the nulls and the B1
+  tails (tools/vectors_gen/battery_model.py, mode battery-verify); findings
+  F-1 (stop rule for any non-increasing ratio below 1), F-2 (walk family
+  chi2 over exact cells) and F-3 (chi2 left tail at x = 0) are in the
+  ADR-0017 amendment of 2026-12-24. The stated bound on ln p is
+  accumulated per operation from the registered rows and checked by
+  rerunning the 104 tail cases with each operation moved by its full
+  bound (all 104 in CI, step battery-tails; 97 in pytest) and each kind
+  of operation alone against its own part of the bound. The statistic's own
+  error (the amplification (x/2 + nu/2) eps_x for chi2) is not yet in
+  any computed bound: ln_p_bound takes it and a test checks the
+  amplification against mpmath, but 12.2 supplies eps_x per family.
 ```
 
 ### NUM-045 — Deterministic battery results on every target

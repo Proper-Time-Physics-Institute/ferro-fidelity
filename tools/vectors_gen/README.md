@@ -653,6 +653,64 @@ pytest pin check regenerate the tables. Calibrated and derived rows carry the SH
 `dual_model.py` (every vectors_gen module it imports, directly or not) and the bounds they read,
 which pytest checks.
 
+## The statistical-battery generator (ADR-0017, ROADMAP 12.1)
+
+```sh
+uv run python -m vectors_gen battery-verify          # every check below (~4 min)
+uv run python -m vectors_gen battery-canaries --small  # the canary probe at 2^16 bytes
+```
+
+[`battery_model.py`](battery_model.py) and [`battery_cli.py`](battery_cli.py) are the independent
+side of the in-house battery's evidence; ROADMAP 12.2 registers `tests/vectors/battery.toml` from
+them, and nothing they print is committed in 12.1.
+
+* **Nulls:** binomial, collision occupancy (Knuth 1997, section 3.3.2 I) and its convolution over
+  sub-runs, GF(2) rank (Kovalenko 1972), linear complexity (Rueppel 1986) and its seven NIST
+  classes for finite M, gap lengths (Knuth section 3.3.2 C), and a +-1 walk's final position and
+  maximum excursion (reflection principle), each against exhaustive enumeration at small
+  parameters (`battery-nulls`).
+* **Tails** (ADR-0017 B1): chi^2 with even nu, Poisson and binomial tails summed in log space with
+  the stop and drop rules, modelled at 256 bits against mpmath's incomplete gamma and exact sums,
+  with the stated bound on ln p accumulated operation by operation from REAL-DD-EXP/LN/ADD/MUL-
+  REL-ERR and SPECIAL-DD-LNGAMMA-ERR, and every case rerun with each operation moved by its full
+  bound (five sign patterns) within that bound (`battery-tails`).
+* **NIST SP 800-22 Rev. 1a worked examples** (the publication text only, pinned by SHA-256): raw
+  counts recomputed exactly, printed derived values through a test-only reference path of NIST's
+  formulas, exact-null values beside them (`battery-nist`).
+* **Sizes:** the size-to-parameter map, validity conditions, caps and cost model of every family at
+  every size 2^20..2^40 bytes, and the judgement count K (`battery-sizes`).
+* **Keys:** the run, calibration and follow-up seeds, and the calibration quantile
+  (`battery-keys`).
+* **Canaries:** Philox4x64 at 1-4 rounds, a counter, the low 16 bits of a 32-bit LCG, RANDU and a
+  short-period stream, packed LSB first, through a Python probe of the cheap families; the
+  Philox4x64-10 control must pass (`battery-canaries`).
+
+Clean room (ADR-0004): papers and publication text only; no battery source code was read.
+
+## The vector-harness generator model (ADR-0018, ROADMAP 3.1a)
+
+ROADMAP 3.1b registers `tests/vectors/vectors-harness.toml` from this model; this generator
+landed first (3.1a, TST-006). Modes (from `tools/`):
+
+```sh
+uv run python -m vectors_gen harness-parsers   # the parser edge cases and their outcomes
+uv run python -m vectors_gen harness-frames    # primitive and recipe sample digests, decimals
+uv run python -m vectors_gen harness-inputs    # SplitMix64 and SHA-256 counter-mode samples
+uv run python -m vectors_gen harness-verify    # all of the above plus the independent checks
+```
+
+`harness_model.py` holds the exact parsers of ADR-0018's API (`float.hex()` binary64, raw-bit
+binary64, hex `u64`/`u128`, decimal integers and reals, `;` value lists and space-separated
+words) with each edge case's accept or reject outcome, the digest primitives (`Frame`), the
+eleven per-crate recipes and the test inputs (`SplitMix64`, `sha256_words`). `harness-verify`
+checks the `float.hex()` parser against `float.fromhex` on a seeded sweep, each recipe against
+the code shape of the hasher in its crate's `tests/reproducibility_digest.rs` (not its pins,
+which 3.1c reproduces), SplitMix64 against the public-domain reference's outputs and the
+counter-mode words against `rng_model.py`'s seeded stream. `tools/tests/test_vectors_gen_harness.py`
+also checks every outcome against a second, independently written grammar and reads every cell
+of the committed tables in the columns the new parsers handle. Only Python's `struct`, `hashlib`
+and `float.fromhex` are used.
+
 ## The geometry error model (ADR-0020, ROADMAP 14.1)
 
 `geom_model.py` and `geom_cli.py` hold the error model of the 3D vectors and rotations: the

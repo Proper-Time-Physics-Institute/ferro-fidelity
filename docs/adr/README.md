@@ -31,3 +31,4 @@ maintainer accepts an ADR by merging it with `status: accepted`.
 | [0018](0018-vector-harness.md) | The shared vector harness | proposed |
 | [0019](0019-interpolation.md) | Interpolation | proposed |
 | [0020](0020-vectors-and-rotations.md) | 3D vectors and rotations | proposed |
+| [0021](0021-formal-verification-pilot.md) | A formal-verification pilot: Kani, Verus and Lean | proposed |
