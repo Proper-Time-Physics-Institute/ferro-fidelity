@@ -733,3 +733,23 @@ proved for that case, as long as no intermediate falls below the normal range (t
 no underflow, and the model counts results below the floor); 13.1 checks every derived bound that way, because the primary texts of the
 cited Higham constants could not be read (ADR-0019 amendment of 2026-12-26). Nothing is written to
 `tests/vectors/` in 13.1; ROADMAP 13.2 registers `interp.toml` from these modes.
+
+## The geometry error model (ADR-0020, ROADMAP 14.1)
+
+`geom_model.py` and `geom_cli.py` hold the error model of the 3D vectors and rotations: the
+per-backend constants built from the registered rows, every bound as the closed form proved in
+`docs/validation/geom-error-model-14.1.md`, the thresholds, the algorithms in the operation order
+the crate follows, and three arithmetics (the 256-bit reference, binary64 with correctly rounded
+functions, and the perturbed model that moves every operation by its full registered bound).
+Nothing is written to `tests/vectors/` yet; ROADMAP 14.2 registers `geom.toml` from these modes.
+`uv run python geom_mutants.py` (from `tools/`) runs the mutant set against the tests; every mutant
+must fail them.
+
+```sh
+uv run python -m vectors_gen geom-bounds        # every closed form and threshold per backend
+uv run python -m vectors_gen geom-conventions   # the conventions, checked exactly
+uv run python -m vectors_gen geom-dot2          # Dot2 and cross_accurate against exact rationals
+uv run python -m vectors_gen geom-model [--small]
+uv run python -m vectors_gen geom-sources       # ADR-0020's source entry checks and their outcome
+uv run python -m vectors_gen geom-verify [--small]   # all of the above, about 20 s
+```
