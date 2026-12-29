@@ -73,6 +73,7 @@ from vectors_gen import (
     fixed_point,
     geom_cli,
     harness_cli,
+    interp_cli,
     kronrod_rust,
     lsq_appendix,
     lsq_figures,
@@ -970,6 +971,7 @@ def build_parser() -> argparse.ArgumentParser:
     dual_cli.add_parsers(sub)
     fft_cli.add_parsers(sub)
     rng_cli.add_parsers(sub)
+    interp_cli.add_parsers(sub)
     geom_cli.add_parsers(sub)
     battery_cli.add_parsers(sub)
     harness_cli.add_parsers(sub)
@@ -1184,7 +1186,7 @@ def _lsq_command(args: argparse.Namespace) -> list[str]:
 
 
 def _prefixed_command(args: argparse.Namespace) -> list[str]:  # noqa: PLR0911
-    """Run a prefixed mode (lsq, ode, dual, fft, rng, geom, battery or harness).
+    """Run a prefixed mode (lsq, ode, dual, fft, rng, interp, geom, battery or harness).
 
     Return the findings.
     """
@@ -1200,6 +1202,9 @@ def _prefixed_command(args: argparse.Namespace) -> list[str]:  # noqa: PLR0911
     if args.cmd.startswith("rng-"):
         check_mpmath()
         return rng_cli.run(args, source_sha256())
+    if args.cmd.startswith("interp-"):
+        check_mpmath()
+        return interp_cli.run(args, source_sha256())
     if args.cmd.startswith("geom-"):
         check_mpmath()
         return geom_cli.run(args, source_sha256())
@@ -1250,6 +1255,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "rng_normals.csv by mode rng-vectors (ROADMAP 9.2)"
             )
             print(
+                "interp cases, bounds, enclosures, behaviour and truncation (ADR-0019, ROADMAP "
+                "13.1; modes interp-cases, interp-bounds, interp-behaviour, interp-truncation, "
+                "interp-entry-checks, interp-verify); tests/vectors/interp.toml in ROADMAP 13.2"
+            )
+            print(
                 "geom error model of ADR-0020 (ROADMAP 14.1; modes geom-bounds, "
                 "geom-conventions, geom-dot2, geom-model, geom-sources, geom-verify); "
                 "tests/vectors/geom.toml follows at ROADMAP 14.2"
@@ -1272,7 +1282,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.cmd == "rust-kronrod":
             findings = _rust_kronrod(args)
         elif args.cmd.startswith(
-            ("lsq-", "ode-", "dual-", "fft-", "rng-", "geom-", "battery-", "harness-")
+            ("lsq-", "ode-", "dual-", "fft-", "rng-", "interp-", "geom-", "battery-", "harness-")
         ):
             findings = _prefixed_command(args)
         else:

@@ -711,6 +711,29 @@ also checks every outcome against a second, independently written grammar and re
 of the committed tables in the columns the new parsers handle. Only Python's `struct`, `hashlib`
 and `float.fromhex` are used.
 
+## The interpolation generator model (ADR-0019, ROADMAP 13.1)
+
+```sh
+uv run python -m vectors_gen interp-cases          # bound cases and their exact outputs
+uv run python -m vectors_gen interp-bounds         # bound, enclosure, model, target, rounded
+uv run python -m vectors_gen interp-behaviour      # error variants, Dual limitation, underflow edge
+uv run python -m vectors_gen interp-truncation     # truncation rows and their remainders
+uv run python -m vectors_gen interp-entry-checks   # how each ADR-0019 entry check was resolved
+uv run python -m vectors_gen interp-verify         # every check (about 10 s of CPU)
+uv run python interp_mutants.py [behaviour|count]   # the mutation harness (about an hour)
+```
+
+`interp_vectors.py` writes every ADR-0019 method once, in its pinned operation order, over an
+abstract arithmetic, and runs it on exact rationals (the reference: every registered input is a
+binary64 value), on p-bit round to nearest (`Rounded`, equal to Python's binary64 on every case),
+on the calibration model (every operation moved by its registered bound, sampled sign patterns),
+and on outward-rounded intervals with each operation's relative error interval. The interval
+enclosure contains every result the standard model allows, so a stated bound at or above it is
+proved for that case, as long as no intermediate falls below the normal range (the bounds assume
+no underflow, and the model counts results below the floor); 13.1 checks every derived bound that way, because the primary texts of the
+cited Higham constants could not be read (ADR-0019 amendment of 2026-12-26). Nothing is written to
+`tests/vectors/` in 13.1; ROADMAP 13.2 registers `interp.toml` from these modes.
+
 ## The geometry error model (ADR-0020, ROADMAP 14.1)
 
 `geom_model.py` and `geom_cli.py` hold the error model of the 3D vectors and rotations: the
