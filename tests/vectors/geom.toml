@@ -76,7 +76,7 @@ notes = "class: exact (a file pin). generated_by pins the generator whose model 
 [[vector]]
 id = "GEOM-F64-TAU-O"
 requirement = ["NUM-051"]
-quantity = "f64: tau_O, E1's tolerance: from_matrix refuses max|M^T M - I| > tau_O (NotOrthonormal) and then |det M - 1| > tau_O (Improper); the crate's constant, 1024 eps with eps = 1.0 u (2^-53)"
+quantity = "f64: tau_O, E1's tolerance: from_matrix refuses max|M^T M - I| > tau_O (NotOrthonormal) and then |det M - 1| > tau_O (Improper); the crate's constant, 1024 eps with eps = 1.0 u (u = 2^-53)"
 value = 1.1368683772161603e-13
 unit = "dimensionless"
 kind = "defined"
@@ -91,7 +91,7 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-43."
 [[vector]]
 id = "GEOM-F64-TAU-B"
 requirement = ["NUM-051"]
-quantity = "f64: tau_B: between takes the antiparallel branch when the computed 1 + u_hat.v_hat < tau_B; the crate's constant, 64 eps with eps = 1.0 u (2^-53)"
+quantity = "f64: tau_B: between takes the antiparallel branch when the computed 1 + u_hat.v_hat < tau_B; the crate's constant, 64 eps with eps = 1.0 u (u = 2^-53)"
 value = 7.105427357601002e-15
 unit = "dimensionless"
 kind = "defined"
@@ -106,7 +106,7 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-47."
 [[vector]]
 id = "GEOM-F64-TAU-E"
 requirement = ["NUM-051"]
-quantity = "f64: tau_E: to_euler's gimbal-lock rule applies (Degenerate, gamma = +0) when the computed hypot giving |cos beta| (Tait-Bryan) or |sin beta| (proper Euler) is < tau_E; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 1.0 u (2^-53)"
+quantity = "f64: tau_E: to_euler's gimbal-lock rule applies (Degenerate, gamma = +0) when the computed hypot giving |cos beta| (Tait-Bryan) or |sin beta| (proper Euler) is < tau_E; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 1.0 u (u = 2^-53)"
 value = 1.4901161193847656e-08
 unit = "dimensionless"
 kind = "defined"
@@ -121,7 +121,7 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-26."
 [[vector]]
 id = "GEOM-F64-TAU-T"
 requirement = ["NUM-051"]
-quantity = "f64: tau_T: from_vector_pairs refuses a pair as Parallel when the computed ||n(u1) x n(u2)|| (or of the v pair) is < tau_T; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 1.0 u (2^-53)"
+quantity = "f64: tau_T: from_vector_pairs refuses a pair as Parallel when the computed ||n(u1) x n(u2)|| (or of the v pair) is < tau_T; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 1.0 u (u = 2^-53)"
 value = 1.4901161193847656e-08
 unit = "dimensionless"
 kind = "defined"
@@ -137,10 +137,10 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-26."
 id = "GEOM-F64-DELTA-MAX-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64: the largest |q.q - 1|, q.q evaluated exactly, over every Rotation the rows of tests/vectors/golden/geom_cases.csv (ops between, from_axis_angle, from_euler, from_matrix, from_matrix_e1, then, then_chain8, triad) and geom_behaviour.csv produce; tolerance.abs is delta_max"
-value = 0.0
+value = 0
 unit = "dimensionless"
 kind = "defined"
-source = "delta_max = ((1 + eps_div)/(1 - nu))^2 - 1, nu = (1 + h)^2 - 1 (the 14.1 note, Lemma N and section 4) = 1.9984014443252849405e-15, rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "delta_max = ((1 + eps_div)/(1 - nu))^2 - 1, nu = (1 + h)^2 - 1 (the 14.1 note, Lemma N and section 4) = 1.9984014443252849405e-15, rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.99841e-15 }
@@ -151,7 +151,7 @@ notes = "class: derived bound (18.0 eps). The perturbed model attains it (the 14
 [[vector]]
 id = "GEOM-DD-TAU-O"
 requirement = ["NUM-051"]
-quantity = "double-double: tau_O, E1's tolerance: from_matrix refuses max|M^T M - I| > tau_O (NotOrthonormal) and then |det M - 1| > tau_O (Improper); the crate's constant, 1024 eps with eps = 5.0 u^2 (2^-106)"
+quantity = "double-double: tau_O, E1's tolerance: from_matrix refuses max|M^T M - I| > tau_O (NotOrthonormal) and then |det M - 1| > tau_O (Improper); the crate's constant, 1024 eps with eps = 5.0 u^2 (u^2 = 2^-106)"
 value = 6.310887241768094e-29
 unit = "dimensionless"
 kind = "defined"
@@ -166,7 +166,7 @@ notes = "class: exact (a constant). Hex 0x1.4000000000000p-94."
 [[vector]]
 id = "GEOM-DD-TAU-B"
 requirement = ["NUM-051"]
-quantity = "double-double: tau_B: between takes the antiparallel branch when the computed 1 + u_hat.v_hat < tau_B; the crate's constant, 64 eps with eps = 5.0 u^2 (2^-106)"
+quantity = "double-double: tau_B: between takes the antiparallel branch when the computed 1 + u_hat.v_hat < tau_B; the crate's constant, 64 eps with eps = 5.0 u^2 (u^2 = 2^-106)"
 value = 3.944304526105059e-30
 unit = "dimensionless"
 kind = "defined"
@@ -181,7 +181,7 @@ notes = "class: exact (a constant). Hex 0x1.4000000000000p-98."
 [[vector]]
 id = "GEOM-DD-TAU-E"
 requirement = ["NUM-051"]
-quantity = "double-double: tau_E: to_euler's gimbal-lock rule applies (Degenerate, gamma = +0) when the computed hypot giving |cos beta| (Tait-Bryan) or |sin beta| (proper Euler) is < tau_E; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 5.0 u^2 (2^-106)"
+quantity = "double-double: tau_E: to_euler's gimbal-lock rule applies (Degenerate, gamma = +0) when the computed hypot giving |cos beta| (Tait-Bryan) or |sin beta| (proper Euler) is < tau_E; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 5.0 u^2 (u^2 = 2^-106)"
 value = 2.220446049250313e-16
 unit = "dimensionless"
 kind = "defined"
@@ -196,7 +196,7 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-52."
 [[vector]]
 id = "GEOM-DD-TAU-T"
 requirement = ["NUM-051"]
-quantity = "double-double: tau_T: from_vector_pairs refuses a pair as Parallel when the computed ||n(u1) x n(u2)|| (or of the v pair) is < tau_T; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 5.0 u^2 (2^-106)"
+quantity = "double-double: tau_T: from_vector_pairs refuses a pair as Parallel when the computed ||n(u1) x n(u2)|| (or of the v pair) is < tau_T; the crate's constant, 2^-26 (f64), 2^-52 (double-double) with eps = 5.0 u^2 (u^2 = 2^-106)"
 value = 2.220446049250313e-16
 unit = "dimensionless"
 kind = "defined"
@@ -212,10 +212,10 @@ notes = "class: exact (a constant). Hex 0x1.0000000000000p-52."
 id = "GEOM-DD-DELTA-MAX-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double: the largest |q.q - 1|, q.q evaluated exactly, over every Rotation the rows of tests/vectors/golden/geom_cases.csv (ops between, from_axis_angle, from_euler, from_matrix, from_matrix_e1, then, then_chain8, triad) and geom_behaviour.csv produce; tolerance.abs is delta_max"
-value = 0.0
+value = 0
 unit = "dimensionless"
 kind = "defined"
-source = "delta_max = ((1 + eps_div)/(1 - nu))^2 - 1, nu = (1 + h)^2 - 1 (the 14.1 note, Lemma N and section 4) = 6.3601910483444076811e-31, rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "delta_max = ((1 + eps_div)/(1 - nu))^2 - 1, nu = (1 + h)^2 - 1 (the 14.1 note, Lemma N and section 4) = 6.3601910483444076811e-31, rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 6.3602e-31 }
@@ -227,10 +227,10 @@ notes = "class: derived bound (10.32 eps). The perturbed model attains it (the 1
 id = "GEOM-F64-DOT-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 dot (every row of op dot in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = sum |a_i b_i|, against the exact result (a.b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.3306690738754707306e-16 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.3306690738754707306e-16 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.33067e-16 }
@@ -242,10 +242,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-CROSS-NORM-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 cross (every row of op cross in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||a|| ||b||, against the exact result (a x b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.140184917367550816e-16 (2.82843 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.140184917367550816e-16 (2.82843 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.14019e-16 }
@@ -257,10 +257,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-CROSS-COMPONENT-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 cross_component (every row of op cross_component in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per component |computed_i - exact_i| / scale_i, scale = |a_j b_k| + |a_k b_j| per component, against the exact result (a x b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2204460492503135739e-16 (2.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2204460492503135739e-16 (2.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.2204500000000004e-16 }
@@ -272,10 +272,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-NORM-SQ-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 norm_sq (every row of op norm_sq in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = a.a (relative), against the exact result (a.a; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.3306690738754707306e-16 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.3306690738754707306e-16 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.33067e-16 }
@@ -287,10 +287,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-NORM-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 norm (every row of op norm in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = ||a|| (relative), against the exact result (||a||; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.8817841970012542955e-16 (8.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.8817841970012542955e-16 (8.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 8.881790000000001e-16 }
@@ -302,10 +302,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-NORMALIZE-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 normalize (every row of op normalize in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per component |computed_i - exact_i| / scale_i, scale = |exact_i| (relative, per component), against the exact result (a/||a||; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 9.9920072216264197107e-16 (9.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 9.9920072216264197107e-16 (9.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 9.992010000000002e-16 }
@@ -317,10 +317,10 @@ notes = "class: derived bound. Model over 360 measurements: correctly rounded 0.
 id = "GEOM-F64-ANGLE-BOUND"
 requirement = ["NUM-050"]
 quantity = "f64 angle (every row of op angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = 1, against the exact result (angle(a, b) in [0, pi]; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.1356602747445519749e-15 (19.2363 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.1356602747445519749e-15 (19.2363 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.1356700000000002e-15 }
@@ -335,7 +335,7 @@ quantity = "f64 dot_accurate (every row of op dot_accurate in tests/vectors/gold
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -350,7 +350,7 @@ quantity = "f64 cross_accurate (every row of op cross_accurate in tests/vectors/
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -362,10 +362,10 @@ notes = "class: derived bound (per case). Model over 60 measurements: correctly 
 id = "GEOM-F64-THEN-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 then (every row of op then in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact) = min(||c - e||, ||c + e||), scale = 1, against the exact result (n(q_b q_a), canonical; inputs q_a (stored);q_b (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8873791418627675978e-15 (17.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8873791418627675978e-15 (17.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.8873800000000003e-15 }
@@ -377,10 +377,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-THEN-CHAIN8-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 then_chain8 (every row of op then_chain8 in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (n(q_b^8 q_a), canonical: a.then(b) applied 8 times, each step re-entering the stored result; inputs q_a (stored);q_b (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.5099033134902140783e-14 (136.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.5099033134902140783e-14 (136.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.50991e-14 }
@@ -392,10 +392,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-TO-MATRIX-DIAG-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 to_matrix (the diagonal entries of op to_matrix in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per entry |computed - exact| (diagonal and off-diagonal separately), scale = 1, against the exact result (the rotation matrix of n(q), row-major; inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.5519144009631496304e-15 (41.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.5519144009631496304e-15 (41.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 4.55192e-15 }
@@ -407,10 +407,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-TO-MATRIX-OFF-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 to_matrix (the off-diagonal entries of op to_matrix in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per entry |computed - exact| (diagonal and off-diagonal separately), scale = 1, against the exact result (the rotation matrix of n(q), row-major; inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2204460492503167417e-15 (20.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2204460492503167417e-15 (20.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.22045e-15 }
@@ -422,10 +422,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-APPLY-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 apply (every row of op apply in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||v||, against the exact result (R(n(q)) v; inputs q (stored);v); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 5.6783496564541890702e-15 (51.146 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 5.6783496564541890702e-15 (51.146 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 5.6783500000000005e-15 }
@@ -437,10 +437,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-APPLY-INVERSE-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 apply_inverse (every row of op apply_inverse in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||v||, against the exact result (R(n(q))^T v; inputs q (stored);v); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 5.6783496564541890702e-15 (51.146 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 5.6783496564541890702e-15 (51.146 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 5.6783500000000005e-15 }
@@ -455,7 +455,7 @@ quantity = "f64 from_matrix (every row of op from_matrix in tests/vectors/golden
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -467,10 +467,10 @@ notes = "class: derived bound (per case). Model over 240 measurements: correctly
 id = "GEOM-F64-FROM-MATRIX-E1-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 from_matrix_e1 (every row of op from_matrix_e1 in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (the quaternion of M's orthogonal polar factor, canonical; inputs M row-major (inside E1, not a rotation)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.4652543917779291945e-12 (13197.8 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.4652543917779291945e-12 (13197.8 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.4652600000000002e-12 }
@@ -482,10 +482,10 @@ notes = "class: derived bound. Model over 144 measurements: correctly rounded 0.
 id = "GEOM-F64-FROM-AXIS-ANGLE-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 from_axis_angle (every row of op from_axis_angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result ((cos theta/2, sin theta/2 n/||n||), canonical; inputs n;theta); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.3498453250554953665e-15 (21.1655 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.3498453250554953665e-15 (21.1655 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.34985e-15 }
@@ -497,10 +497,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-TO-AXIS-ANGLE-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 to_axis_angle (every row of op to_axis_angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed angle - exact|, scale = 1, against the exact result (2 atan2(||(q1, q2, q3)||, q0) of n(q); inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5527136788005029015e-15 (32.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5527136788005029015e-15 (32.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.552720000000001e-15 }
@@ -512,10 +512,10 @@ notes = "class: derived bound. Model over 240 measurements: correctly rounded 0.
 id = "GEOM-F64-FROM-EULER-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 from_euler (every row of op from_euler in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (R_i(alpha) R_j(beta) R_k(gamma) as a quaternion, canonical; inputs alpha;beta;gamma (variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.7168137589358002313e-15 (42.4853 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.7168137589358002313e-15 (42.4853 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 4.716820000000001e-15 }
@@ -527,10 +527,10 @@ notes = "class: derived bound. Model over 864 measurements: correctly rounded 0.
 id = "GEOM-F64-TO-EULER-BETA-TB-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 to_euler_beta (the six Tait-Bryan sequences of op to_euler_beta in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed beta - exact|, scale = 1, against the exact result (beta of n(q); inputs q (stored; variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.8275539148684782768e-15 (61.4971 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.8275539148684782768e-15 (61.4971 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 6.82756e-15 }
@@ -542,10 +542,10 @@ notes = "class: derived bound. Model over 432 measurements: correctly rounded 0.
 id = "GEOM-F64-TO-EULER-BETA-PROPER-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 to_euler_beta (the six proper Euler sequences of op to_euler_beta in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed beta - exact|, scale = 1, against the exact result (beta of n(q); inputs q (stored; variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.6818772151793763204e-15 (60.185 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.6818772151793763204e-15 (60.185 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 6.6818800000000004e-15 }
@@ -560,7 +560,7 @@ quantity = "f64 to_euler_outer (every row of op to_euler_outer in tests/vectors/
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -575,7 +575,7 @@ quantity = "f64 between (the rows answered in the main branch (stored q0 > 0) of
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -587,10 +587,10 @@ notes = "class: derived bound (per case). Model over 362 measurements: correctly
 id = "GEOM-F64-BETWEEN-ANTI-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 between (the rows answered in the antiparallel branch (stored q0 = +0) of op between in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = q0 = +0 (antiparallel branch): ||apply(q, u_hat) - v/||v|| ||_2 / scale_anti; otherwise d(q, q_main) / scale_main, scale = scale_main (the case's bound, ratio);scale_anti (1), against the exact result (q_main (the minimal rotation, canonical);v/||v||; inputs u;v;u_hat (u_hat: n(u) rounded, for the image)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.3898878934952554374e-7 (1.2519e+9 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.3898878934952554374e-7 (1.2519e+9 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.38989e-07 }
@@ -605,7 +605,7 @@ quantity = "f64 triad (every row of op triad in tests/vectors/golden/geom_cases.
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -617,10 +617,10 @@ notes = "class: derived bound (per case). Model over 144 measurements: correctly
 id = "GEOM-F64-RATE-BOUND"
 requirement = ["NUM-051"]
 quantity = "f64 rate (every row of op rate in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||q|| ||omega||, against the exact result (1/2 q (0, omega); inputs q (raw);omega); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.4408920985006281338e-16 (4.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 4.4408920985006281338e-16 (4.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 4.440900000000001e-16 }
@@ -635,7 +635,7 @@ quantity = "f64 angular_velocity (every row of op angular_velocity in tests/vect
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -647,10 +647,10 @@ notes = "class: derived bound (per case). Model over 240 measurements: correctly
 id = "GEOM-DD-DOT-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double dot (every row of op dot in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = sum |a_i b_i|, against the exact result (a.b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8488927466117464189e-31 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8488927466117464189e-31 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.8489e-31 }
@@ -662,10 +662,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 1.0 of
 id = "GEOM-DD-CROSS-NORM-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double cross (every row of op cross in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||a|| ||b||, against the exact result (a x b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.7431527984210493758e-31 (2.82843 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.7431527984210493758e-31 (2.82843 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.7431600000000002e-31 }
@@ -677,10 +677,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 0.7045
 id = "GEOM-DD-CROSS-COMPONENT-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double cross_component (every row of op cross_component in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per component |computed_i - exact_i| / scale_i, scale = |a_j b_k| + |a_k b_j| per component, against the exact result (a x b; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.232595164407830946e-31 (2.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.232595164407830946e-31 (2.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.2326e-31 }
@@ -692,10 +692,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 1.0 of
 id = "GEOM-DD-NORM-SQ-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double norm_sq (every row of op norm_sq in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = a.a (relative), against the exact result (a.a; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8488927466117464189e-31 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.8488927466117464189e-31 (3.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.8489e-31 }
@@ -707,10 +707,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 1.0 of
 id = "GEOM-DD-NORM-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double norm (every row of op norm in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = ||a|| (relative), against the exact result (||a||; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.9721522630525295135e-31 (3.2 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.9721522630525295135e-31 (3.2 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.9721600000000003e-31 }
@@ -722,10 +722,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 1.0 of
 id = "GEOM-DD-NORMALIZE-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double normalize (every row of op normalize in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per component |computed_i - exact_i| / scale_i, scale = |exact_i| (relative, per component), against the exact result (a/||a||; inputs a); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.1800955241722038406e-31 (5.16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.1800955241722038406e-31 (5.16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.1801e-31 }
@@ -737,10 +737,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 1.0 of
 id = "GEOM-DD-ANGLE-BOUND"
 requirement = ["NUM-050"]
 quantity = "double-double angle (every row of op angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed - exact|, scale = 1, against the exact result (angle(a, b) in [0, pi]; inputs a;b); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.9927145343334759698e-30 (32.3336 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.9927145343334759698e-30 (32.3336 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.99272e-30 }
@@ -752,10 +752,10 @@ notes = "class: derived bound. Model over 300 measurements: at the bounds 0.9043
 id = "GEOM-DD-THEN-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double then (every row of op then in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact) = min(||c - e||, ||c + e||), scale = 1, against the exact result (n(q_b q_a), canonical; inputs q_a (stored);q_b (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.1104761818035276244e-31 (13.16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.1104761818035276244e-31 (13.16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 8.110480000000001e-31 }
@@ -767,10 +767,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.4253
 id = "GEOM-DD-THEN-CHAIN8-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double then_chain8 (every row of op then_chain8 in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (n(q_b^8 q_a), canonical: a.then(b) applied 8 times, each step re-entering the stored result; inputs q_a (stored);q_b (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.4883809454428220995e-30 (105.28 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 6.4883809454428220995e-30 (105.28 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 6.48839e-30 }
@@ -782,10 +782,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.1112
 id = "GEOM-DD-TO-MATRIX-DIAG-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double to_matrix (the diagonal entries of op to_matrix in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per entry |computed - exact| (diagonal and off-diagonal separately), scale = 1, against the exact result (the rotation matrix of n(q), row-major; inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.5801870007708392727e-30 (25.64 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 1.5801870007708392727e-30 (25.64 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.5801900000000002e-30 }
@@ -797,10 +797,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.2027
 id = "GEOM-DD-TO-MATRIX-OFF-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double to_matrix (the off-diagonal entries of op to_matrix in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = per entry |computed - exact| (diagonal and off-diagonal separately), scale = 1, against the exact result (the rotation matrix of n(q), row-major; inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 7.5927862127522386271e-31 (12.32 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 7.5927862127522386271e-31 (12.32 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 7.592790000000001e-31 }
@@ -812,10 +812,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.1673
 id = "GEOM-DD-APPLY-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double apply (every row of op apply in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||v||, against the exact result (R(n(q)) v; inputs q (stored);v); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2054841789686733246e-30 (35.786 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2054841789686733246e-30 (35.786 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.20549e-30 }
@@ -827,10 +827,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.2269
 id = "GEOM-DD-APPLY-INVERSE-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double apply_inverse (every row of op apply_inverse in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||v||, against the exact result (R(n(q))^T v; inputs q (stored);v); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2054841789686733246e-30 (35.786 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.2054841789686733246e-30 (35.786 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.20549e-30 }
@@ -845,7 +845,7 @@ quantity = "double-double from_matrix (every row of op from_matrix in tests/vect
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -857,10 +857,10 @@ notes = "class: derived bound (per case). Model over 200 measurements: at the bo
 id = "GEOM-DD-FROM-MATRIX-E1-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double from_matrix_e1 (every row of op from_matrix_e1 in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (the quaternion of M's orthogonal polar factor, canonical; inputs M row-major (inside E1, not a rotation)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.1317897647633811438e-28 (13194.6 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.1317897647633811438e-28 (13194.6 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 8.131790000000001e-28 }
@@ -872,10 +872,10 @@ notes = "class: derived bound. Model over 120 measurements: at the bounds 0.0117
 id = "GEOM-DD-FROM-AXIS-ANGLE-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double from_axis_angle (every row of op from_axis_angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result ((cos theta/2, sin theta/2 n/||n||), canonical; inputs n;theta); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.832063782034907919e-30 (45.9529 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.832063782034907919e-30 (45.9529 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.83207e-30 }
@@ -887,10 +887,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.8168
 id = "GEOM-DD-TO-AXIS-ANGLE-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double to_axis_angle (every row of op to_axis_angle in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed angle - exact|, scale = 1, against the exact result (2 atan2(||(q1, q2, q3)||, q0) of n(q); inputs q (stored)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5498740734945531244e-30 (57.6 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5498740734945531244e-30 (57.6 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.54988e-30 }
@@ -902,10 +902,10 @@ notes = "class: derived bound. Model over 200 measurements: at the bounds 0.9375
 id = "GEOM-DD-FROM-EULER-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double from_euler (every row of op from_euler in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = d(computed, exact), scale = 1, against the exact result (R_i(alpha) R_j(beta) R_k(gamma) as a quaternion, canonical; inputs alpha;beta;gamma (variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.3158019822975351279e-30 (134.932 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 8.3158019822975351279e-30 (134.932 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 8.315810000000001e-30 }
@@ -917,10 +917,10 @@ notes = "class: derived bound. Model over 720 measurements: at the bounds 0.6094
 id = "GEOM-DD-TO-EULER-BETA-TB-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double to_euler_beta (the six Tait-Bryan sequences of op to_euler_beta in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed beta - exact|, scale = 1, against the exact result (beta of n(q); inputs q (stored; variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.579088367505761912e-30 (58.074 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.579088367505761912e-30 (58.074 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.57909e-30 }
@@ -932,10 +932,10 @@ notes = "class: derived bound. Model over 360 measurements: at the bounds 0.4854
 id = "GEOM-DD-TO-EULER-BETA-PROPER-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double to_euler_beta (the six proper Euler sequences of op to_euler_beta in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = |computed beta - exact|, scale = 1, against the exact result (beta of n(q); inputs q (stored; variant: the sequence)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5453316937220292226e-30 (57.5263 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.5453316937220292226e-30 (57.5263 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.54534e-30 }
@@ -950,7 +950,7 @@ quantity = "double-double to_euler_outer (every row of op to_euler_outer in test
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -965,7 +965,7 @@ quantity = "double-double between (the rows answered in the main branch (stored 
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -977,10 +977,10 @@ notes = "class: derived bound (per case). Model over 293 measurements: at the bo
 id = "GEOM-DD-BETWEEN-ANTI-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double between (the rows answered in the antiparallel branch (stored q0 = +0) of op between in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = q0 = +0 (antiparallel branch): ||apply(q, u_hat) - v/||v|| ||_2 / scale_anti; otherwise d(q, q_main) / scale_main, scale = scale_main (the case's bound, ratio);scale_anti (1), against the exact result (q_main (the minimal rotation, canonical);v/||v||; inputs u;v;u_hat (u_hat: n(u) rounded, for the image)); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.1268106505004330648e-15 (5.07354e+16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 3.1268106505004330648e-15 (5.07354e+16 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 3.12682e-15 }
@@ -995,7 +995,7 @@ quantity = "double-double triad (every row of op triad in tests/vectors/golden/g
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -1007,10 +1007,10 @@ notes = "class: derived bound (per case). Model over 120 measurements: at the bo
 id = "GEOM-DD-RATE-BOUND"
 requirement = ["NUM-051"]
 quantity = "double-double rate (every row of op rate in tests/vectors/golden/geom_cases.csv): the largest error/scale, error = ||computed - exact||_2, scale = ||q|| ||omega||, against the exact result (1/2 q (0, omega); inputs q (raw);omega); tolerance.abs is the stated bound"
-value = 0.0
+value = 0
 unit = "error/scale"
 kind = "defined"
-source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.4651903288156618919e-31 (4.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form (docs/validation/geom-error-model-14.1.md, section 3) = 2.4651903288156618919e-31 (4.0 eps), rounded up to six significant digits. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2.4652e-31 }
@@ -1025,7 +1025,7 @@ quantity = "double-double angular_velocity (every row of op angular_velocity in 
 value = 0.0
 unit = "ratio"
 kind = "defined"
-source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "The 14.1 error model's closed form per case (docs/validation/geom-error-model-14.1.md, section 3), the table's scale column. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1.0 }
@@ -1037,10 +1037,10 @@ notes = "class: derived bound (per case). Model over 200 measurements: at the bo
 id = "GEOM-F64-EULER-DEGENERATE-TARGET"
 requirement = ["NUM-051"]
 quantity = "f64: over the rows of op to_euler_degenerate in tests/vectors/golden/geom_cases.csv (every sequence; |cos beta| or |sin beta| = tau_E 2^-k, k in 1, 2, 4, 8, and the singular value): the largest entry of |from_euler(seq, alpha, beta, gamma).to_matrix() - R|, (alpha, beta, gamma) = to_euler(seq) in the degenerate branch, R the exact matrix of the stored input; tolerance.abs is the calibrated target"
-value = 0.0
+value = 0
 unit = "absolute (matrix entry)"
 kind = "defined"
-source = "ADR-0020, Conventions (the gimbal-lock rule; the round trip is O(tau_E) + O(eps), checked, not proved: the 14.1 note, section 7). Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "ADR-0020, Conventions (the gimbal-lock rule; the round trip is O(tau_E) + O(eps), checked, not proved: the 14.1 note, section 7). Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 5.9000000000000006e-08 }
@@ -1052,10 +1052,10 @@ notes = "class: calibrated. Model over 360 measurements: correctly rounded 1.462
 id = "GEOM-DD-EULER-DEGENERATE-TARGET"
 requirement = ["NUM-051"]
 quantity = "double-double: over the rows of op to_euler_degenerate in tests/vectors/golden/geom_cases.csv (every sequence; |cos beta| or |sin beta| = tau_E 2^-k, k in 1, 2, 4, 8, and the singular value): the largest entry of |from_euler(seq, alpha, beta, gamma).to_matrix() - R|, (alpha, beta, gamma) = to_euler(seq) in the degenerate branch, R the exact matrix of the stored input; tolerance.abs is the calibrated target"
-value = 0.0
+value = 0
 unit = "absolute (matrix entry)"
 kind = "defined"
-source = "ADR-0020, Conventions (the gimbal-lock rule; the round trip is O(tau_E) + O(eps), checked, not proved: the 14.1 note, section 7). Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "ADR-0020, Conventions (the gimbal-lock rule; the round trip is O(tau_E) + O(eps), checked, not proved: the 14.1 note, section 7). Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 8.600000000000001e-16 }
@@ -1322,10 +1322,10 @@ notes = "class: exact (a specification)."
 id = "GEOM-F64-DUAL-APPLY-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 1> (directions seeded as variable j): theta -> Rotation::from_axis_angle(n, theta).apply(v); args theta;n;v; the 3 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 130.0 }
@@ -1337,10 +1337,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-F64-DUAL-EULER-XYZ-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 3> (directions seeded as variable j): (alpha, beta, gamma) -> Rotation::from_euler(XYZ, alpha, beta, gamma).to_matrix() row-major; args alpha;beta;gamma; the 9 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 85.0 }
@@ -1352,10 +1352,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-F64-DUAL-EULER-ZXZ-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 3> (directions seeded as variable j): (alpha, beta, gamma) -> Rotation::from_euler(ZXZ, alpha, beta, gamma).to_matrix() row-major; args alpha;beta;gamma; the 9 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 89.0 }
@@ -1367,10 +1367,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-F64-DUAL-ANGLE-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 1> (directions seeded as variable j): theta -> Vec3::angle(u, b(theta)), b_i = cos(theta) u_i + sin(theta) w_i (sin_cos once, each component a product sum in that order); args theta;u;w; the 1 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 83.0 }
@@ -1382,10 +1382,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-F64-DUAL-NORMALIZE-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 3> (directions seeded as variable j): x -> Vec3::normalize(x); args x; the 3 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 72.0 }
@@ -1397,10 +1397,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-F64-DUAL-SHEPPERD-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "f64 on Dual<f64, 1> (directions seeded as variable j): theta -> Rotation::from_matrix(Rotation::from_axis_angle(n, theta).to_matrix()).quaternion(); args theta;n; the 4 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 150.0 }
@@ -1412,10 +1412,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-APPLY-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 1> (directions seeded as variable j): theta -> Rotation::from_axis_angle(n, theta).apply(v); args theta;n;v; the 3 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 1600.0 }
@@ -1427,10 +1427,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-EULER-XYZ-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 3> (directions seeded as variable j): (alpha, beta, gamma) -> Rotation::from_euler(XYZ, alpha, beta, gamma).to_matrix() row-major; args alpha;beta;gamma; the 9 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2300.0 }
@@ -1442,10 +1442,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-EULER-ZXZ-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 3> (directions seeded as variable j): (alpha, beta, gamma) -> Rotation::from_euler(ZXZ, alpha, beta, gamma).to_matrix() row-major; args alpha;beta;gamma; the 9 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 2700.0 }
@@ -1457,10 +1457,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-ANGLE-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 1> (directions seeded as variable j): theta -> Vec3::angle(u, b(theta)), b_i = cos(theta) u_i + sin(theta) w_i (sin_cos once, each component a product sum in that order); args theta;u;w; the 1 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 280.0 }
@@ -1472,10 +1472,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-NORMALIZE-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 3> (directions seeded as variable j): x -> Vec3::normalize(x); args x; the 3 x 3 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 160.0 }
@@ -1487,10 +1487,10 @@ notes = "class: calibrated (ADR-0020: Dual derivative parts carry no proved boun
 id = "GEOM-DD-DUAL-SHEPPERD-JAC-ERR"
 requirement = ["NUM-051", "API-016"]
 quantity = "double-double on Dual<double-double, 1> (directions seeded as variable j): theta -> Rotation::from_matrix(Rotation::from_axis_angle(n, theta).to_matrix()).quaternion(); args theta;n; the 4 x 1 Jacobian at the 8 points of tests/vectors/golden/geom_dual.csv, error max_ij |J_ij - exact_ij| / (u^2 max_ij |exact_ij|), largest over the points"
-value = 0.0
+value = 0
 unit = "u^2"
 kind = "defined"
-source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: c18013672a1b23a8cffd82c3b5c6e9067aadb0149e0c9d074bbd2109d64275c6; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
+source = "Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model states them) run over the geom_model arithmetics. Computed with tools/vectors_gen/geom_model.py and geom_vectors.py and the registered bounds they read (sha256 of the two and the bounds: 350ef4c944e39e2f370f1f6b99d1e38b6fa97b7dea5f53208fc5ffa1e41c11e4; command: cd tools && uv run python -m vectors_gen geom-vectors): the closed forms of the 14.1 error model at 256 bits, and the ADR-0020 operation order replayed in binary64 (f64, correctly rounded functions) and at 256 bits with every operation moved by its registered bound (tests/vectors/real-backends.toml, elementary-functions.toml), not the Rust implementation."
 citation = "docs/adr/0020-vectors-and-rotations.md (ADR-0020, as amended 2026-12-26 and 2026-12-29); docs/validation/geom-error-model-14.1.md"
 retrieved = "2026-12-29"
 tolerance = { abs = 860.0 }

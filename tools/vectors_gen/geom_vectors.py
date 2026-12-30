@@ -85,7 +85,7 @@ ADR = (
 )
 BACKENDS = ("F64", "DD")
 PREC_TEXT = {"F64": "f64", "DD": "double-double"}
-UNIT_TEXT = {"F64": "u (2^-53)", "DD": "u^2 (2^-106)"}
+UNIT_TEXT = {"F64": "u (u = 2^-53)", "DD": "u^2 (u^2 = 2^-106)"}
 UNIT_EXP = {"F64": 53, "DD": 106}
 #: Calibrated rows: the model's largest figure times MARGIN, rounded up to two significant digits.
 MARGIN = 4
@@ -1810,7 +1810,7 @@ def threshold_rows() -> list[Row]:
             f"the rows of tests/vectors/golden/{CASE_TABLE} "
             f"(ops {', '.join(sorted(ROTATION_OPS))}) "
             f"and {BEHAVIOUR_TABLE} produce; tolerance.abs is delta_max",
-            0.0, "dimensionless",
+            0, "dimensionless",
             source="delta_max = ((1 + eps_div)/(1 - nu))^2 - 1, nu = (1 + h)^2 - 1 (the 14.1 note, "
                    f"Lemma N and section 4) = {nstr(dm, 20)}, rounded up to six significant "
                    "digits. " + model_ref(),
@@ -1895,7 +1895,7 @@ def bound_rows(fig: Figures) -> list[Row]:
             eps_text = f"{nstr(coef / p.eps, 6)} eps"
             out.append(_row(
                 f"GEOM-{bk}-{key}-BOUND", req, quantity + "; tolerance.abs is the stated bound",
-                0.0, "error/scale",
+                0, "error/scale",
                 source=f"The 14.1 error model's closed form (docs/validation/geom-error-model-"
                        f"14.1.md, section 3) = {nstr(coef, 20)} ({eps_text}), rounded up to six "
                        "significant digits. " + model_ref(),
@@ -1923,7 +1923,7 @@ def degenerate_rows(fig: Figures) -> list[Row]:
             "and the singular value): the largest entry of |from_euler(seq, alpha, beta, gamma)"
             ".to_matrix() - R|, (alpha, beta, gamma) = to_euler(seq) in the degenerate branch, R "
             "the exact matrix of the stored input; tolerance.abs is the calibrated target",
-            0.0, "absolute (matrix entry)",
+            0, "absolute (matrix entry)",
             source="ADR-0020, Conventions (the gimbal-lock rule; the round trip is O(tau_E) + "
                    "O(eps), checked, not proved: the 14.1 note, section 7). " + model_ref(),
             tolerance={"abs": tol}, rationale=CALIBRATED_RATIONALE,
@@ -2030,7 +2030,7 @@ def dual_rows(figs: Mapping[tuple[str, str], tuple[mpf, mpf]]) -> list[Row]:
                 f"j): {text}; the {no} x {nv} Jacobian at the {DUAL_POINTS} points of "
                 f"tests/vectors/golden/{DUAL_TABLE}, error max_ij |J_ij - exact_ij| / "
                 f"({UNIT_TEXT[bk].split()[0]} max_ij |exact_ij|), largest over the points",
-                0.0, UNIT_TEXT[bk].split()[0],
+                0, UNIT_TEXT[bk].split()[0],
                 source="Calibrated on the ADR-0013 derivative rules (as vectors_gen.dual_model "
                        "states them) run over the geom_model arithmetics. " + model_ref(),
                 tolerance={"abs": tol}, rationale=CALIBRATED_RATIONALE,
