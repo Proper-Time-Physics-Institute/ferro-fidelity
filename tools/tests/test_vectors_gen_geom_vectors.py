@@ -107,6 +107,22 @@ def test_geom_tables_regenerate_and_check_mode_passes() -> None:
 
 
 # Verifies: TST-006
+def test_geom_tables_do_not_depend_on_the_callers_precision() -> None:
+    """The pin check may run after a test that changed mpmath's global precision."""
+    with mp.workprec(53):
+        for name in gv.TABLES:
+            assert gv.table_findings(gv.GOLDEN_DIR / name) == [], name
+
+
+# Verifies: TST-006
+def test_geom_dd_behaviour_inputs_keep_their_low_words() -> None:
+    """A seeded double-double input carries a non-zero low word (106 bits, not 53)."""
+    rows = {r[0]: r for r in _table(gv.BEHAVIOUR_TABLE) if r[3] == "DD"}
+    words = rows["ERR-FROM-MATRIX-REFLECTION-ROW"][4].split(" ")
+    assert any(w.split(":")[1] != (0.0).hex() for w in words)
+
+
+# Verifies: TST-006
 def test_geom_generated_by_is_the_merged_14_1_generator() -> None:
     """generated_by names the 14.1 merge, an ancestor on main, never a commit of this branch."""
     assert gv.GENERATED_BY.endswith("@460c312cce59d7132111432c7185d1b8693c7632")

@@ -161,15 +161,16 @@ def dec_up(x: Num) -> str:
 
 def split_dd(x: Num) -> tuple[float, float]:
     """Return (hi, lo): hi the nearest binary64 of x, lo = x - hi exactly (raises if inexact)."""
-    v = mpf(x)
-    if not mpmath.isfinite(v):
-        return float(v), 0.0
-    hi = float(v)
-    lo = float(v - mpf(hi))
-    if mpf(hi) + mpf(lo) != v:
-        msg = f"{v} is not a double-double"
-        raise ValueError(msg)
-    return hi, lo
+    with mp.workprec(gm.REF_BITS):  # exact for a 106-bit value, whatever the caller's precision
+        v = mpf(x)
+        if not mpmath.isfinite(v):
+            return float(v), 0.0
+        hi = float(v)
+        lo = float(v - mpf(hi))
+        if mpf(hi) + mpf(lo) != v:
+            msg = f"{v} is not a double-double"
+            raise ValueError(msg)
+        return hi, lo
 
 
 def fmt_in(bk: str, x: Num) -> str:
@@ -194,7 +195,8 @@ def parse_in(bk: str, text: str) -> mpf:
     if bk == "F64":
         return mpf(float.fromhex(text))
     hi, lo = text.split(":")
-    return mpf(float.fromhex(hi)) + mpf(float.fromhex(lo))
+    with mp.workprec(gm.REF_BITS):
+        return mpf(float.fromhex(hi)) + mpf(float.fromhex(lo))
 
 
 def groups_text(bk: str, groups: Sequence[Sequence[Num]]) -> str:
