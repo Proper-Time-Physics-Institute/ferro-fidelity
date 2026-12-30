@@ -149,8 +149,21 @@ def float_up(q: Fraction) -> float:
     return f
 
 
+def decimal_at_least(dec: Fraction, low: Fraction) -> float:
+    """Return the binary64 value nearest a decimal if it is at or above ``low``, else rounded up.
+
+    The value then prints as the decimal when it can (1.7e+29, not 1.7000000000000003e+29).
+    """
+    f = float(dec)
+    return f if Fraction(f) >= low else float_up(dec)
+
+
 def up_digits(q: Fraction, digits: int = BOUND_DIGITS) -> float:
-    """Return q rounded up to ``digits`` significant digits, as a binary64 value at or above it."""
+    """Return q rounded up to ``digits`` significant digits, as a binary64 value at or above q.
+
+    The nearest binary64 value to the decimal is kept when it is still at or above q, so the
+    value prints as the decimal (1.7e+29, not 1.7000000000000003e+29); otherwise the next one up.
+    """
     if q <= 0:
         return 0.0
     e = math.floor(math.log10(float(q))) - (digits - 1)
@@ -160,7 +173,7 @@ def up_digits(q: Fraction, digits: int = BOUND_DIGITS) -> float:
         scale *= 10
         e += 1
         m = math.ceil(q / scale)
-    return float_up(m * scale)
+    return decimal_at_least(m * scale, q)
 
 
 def ratio(v: Fraction, backend: str) -> str:
@@ -594,7 +607,8 @@ def _call_of(method: str, p: Mapping[str, Any]) -> str:
     if method == "horner":
         return f"horner_derivs(coeffs, x, out) with out.len() = k + 1 = {p['k'] + 1}"
     if method == "lagrange":
-        return (f"Lagrange::new(nodes, values, weights) with weights.len() = "
+        be = PREC_TEXT[p.get("backend", "F64")]
+        return (f"Lagrange::new(nodes, values, weights) on {be} with weights.len() = "
                 f"{p.get('weights_len', 'nodes.len()')}, then eval(x, Domain::{dom})")  # fmt: skip
     if method == "hermite":
         be = PREC_TEXT[p.get("backend", "F64")]
@@ -628,6 +642,19 @@ def behaviour_rows() -> list[Row]:
             rationale=EXACT_RATIONALE,
             notes="class: exact (a specification).",
         ))  # fmt: skip
+    ks = range(5)
+    want = ", ".join("None" if (w := iv.spline_work_len(k)) is None else f"Some({w})" for k in ks)
+    rows.append(_row(
+        "INTERP-BEHAVIOUR-SPLINE-WORK-LEN", ["API-014"],
+        (f"spline_work_len(k) for k = {', '.join(str(k) for k in ks)} knots must return {want} "
+         "(one work entry per knot, None below 2 knots). The number of calls that differ; "
+         "target 0"),
+        0, "calls",
+        source="ADR-0019 amendment of 2026-12-29, Caller buffers.",
+        tolerance={"abs": 0},
+        rationale=EXACT_RATIONALE,
+        notes="class: exact (a specification).",
+    ))  # fmt: skip
     return rows
 
 

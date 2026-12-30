@@ -102,7 +102,7 @@ BEHAVIOUR = {
     "LAGRANGE-SPAN": "SpanOverflow",
     "LAGRANGE-WEIGHT-RANGE": "WeightRange",  # the product of differences underflows to 0
     "LAGRANGE-ELL-UNDERFLOW": "IntermediateRange",  # l(x) underflows while x is not a node
-    "LAGRANGE-ELL-UNDERFLOW-SUM-FINITE": "IntermediateRange",  # only the l(x) = 0 check fires
+    "LAGRANGE-ELL-UNDERFLOW-SUM-FINITE": "IntermediateRange",  # l(x) = 0: the floor check
     "LAGRANGE-OUT-OF-RANGE": "OutOfRange",
     "LAGRANGE-EXTRAPOLATE": None,
     "HERMITE-ZERO-MULT": "ZeroMultiplicity",
@@ -125,6 +125,12 @@ BEHAVIOUR = {
     "BILINEAR-Y-INF": "NotFinite",
     # ROADMAP 13.2, founder decision 2026-12-29: a subnormal l(x) is refused at evaluation.
     "LAGRANGE-ELL-SUBNORMAL": "IntermediateRange",
+    # Review of 13.2: every partial product of l(x) counts, and the floor is pinned per backend.
+    "LAGRANGE-ELL-PARTIAL-SUBNORMAL": "IntermediateRange",  # the final l(x) is normal
+    "LAGRANGE-ELL-AT-FLOOR": None,  # |l(x)| = 2^-1022
+    "LAGRANGE-ELL-BELOW-FLOOR": "IntermediateRange",  # the largest subnormal
+    "LAGRANGE-ELL-AT-FLOOR-DD": None,  # |l(x)| = 2^-960 in double-double
+    "LAGRANGE-ELL-BELOW-FLOOR-DD": "IntermediateRange",  # just below 2^-960, normal in binary64
     # Caller buffers: BufferShort after LengthMismatch and before NotFinite (amendment 2026-12-29).
     "LAGRANGE-LENGTH-WEIGHTS-SHORT": "LengthMismatch",
     "LAGRANGE-WEIGHTS-SHORT-NAN": "BufferShort",
@@ -742,6 +748,36 @@ def test_subnormal_ell_is_refused_and_only_by_its_check() -> None:
     assert abs(got - exact) > g * sum((abs(b_ * f) for b_, f in zip(basis, fv, strict=True)), F(0))
     assert f"{float(abs(got - exact) / abs(exact)):.1e}" == "1.9e-10"  # the review's figure
     assert iv.validate("lagrange", p) == "IntermediateRange"
+
+
+# Verifies: TST-006, API-014
+def test_partial_subnormal_ell_is_refused() -> None:
+    """Review of 13.2: a subnormal partial product of l(x) with a normal final l(x) is refused."""
+    p = next(q for b, _, q in iv.BEHAVIOUR if b == "LAGRANGE-ELL-PARTIAL-SUBNORMAL")
+    nodes, vals, x = p["nodes"], p["values"], p["x"]
+    assert x not in nodes
+    assert min(nodes) <= x <= max(nodes)
+    partial = (x - nodes[0]) * (x - nodes[1])
+    assert partial != 0.0
+    assert abs(partial) < sys.float_info.min  # the running product is subnormal
+    assert abs(partial * (x - nodes[2])) >= sys.float_info.min  # the final l(x) is normal
+    fn, fv, fx = [F(v) for v in nodes], [F(v) for v in vals], F(x)
+    basis = [math.prod(((fx - xk) / (xj - xk) for k, xk in enumerate(fn) if k != j), start=F(1))
+             for j, xj in enumerate(fn)]  # fmt: skip
+    exact = sum((b_ * f for b_, f in zip(basis, fv, strict=True)), F(0))
+    got = F(iv.lagrange_eval(iv.Native(), fn, fv, fx))
+    n = len(nodes) - 1
+    g = (5 * n + 5) * U53 / (1 - (5 * n + 5) * U53)
+    assert abs(got - exact) > g * sum((abs(b_ * f) for b_, f in zip(basis, fv, strict=True)), F(0))
+    assert f"{float(abs(got - exact) / abs(exact)):.1e}" == "6.3e-11"  # the review's figure
+    assert iv.validate("lagrange", p) == "IntermediateRange"
+    assert iv.validate("lagrange", {**p, "x": 0.5}) is None  # the same data, a normal product
+
+
+# Verifies: TST-006, API-014
+def test_spline_work_len() -> None:
+    """One work entry per knot from 2 knots on, None below (ADR-0019 amendment 2026-12-29)."""
+    assert [iv.spline_work_len(k) for k in range(5)] == [None, None, 2, 3, 4]
 
 
 # Verifies: TST-006, NUM-046

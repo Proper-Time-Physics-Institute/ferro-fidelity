@@ -138,14 +138,25 @@ BEHAVIOUR: list[Mutant] = [
     ("dd div row is mul", '    "div": "REAL-DD-DIV-REL-ERR",', '    "div": "REAL-DD-MUL-REL-ERR",'),
     ("weight range ignored", "            return _weights_bad(nodes)", "            return False"),
     (
-        "ell underflow ignored",
-        "    if ell == 0.0 or not math.isfinite(ell):\n        return True",
-        "    if False:\n        return True",
+        "ell subnormal ignored",
+        "        low = low or abs(ell) < floor",
+        "        low = False",
     ),
     (
-        "ell subnormal ignored",
-        "    if abs(ell) < FLOOR_F64:\n        return True",
-        "    if False:\n        return True",
+        "ell final product only",
+        "        low = low or abs(ell) < floor",
+        "        low = abs(ell) < floor",
+    ),
+    ("ell floor 1e-200", '    floor = ELL_FLOOR[p.get("backend", "F64")]', "    floor = 1e-200"),
+    (
+        "ell floor halved",
+        '    floor = ELL_FLOOR[p.get("backend", "F64")]',
+        '    floor = ELL_FLOOR[p.get("backend", "F64")] / 2',
+    ),
+    (
+        "ell dd floor is f64",
+        '    floor = ELL_FLOOR[p.get("backend", "F64")]',
+        '    floor = ELL_FLOOR["F64"]',
     ),
     ("target factor 3", "TARGET_FACTOR = 4", "TARGET_FACTOR = 3"),
     (

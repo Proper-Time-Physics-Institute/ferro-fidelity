@@ -82,6 +82,9 @@ EXACT_FACT = {"F64": 22, "DD": 36}
 EXACT_FACT_F64 = EXACT_FACT["F64"]
 #: Smallest positive normal binary64 value (validation floor of the weights).
 FLOOR_F64 = math.ldexp(1.0, -1022)
+#: IntermediateRange's floor for every partial product of l(x), per backend: the range the stated
+#: bounds assume (binary64 normal, 2^-960 for double-double; ADR-0019 amendment of 2026-12-29).
+ELL_FLOOR = {b: float(q) for b, q in FLOOR.items()}
 #: Largest derivative order whose factorial is finite in binary64.
 MAX_FACT_F64 = 170
 #: Sign patterns of the calibration model (lower bounds: sampled, not enumerated).
@@ -1448,13 +1451,17 @@ def _lagrange_intermediate(p: dict[str, Any]) -> bool:
     nodes, x = _nodes(p), _f(p["x"])
     if x in nodes:
         return False
-    ell = 1.0
+    # The product starts from its first difference; every partial product counts, since one
+    # below the floor rounds with an absolute error the bounds do not cover even when the final
+    # l(x) is normal (founder decision 2026-12-29, ADR-0019 amendment; review of 13.2). The model
+    # forms l(x) in binary64; the floor rows of double-double multiply by -1 only, so exactly.
+    floor = ELL_FLOOR[p.get("backend", "F64")]
+    ell, low = 1.0, False
     for v in nodes:
         ell *= x - v
-    if ell == 0.0 or not math.isfinite(ell):
-        return True
-    if abs(ell) < FLOOR_F64:
-        return True  # a subnormal l(x) (founder decision 2026-12-29, ADR-0019 amendment)
+        low = low or abs(ell) < floor
+    if low or not math.isfinite(ell):
+        return True  # a partial product below the floor (l(x) = 0 included), or l(x) not finite
     tot = 0.0
     for j, (xj, fj) in enumerate(zip(nodes, p["values"], strict=True)):
         w = 1.0
@@ -1510,7 +1517,8 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
         return len(p["ys"] if method == "spline" else p["grid"]) != expect
     if err == "BufferShort":
         n = len(p["xs"])
-        return bool(p.get("moments_len", n) < n or p.get("work_len", n) < spline_work_len(n))
+        need = spline_work_len(n) or 0  # n >= 2 here: Empty runs first
+        return bool(p.get("moments_len", n) < n or p.get("work_len", need) < need)
     if err == "NotFinite":
         return not all(_finite(v) for ax in axes for v in ax) or not all(_finite(v) for v in pts)
     if err == "NotIncreasing":
@@ -1522,13 +1530,13 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
     )
 
 
-def spline_work_len(knots: int) -> int:
-    """Return the work length ``CubicSpline::new`` needs: one entry per knot.
+def spline_work_len(knots: int) -> int | None:
+    """Return the work length ``CubicSpline::new`` needs: one entry per knot, None below 2 knots.
 
     The elimination's pivots; its right-hand side lives in the moments buffer (ADR-0019 amendment
     of 2026-12-29).
     """
-    return knots
+    return knots if knots >= 2 else None
 
 
 def validate(method: str, p: dict[str, Any]) -> str | None:
@@ -1627,7 +1635,7 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("LAGRANGE-ELL-UNDERFLOW", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [1.0, 2.0, 3.0], "x": TINY}),
     # l(x) = TINY * (TINY - 0.5) * (TINY - 0.25) rounds to -0 while the sum stays finite (the
-    # value at the node 0 is 0), so only the l(x) = 0 check refuses it.
+    # value at the node 0 is 0), so only the l(x) floor check (l(x) = 0) refuses it.
     ("LAGRANGE-ELL-UNDERFLOW-SUM-FINITE", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": TINY}),
     ("LAGRANGE-OUT-OF-RANGE", "lagrange", {"nodes": [0.0, 1.0], "values": [1.0, 2.0], "x": 2.0}),
@@ -1667,6 +1675,22 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     # it (founder decision 2026-12-29; the result's relative error would be about 1.9e-10).
     ("LAGRANGE-ELL-SUBNORMAL", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": ELL_SUBNORMAL_X}),
+    # Review of 13.2: the partial product (x - 0.3) x is subnormal while the final l(x), about
+    # 4e-284, is normal; a check of the final l(x) alone accepts it (relative error 6.3e-11).
+    ("LAGRANGE-ELL-PARTIAL-SUBNORMAL", "lagrange",
+     {"nodes": [0.3, 0.0, math.ldexp(1.0, 100)], "values": [0.0, 2.0, 3.0],
+      "x": ELL_SUBNORMAL_X}),
+    # The floor itself: l(x) = (x - 1) x = -x exactly, at the floor (accepted) and one binary64
+    # value below it (refused), in binary64 (2^-1022) and in double-double (2^-960).
+    ("LAGRANGE-ELL-AT-FLOOR", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.ldexp(1.0, -1022)}),
+    ("LAGRANGE-ELL-BELOW-FLOOR", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.nextafter(math.ldexp(1.0, -1022), 0.0)}),
+    ("LAGRANGE-ELL-AT-FLOOR-DD", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.ldexp(1.0, -960), "backend": "DD"}),
+    ("LAGRANGE-ELL-BELOW-FLOOR-DD", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.nextafter(math.ldexp(1.0, -960), 0.0),
+      "backend": "DD"}),
     # Caller buffers (amendment of 2026-12-29): BufferShort after LengthMismatch, before NotFinite.
     ("LAGRANGE-LENGTH-WEIGHTS-SHORT", "lagrange",
      {"nodes": [0.0, 1.0], "values": [1.0], "x": 0.5, "weights_len": 1}),
