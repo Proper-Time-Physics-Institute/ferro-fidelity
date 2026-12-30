@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Proper-Time Physics Institute
 # SPDX-License-Identifier: Apache-2.0
-"""The ``geom-*`` modes of ``python -m vectors_gen`` (ROADMAP 14.1; ADR-0020; TST-006).
+"""The ``geom-*`` modes of ``python -m vectors_gen`` (ROADMAP 14.1 and 14.2; ADR-0020; TST-006).
 
-Nothing these modes write is committed in 14.1; ROADMAP 14.2 registers ``tests/vectors/geom.toml``
-from them (:mod:`vectors_gen.geom_model` holds the model,
-``docs/validation/geom-error-model-14.1.md`` the proofs).
+:mod:`vectors_gen.geom_model` holds the model (``docs/validation/geom-error-model-14.1.md`` the
+proofs); ROADMAP 14.2 registers ``tests/vectors/geom.toml`` and its golden tables from it
+(:mod:`vectors_gen.geom_vectors`).
 
 * ``geom-bounds``: every closed-form bound and threshold per backend, in units of the backend's eps,
   with its first-order constant.
@@ -21,6 +21,10 @@ from them (:mod:`vectors_gen.geom_model` holds the model,
 * ``geom-sources``: the entry checks of ADR-0020's source-checks section and their outcome.
 * ``geom-verify [--small]``: all of the above; a finding is any measured error above its bound, any
   convention mismatch, any refused registered input, or a source check without an outcome.
+* ``geom-vectors``: write ``tests/vectors/geom.toml`` and its three golden tables (ROADMAP 14.2,
+  :mod:`vectors_gen.geom_vectors`).
+* ``geom-vectors-verify``: regenerate the four files and compare them byte for byte (python CI
+  job).
 """
 
 from __future__ import annotations
@@ -43,6 +47,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     sub.add_parser("geom-sources", help="the entry checks of ADR-0020's source-checks section")
     ve = sub.add_parser("geom-verify", help="every geom check")
     ve.add_argument("--small", action="store_true", help="the pytest subset of the families")
+    sub.add_parser("geom-vectors", help="write tests/vectors/geom.toml and its tables (14.2)")
+    sub.add_parser("geom-vectors-verify", help="regenerate geom.toml and its tables (14.2)")
 
 
 def bound_lines() -> tuple[list[str], list[str]]:
@@ -96,6 +102,19 @@ def source_lines() -> tuple[list[str], list[str]]:
 def run(args: argparse.Namespace, source_sha: str) -> list[str]:
     """Execute one ``geom-*`` mode; return the findings."""
     small = getattr(args, "small", False)
+    if args.cmd in ("geom-vectors", "geom-vectors-verify"):
+        from vectors_gen import geom_vectors as gv  # noqa: PLC0415 - only these modes need it
+
+        files = gv.generate()
+        if args.cmd == "geom-vectors":
+            gv.write(files)
+            print(f"geom-vectors: wrote {gv.VECTOR_FILE} and {len(files.tables)} tables")
+            return []
+        found = gv.file_findings(files)
+        for f in found:
+            print(f)
+        print(f"geom-vectors-verify: {'identical' if not found else f'{len(found)} findings'}")
+        return found
     if args.cmd == "geom-bounds":
         lines, found = bound_lines()
     elif args.cmd == "geom-conventions":
