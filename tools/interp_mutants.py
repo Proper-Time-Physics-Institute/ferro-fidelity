@@ -142,6 +142,11 @@ BEHAVIOUR: list[Mutant] = [
         "    if ell == 0.0 or not math.isfinite(ell):\n        return True",
         "    if False:\n        return True",
     ),
+    (
+        "ell subnormal ignored",
+        "    if abs(ell) < FLOOR_F64:\n        return True",
+        "    if False:\n        return True",
+    ),
     ("target factor 3", "TARGET_FACTOR = 4", "TARGET_FACTOR = 3"),
     (
         "hermite eval ascending j",

@@ -14,8 +14,10 @@ value (TST-001): expected values come from the cited formulas or from independen
 
 from __future__ import annotations
 
+import functools
 import math
 import random
+import sys
 import tomllib
 from collections.abc import Sequence
 from fractions import Fraction
@@ -34,11 +36,13 @@ U53 = F(1, 2**53)
 
 CASE_IDS = (
     "HORNER-DYADIC-3", "HORNER-SEEDED-8", "HORNER-LEADING-8", "HORNER-CANCEL-5",
-    "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16", "LAGRANGE-EQUI-5", "LAGRANGE-CHEB-8",
+    "HORNER-ROUNDED-FACT-38", "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16", "LAGRANGE-EQUI-5",
+    "LAGRANGE-CHEB-8",
     "LAGRANGE-CALLER-ORDER-4", "LAGRANGE-NODE-HIT",
     "HERMITE-M2-3", "HERMITE-MIXED-3", "HERMITE-DUAL-PRIME-4", "HERMITE-EVAL-C0",
     "HERMITE-EVAL-TOP", "HERMITE-COEFFS-M4", "HERMITE-DD-REPRO-2NODES",
-    "HERMITE-DD-REPRO-CONFLUENT", "SPLINE-NATURAL-6", "SPLINE-CLAMPED-6", "SPLINE-NATURAL-1",
+    "HERMITE-DD-REPRO-CONFLUENT", "HERMITE-ROUNDED-FACT-M23", "HERMITE-ROUNDED-FACT-M37-DD",
+    "SPLINE-NATURAL-6", "SPLINE-CLAMPED-6", "SPLINE-NATURAL-1",
     "SPLINE-TIE-KNOT", "SPLINE-EVAL-M1-NEAR-X0", "SPLINE-EVAL-M0-NEAR-X1",
     "SPLINE-EVAL-M1-EXTRAPOLATE", "SPLINE-EVAL-VALUES", "SPLINE-MOMENTS-ALT-CLAMPED-32",
     "SPLINE-MOMENTS-QUAD-CLAMPED-32", "SPLINE-COMPLEMENT-REPRO", "BILINEAR-3X3",
@@ -48,6 +52,8 @@ F64_ONLY = (
     "HORNER-DERIV-REPRO-8", "HORNER-DERIV-REPRO-16",
     "HERMITE-DD-REPRO-CONFLUENT", "SPLINE-COMPLEMENT-REPRO", "BILINEAR-COMPLEMENT-REPRO",
 )  # fmt: skip
+#: Multiplicity 37 divides by 36!, exact in double-double only; binary64 refuses it.
+DD_ONLY = ("HERMITE-ROUNDED-FACT-M37-DD",)
 TRUNC_IDS = (
     "TRUNC-LAGRANGE-SIN-EQUI-8", "TRUNC-LAGRANGE-EXP-CHEB-8", "TRUNC-LAGRANGE-RUNGE-EQUI-12",
     "TRUNC-LAGRANGE-RUNGE-CHEB-12", "TRUNC-HERMITE-SIN-M2-4", "TRUNC-SPLINE-CLAMPED-SIN-8",
@@ -117,6 +123,20 @@ BEHAVIOUR = {
     "BILINEAR-Y-OUT": "OutOfRange",
     "BILINEAR-SPAN": "SpanOverflow",
     "BILINEAR-Y-INF": "NotFinite",
+    # ROADMAP 13.2, founder decision 2026-12-29: a subnormal l(x) is refused at evaluation.
+    "LAGRANGE-ELL-SUBNORMAL": "IntermediateRange",
+    # Caller buffers: BufferShort after LengthMismatch and before NotFinite (amendment 2026-12-29).
+    "LAGRANGE-LENGTH-WEIGHTS-SHORT": "LengthMismatch",
+    "LAGRANGE-WEIGHTS-SHORT-NAN": "BufferShort",
+    "LAGRANGE-WEIGHTS-SHORT": "BufferShort",
+    "HERMITE-LENGTH-COEFFS-SHORT": "LengthMismatch",
+    "HERMITE-COEFFS-SHORT-NAN": "BufferShort",
+    "HERMITE-COEFFS-SHORT": "BufferShort",
+    "SPLINE-LENGTH-MOMENTS-SHORT": "LengthMismatch",
+    "SPLINE-WORK-SHORT-NAN": "BufferShort",
+    "SPLINE-MOMENTS-SHORT": "BufferShort",
+    "SPLINE-WORK-SHORT": "BufferShort",
+    "SPLINE-BUFFERS-EXACT": None,  # moments n + 1 and work spline_work_len(n + 1) = n + 1
 }
 
 
@@ -127,7 +147,7 @@ def test_registered_ids_and_counts() -> None:
     assert tuple(c.cid for c in cs) == CASE_IDS
     assert len({c.cid for c in cs}) == len(CASE_IDS)
     for c in cs:
-        expect = ("F64",) if c.cid in F64_ONLY else iv.BACKENDS
+        expect = ("F64",) if c.cid in F64_ONLY else ("DD",) if c.cid in DD_ONLY else iv.BACKENDS
         assert c.backends == expect, c.cid
     assert [b for b, _, _ in iv.BEHAVIOUR] == list(BEHAVIOUR)
     assert tuple(r.tid for r in iv.truncation_rows()) == TRUNC_IDS
@@ -436,12 +456,22 @@ def eval_bound(  # noqa: PLR0913, PLR0917
 
 
 def longest(z: Sequence[Fraction], i: int, d: int) -> int:
-    """Longest rounding path into table entry (i, d), recursively (amendment §3 counts)."""
-    if d == 0:
-        return 0
-    if z[i] == z[i - d]:
-        return 0 if d <= 2 else 1
-    return 3 + max(longest(z, i, d - 1), longest(z, i - 1, d - 1))
+    """Longest rounding path into table entry (i, d), recursively (amendment §3 counts).
+
+    Memoised per call: the recursion visits each (i, d) once, so the depth-37 tables of the
+    rounded-j! cases (ROADMAP 13.2) stay quadratic instead of exponential.
+    """
+    zz = tuple(z)
+
+    @functools.cache
+    def rec(i: int, d: int) -> int:
+        if d == 0:
+            return 0
+        if zz[i] == zz[i - d]:
+            return 0 if d <= 2 else 1
+        return 3 + max(rec(i, d - 1), rec(i - 1, d - 1))
+
+    return rec(i, d)
 
 
 def recomputed_bound(c: iv.Case, backend: str) -> list[Fraction]:  # noqa: PLR0911, PLR0912
@@ -684,6 +714,59 @@ def test_cell_search_tie_rules() -> None:
     assert iv.cell(axis, F(7)) == 2
     assert iv.cell(axis, F(-1)) == 0
     assert iv.cell(axis, F(1, 2)) == 0
+
+
+# Verifies: TST-006, API-014
+def test_subnormal_ell_is_refused_and_only_by_its_check() -> None:
+    """The review's case: l(x) subnormal, the sum and result finite; the bound would fail."""
+    p = next(q for b, _, q in iv.BEHAVIOUR if b == "LAGRANGE-ELL-SUBNORMAL")
+    nodes, vals, x = p["nodes"], p["values"], p["x"]
+    assert x not in nodes
+    assert min(nodes) <= x <= max(nodes)
+    ell = math.prod(x - v for v in nodes)
+    assert ell != 0.0
+    assert abs(ell) < sys.float_info.min  # below the binary64 normal range
+    ws = [1.0 / math.prod(xj - xk for k, xk in enumerate(nodes) if k != j)
+          for j, xj in enumerate(nodes)]  # fmt: skip
+    tot = math.fsum(w * f / (x - xj) for w, f, xj in zip(ws, vals, nodes, strict=True))
+    assert math.isfinite(tot)
+    assert math.isfinite(ell * tot)
+    # The binary64 result against the exact interpolant: outside gamma_{5n+5} sum |l_j f_j|.
+    fn, fv, fx = [F(v) for v in nodes], [F(v) for v in vals], F(x)
+    basis = [math.prod(((fx - xk) / (xj - xk) for k, xk in enumerate(fn) if k != j), start=F(1))
+             for j, xj in enumerate(fn)]  # fmt: skip
+    exact = sum((b_ * f for b_, f in zip(basis, fv, strict=True)), F(0))
+    got = F(iv.lagrange_eval(iv.Native(), fn, fv, fx))
+    n = len(nodes) - 1
+    g = (5 * n + 5) * U53 / (1 - (5 * n + 5) * U53)
+    assert abs(got - exact) > g * sum((abs(b_ * f) for b_, f in zip(basis, fv, strict=True)), F(0))
+    assert f"{float(abs(got - exact) / abs(exact)):.1e}" == "1.9e-10"  # the review's figure
+    assert iv.validate("lagrange", p) == "IntermediateRange"
+
+
+# Verifies: TST-006, NUM-046
+def test_rounded_factorial_path_is_exercised() -> None:
+    """Registered outputs of order j >= 23 (f64) and j >= 37 (double-double), with j! inexact."""
+    assert iv.fact_const(iv.Rounded(53, iv.FLOOR["F64"]), 23) != math.factorial(23)
+    assert iv.fact_const(iv.Rounded(53, iv.FLOOR["F64"]), 22) == math.factorial(22)
+    assert iv.fact_const(iv.Rounded(106, iv.FLOOR["DD"]), 37) != math.factorial(37)
+    assert iv.fact_const(iv.Rounded(106, iv.FLOOR["DD"]), 36) == math.factorial(36)
+    reach: dict[str, int] = {"F64": 0, "DD": 0}
+    mults: set[int] = set()
+    for c in iv.cases():
+        if c.method not in ("horner", "hermite"):
+            continue
+        deg = len(c.inputs["coeffs"]) - 1 if c.method == "horner" else sum(c.inputs["mult"]) - 1
+        if c.method == "hermite":
+            mults |= set(c.inputs["mult"])
+        exact = exact_outputs(c)
+        for b in c.backends:
+            top = min(c.inputs["k"], deg)
+            assert exact[top] != 0, c.cid  # the output is not an exact zero
+            reach[b] = max(reach[b], top)
+    assert reach["F64"] >= 23
+    assert reach["DD"] >= 37
+    assert {23, 37} <= mults  # the largest exact r! divisions: 22! (f64) and 36! (double-double)
 
 
 # Verifies: TST-006, API-014

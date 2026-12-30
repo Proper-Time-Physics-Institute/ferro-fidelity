@@ -711,7 +711,7 @@ also checks every outcome against a second, independently written grammar and re
 of the committed tables in the columns the new parsers handle. Only Python's `struct`, `hashlib`
 and `float.fromhex` are used.
 
-## The interpolation generator model (ADR-0019, ROADMAP 13.1)
+## The interpolation generator model and vectors (ADR-0019, ROADMAP 13.1 and 13.2)
 
 ```sh
 uv run python -m vectors_gen interp-cases          # bound cases and their exact outputs
@@ -719,7 +719,9 @@ uv run python -m vectors_gen interp-bounds         # bound, enclosure, model, ta
 uv run python -m vectors_gen interp-behaviour      # error variants, Dual limitation, underflow edge
 uv run python -m vectors_gen interp-truncation     # truncation rows and their remainders
 uv run python -m vectors_gen interp-entry-checks   # how each ADR-0019 entry check was resolved
-uv run python -m vectors_gen interp-verify         # every check (about 10 s of CPU)
+uv run python -m vectors_gen interp-verify         # every check (about 20 s of CPU)
+uv run python -m vectors_gen interp-vectors        # write interp.toml and its two tables (13.2)
+uv run python -m vectors_gen interp-vectors-verify # interp-verify, then regenerate all three
 uv run python interp_mutants.py [behaviour|count]   # the mutation harness (about an hour)
 ```
 
@@ -731,8 +733,15 @@ and on outward-rounded intervals with each operation's relative error interval. 
 enclosure contains every result the standard model allows, so a stated bound at or above it is
 proved for that case, as long as no intermediate falls below the normal range (the bounds assume
 no underflow, and the model counts results below the floor); 13.1 checks every derived bound that way, because the primary texts of the
-cited Higham constants could not be read (ADR-0019 amendment of 2026-12-26). Nothing is written to
-`tests/vectors/` in 13.1; ROADMAP 13.2 registers `interp.toml` from these modes.
+cited Higham constants could not be read (ADR-0019 amendment of 2026-12-26).
+
+`interp_register.py` (ROADMAP 13.2) writes `tests/vectors/interp.toml` and the golden tables
+`interp_cases.csv` and `interp_behaviour.csv` (the inputs, `ferro-fidelity-golden-csv/1`) from the
+model: known answers, -BOUND and -TARGET rows per case, backend and output, the dual-number rows
+(the abscissa rows calibrated on the `DualX` model), behaviour, no-panic and truncation rows
+(ADR-0019 amendment of 2026-12-29). Every calibrated row records the SHA-256 of
+`interp_vectors.py`, `interp_register.py` and the registered double-word bounds, which pytest
+checks by regenerating the file.
 
 ## The geometry error model (ADR-0020, ROADMAP 14.1)
 
