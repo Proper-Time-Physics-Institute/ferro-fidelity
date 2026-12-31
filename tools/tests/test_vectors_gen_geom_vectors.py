@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import re
+import signal
 import tomllib
 from collections.abc import Iterator
 from fractions import Fraction
@@ -392,6 +393,99 @@ def test_geom_planted_branch_error_is_caught(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(gm, "between", swapped)
     rows = [c for c in gv.cases("F64") if c.op == "between" and c.variant == "main"][:4]
     assert gv.model_figures(rows).found
+
+
+#: Wall-clock bound of the flipped-sign test (the bounded search fails in about a second).
+FAIL_FAST_SECONDS = 60
+
+
+# Verifies: TST-006, NUM-051
+@pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="needs POSIX SIGALRM")
+def test_geom_flipped_cross_sign_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A flipped cross-product sign (det M = -1) stops the E1-region search with an error.
+
+    Before the bound the halving loop of from_matrix_cases never ended under this mutant.
+    """
+    real = gm.cross
+
+    def flipped(ar: gm.Arith, a: gm.V3, b: gm.V3) -> gm.V3:
+        x = real(ar, a, b)
+        return (-x[0], -x[1], -x[2])
+
+    monkeypatch.setattr(gm, "cross", flipped)
+
+    def hung(signum: int, frame: object) -> None:
+        msg = f"from_matrix_cases did not fail within {FAIL_FAST_SECONDS} s"
+        raise TimeoutError(msg)
+
+    # a hard bound of its own, so a regression fails instead of hanging CI (POSIX SIGALRM)
+    old = signal.signal(signal.SIGALRM, hung)
+    signal.alarm(FAIL_FAST_SECONDS)
+    try:
+        with mp.workprec(gm.REF_BITS), pytest.raises(RuntimeError, match="halvings"):
+            gv.from_matrix_cases("F64")
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
+
+
+# Verifies: API-016, NUM-051
+def test_geom_triad_second_pair_rows_refuse_on_the_second_pair_only() -> None:
+    """The SECOND rows' first pair alone is accepted, so the refusal comes from (v1, v2)."""
+    for bk in gv.BACKENDS:
+        rows = [c for c in gv.behaviour_cases(bk) if "SECOND" in c.case]
+        assert {c.case for c in rows} == {
+            "ERR-TRIAD-SECOND-EQUAL",
+            "ERR-TRIAD-SECOND-OPPOSITE",
+            "TRIAD-TAU-T-SECOND-HALF",
+            "TRIAD-TAU-T-SECOND-TWICE",
+        }
+        for c in rows:
+            u1, u2 = c.inputs[0], c.inputs[1]
+            first_only = gv.BCase(c.case, c.op, bk, (u1, u2, u1, u2), "accepted")
+            assert gv.behaviour_findings(gm.EX, first_only) == []
+            assert gv.behaviour_findings(gm.EX, c) == []
+
+
+# Verifies: API-016, NUM-051
+def test_geom_mixed_fault_rows_pin_the_refusal_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ERR-ORDER- rows hold on the model; three planted order mutants are each caught.
+
+    TRIAD checking its v pair first, from_matrix checking Improper before NotOrthonormal, and
+    between checking v before u.
+    """
+    rows = [
+        c for bk in gv.BACKENDS for c in gv.behaviour_cases(bk) if c.case.startswith("ERR-ORDER-")
+    ]
+    assert len(rows) == 2 * 17
+    assert gv.all_behaviour_findings(rows) == []
+    real = gm.triad
+
+    def v_first(  # noqa: PLR0913, PLR0917 - triad's signature
+        ar: gm.Arith, u1: gm.V3, u2: gm.V3, v1: gm.V3, v2: gm.V3, tau_t: mpf
+    ) -> gm.Q4:
+        return real(ar, v1, v2, u1, u2, tau_t)
+
+    real_matrix, real_between = gm.from_matrix, gm.between
+
+    def improper_first(ar: gm.Arith, m: gm.M3, tau_o: mpf) -> gm.Q4:
+        if all(mpmath.isfinite(mpf(x)) for row in m for x in row):
+            det = gm.dot(ar, m[0], gm.cross(ar, m[1], m[2]))
+            if abs(mpf(ar.sub(det, ar.c(1)))) > tau_o:
+                raise gm.GeomError("Improper")
+        return real_matrix(ar, m, tau_o)
+
+    def between_v_first(ar: gm.Arith, u: gm.V3, v: gm.V3, tau_b: mpf) -> tuple[gm.Q4, bool]:
+        return real_between(ar, v, u, tau_b)
+
+    for name, mutant, op in (
+        ("triad", v_first, "from_vector_pairs"),
+        ("from_matrix", improper_first, "from_matrix"),
+        ("between", between_v_first, "between"),
+    ):
+        with monkeypatch.context() as mp_ctx:
+            mp_ctx.setattr(gm, name, mutant)
+            assert gv.all_behaviour_findings([c for c in rows if c.op == op]), name
 
 
 # Verifies: TST-002, NUM-051

@@ -490,18 +490,38 @@ def from_matrix_cases(bk: str) -> list[Case]:
     for t in range(SIZES["e1_region"]):
         rm0 = gm.rot_matrix(gm._rand_rot(rng))
         e0 = [[mpf(rng.uniform(-1, 1)) for _ in range(3)] for _ in range(3)]
-        scale = th.tau_o / 3
-        while True:
-            mr = gm._m3([[rnd(bk, rm0[i][j] + scale * e0[i][j]) for j in range(3)]
-                         for i in range(3)])  # fmt: skip
-            if e1_margin(mr) <= th.tau_o / 2:
-                break
-            scale /= 2
+        mr = e1_input(bk, rm0, e0, th.tau_o)
         u_pol = gm.polar_factor(mr)
         out.append(Case("from_matrix_e1", bk, t, "e1_region",
                         (tuple(x for row in mr for x in row),),
                         (canon_exact(gm.shepperd(gm.EX, u_pol)),), (mpf(1),)))  # fmt: skip
     return out
+
+
+#: Halvings of the E1-region perturbation before the generator gives up. The registered inputs
+#: need 0 or 1. After at most 19 halvings (f64) or 27 (double-double), measured over the
+#: registered cases, the perturbation rounds away entirely and the input is the rounded rotation
+#: matrix itself, which is inside E1 for a correct model; so 64 cannot cut off a legitimate input.
+#: A broken model (for example a flipped cross-product sign, which makes det M = -1 and the margin
+#: about 2 at every scale) would otherwise halve forever.
+E1_MAX_HALVINGS = 64
+
+
+def e1_input(bk: str, rm0: gm.M3, e0: Sequence[Sequence[mpf]], tau_o: mpf) -> gm.M3:
+    """Return rounded rm0 + scale e0 with E1 margin <= tau_O / 2, halving scale from tau_O / 3.
+
+    Raises RuntimeError after E1_MAX_HALVINGS halvings instead of looping forever.
+    """
+    scale = tau_o / 3
+    for _ in range(E1_MAX_HALVINGS + 1):
+        mr = gm._m3([[rnd(bk, rm0[i][j] + scale * e0[i][j]) for j in range(3)]
+                     for i in range(3)])  # fmt: skip
+        if e1_margin(mr) <= tau_o / 2:
+            return mr
+        scale /= 2
+    msg = (f"e1_region ({bk}): no input within tau_O / 2 of E1 after {E1_MAX_HALVINGS} halvings; "
+           "the model's cross, dot or rounding is broken")  # fmt: skip
+    raise RuntimeError(msg)
 
 
 def e1_margin(m: gm.M3) -> mpf:
@@ -968,7 +988,7 @@ def behaviour_cases(bk: str) -> list[BCase]:
         return _behaviour_cases(bk)
 
 
-def _behaviour_cases(bk: str) -> list[BCase]:
+def _behaviour_cases(bk: str) -> list[BCase]:  # noqa: PLR0915 - one block per behaviour class
     """Build the behaviour cases of one backend (at the reference precision)."""
     th = gm.thresholds(gm.PARAMS[bk])
     rng = _rng(bk, "behaviour")
@@ -1100,6 +1120,8 @@ def _behaviour_cases(bk: str) -> list[BCase]:
                         f"EULER-GIMBAL-{seq}-{tag}", "to_euler", bk, (q,), "degenerate", variant=seq
                     )
                 )
+        # drawn last, so that every earlier row keeps its draws
+        out += _triad_second_pair_cases(bk, u1, rng)
     if bk == "F64":
         big6, big7 = (2.0**600, 0.0, 0.0), (2.0**997, 0.0, 0.0)
         out += [
@@ -1114,6 +1136,80 @@ def _behaviour_cases(bk: str) -> list[BCase]:
             BCase("ERR-CROSS-ACCURATE-OPERAND", "cross_accurate", bk, (_e(1), big7),
                   "OutOfRange"),
         ]  # fmt: skip
+    return out + _mixed_fault_cases(bk)
+
+
+#: ADR-0020 amendment of 2026-12-30 (founder decision: the model's order): with several faults,
+#: the first check in the model's order refuses. Arguments are checked in order, each vector
+#: NonFinite before ZeroVector; TRIAD finishes the (u1, u2) frame (its Parallel check) before it
+#: looks at v1; from_matrix checks NonFinite, then NotOrthonormal, then Improper.
+def _mixed_fault_cases(bk: str) -> list[BCase]:
+    """Rows that pin the refusal order (deterministic, no draws).
+
+    Thirteen rows hold two faults whose errors differ, so each fixes which check comes first. Four
+    rows guard a rule instead of an order:
+
+    * NORMALIZE-NAN-OTHERWISE-ZERO and FROM-QUATERNION-NAN-OTHERWISE-ZERO: a NaN is not zero, so
+      a vector or quaternion that is zero apart from a NaN is NonFinite. They catch an
+      implementation that tests the norm (for example !(n > 0)) before finiteness.
+    * ORTHOGONAL-INF-OTHERWISE-ZERO: (0, inf, 0) has one fault; it checks that an infinite
+      component is NonFinite, not ZeroVector or a result, when the other components are zero.
+    * FROM-AXIS-ANGLE-NAN-AXIS-INF-ANGLE: both faults are NonFinite, so it cannot tell axis-first
+      from angle-first; it checks that two non-finite arguments give NonFinite (the order of the
+      axis before the angle is fixed by ZERO-AXIS-NAN-ANGLE).
+    """
+    z3, nan3, inf3 = (0.0, 0.0, 0.0), (NAN, 0.0, 0.0), (INF, 0.0, 0.0)
+    pairs = "from_vector_pairs"
+    return [
+        BCase("ERR-ORDER-NORMALIZE-NAN-OTHERWISE-ZERO", "normalize", bk, ((0.0, 0.0, NAN),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-QUATERNION-NAN-OTHERWISE-ZERO", "from_quaternion", bk,
+              ((0.0, 0.0, 0.0, NAN),), "NonFinite"),
+        BCase("ERR-ORDER-ORTHOGONAL-INF-OTHERWISE-ZERO", "orthogonal", bk, ((0.0, INF, 0.0),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-AXIS-ANGLE-ZERO-AXIS-NAN-ANGLE", "from_axis_angle", bk,
+              (z3, (NAN,)), "ZeroVector"),
+        BCase("ERR-ORDER-FROM-AXIS-ANGLE-NAN-AXIS-INF-ANGLE", "from_axis_angle", bk,
+              (nan3, (INF,)), "NonFinite"),
+        BCase("ERR-ORDER-BETWEEN-U-ZERO-V-NAN", "between", bk, (z3, nan3), "ZeroVector"),
+        BCase("ERR-ORDER-BETWEEN-U-INF-V-ZERO", "between", bk, (inf3, z3), "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-NAN-REFLECTION", "from_matrix", bk,
+              (_diag(NAN, 1.0, -1.0),), "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-INF-SCALED", "from_matrix", bk, (_diag(INF, 2.0, 1.0),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-SCALED-REFLECTION", "from_matrix", bk,
+              (_diag(2.0, 1.0, -1.0),), "NotOrthonormal"),
+        BCase("ERR-ORDER-TRIAD-U1-NAN-U2-ZERO", pairs, bk, (nan3, z3, _e(0), _e(1)), "NonFinite"),
+        BCase("ERR-ORDER-TRIAD-U1-ZERO-U2-NAN", pairs, bk, (z3, nan3, _e(0), _e(1)), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-U2-ZERO-V1-INF", pairs, bk, (_e(0), z3, inf3, _e(1)), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-U-PARALLEL-V1-NAN", pairs, bk, (_e(0), _e(0), nan3, _e(1)),
+              "Parallel"),
+        BCase("ERR-ORDER-TRIAD-U-PARALLEL-V1-ZERO", pairs, bk, (_e(0), _e(0), z3, _e(1)),
+              "Parallel"),
+        BCase("ERR-ORDER-TRIAD-V1-ZERO-V2-INF", pairs, bk, (_e(0), _e(1), z3, inf3), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-V1-INF-V2-ZERO", pairs, bk, (_e(0), _e(1), inf3, z3), "NonFinite"),
+    ]  # fmt: skip
+
+
+def _triad_second_pair_cases(bk: str, u1: gm.V3, rng: random.Random) -> list[BCase]:
+    """TRIAD with only the second pair (v1, v2) parallel; the first pair (e_x, e_y) orthogonal.
+
+    Equal and opposite second vectors, and the second pair at half and twice tau_T.
+    """
+    th = gm.thresholds(gm.PARAMS[bk])
+    first = (_e(0), _e(1))
+    uu = rv(bk, u1)
+    neg = tuple(-x for x in uu)
+    out = [
+        BCase("ERR-TRIAD-SECOND-EQUAL", "from_vector_pairs", bk, (*first, uu, uu), "Parallel"),
+        BCase("ERR-TRIAD-SECOND-OPPOSITE", "from_vector_pairs", bk, (*first, uu, neg),
+              "Parallel"),
+    ]  # fmt: skip
+    for tag, phi, outcome in (("SECOND-HALF", th.tau_t / 2, "Parallel"),
+                              ("SECOND-TWICE", 2 * th.tau_t, "accepted")):  # fmt: skip
+        a2 = rv(bk, gm._tilt(u1, phi, rng))
+        out.append(BCase(f"TRIAD-TAU-T-{tag}", "from_vector_pairs", bk, (*first, uu, a2),
+                         outcome))  # fmt: skip
     return out
 
 
