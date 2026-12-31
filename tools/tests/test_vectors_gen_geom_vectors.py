@@ -394,6 +394,41 @@ def test_geom_planted_branch_error_is_caught(monkeypatch: pytest.MonkeyPatch) ->
     assert gv.model_figures(rows).found
 
 
+# Verifies: TST-006, NUM-051
+def test_geom_flipped_cross_sign_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A flipped cross-product sign (det M = -1) stops the E1-region search with an error.
+
+    Before the bound the halving loop of from_matrix_cases never ended under this mutant.
+    """
+    real = gm.cross
+
+    def flipped(ar: gm.Arith, a: gm.V3, b: gm.V3) -> gm.V3:
+        x = real(ar, a, b)
+        return (-x[0], -x[1], -x[2])
+
+    monkeypatch.setattr(gm, "cross", flipped)
+    with mp.workprec(gm.REF_BITS), pytest.raises(RuntimeError, match="halvings"):
+        gv.from_matrix_cases("F64")
+
+
+# Verifies: API-016, NUM-051
+def test_geom_triad_second_pair_rows_refuse_on_the_second_pair_only() -> None:
+    """The SECOND rows' first pair alone is accepted, so the refusal comes from (v1, v2)."""
+    for bk in gv.BACKENDS:
+        rows = [c for c in gv.behaviour_cases(bk) if "SECOND" in c.case]
+        assert {c.case for c in rows} == {
+            "ERR-TRIAD-SECOND-EQUAL",
+            "ERR-TRIAD-SECOND-OPPOSITE",
+            "TRIAD-TAU-T-SECOND-HALF",
+            "TRIAD-TAU-T-SECOND-TWICE",
+        }
+        for c in rows:
+            u1, u2 = c.inputs[0], c.inputs[1]
+            first_only = gv.BCase(c.case, c.op, bk, (u1, u2, u1, u2), "accepted")
+            assert gv.behaviour_findings(gm.EX, first_only) == []
+            assert gv.behaviour_findings(gm.EX, c) == []
+
+
 # Verifies: TST-002, NUM-051
 def test_geom_roadmap_and_adr_state_the_registered_row_count() -> None:
     n = len(_rows())

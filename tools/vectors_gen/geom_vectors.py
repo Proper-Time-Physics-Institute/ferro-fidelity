@@ -490,18 +490,35 @@ def from_matrix_cases(bk: str) -> list[Case]:
     for t in range(SIZES["e1_region"]):
         rm0 = gm.rot_matrix(gm._rand_rot(rng))
         e0 = [[mpf(rng.uniform(-1, 1)) for _ in range(3)] for _ in range(3)]
-        scale = th.tau_o / 3
-        while True:
-            mr = gm._m3([[rnd(bk, rm0[i][j] + scale * e0[i][j]) for j in range(3)]
-                         for i in range(3)])  # fmt: skip
-            if e1_margin(mr) <= th.tau_o / 2:
-                break
-            scale /= 2
+        mr = e1_input(bk, rm0, e0, th.tau_o)
         u_pol = gm.polar_factor(mr)
         out.append(Case("from_matrix_e1", bk, t, "e1_region",
                         (tuple(x for row in mr for x in row),),
                         (canon_exact(gm.shepperd(gm.EX, u_pol)),), (mpf(1),)))  # fmt: skip
     return out
+
+
+#: Halvings of the E1-region perturbation before the generator gives up. The registered families
+#: need at most one; a broken model (for example a flipped cross-product sign, which makes
+#: det M = -1 and the margin about 2 at every scale) would otherwise halve forever.
+E1_MAX_HALVINGS = 64
+
+
+def e1_input(bk: str, rm0: gm.M3, e0: Sequence[Sequence[mpf]], tau_o: mpf) -> gm.M3:
+    """Return rounded rm0 + scale e0 with E1 margin <= tau_O / 2, halving scale from tau_O / 3.
+
+    Raises RuntimeError after E1_MAX_HALVINGS halvings instead of looping forever.
+    """
+    scale = tau_o / 3
+    for _ in range(E1_MAX_HALVINGS + 1):
+        mr = gm._m3([[rnd(bk, rm0[i][j] + scale * e0[i][j]) for j in range(3)]
+                     for i in range(3)])  # fmt: skip
+        if e1_margin(mr) <= tau_o / 2:
+            return mr
+        scale /= 2
+    msg = (f"e1_region ({bk}): no input within tau_O / 2 of E1 after {E1_MAX_HALVINGS} halvings; "
+           "the model's cross, dot or rounding is broken")  # fmt: skip
+    raise RuntimeError(msg)
 
 
 def e1_margin(m: gm.M3) -> mpf:
@@ -968,7 +985,7 @@ def behaviour_cases(bk: str) -> list[BCase]:
         return _behaviour_cases(bk)
 
 
-def _behaviour_cases(bk: str) -> list[BCase]:
+def _behaviour_cases(bk: str) -> list[BCase]:  # noqa: PLR0915 - one block per behaviour class
     """Build the behaviour cases of one backend (at the reference precision)."""
     th = gm.thresholds(gm.PARAMS[bk])
     rng = _rng(bk, "behaviour")
@@ -1100,6 +1117,8 @@ def _behaviour_cases(bk: str) -> list[BCase]:
                         f"EULER-GIMBAL-{seq}-{tag}", "to_euler", bk, (q,), "degenerate", variant=seq
                     )
                 )
+        # drawn last, so that every earlier row keeps its draws
+        out += _triad_second_pair_cases(bk, u1, rng)
     if bk == "F64":
         big6, big7 = (2.0**600, 0.0, 0.0), (2.0**997, 0.0, 0.0)
         out += [
@@ -1114,6 +1133,28 @@ def _behaviour_cases(bk: str) -> list[BCase]:
             BCase("ERR-CROSS-ACCURATE-OPERAND", "cross_accurate", bk, (_e(1), big7),
                   "OutOfRange"),
         ]  # fmt: skip
+    return out
+
+
+def _triad_second_pair_cases(bk: str, u1: gm.V3, rng: random.Random) -> list[BCase]:
+    """TRIAD with only the second pair (v1, v2) parallel; the first pair (e_x, e_y) orthogonal.
+
+    Equal and opposite second vectors, and the second pair at half and twice tau_T.
+    """
+    th = gm.thresholds(gm.PARAMS[bk])
+    first = (_e(0), _e(1))
+    uu = rv(bk, u1)
+    neg = tuple(-x for x in uu)
+    out = [
+        BCase("ERR-TRIAD-SECOND-EQUAL", "from_vector_pairs", bk, (*first, uu, uu), "Parallel"),
+        BCase("ERR-TRIAD-SECOND-OPPOSITE", "from_vector_pairs", bk, (*first, uu, neg),
+              "Parallel"),
+    ]  # fmt: skip
+    for tag, phi, outcome in (("SECOND-HALF", th.tau_t / 2, "Parallel"),
+                              ("SECOND-TWICE", 2 * th.tau_t, "accepted")):  # fmt: skip
+        a2 = rv(bk, gm._tilt(u1, phi, rng))
+        out.append(BCase(f"TRIAD-TAU-T-{tag}", "from_vector_pairs", bk, (*first, uu, a2),
+                         outcome))  # fmt: skip
     return out
 
 
