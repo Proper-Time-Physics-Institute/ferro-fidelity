@@ -783,5 +783,11 @@ parent: null
 related: [API-011, NUM-050, NUM-051, DEP-022]
 notes: >-
   New 2026-12-24 (design, ROADMAP step 14; founder decisions 2026-12-24:
-  B1, C1, E1). ADR-0019 uses API-014.
+  B1, C1, E1). ADR-0019 uses API-014. ROADMAP 14.2 (2026-12-29): the
+  behaviour rows of tests/vectors/geom.toml over
+  tests/vectors/golden/geom_behaviour.csv (known answers, every GeomError,
+  the branch and threshold rules, the raw sign of the kinematics), the
+  no-panic and Dual value rows; the rows build Rotation inputs with
+  Rotation::from_stored, a #[doc(hidden)] constructor that keeps the given
+  components unchanged (ADR-0020 amendment of 2026-12-29).
 ```
