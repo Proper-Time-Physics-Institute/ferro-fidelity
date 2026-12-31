@@ -498,9 +498,12 @@ def from_matrix_cases(bk: str) -> list[Case]:
     return out
 
 
-#: Halvings of the E1-region perturbation before the generator gives up. The registered families
-#: need at most one; a broken model (for example a flipped cross-product sign, which makes
-#: det M = -1 and the margin about 2 at every scale) would otherwise halve forever.
+#: Halvings of the E1-region perturbation before the generator gives up. The registered inputs
+#: need 0 or 1. After at most 19 halvings (f64) or 27 (double-double), measured over the
+#: registered cases, the perturbation rounds away entirely and the input is the rounded rotation
+#: matrix itself, which is inside E1 for a correct model; so 64 cannot cut off a legitimate input.
+#: A broken model (for example a flipped cross-product sign, which makes det M = -1 and the margin
+#: about 2 at every scale) would otherwise halve forever.
 E1_MAX_HALVINGS = 64
 
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import re
+import signal
 import tomllib
 from collections.abc import Iterator
 from fractions import Fraction
@@ -394,7 +395,12 @@ def test_geom_planted_branch_error_is_caught(monkeypatch: pytest.MonkeyPatch) ->
     assert gv.model_figures(rows).found
 
 
+#: Wall-clock bound of the flipped-sign test (the bounded search fails in about a second).
+FAIL_FAST_SECONDS = 60
+
+
 # Verifies: TST-006, NUM-051
+@pytest.mark.skipif(not hasattr(signal, "SIGALRM"), reason="needs POSIX SIGALRM")
 def test_geom_flipped_cross_sign_fails_fast(monkeypatch: pytest.MonkeyPatch) -> None:
     """A flipped cross-product sign (det M = -1) stops the E1-region search with an error.
 
@@ -407,8 +413,20 @@ def test_geom_flipped_cross_sign_fails_fast(monkeypatch: pytest.MonkeyPatch) -> 
         return (-x[0], -x[1], -x[2])
 
     monkeypatch.setattr(gm, "cross", flipped)
-    with mp.workprec(gm.REF_BITS), pytest.raises(RuntimeError, match="halvings"):
-        gv.from_matrix_cases("F64")
+
+    def hung(signum: int, frame: object) -> None:
+        msg = f"from_matrix_cases did not fail within {FAIL_FAST_SECONDS} s"
+        raise TimeoutError(msg)
+
+    # a hard bound of its own, so a regression fails instead of hanging CI (POSIX SIGALRM)
+    old = signal.signal(signal.SIGALRM, hung)
+    signal.alarm(FAIL_FAST_SECONDS)
+    try:
+        with mp.workprec(gm.REF_BITS), pytest.raises(RuntimeError, match="halvings"):
+            gv.from_matrix_cases("F64")
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
 
 
 # Verifies: API-016, NUM-051
