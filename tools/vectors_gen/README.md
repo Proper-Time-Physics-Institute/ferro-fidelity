@@ -750,7 +750,7 @@ per-backend constants built from the registered rows, every bound as the closed 
 `docs/validation/geom-error-model-14.1.md`, the thresholds, the algorithms in the operation order
 the crate follows, and three arithmetics (the 256-bit reference, binary64 with correctly rounded
 functions, and the perturbed model that moves every operation by its full registered bound).
-Nothing is written to `tests/vectors/` yet; ROADMAP 14.2 registers `geom.toml` from these modes.
+ROADMAP 14.2 registers `tests/vectors/geom.toml` from them (below).
 `uv run python geom_mutants.py` (from `tools/`) runs the mutant set against the tests; every mutant
 must fail them.
 
@@ -762,3 +762,21 @@ uv run python -m vectors_gen geom-model [--small]
 uv run python -m vectors_gen geom-sources       # ADR-0020's source entry checks and their outcome
 uv run python -m vectors_gen geom-verify [--small]   # all of the above, about 20 s
 ```
+
+### Pre-registration (ROADMAP 14.2)
+
+```sh
+uv run python -m vectors_gen geom-vectors          # writes tests/vectors/geom.toml and 3 tables
+uv run python -m vectors_gen geom-vectors-verify   # regenerates all four byte for byte (~10 s)
+```
+
+[`geom_vectors.py`](geom_vectors.py) assembles `tests/vectors/geom.toml` (98 rows) and the golden
+tables `geom_cases.csv` (3040 rows: per backend and operation the inputs as binary64 words or hi:lo
+double words, the exact result at 256 bits to 40 digits and the scale the error is divided by),
+`geom_behaviour.csv` (185 rows: known answers, every `GeomError`, the branch rules and threshold
+probes with their expected outcome) and `geom_dual.csv` (1136 rows: the `Dual` derivative functions'
+points and exact Jacobians) from the 14.1 model; it adds no bound. Every case is run through the
+binary64 and perturbed models when the files are generated, and a measured error above its bound
+stops the generation. `geom-vectors-verify` runs in the python CI job; `vectors_gen check` and the
+pytest pin check regenerate the tables. Derived and calibrated rows carry the SHA-256 of
+`geom_model.py`, `geom_vectors.py` and the bounds they read, which pytest checks.

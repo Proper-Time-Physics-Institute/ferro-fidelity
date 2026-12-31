@@ -2625,7 +2625,12 @@ notes: >-
   (2026-12-26): every bound's proof and closed form in
   docs/validation/geom-error-model-14.1.md, evaluated by the generator
   (tools/vectors_gen/geom_model.py, mode geom-bounds); the bound rows of
-  14.2 register those closed forms.
+  14.2 register those closed forms. ROADMAP 14.2 (2026-12-29): the bound
+  rows GEOM-F64/DD-<OP>-BOUND of tests/vectors/geom.toml over the cases of
+  tests/vectors/golden/geom_cases.csv (the 14.1 families: near-parallel and
+  near-antiparallel pairs, small and near-pi angles, scalings 2^-40 to
+  2^40), and the Dot2 rows with their range cases (ADR-0020 amendment of
+  2026-12-29).
 ```
 
 ### NUM-051 — Stated error bounds of the rotations
@@ -2673,7 +2678,15 @@ notes: >-
   thresholds tau_O, tau_B, tau_E, tau_T and delta_max, in
   docs/validation/geom-error-model-14.1.md and the generator
   (tools/vectors_gen/geom_model.py); quaternion errors are measured modulo
-  sign; c_q = 2 exactly (M = R + delta (R - I)).
+  sign; c_q = 2 exactly (M = R + delta (R - I)). ROADMAP 14.2
+  (2026-12-29): tests/vectors/geom.toml registers the thresholds, delta_max,
+  the bound rows of every Rotation operation in f64 and double-double over
+  tests/vectors/golden/geom_cases.csv (each Shepperd pivot, every sequence
+  near gimbal lock, products near pi on both sides of the canonical-sign
+  switch, 8-step chains, antiparallel and threshold between, near-parallel
+  TRIAD), the calibrated degenerate to_euler round trip and the Dual rows;
+  Rotation inputs are built with the #[doc(hidden)] Rotation::from_stored
+  (ADR-0020 amendment of 2026-12-29).
 ```
 
 ### NUM-052 — Deterministic geometry results on every target
