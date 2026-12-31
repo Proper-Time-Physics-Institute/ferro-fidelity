@@ -1133,7 +1133,46 @@ def _behaviour_cases(bk: str) -> list[BCase]:  # noqa: PLR0915 - one block per b
             BCase("ERR-CROSS-ACCURATE-OPERAND", "cross_accurate", bk, (_e(1), big7),
                   "OutOfRange"),
         ]  # fmt: skip
-    return out
+    return out + _mixed_fault_cases(bk)
+
+
+#: ADR-0020 amendment of 2026-12-30 (founder decision: the model's order): with several faults,
+#: the first check in the model's order refuses. Arguments are checked in order, each vector
+#: NonFinite before ZeroVector; TRIAD finishes the (u1, u2) frame (its Parallel check) before it
+#: looks at v1; from_matrix checks NonFinite, then NotOrthonormal, then Improper.
+def _mixed_fault_cases(bk: str) -> list[BCase]:
+    """Rows with two or more faults that pin the refusal order (deterministic, no draws)."""
+    z3, nan3, inf3 = (0.0, 0.0, 0.0), (NAN, 0.0, 0.0), (INF, 0.0, 0.0)
+    pairs = "from_vector_pairs"
+    return [
+        BCase("ERR-ORDER-NORMALIZE-NAN-OTHERWISE-ZERO", "normalize", bk, ((0.0, 0.0, NAN),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-QUATERNION-NAN-OTHERWISE-ZERO", "from_quaternion", bk,
+              ((0.0, 0.0, 0.0, NAN),), "NonFinite"),
+        BCase("ERR-ORDER-ORTHOGONAL-INF-OTHERWISE-ZERO", "orthogonal", bk, ((0.0, INF, 0.0),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-AXIS-ANGLE-ZERO-AXIS-NAN-ANGLE", "from_axis_angle", bk,
+              (z3, (NAN,)), "ZeroVector"),
+        BCase("ERR-ORDER-FROM-AXIS-ANGLE-NAN-AXIS-INF-ANGLE", "from_axis_angle", bk,
+              (nan3, (INF,)), "NonFinite"),
+        BCase("ERR-ORDER-BETWEEN-U-ZERO-V-NAN", "between", bk, (z3, nan3), "ZeroVector"),
+        BCase("ERR-ORDER-BETWEEN-U-INF-V-ZERO", "between", bk, (inf3, z3), "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-NAN-REFLECTION", "from_matrix", bk,
+              (_diag(NAN, 1.0, -1.0),), "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-INF-SCALED", "from_matrix", bk, (_diag(INF, 2.0, 1.0),),
+              "NonFinite"),
+        BCase("ERR-ORDER-FROM-MATRIX-SCALED-REFLECTION", "from_matrix", bk,
+              (_diag(2.0, 1.0, -1.0),), "NotOrthonormal"),
+        BCase("ERR-ORDER-TRIAD-U1-NAN-U2-ZERO", pairs, bk, (nan3, z3, _e(0), _e(1)), "NonFinite"),
+        BCase("ERR-ORDER-TRIAD-U1-ZERO-U2-NAN", pairs, bk, (z3, nan3, _e(0), _e(1)), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-U2-ZERO-V1-INF", pairs, bk, (_e(0), z3, inf3, _e(1)), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-U-PARALLEL-V1-NAN", pairs, bk, (_e(0), _e(0), nan3, _e(1)),
+              "Parallel"),
+        BCase("ERR-ORDER-TRIAD-U-PARALLEL-V1-ZERO", pairs, bk, (_e(0), _e(0), z3, _e(1)),
+              "Parallel"),
+        BCase("ERR-ORDER-TRIAD-V1-ZERO-V2-INF", pairs, bk, (_e(0), _e(1), z3, inf3), "ZeroVector"),
+        BCase("ERR-ORDER-TRIAD-V1-INF-V2-ZERO", pairs, bk, (_e(0), _e(1), inf3, z3), "NonFinite"),
+    ]  # fmt: skip
 
 
 def _triad_second_pair_cases(bk: str, u1: gm.V3, rng: random.Random) -> list[BCase]:

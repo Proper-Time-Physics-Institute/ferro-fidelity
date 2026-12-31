@@ -429,6 +429,25 @@ def test_geom_triad_second_pair_rows_refuse_on_the_second_pair_only() -> None:
             assert gv.behaviour_findings(gm.EX, c) == []
 
 
+# Verifies: API-016, NUM-051
+def test_geom_mixed_fault_rows_pin_the_refusal_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ERR-ORDER- rows hold on the model, and checking TRIAD's v pair first is caught."""
+    rows = [
+        c for bk in gv.BACKENDS for c in gv.behaviour_cases(bk) if c.case.startswith("ERR-ORDER-")
+    ]
+    assert len(rows) == 2 * 17
+    assert gv.all_behaviour_findings(rows) == []
+    real = gm.triad
+
+    def v_first(  # noqa: PLR0913, PLR0917 - triad's signature
+        ar: gm.Arith, u1: gm.V3, u2: gm.V3, v1: gm.V3, v2: gm.V3, tau_t: mpf
+    ) -> gm.Q4:
+        return real(ar, v1, v2, u1, u2, tau_t)
+
+    monkeypatch.setattr(gm, "triad", v_first)
+    assert gv.all_behaviour_findings([c for c in rows if c.op == "from_vector_pairs"])
+
+
 # Verifies: TST-002, NUM-051
 def test_geom_roadmap_and_adr_state_the_registered_row_count() -> None:
     n = len(_rows())

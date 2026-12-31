@@ -764,7 +764,7 @@ uv run python -m vectors_gen geom-vectors-verify   # regenerates all four byte f
 [`geom_vectors.py`](geom_vectors.py) assembles `tests/vectors/geom.toml` (98 rows) and the golden
 tables `geom_cases.csv` (3040 rows: per backend and operation the inputs as binary64 words or hi:lo
 double words, the exact result at 256 bits to 40 digits and the scale the error is divided by),
-`geom_behaviour.csv` (193 rows: known answers, every `GeomError`, the branch rules and threshold
+`geom_behaviour.csv` (227 rows: known answers, every `GeomError`, the branch rules and threshold
 probes with their expected outcome) and `geom_dual.csv` (1136 rows: the `Dual` derivative functions'
 points and exact Jacobians) from the 14.1 model; it adds no bound. Every case is run through the
 binary64 and perturbed models when the files are generated, and a measured error above its bound
