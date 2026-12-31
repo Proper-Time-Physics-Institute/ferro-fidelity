@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The ``interp-*`` modes of ``python -m vectors_gen`` (ROADMAP 13.1; ADR-0019; TST-006).
 
-Nothing these modes write is committed in 13.1; ROADMAP 13.2 registers ``tests/vectors/interp.toml``
-from them (:mod:`vectors_gen.interp_vectors` holds the model).
+:mod:`vectors_gen.interp_vectors` holds the model; ROADMAP 13.2 registers
+``tests/vectors/interp.toml`` and its golden tables from it (:mod:`vectors_gen.interp_register`).
 
 * ``interp-cases``: every registered bound case with its exact outputs (decimal, REF_BITS bits).
 * ``interp-bounds``: per case and backend, each output's stated bound, the enclosure's error (the
@@ -17,6 +17,10 @@ from them (:mod:`vectors_gen.interp_vectors` holds the model).
 * ``interp-verify``: every check (inputs binary64, the rounding model equal to binary64, every
   stated bound at or above its enclosure, the model and the rounded result, no underflow, the
   truncation remainders); exit status 1 on any finding.
+* ``interp-vectors``: write ``tests/vectors/interp.toml``, ``interp_cases.csv`` and
+  ``interp_behaviour.csv`` (ROADMAP 13.2).
+* ``interp-vectors-verify``: every ``interp-verify`` check, then regenerate the three files and
+  compare them byte for byte.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from fractions import Fraction
 import mpmath
 from mpmath import mp, mpf
 
+from vectors_gen import interp_register as ir
 from vectors_gen import interp_vectors as iv
 
 
@@ -38,6 +43,8 @@ def add_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> Non
     sub.add_parser("interp-truncation", help="truncation rows and their remainders")
     sub.add_parser("interp-entry-checks", help="the resolved entry checks of ADR-0019")
     sub.add_parser("interp-verify", help="every interpolation generator check")
+    sub.add_parser("interp-vectors", help="write tests/vectors/interp.toml and its tables (13.2)")
+    sub.add_parser("interp-vectors-verify", help="regenerate interp.toml and its tables (13.2)")
 
 
 def dec(q: Fraction) -> str:
@@ -111,6 +118,12 @@ def run(args: argparse.Namespace, source_sha: str) -> list[str]:
         for line in parts[args.cmd]():
             print(line)
         return []
+    if args.cmd == "interp-vectors":
+        ir.write(ir.generate())
+        print(f"interp-vectors: wrote {ir.VECTOR_FILE.name}, {', '.join(ir.TABLES)}")
+        return []
     found = iv.verify()
+    if args.cmd == "interp-vectors-verify":
+        found += ir.file_findings(ir.generate())
     print(f"interp-verify: {'no finding' if not found else f'{len(found)} findings'}")
     return found

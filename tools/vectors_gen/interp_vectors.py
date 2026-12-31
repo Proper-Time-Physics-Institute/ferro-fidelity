@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Interpolation generator model (ROADMAP 13.1; ADR-0019; NUM-046, NUM-047; TST-006).
 
-Nothing here is committed as a vector in 13.1; ROADMAP 13.2 registers ``tests/vectors/interp.toml``
-from it. Every method of ADR-0019 is written **once**, as a fixed operation order over an abstract
-arithmetic (:class:`Arith`), and run on five arithmetics:
+ROADMAP 13.2 registers ``tests/vectors/interp.toml`` and the golden tables ``interp_cases.csv``
+and ``interp_behaviour.csv`` from it (:mod:`vectors_gen.interp_register`). Every method of
+ADR-0019 is written **once**, as a fixed operation order over an abstract arithmetic
+(:class:`Arith`), and run on five arithmetics:
 
 * :class:`Exact`: exact rationals, the reference for dyadic data (every registered input is a
   binary64 value, so the exact interpolant is a rational number);
@@ -24,7 +25,8 @@ The stated bounds (:func:`horner_bound`, :func:`lagrange_bound`, :func:`hermite_
 :func:`spline_bound`, :func:`bilinear_bound`) are coded separately from the methods, from the
 derivations in the ADR-0019 amendment of 2026-12-26. Truncation rows use mpmath at
 :data:`REF_BITS` bits on registered smooth functions. Validation follows ADR-0019's
-"Validation and edges" order (:func:`validate`).
+"Validation and edges" order (:func:`validate`). The dual-number abscissa rows are calibrated on
+:class:`DualX` over the perturbed model (ROADMAP 13.2; ADR-0019 "Dual numbers": calibrated only).
 
 References (AGENTS.md rule 7): N. J. Higham, *Accuracy and Stability of Numerical Algorithms*, 2nd
 ed., SIAM 2002 (the standard model, Lemma 3.1 on products of (1 + delta), the gamma_k notation;
@@ -80,6 +82,9 @@ EXACT_FACT = {"F64": 22, "DD": 36}
 EXACT_FACT_F64 = EXACT_FACT["F64"]
 #: Smallest positive normal binary64 value (validation floor of the weights).
 FLOOR_F64 = math.ldexp(1.0, -1022)
+#: IntermediateRange's floor for every partial product of l(x), per backend: the range the stated
+#: bounds assume (binary64 normal, 2^-960 for double-double; ADR-0019 amendment of 2026-12-29).
+ELL_FLOOR = {b: float(q) for b, q in FLOOR.items()}
 #: Largest derivative order whose factorial is finite in binary64.
 MAX_FACT_F64 = 170
 #: Sign patterns of the calibration model (lower bounds: sampled, not enumerated).
@@ -1027,6 +1032,13 @@ def _horner_cases() -> list[Case]:
              {"coeffs": cancel, "x": dy(1, 1) + dy(1, 10), "k": 5},
              "(x - 1/2)^5 expanded, near its root"),
     ]  # fmt: skip
+    # ROADMAP 13.2 (review of 13.1): the rounded j! constant, j >= 23 in binary64 and j >= 37 in
+    # double-double, on a degree-38 polynomial with every derivative requested.
+    out.append(
+        Case("HORNER-ROUNDED-FACT-38", "horner", BACKENDS,
+             {"coeffs": seeded("horner-38", 39), "x": seeded("horner-38-x", 1)[0], "k": 38},
+             "j! rounded for j >= 23 (f64) and j >= 37 (double-double)")
+    )  # fmt: skip
     for n in (8, 16):
         co = [Fraction(0)] * (n + 1)
         co[n] = Fraction(3, 4) * Fraction(1, 2**52)
@@ -1086,6 +1098,18 @@ def _hermite_cases() -> list[Case]:
              "one node of multiplicity 4: c_3, the third derivative over 3!, is one division"),
         hermite_repro_two_nodes(),
         hermite_repro_confluent(),
+        # ROADMAP 13.2 (review of 13.1): the rounded j! output constant and the largest exact
+        # r! divisions: multiplicity 23 (r! exact up to 22!, f64's limit) and 37 (36!, DD's).
+        Case("HERMITE-ROUNDED-FACT-M23", "hermite", BACKENDS,
+             {"nodes": [dy(0, 0), dy(1, 0)], "mult": [23, 15], "data": seeded("herm-m23", 38),
+              "x": dy(3, 3), "k": 37},
+             "multiplicity 23 (r! up to 22!); outputs j >= 23 (f64) and j = 37 (double-double) "
+             "use the rounded j!"),
+        Case("HERMITE-ROUNDED-FACT-M37-DD", "hermite", ("DD",),
+             {"nodes": [dy(0, 0), dy(1, 1)], "mult": [37, 1], "data": seeded("herm-m37", 38),
+              "x": dy(1, 2), "k": 37},
+             "multiplicity 37 (r! up to 36!, double-double only: f64 refuses it); output j = 37 "
+             "uses the rounded 37!"),
     ]  # fmt: skip
 
 
@@ -1388,12 +1412,14 @@ def _f(q: Val) -> float:
     return float(q)
 
 
-#: The pinned validation order per method (ADR-0019 amendment of 2026-12-26); the first error wins.
+#: The pinned validation order per method (ADR-0019 amendments of 2026-12-26 and 2026-12-29); the
+#: first error wins. BufferShort concerns the constructors' caller buffers (weights, Newton
+#: coefficients, moments and work), checked after the input lengths (amendment of 2026-12-29).
 ORDER: dict[str, tuple[str, ...]] = {
     "horner": ("Empty", "NotFinite", "TooManyDerivatives"),
-    "lagrange": ("Empty", "LengthMismatch", "NotFinite", "DuplicateNode", "SpanOverflow", "WeightRange", "OutOfRange", "IntermediateRange"),  # noqa: E501 - one line per method
-    "hermite": ("Empty", "LengthMismatch", "NotFinite", "ZeroMultiplicity", "TooManyDerivatives", "DuplicateNode", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
-    "spline": ("Empty", "LengthMismatch", "NotFinite", "NotIncreasing", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
+    "lagrange": ("Empty", "LengthMismatch", "BufferShort", "NotFinite", "DuplicateNode", "SpanOverflow", "WeightRange", "OutOfRange", "IntermediateRange"),  # noqa: E501 - one line per method
+    "hermite": ("Empty", "LengthMismatch", "BufferShort", "NotFinite", "ZeroMultiplicity", "TooManyDerivatives", "DuplicateNode", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
+    "spline": ("Empty", "LengthMismatch", "BufferShort", "NotFinite", "NotIncreasing", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
     "bilinear": ("Empty", "LengthMismatch", "NotFinite", "NotIncreasing", "SpanOverflow", "OutOfRange"),  # noqa: E501 - one line per method
 }  # fmt: skip
 
@@ -1425,11 +1451,21 @@ def _lagrange_intermediate(p: dict[str, Any]) -> bool:
     nodes, x = _nodes(p), _f(p["x"])
     if x in nodes:
         return False
-    ell = 1.0
+    # The product starts from its first difference. A subnormal l(x) is refused (founder decision
+    # 2026-12-29); every partial product counts, since one below the floor rounds with an absolute
+    # error the bounds do not cover even when the final l(x) is normal, and the floor is the
+    # backend's (maintainer engineering choices, accepted by the founder 2026-12-30; ADR-0019
+    # amendment of 2026-12-29). The model forms l(x) in binary64. On the floor rows of double-double
+    # (nodes 1, 0) that gives the double-double result only because its low word underflows:
+    # x - 1 = -1 + x is exact in double-double, and the product's low word x^2 = 2^-1920 is below
+    # 2^-1074, so it flushes to 0 and the computed l(x) is -x, the same as binary64's.
+    floor = ELL_FLOOR[p.get("backend", "F64")]
+    ell, low = 1.0, False
     for v in nodes:
         ell *= x - v
-    if ell == 0.0 or not math.isfinite(ell):
-        return True
+        low = low or abs(ell) < floor
+    if low or not math.isfinite(ell):
+        return True  # a partial product below the floor (l(x) = 0 included), or l(x) not finite
     tot = 0.0
     for j, (xj, fj) in enumerate(zip(nodes, p["values"], strict=True)):
         w = 1.0
@@ -1457,6 +1493,10 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
             return len(vals) != len(p["nodes"]) or (
                 method == "hermite" and len(p["data"]) != sum(p["mult"])
             )
+        if err == "BufferShort":
+            need = len(p["nodes"]) if method == "lagrange" else sum(p["mult"])
+            key = "weights_len" if method == "lagrange" else "coeffs_len"
+            return bool(p.get(key, need) < need)
         if err == "NotFinite":
             return not all(_finite(v) for v in p["nodes"]) or not _finite(p["x"])
         if err == "ZeroMultiplicity":
@@ -1479,6 +1519,10 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
     if err == "LengthMismatch":
         expect = len(p["xs"]) if method == "spline" else len(p["xs"]) * len(p["ys"])
         return len(p["ys"] if method == "spline" else p["grid"]) != expect
+    if err == "BufferShort":
+        k = len(p["xs"])  # knots
+        need = spline_work_len(k) or 0  # k >= 2 here: Empty runs first
+        return bool(p.get("moments_len", k) < k or p.get("work_len", need) < need)
     if err == "NotFinite":
         return not all(_finite(v) for ax in axes for v in ax) or not all(_finite(v) for v in pts)
     if err == "NotIncreasing":
@@ -1488,6 +1532,15 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
     return inside and any(
         not _f(ax[0]) <= _f(v) <= _f(ax[-1]) for ax, v in zip(axes, pts, strict=True)
     )
+
+
+def spline_work_len(knots: int) -> int | None:
+    """Return the work length ``CubicSpline::new`` needs: one entry per knot, None below 2 knots.
+
+    The elimination's pivots; its right-hand side lives in the moments buffer (ADR-0019 amendment
+    of 2026-12-29).
+    """
+    return knots if knots >= 2 else None
 
 
 def validate(method: str, p: dict[str, Any]) -> str | None:
@@ -1508,6 +1561,8 @@ TINY = math.ldexp(1.0, -1074)
 #: Finite values whose difference overflows binary64, and one above them (span edges).
 HUGE = 1.5e308  # lint: allow-literal(edge)
 HUGER = 1.7e308  # lint: allow-literal(edge)
+#: The abscissa of the subnormal l(x) row (review of 13.1): 1.2345 x 2^-1040, itself subnormal.
+ELL_SUBNORMAL_X = math.ldexp(1.2345, -1040)  # lint: allow-literal(edge)
 BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("HORNER-EMPTY", "horner", {"coeffs": [], "x": 0.5, "k": 0}),
     ("HORNER-K171", "horner", {"coeffs": [1.0, 2.0], "x": 0.5, "k": 171}),
@@ -1517,7 +1572,10 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("HORNER-EMPTY-X-NAN", "horner", {"coeffs": [], "x": NAN, "k": 0}),
     ("LAGRANGE-EMPTY-LENGTH", "lagrange", {"nodes": [], "values": [1.0], "x": 0.0}),
     ("LAGRANGE-LENGTH-NAN", "lagrange", {"nodes": [0.0, NAN], "values": [1.0], "x": 0.5}),
-    ("LAGRANGE-NAN-DUPLICATE", "lagrange", {"nodes": [0.0, 0.0], "values": [1.0, 2.0], "x": NAN}),
+    # The NaN is a node, so Lagrange::new refuses it before evaluation sees x (ROADMAP 13.2: the
+    # constructor's checks run before eval's; 13.1 had the NaN in x).
+    ("LAGRANGE-NAN-DUPLICATE", "lagrange",
+     {"nodes": [0.0, 0.0, NAN], "values": [1.0, 2.0, 3.0], "x": 0.5}),
     ("LAGRANGE-DUPLICATE-SPAN", "lagrange",
      {"nodes": [-HUGE, HUGE, HUGE], "values": [1.0, 2.0, 3.0],
       "x": 0.0}),
@@ -1581,7 +1639,7 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("LAGRANGE-ELL-UNDERFLOW", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [1.0, 2.0, 3.0], "x": TINY}),
     # l(x) = TINY * (TINY - 0.5) * (TINY - 0.25) rounds to -0 while the sum stays finite (the
-    # value at the node 0 is 0), so only the l(x) = 0 check refuses it.
+    # value at the node 0 is 0), so only the l(x) floor check (l(x) = 0) refuses it.
     ("LAGRANGE-ELL-UNDERFLOW-SUM-FINITE", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": TINY}),
     ("LAGRANGE-OUT-OF-RANGE", "lagrange", {"nodes": [0.0, 1.0], "values": [1.0, 2.0], "x": 2.0}),
@@ -1616,6 +1674,56 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
       "x": 0.0, "y": 0.5}),
     ("BILINEAR-Y-INF", "bilinear",
      {"xs": [0.0, 1.0], "ys": [0.0, 1.0], "grid": [1.0] * 4, "x": 0.5, "y": -INF}),
+    # ROADMAP 13.2. A subnormal l(x) = x (x - 1/2)(x - 1/4), x = 1.2345 2^-1040: l(x) is non-zero
+    # and finite, the sum (f_0 = 0) and the result are finite, so only the subnormal check refuses
+    # it (founder decision 2026-12-29; the result's relative error would be about 1.9e-10).
+    # The partial-product rule and the per-backend floors below are maintainer engineering
+    # choices, accepted by the founder on 2026-12-30.
+    ("LAGRANGE-ELL-SUBNORMAL", "lagrange",
+     {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": ELL_SUBNORMAL_X}),
+    # Review of 13.2: the partial product (x - 0.3) x is subnormal while the final l(x), about
+    # 4e-284, is normal; a check of the final l(x) alone accepts it (relative error 6.3e-11).
+    ("LAGRANGE-ELL-PARTIAL-SUBNORMAL", "lagrange",
+     {"nodes": [0.3, 0.0, math.ldexp(1.0, 100)], "values": [0.0, 2.0, 3.0],
+      "x": ELL_SUBNORMAL_X}),
+    # The floor itself, l(x) = (x - 1) x with x at the floor (accepted) and one binary64 value
+    # below it (refused), in binary64 (2^-1022) and in double-double (2^-960). The exact l(x) is
+    # x^2 - x, just inside the floor; the computed l(x) is -x, so at the floor, only by rounding:
+    # in binary64 x - 1 rounds to -1; in double-double x - 1 = -1 + x is exact and the product's
+    # low word x^2 = 2^-1920 underflows to 0 (below 2^-1074). A double-double product that kept
+    # that low word would give |l(x)| = 2^-960 - 2^-1920 and refuse AT-FLOOR-DD.
+    ("LAGRANGE-ELL-AT-FLOOR", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.ldexp(1.0, -1022)}),
+    ("LAGRANGE-ELL-BELOW-FLOOR", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.nextafter(math.ldexp(1.0, -1022), 0.0)}),
+    ("LAGRANGE-ELL-AT-FLOOR-DD", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.ldexp(1.0, -960), "backend": "DD"}),
+    ("LAGRANGE-ELL-BELOW-FLOOR-DD", "lagrange",
+     {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.nextafter(math.ldexp(1.0, -960), 0.0),
+      "backend": "DD"}),
+    # Caller buffers (amendment of 2026-12-29): BufferShort after LengthMismatch, before NotFinite.
+    ("LAGRANGE-LENGTH-WEIGHTS-SHORT", "lagrange",
+     {"nodes": [0.0, 1.0], "values": [1.0], "x": 0.5, "weights_len": 1}),
+    ("LAGRANGE-WEIGHTS-SHORT-NAN", "lagrange",
+     {"nodes": [0.0, NAN], "values": [1.0, 2.0], "x": 0.5, "weights_len": 1}),
+    ("LAGRANGE-WEIGHTS-SHORT", "lagrange",
+     {"nodes": [0.0, 1.0], "values": [1.0, 2.0], "x": 0.5, "weights_len": 1}),
+    ("HERMITE-LENGTH-COEFFS-SHORT", "hermite",
+     {"nodes": [0.0], "mult": [1, 1], "data": [1.0], "x": 0.0, "coeffs_len": 0}),
+    ("HERMITE-COEFFS-SHORT-NAN", "hermite",
+     {"nodes": [NAN, 1.0], "mult": [1, 1], "data": [1.0, 2.0], "x": 0.5, "coeffs_len": 1}),
+    ("HERMITE-COEFFS-SHORT", "hermite",
+     {"nodes": [0.0, 1.0], "mult": [2, 1], "data": [1.0, 2.0, 3.0], "x": 0.5, "coeffs_len": 2}),
+    ("SPLINE-LENGTH-MOMENTS-SHORT", "spline",
+     {"xs": [0.0, 1.0], "ys": [1.0], "x": 0.5, "moments_len": 1}),
+    ("SPLINE-WORK-SHORT-NAN", "spline",
+     {"xs": [0.0, NAN], "ys": [1.0, 2.0], "x": 0.5, "work_len": 1}),
+    ("SPLINE-MOMENTS-SHORT", "spline",
+     {"xs": [0.0, 1.0, 2.0], "ys": [1.0, 2.0, 3.0], "x": 0.5, "moments_len": 2}),
+    ("SPLINE-WORK-SHORT", "spline",
+     {"xs": [0.0, 1.0, 2.0], "ys": [1.0, 2.0, 3.0], "x": 0.5, "work_len": 2}),
+    ("SPLINE-BUFFERS-EXACT", "spline",
+     {"xs": [0.0, 1.0, 2.0], "ys": [1.0, 2.0, 3.0], "x": 0.5, "moments_len": 3, "work_len": 3}),
 )  # fmt: skip
 
 
@@ -1635,6 +1743,17 @@ def lagrange_dual_at_node() -> tuple[Fraction, Fraction]:
     return Fraction(0), Exact().val(exact[1])
 
 
+def underflow_edge_inputs() -> dict[str, Any]:
+    """Return the inputs of the bilinear underflow edge (registered in ``interp_behaviour.csv``)."""
+    return {
+        "xs": [-(Fraction(2) ** 600), Fraction(2) ** -600],
+        "ys": [Fraction(0), Fraction(1)],
+        "grid": [Fraction(2) ** 700, Fraction(0), Fraction(0), Fraction(0)],
+        "x": Fraction(0),
+        "y": Fraction(0),
+    }
+
+
 def bilinear_underflow_edge() -> tuple[Fraction, Fraction, Fraction, int]:
     """Return (exact, binary64 result, stated bound, tiny count) of the underflow edge.
 
@@ -1642,10 +1761,8 @@ def bilinear_underflow_edge() -> tuple[Fraction, Fraction, Fraction, int]:
     complement tb = 2^-600/(2^600 + 2^-600) is below the binary64 range, the computed weight is 0,
     and the stated gamma_11 bound (which assumes no underflow) fails. The row records the edge.
     """
-    xs = [-(Fraction(2) ** 600), Fraction(2) ** -600]
-    ys = [Fraction(0), Fraction(1)]
-    grid = [Fraction(2) ** 700, Fraction(0), Fraction(0), Fraction(0)]
-    x, y = Fraction(0), Fraction(0)
+    p = underflow_edge_inputs()
+    xs, ys, grid, x, y = p["xs"], p["ys"], p["grid"], p["x"], p["y"]
     exact = Exact().val(bilinear(Exact(), xs, ys, grid, x, y)[0])
     ar = Rounded(53, FLOOR["F64"])
     got = bilinear(ar, xs, ys, grid, x, y)[0]
@@ -1653,6 +1770,121 @@ def bilinear_underflow_edge() -> tuple[Fraction, Fraction, Fraction, int]:
     rounded = native if native == 0 else got
     bound = bilinear_bound(xs, ys, grid, x, y, unit("F64"))[0]
     return exact, rounded, bound, ar.tiny
+
+
+# --- dual-number abscissae (ADR-0019 "Dual numbers": calibrated only; ROADMAP 13.2) -------------
+
+
+class Seed(Fraction):
+    """The abscissa that carries the derivative part 1 (a marker type; the value is unchanged)."""
+
+    __slots__ = ()
+
+
+class DualX:
+    """One-direction dual numbers over a base arithmetic, ADR-0013's zero-direction rule applied.
+
+    A value is ``(v, d)`` with ``d`` None for a zero derivative part (a term with a zero part is
+    skipped, never computed). Only the abscissa (a :class:`Seed`) has a non-zero part, so no
+    divisor carries one in the methods modelled (every divisor is a node, knot or grid difference);
+    a divisor with a derivative part raises. Products: d = a.d b.v + a.v b.d, each operation of
+    the base arithmetic (so the perturbed model moves each by its registered bound).
+    """
+
+    def __init__(self, base: Arith) -> None:
+        self.b = base
+        self.prec = base.prec
+
+    def c(self, q: Fraction) -> tuple[Val, Val]:  # noqa: D102
+        return self.b.c(q), (self.b.c(Fraction(1)) if isinstance(q, Seed) else None)
+
+    def _sum(self, x: Val, y: Val, op: Callable[[Val, Val], Val], neg: bool) -> Val:
+        if x is None and y is None:
+            return None
+        if y is None:
+            return x
+        if x is None:
+            return -y if neg else y
+        return op(x, y)
+
+    def add(self, a: tuple[Val, Val], b: tuple[Val, Val]) -> tuple[Val, Val]:  # noqa: D102
+        return self.b.add(a[0], b[0]), self._sum(a[1], b[1], self.b.add, neg=False)
+
+    def sub(self, a: tuple[Val, Val], b: tuple[Val, Val]) -> tuple[Val, Val]:  # noqa: D102
+        return self.b.sub(a[0], b[0]), self._sum(a[1], b[1], self.b.sub, neg=True)
+
+    def mul(self, a: tuple[Val, Val], b: tuple[Val, Val]) -> tuple[Val, Val]:  # noqa: D102
+        left = None if a[1] is None else self.b.mul(a[1], b[0])
+        right = None if b[1] is None else self.b.mul(a[0], b[1])
+        return self.b.mul(a[0], b[0]), self._sum(left, right, self.b.add, neg=False)
+
+    def div(self, a: tuple[Val, Val], b: tuple[Val, Val]) -> tuple[Val, Val]:  # noqa: D102
+        if b[1] is not None:
+            raise ValueError("a divisor with a derivative part is not modelled")
+        return self.b.div(a[0], b[0]), (None if a[1] is None else self.b.div(a[1], b[0]))
+
+    def pow2(self, a: tuple[Val, Val], k: int) -> tuple[Val, Val]:  # noqa: D102
+        return self.b.pow2(a[0], k), (None if a[1] is None else self.b.pow2(a[1], k))
+
+    def val(self, a: tuple[Val, Val]) -> Fraction:  # noqa: D102
+        return self.b.val(a[0])
+
+
+#: The methods with a dual-number abscissa row, and the abscissae seeded (ADR-0019: horner, Hermite,
+#: CubicSpline and bilinear; Lagrange does not support one).
+DUAL_X_METHODS = {"horner": ("x",), "hermite": ("x",), "spline": ("x",), "bilinear": ("x", "y")}
+
+
+def _dual_run(A: Arith, case: Case, var: str) -> Val:
+    """Return the dual value of the case's first output with ``var`` seeded (value entry)."""
+    p = dict(case.inputs)
+    p[var] = Seed(p[var])
+    D = DualX(A)
+    if case.method == "horner":
+        return horner(D, p["coeffs"], p["x"])
+    if case.method == "hermite":
+        z = expand(p["nodes"], p["mult"])
+        return hermite_eval(D, z, hermite_coeffs(D, p["nodes"], p["mult"], p["data"]), p["x"], 0)[0]
+    if case.method == "spline":
+        mom = spline_moments(D, p["xs"], p["ys"], p["end"])
+        return spline_eval(D, p["xs"], p["ys"], mom, p["x"])[0]
+    return bilinear(D, p["xs"], p["ys"], p["grid"], p["x"], p["y"])[0]
+
+
+@dataclass(frozen=True)
+class DualOutcome:
+    """One dual-abscissa row: the exact derivative, the model's error and the target."""
+
+    case: Case
+    backend: str
+    var: str
+    exact: Fraction
+    model: Fraction
+    target: Fraction
+
+
+def _dpart(v: tuple[Val, Val]) -> Fraction:
+    d = v[1]
+    return Fraction(0) if d is None else Fraction(d)
+
+
+def dual_outcome(case: Case, backend: str, var: str) -> DualOutcome:
+    """Exact d/d(var) of the first output and the model's largest error (sampled patterns)."""
+    exact = _dpart(_dual_run(Exact(), case, var))
+    bounds = op_bounds(backend)
+    model = Fraction(0)
+    for pat in PATTERNS:
+        got = _dpart(_dual_run(Perturbed(bounds, pat, PREC[backend]), case, var))
+        model = max(model, abs(got - exact))
+    return DualOutcome(case, backend, var, exact, model, round_up_2(TARGET_FACTOR * model))
+
+
+def dual_outcomes() -> Iterator[DualOutcome]:
+    """Every dual-abscissa row: each case of a supported method, backend and seeded abscissa."""
+    for case in cases():
+        for var in DUAL_X_METHODS.get(case.method, ()):
+            for b in case.backends:
+                yield dual_outcome(case, b, var)
 
 
 # --- truncation (documented remainders, ADR-0019; mpmath at REF_BITS) ----------------------------
@@ -1850,7 +2082,13 @@ def outcome_findings(o: Outcome) -> list[str]:
 
 
 def native_findings(case: Case) -> list[str]:
-    """Rounded(53) equal to Python's binary64 on every output (an independent arithmetic)."""
+    """Rounded(53) equal to Python's binary64 on every output (an independent arithmetic).
+
+    Only for cases registered in binary64: a double-double-only case (multiplicity 37) is refused
+    in binary64, whose model would divide by an inexact 36!.
+    """
+    if "F64" not in case.backends:
+        return []
     a = [Exact().val(v) for v in run(Rounded(53, FLOOR["F64"]), case)]
     b = [Native().val(v) for v in run(Native(), case)]
     return [] if a == b else [f"{case.cid}: Rounded(53) {a} differs from binary64 {b}"]
