@@ -1451,10 +1451,14 @@ def _lagrange_intermediate(p: dict[str, Any]) -> bool:
     nodes, x = _nodes(p), _f(p["x"])
     if x in nodes:
         return False
-    # The product starts from its first difference; every partial product counts, since one
-    # below the floor rounds with an absolute error the bounds do not cover even when the final
-    # l(x) is normal (founder decision 2026-12-29, ADR-0019 amendment; review of 13.2). The model
-    # forms l(x) in binary64; the floor rows of double-double multiply by -1 only, so exactly.
+    # The product starts from its first difference. A subnormal l(x) is refused (founder decision
+    # 2026-12-29); every partial product counts, since one below the floor rounds with an absolute
+    # error the bounds do not cover even when the final l(x) is normal, and the floor is the
+    # backend's (maintainer engineering choices, accepted by the founder 2026-12-30; ADR-0019
+    # amendment of 2026-12-29). The model forms l(x) in binary64. On the floor rows of double-double
+    # (nodes 1, 0) that gives the double-double result only because its low word underflows:
+    # x - 1 = -1 + x is exact in double-double, and the product's low word x^2 = 2^-1920 is below
+    # 2^-1074, so it flushes to 0 and the computed l(x) is -x, the same as binary64's.
     floor = ELL_FLOOR[p.get("backend", "F64")]
     ell, low = 1.0, False
     for v in nodes:
@@ -1516,9 +1520,9 @@ def _fails(method: str, err: str, p: dict[str, Any]) -> bool:  # noqa: PLR0911, 
         expect = len(p["xs"]) if method == "spline" else len(p["xs"]) * len(p["ys"])
         return len(p["ys"] if method == "spline" else p["grid"]) != expect
     if err == "BufferShort":
-        n = len(p["xs"])
-        need = spline_work_len(n) or 0  # n >= 2 here: Empty runs first
-        return bool(p.get("moments_len", n) < n or p.get("work_len", need) < need)
+        k = len(p["xs"])  # knots
+        need = spline_work_len(k) or 0  # k >= 2 here: Empty runs first
+        return bool(p.get("moments_len", k) < k or p.get("work_len", need) < need)
     if err == "NotFinite":
         return not all(_finite(v) for ax in axes for v in ax) or not all(_finite(v) for v in pts)
     if err == "NotIncreasing":
@@ -1673,6 +1677,8 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     # ROADMAP 13.2. A subnormal l(x) = x (x - 1/2)(x - 1/4), x = 1.2345 2^-1040: l(x) is non-zero
     # and finite, the sum (f_0 = 0) and the result are finite, so only the subnormal check refuses
     # it (founder decision 2026-12-29; the result's relative error would be about 1.9e-10).
+    # The partial-product rule and the per-backend floors below are maintainer engineering
+    # choices, accepted by the founder on 2026-12-30.
     ("LAGRANGE-ELL-SUBNORMAL", "lagrange",
      {"nodes": [0.0, 0.5, 0.25], "values": [0.0, 2.0, 3.0], "x": ELL_SUBNORMAL_X}),
     # Review of 13.2: the partial product (x - 0.3) x is subnormal while the final l(x), about
@@ -1680,8 +1686,12 @@ BEHAVIOUR: tuple[tuple[str, str, dict[str, Any]], ...] = (
     ("LAGRANGE-ELL-PARTIAL-SUBNORMAL", "lagrange",
      {"nodes": [0.3, 0.0, math.ldexp(1.0, 100)], "values": [0.0, 2.0, 3.0],
       "x": ELL_SUBNORMAL_X}),
-    # The floor itself: l(x) = (x - 1) x = -x exactly, at the floor (accepted) and one binary64
-    # value below it (refused), in binary64 (2^-1022) and in double-double (2^-960).
+    # The floor itself, l(x) = (x - 1) x with x at the floor (accepted) and one binary64 value
+    # below it (refused), in binary64 (2^-1022) and in double-double (2^-960). The exact l(x) is
+    # x^2 - x, just inside the floor; the computed l(x) is -x, so at the floor, only by rounding:
+    # in binary64 x - 1 rounds to -1; in double-double x - 1 = -1 + x is exact and the product's
+    # low word x^2 = 2^-1920 underflows to 0 (below 2^-1074). A double-double product that kept
+    # that low word would give |l(x)| = 2^-960 - 2^-1920 and refuse AT-FLOOR-DD.
     ("LAGRANGE-ELL-AT-FLOOR", "lagrange",
      {"nodes": [1.0, 0.0], "values": [2.0, 1.0], "x": math.ldexp(1.0, -1022)}),
     ("LAGRANGE-ELL-BELOW-FLOOR", "lagrange",

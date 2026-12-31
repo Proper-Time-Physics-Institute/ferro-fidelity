@@ -127,9 +127,9 @@ BEHAVIOUR = {
     "LAGRANGE-ELL-SUBNORMAL": "IntermediateRange",
     # Review of 13.2: every partial product of l(x) counts, and the floor is pinned per backend.
     "LAGRANGE-ELL-PARTIAL-SUBNORMAL": "IntermediateRange",  # the final l(x) is normal
-    "LAGRANGE-ELL-AT-FLOOR": None,  # |l(x)| = 2^-1022
+    "LAGRANGE-ELL-AT-FLOOR": None,  # computed |l(x)| = 2^-1022: x - 1 rounds to -1
     "LAGRANGE-ELL-BELOW-FLOOR": "IntermediateRange",  # the largest subnormal
-    "LAGRANGE-ELL-AT-FLOOR-DD": None,  # |l(x)| = 2^-960 in double-double
+    "LAGRANGE-ELL-AT-FLOOR-DD": None,  # computed |l(x)| = 2^-960: the low word underflows
     "LAGRANGE-ELL-BELOW-FLOOR-DD": "IntermediateRange",  # just below 2^-960, normal in binary64
     # Caller buffers: BufferShort after LengthMismatch and before NotFinite (amendment 2026-12-29).
     "LAGRANGE-LENGTH-WEIGHTS-SHORT": "LengthMismatch",

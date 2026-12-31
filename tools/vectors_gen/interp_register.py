@@ -107,7 +107,7 @@ ENTRY_POINTS = (
     ("LAGRANGE-EVAL", "Lagrange::eval(x, domain)"),
     ("HERMITE-NEW", "Hermite::new(nodes, mult, data, coeffs)"),
     ("HERMITE-EVAL", "Hermite::eval(x, out, domain)"),
-    ("SPLINE-WORK-LEN", "spline_work_len(n)"),
+    ("SPLINE-WORK-LEN", "spline_work_len(k)"),
     ("SPLINE-NEW", "CubicSpline::new(knots, values, end, moments, work)"),
     ("SPLINE-EVAL", "CubicSpline::eval(x, domain)"),
     ("BILINEAR", "bilinear(xs, ys, grid, x, y, domain)"),
