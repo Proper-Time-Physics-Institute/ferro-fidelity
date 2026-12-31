@@ -1144,7 +1144,20 @@ def _behaviour_cases(bk: str) -> list[BCase]:  # noqa: PLR0915 - one block per b
 #: NonFinite before ZeroVector; TRIAD finishes the (u1, u2) frame (its Parallel check) before it
 #: looks at v1; from_matrix checks NonFinite, then NotOrthonormal, then Improper.
 def _mixed_fault_cases(bk: str) -> list[BCase]:
-    """Rows with two or more faults that pin the refusal order (deterministic, no draws)."""
+    """Rows that pin the refusal order (deterministic, no draws).
+
+    Thirteen rows hold two faults whose errors differ, so each fixes which check comes first. Four
+    rows guard a rule instead of an order:
+
+    * NORMALIZE-NAN-OTHERWISE-ZERO and FROM-QUATERNION-NAN-OTHERWISE-ZERO: a NaN is not zero, so
+      a vector or quaternion that is zero apart from a NaN is NonFinite. They catch an
+      implementation that tests the norm (for example !(n > 0)) before finiteness.
+    * ORTHOGONAL-INF-OTHERWISE-ZERO: (0, inf, 0) has one fault; it checks that an infinite
+      component is NonFinite, not ZeroVector or a result, when the other components are zero.
+    * FROM-AXIS-ANGLE-NAN-AXIS-INF-ANGLE: both faults are NonFinite, so it cannot tell axis-first
+      from angle-first; it checks that two non-finite arguments give NonFinite (the order of the
+      axis before the angle is fixed by ZERO-AXIS-NAN-ANGLE).
+    """
     z3, nan3, inf3 = (0.0, 0.0, 0.0), (NAN, 0.0, 0.0), (INF, 0.0, 0.0)
     pairs = "from_vector_pairs"
     return [

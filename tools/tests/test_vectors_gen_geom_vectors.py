@@ -449,7 +449,11 @@ def test_geom_triad_second_pair_rows_refuse_on_the_second_pair_only() -> None:
 
 # Verifies: API-016, NUM-051
 def test_geom_mixed_fault_rows_pin_the_refusal_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The ERR-ORDER- rows hold on the model, and checking TRIAD's v pair first is caught."""
+    """The ERR-ORDER- rows hold on the model; three planted order mutants are each caught.
+
+    TRIAD checking its v pair first, from_matrix checking Improper before NotOrthonormal, and
+    between checking v before u.
+    """
     rows = [
         c for bk in gv.BACKENDS for c in gv.behaviour_cases(bk) if c.case.startswith("ERR-ORDER-")
     ]
@@ -462,8 +466,26 @@ def test_geom_mixed_fault_rows_pin_the_refusal_order(monkeypatch: pytest.MonkeyP
     ) -> gm.Q4:
         return real(ar, v1, v2, u1, u2, tau_t)
 
-    monkeypatch.setattr(gm, "triad", v_first)
-    assert gv.all_behaviour_findings([c for c in rows if c.op == "from_vector_pairs"])
+    real_matrix, real_between = gm.from_matrix, gm.between
+
+    def improper_first(ar: gm.Arith, m: gm.M3, tau_o: mpf) -> gm.Q4:
+        if all(mpmath.isfinite(mpf(x)) for row in m for x in row):
+            det = gm.dot(ar, m[0], gm.cross(ar, m[1], m[2]))
+            if abs(mpf(ar.sub(det, ar.c(1)))) > tau_o:
+                raise gm.GeomError("Improper")
+        return real_matrix(ar, m, tau_o)
+
+    def between_v_first(ar: gm.Arith, u: gm.V3, v: gm.V3, tau_b: mpf) -> tuple[gm.Q4, bool]:
+        return real_between(ar, v, u, tau_b)
+
+    for name, mutant, op in (
+        ("triad", v_first, "from_vector_pairs"),
+        ("from_matrix", improper_first, "from_matrix"),
+        ("between", between_v_first, "between"),
+    ):
+        with monkeypatch.context() as mp_ctx:
+            mp_ctx.setattr(gm, name, mutant)
+            assert gv.all_behaviour_findings([c for c in rows if c.op == op]), name
 
 
 # Verifies: TST-002, NUM-051
